@@ -1,5 +1,7 @@
 "use client";
 import { useId, useState } from "react";
+import { DemoBadge } from "@/components/ui/DemoBadge";
+import { isDemoFeatureEnabled } from "@/lib/features";
 import { Icon } from "@/components/ui/Icon";
 import {
   DEMO_STORES,
@@ -224,10 +226,14 @@ export function NearestStoreCard() {
   const user = DEMO_USER_LOCATION;
   const calloutTop = ((nearest.y * VB_H - PIN_H * SELECTED_SCALE - 5) / VB_H) * 100;
 
+  // Demo feature switched off (features.ts): render nothing; after the hooks, so hook order stays stable.
+  if (!isDemoFeatureEnabled("stores")) return null;
+
   return (
     <section className={styles.card} data-testid="nearest-store-card" aria-label={`Najbližji SPAR: ${nearest.name}`}>
       <div className={styles.map}>
         <SymbolicMap uid={uid} nearest={nearest} />
+        <DemoBadge className={styles.demoBadge} title="Simulirani demo podatki: lokacija, trgovine in razdalje niso resnični." />
         <div
           className={styles.userLabel}
           style={{ left: `${user.x * 100}%`, top: `${user.y * 100}%` }}

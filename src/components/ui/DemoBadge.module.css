@@ -1,0 +1,15 @@
+/* Small, consistent "Demo" marker for simulated data (forecasts, nearest store, store map, demo date). */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--c-future-bg);
+  color: var(--c-future-ink);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}

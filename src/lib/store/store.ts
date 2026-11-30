@@ -7,7 +7,17 @@
 import { useSyncExternalStore } from "react";
 import { getPrimaryOffer, getProduct, knownProductIds } from "../catalog";
 import type { Conversation, Message, SpPlusSetting } from "../types";
-import { emptyState, load, save, STORAGE_KEY, type PersistedState } from "./persistence";
+import {
+  announceSession,
+  emptyState,
+  isForeignSession,
+  load,
+  quarantineLegacy,
+  save,
+  SESSION_SCOPE_KEY,
+  userStorageKey,
+  type PersistedState,
+} from "./persistence";
 
 export type Toast = {
   id: string;
@@ -44,9 +54,17 @@ function storage(): Storage | null {
   }
 }
 
+/** localStorage key of the signed-in account (set by hydrate(scope)); null = nobody, nothing is persisted. */
+let currentKey: string | null = null;
+/** Opaque scope behind currentKey (compared with the cross-tab session marker). */
+let currentScope: string | null = null;
+let listenerInstalled = false;
+const sessionListeners = new Set<() => void>();
+
 function persist() {
+  if (!currentKey) return;
   const { v, saved, conversations, activeConversationId, settings } = state;
-  const result = save(storage(), { v, saved, conversations, activeConversationId, settings });
+  const result = save(storage(), currentKey, { v, saved, conversations, activeConversationId, settings });
   if (result !== "ok" && state.storageStatus !== result) {
     state = { ...state, storageStatus: result };
   } else if (result === "ok" && state.storageStatus !== "ok" && state.storageStatus !== "recovered") {
@@ -67,25 +85,103 @@ export function newId(prefix: string): string {
 
 // ---------------------------------------------------------------- hydration
 
-export function hydrate() {
-  if (state.hydrated) return;
-  const { state: loaded, status } = load(storage(), knownIds);
+function blankState(): StoreState {
+  return { ...emptyState(), hydrated: false, storageStatus: "ok", toasts: [], highlight: null };
+}
+
+/** Drop this tab's account (no broadcast: the change came from elsewhere) and tell the shell to reload. */
+function dropForeignSession() {
+  currentKey = null;
+  currentScope = null;
+  state = blankState();
+  emit();
+  for (const l of sessionListeners) l();
+}
+
+/**
+ * Cross-tab sync: only the CURRENT account's key (or a full clear) is ever reloaded; other users' keys are ignored.
+ * A different account or a logout announced by another tab drops this tab's state immediately.
+ */
+function onStorageEvent(e: StorageEvent) {
+  if (!currentKey) return;
+  if (e.key === SESSION_SCOPE_KEY) {
+    if (isForeignSession(currentScope, e.newValue)) dropForeignSession();
+    return;
+  }
+  if (e.key !== null && e.key !== currentKey) return;
+  const { state: fresh } = load(storage(), currentKey, knownIds);
+  state = { ...state, ...fresh };
+  emit();
+}
+
+/**
+ * Load the signed-in account's state. `scope` is the opaque per-account storage scope computed on the server
+ * (src/lib/storageScope.ts). Calling it again with the same scope is a no-op; with a different scope (account switch)
+ * the in-memory state of the previous account is dropped BEFORE the new one is loaded, so nothing leaks across
+ * accounts. An invalid / missing scope leaves the store empty and unpersisted.
+ */
+export function hydrate(scope: string | null | undefined) {
+  const key = userStorageKey(scope);
+  if (state.hydrated && key === currentKey) return;
+  const store = storage();
+  quarantineLegacy(store);
+  currentKey = key;
+  currentScope = key ? (scope as string) : null;
+  if (!key) {
+    state = blankState();
+    emit();
+    return;
+  }
+  const { state: loaded, status } = load(store, key, knownIds);
   state = {
-    ...state,
+    ...blankState(),
     ...loaded,
     hydrated: true,
     storageStatus: status === "unavailable" ? "unavailable" : status === "recovered" ? "recovered" : "ok",
   };
+  announceSession(store, currentScope);
   emit();
-  if (typeof window !== "undefined") {
-    // Keep multiple tabs on the same origin in sync.
-    window.addEventListener("storage", (e) => {
-      if (e.key !== STORAGE_KEY) return;
-      const { state: fresh } = load(storage(), knownIds);
-      state = { ...state, ...fresh };
-      emit();
-    });
+  if (!listenerInstalled && typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    listenerInstalled = true;
+    window.addEventListener("storage", onStorageEvent);
   }
+}
+
+/**
+ * Forget the signed-in account in memory (logout). The account's localStorage entry stays (it is theirs and comes
+ * back on their next login); nothing is written after this until the next hydrate(scope).
+ */
+export function signOutStore() {
+  announceSession(storage(), null);
+  currentKey = null;
+  currentScope = null;
+  state = blankState();
+  emit();
+}
+
+/**
+ * Subscribe to "this tab's account was dropped because another tab logged out or signed in as someone else".
+ * The shell reloads so the server decides what to show (login page or the new account).
+ */
+export function onForeignSession(cb: () => void): () => void {
+  sessionListeners.add(cb);
+  return () => {
+    sessionListeners.delete(cb);
+  };
+}
+
+/** Re-check the cross-tab marker (tab regained focus / became visible, in case a storage event was missed). */
+export function recheckSession(): boolean {
+  if (!currentKey) return false;
+  let announced: string | null = null;
+  try {
+    announced = storage()?.getItem(SESSION_SCOPE_KEY) ?? null;
+  } catch {
+    return false;
+  }
+  if (!isForeignSession(currentScope, announced)) return false;
+  dropForeignSession();
+  return true;
 }
 
 // ---------------------------------------------------------------- toasts
@@ -259,6 +355,7 @@ export function useStore(): StoreState {
 
 /** Test helper: reset module state. */
 export function __resetForTests() {
+  currentKey = null;
   state = { ...emptyState(), hydrated: true, storageStatus: "ok", toasts: [], highlight: null };
   emit();
 }

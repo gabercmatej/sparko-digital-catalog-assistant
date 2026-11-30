@@ -8,11 +8,15 @@ import { formatPrice, getOffer, getPlacements, getPrimaryOffer, recipeTotals } f
 import { productSummary, type ChatMessage } from "./chat/messages";
 import type { Conversation } from "./types";
 
-/** Built from the offers that are current when the module loads (one card per article). */
-const products = activeProducts();
-const recipes = activeRecipes();
-
 const BASE = Date.UTC(2026, 9, 28, 8, 0, 0); // 28. 10. 2026 (start of SPAR 44/26)
+
+/**
+ * Built from the offers that were current on the conversations' own date (BASE), one card per article (WP0).
+ * Deterministic (same on server and client, any day); once those offers end, the product blocks show them as
+ * "Ponudba je potekla", never as a current price.
+ */
+const products = activeProducts(new Date(BASE));
+const recipes = activeRecipes(new Date(BASE));
 
 function conv(id: string, title: string, offsetMin: number, messages: Omit<ChatMessage, "createdAt" | "status">[]): Conversation {
   const created = BASE + offsetMin * 60_000;

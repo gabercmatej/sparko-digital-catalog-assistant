@@ -1,7 +1,11 @@
 "use client";
 import { formatDate, formatPeriod, getCatalog, getOffer, getPrimaryOffer, getProduct } from "@/lib/catalog";
 import { DEMO_FORECAST_LABEL, forecastFor } from "@/lib/demoForecast";
+import { isDemoFeatureEnabled } from "@/lib/features";
 import { upcomingItem, upcomingPeriod } from "@/lib/futurePromos";
+import { offerState } from "@/lib/offerStatus";
+import { isPromoUpcoming } from "@/lib/promoCalendar";
+import { DemoBadge } from "../ui/DemoBadge";
 import { Icon } from "../ui/Icon";
 import { ProductRow } from "./ProductsBlock";
 import chat from "./Chat.module.css";
@@ -39,10 +43,17 @@ export function DiscountTimeline({
       return offer && getProduct(offer.productId) ? offer : null;
     })
     .filter((o): o is NonNullable<typeof o> => !!o);
-  const upcoming = upcomingPromoIds.map((id) => upcomingItem(id)).filter((x): x is NonNullable<typeof x> => !!x);
+  // Upcoming promos are DEMO data: only while the flag is on and the promo really starts after today (a message
+  // stored earlier must not keep presenting a past "next week" as upcoming).
+  const upcoming = isDemoFeatureEnabled("forecast")
+    ? upcomingPromoIds.map((id) => upcomingItem(id)).filter((x): x is NonNullable<typeof x> => !!x && isPromoUpcoming(x.promo))
+    : [];
   const forecast = forecastProductIds.map((id) => forecastFor(id)).filter((x): x is NonNullable<typeof x> => !!x);
   if (!current.length && !upcoming.length && !forecast.length) return null;
   const period = currentPeriod(current.map((o) => o.id));
+  // A message stored while the offers were current: once they all expired the section is labelled as past.
+  const anyCurrent = current.some((o) => offerState(o) === "current");
+  const currentTitle = anyCurrent ? "Znižano ta teden" : "Pretekla ponudba";
   const nextPeriod = upcoming.length
     ? formatPeriod(upcomingPeriod.from, upcomingPeriod.to)
     : forecast[0]
@@ -52,10 +63,10 @@ export function DiscountTimeline({
   return (
     <div className={styles.timeline} data-discount-timeline>
       {current.length > 0 && (
-        <section className={`${styles.section} ${styles.current}`} data-timeline-section="current" aria-label="Znižano ta teden">
+        <section className={`${styles.section} ${styles.current}`} data-timeline-section="current" aria-label={currentTitle}>
           <header className={styles.head}>
             <CalendarIcon />
-            <h4 className={styles.title}>Znižano ta teden</h4>
+            <h4 className={styles.title}>{currentTitle}</h4>
             {period && <span className={styles.period}>{period}</span>}
           </header>
           <ul className={`${chat.rows} ${styles.list}`}>
@@ -70,6 +81,7 @@ export function DiscountTimeline({
           <header className={styles.head}>
             <CalendarIcon />
             <h4 className={styles.title}>Znižano naslednji teden</h4>
+            <DemoBadge label="Demo napoved" title="Simulirana napoved akcij, ni preverjen podatek iz kataloga." />
             <span className={styles.period}>{nextPeriod}</span>
           </header>
           {upcoming.length > 0 && (

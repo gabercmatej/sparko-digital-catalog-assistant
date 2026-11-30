@@ -389,14 +389,10 @@
   text-decoration-thickness: 1px;
 }
 .rowTag {
+  /* Wrapper of the shared DemoBadge (which carries the colours). */
+  display: inline-flex;
   align-self: flex-start;
   margin-top: 2px;
-  padding: 1px 6px;
-  background: var(--c-future-bg);
-  color: var(--c-future-ink);
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1.4;
 }
 .rowPanel {
   padding: 10px;

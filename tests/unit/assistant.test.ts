@@ -558,7 +558,7 @@ describe("conversation (limited mode, deterministic)", () => {
 
 describe("demo location features (mocked data, deterministic)", () => {
   const BREAD_TEXT =
-    "Trenutno si v SPAR trgovini Letališka cesta 26. Kruh najdeš v oddelku Pekarna, desno od glavnega vhoda, pri prehodu med sadjem in mlečnimi izdelki.";
+    "Trenutno si v SPAR trgovini Letališka cesta 26. Kruh najdeš v oddelku Pekarna, desno od glavnega vhoda, pri prehodu med sadjem in mlečnimi izdelki. (Demo: zemljevid trgovine je simuliran.)";
 
   it.each([
     "Kje je meni najbližji SPAR?",
@@ -574,7 +574,7 @@ describe("demo location features (mocked data, deterministic)", () => {
     expect(r.intent).toBe("nearest_store");
     expect(r.allowModel).toBe(false);
     expect(r.text).toBe(
-      "Najbližji SPAR je na lokaciji Letališka cesta 26, Ljubljana, kar je približno 15 m stran od tebe. Na zemljevidu vidiš svojo lokacijo, najbližji SPAR in ostale SPAR trgovine.",
+      "Najbližji SPAR je na lokaciji Letališka cesta 26, Ljubljana, kar je približno 15 m stran od tebe. Na zemljevidu vidiš svojo lokacijo, najbližji SPAR in ostale SPAR trgovine. (Demo: lokacija in trgovine so simulirane.)",
     );
     expect(r.blocks).toEqual([{ type: "nearest_store" }]);
   });

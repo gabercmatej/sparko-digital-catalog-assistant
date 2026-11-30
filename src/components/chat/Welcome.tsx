@@ -1,14 +1,19 @@
 "use client";
 import { useState } from "react";
 import { STARTER_PROMPTS } from "@/lib/assistant/starters";
+import { isDemoFeatureEnabled } from "@/lib/features";
 import { Icon, type IconName } from "../ui/Icon";
 import styles from "./Welcome.module.css";
 
 const STARTER_ICONS: IconName[] = ["search", "percent", "pin", "history"];
 
-/** Four compact, catalog-oriented starters in a 2×2 grid (no hard-coded product). */
-export const SUGGESTIONS: { icon: IconName; text: string }[] =
-  STARTER_PROMPTS.map((s, i) => ({ icon: STARTER_ICONS[i], text: s.message }));
+/**
+ * Compact, catalog-oriented starters in a 2×2 grid (no hard-coded product). The nearest-store (2) and timing (3)
+ * starters are left out when their demo feature is switched off (features.ts; build-time flags).
+ */
+export const SUGGESTIONS: { icon: IconName; text: string }[] = STARTER_PROMPTS.map((s, i) => ({ icon: STARTER_ICONS[i], text: s.message })).filter(
+  (_, i) => (i === 2 ? isDemoFeatureEnabled("stores") : i === 3 ? isDemoFeatureEnabled("forecast") : true),
+);
 
 export function Welcome({
   onSuggestion,

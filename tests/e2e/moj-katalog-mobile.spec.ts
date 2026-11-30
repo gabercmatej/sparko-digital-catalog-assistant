@@ -21,9 +21,10 @@ function expected(ids: string[]) {
 
 async function seed(page: Page, ids: string[], path = "/moj-katalog") {
   await page.goto("/");
+  await page.waitForFunction(() => !!localStorage.getItem("sparko:v2:session-scope")); // per-user key (A3): wait for the session scope
   await page.evaluate(
     (saved) =>
-      localStorage.setItem("sparko:v2", JSON.stringify({ v: 1, saved, conversations: [], activeConversationId: null, settings: { spPlus: "unset", leafletHintSeen: true } })),
+      localStorage.setItem("sparko:v2:u:" + localStorage.getItem("sparko:v2:session-scope"), JSON.stringify({ v: 1, saved, conversations: [], activeConversationId: null, settings: { spPlus: "unset", leafletHintSeen: true } })),
     ids.map((id, i) => ({ productId: id, offerId: offerOf(id), savedAt: 1_700_000_000_000 + i })),
   );
   await page.goto(path);

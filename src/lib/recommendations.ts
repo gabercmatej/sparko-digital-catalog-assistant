@@ -15,6 +15,7 @@
  * duplicate brand+name+pack articles (SPAR vs INTERSPAR twins), keeping the better-ranked one.
  */
 import { activeProducts, activeRecipes } from "./activeCatalog";
+import { referenceDate } from "./promoCalendar";
 import { getPlacementsForProduct, getPrimaryOffer, getProduct, productForOffer, recipeLines } from "./catalog";
 import type { Product, Recipe } from "./types";
 
@@ -140,7 +141,16 @@ const MEAL_PHRASE: Record<string, string> = {
 // ---------------------------------------------------------------- static indexes
 
 /** Checked activeRecipes() only: every ingredient offer exists and is priced per pack. */
-const checkedRecipes: { recipe: Recipe; productIds: Set<string> }[] = activeRecipes()
+type CheckedRecipe = { recipe: Recipe; productIds: Set<string> };
+/** Cached per reference date (WP0): a long-lived server process must not keep the recipes current at module load. */
+let checkedCache: { ref: string; list: CheckedRecipe[] } | null = null;
+function checkedRecipes(): CheckedRecipe[] {
+  const ref = referenceDate();
+  if (checkedCache?.ref !== ref) checkedCache = { ref, list: buildCheckedRecipes() };
+  return checkedCache.list;
+}
+const buildCheckedRecipes = (): CheckedRecipe[] =>
+  activeRecipes()
   .filter((r) => recipeLines(r) !== null)
   .map((r) => ({
     recipe: r,
@@ -157,7 +167,7 @@ function compareEditorial(a: Product, b: Product): number {
 
 // ---------------------------------------------------------------- signals
 
-function collectSignals(candidate: Product, saved: Product[]): Signal[] {
+function collectSignals(candidate: Product, saved: Product[], recipesChecked: CheckedRecipe[]): Signal[] {
   const out: Signal[] = [];
   const add = (s: Signal) => {
     // One signal per kind (line and brand share the +3 slot).
@@ -180,7 +190,7 @@ function collectSignals(candidate: Product, saved: Product[]): Signal[] {
   }
 
   // +2 checked recipe pairing
-  outer: for (const { recipe, productIds } of checkedRecipes) {
+  outer: for (const { recipe, productIds } of recipesChecked) {
     if (!productIds.has(candidate.id)) continue;
     for (const s of saved) {
       if (productIds.has(s.id)) {
@@ -358,11 +368,12 @@ export function getRecommendations(savedProductIds: string[], opts: Recommendati
   if (saved.length === 0) return getEditorialPicks({ limit, excludeIds: [...exclude], maxPerCategory: cap });
 
   const scored: Scored[] = [];
+  const recipesChecked = checkedRecipes(); // once per call, not per candidate
   for (const product of activeProducts()) {
     if (exclude.has(product.id)) continue;
     const offer = getPrimaryOffer(product.id);
     if (!offer) continue;
-    const signals = collectSignals(product, saved);
+    const signals = collectSignals(product, saved, recipesChecked);
     const score = signals.reduce((s, x) => s + x.weight, 0);
     if (score <= 0) continue;
     scored.push({ product, offerId: offer.id, score, signals });

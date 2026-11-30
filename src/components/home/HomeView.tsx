@@ -1,6 +1,9 @@
 "use client";
 import { useCallback, useId, useReducer, useRef, useState } from "react";
 import { getProduct } from "@/lib/catalog";
+import { demoDateLabel, isDemoFeatureEnabled } from "@/lib/features";
+import { useHasCurrentOffers } from "@/lib/useHasCurrentOffers";
+import { DemoBadge } from "../ui/DemoBadge";
 import { ProductSheet } from "../collection/ProductSheet";
 import { NearestStoreCard } from "../chat/demo/NearestStoreCard";
 import { ProductCard } from "../product/ProductCard";
@@ -40,6 +43,11 @@ export function HomeView() {
   const closeStore = useCallback(() => setStoreOpen(false), []);
   const closeCategories = useCallback(() => setCategoriesOpen(false), []);
   const products = state.topMode === "products";
+  // WP0: real date. When no catalog offer is valid today, say so instead of showing expired prices as current.
+  // Read after hydration only (client clock), so server and client markup always match.
+  const noOffers = useHasCurrentOffers() === false;
+  const demoDate = demoDateLabel();
+  const storesOn = isDemoFeatureEnabled("stores");
 
   const setMode = (mode: TopMode) => dispatch({ type: "setTopMode", mode });
   const pickCategory = (category: CategoryKey) => {
@@ -64,6 +72,11 @@ export function HomeView() {
   return (
     <div className={styles.home} data-home-root>
       <div className={styles.column}>
+        {demoDate && (
+          <p className={styles.demoDate} data-testid="demo-date">
+            <DemoBadge label={demoDate} title="Demo način: aplikacija uporablja nastavljen datum namesto današnjega." />
+          </p>
+        )}
         <section ref={topRef} className={styles.top} aria-label="Katalogi in izdelki" data-home-zone="top">
           {/* One box, one height, for both modes. */}
           <div id={panelId} role="tabpanel" aria-labelledby={tabId(state.topMode)} className={styles.topBox}>
@@ -109,7 +122,7 @@ export function HomeView() {
             <ActionButton icon="percent" label="Kaj je najbolj znižano" pressed={products && state.activeDiscovery === "discounts"} onClick={() => dispatch({ type: "discover", discovery: "discounts" })} />
             <ActionButton icon="list" label="Poglej izdelke po kategoriji" pressed={products && state.activeDiscovery === "category"} haspopup onClick={() => setCategoriesOpen(true)} />
             <ActionButton icon="star" label="Kaj je novega v katalogu" pressed={products && state.activeDiscovery === "new"} onClick={() => dispatch({ type: "discover", discovery: "new" })} />
-            <ActionButton icon="pin" label="Kje je najbližji SPAR" haspopup onClick={() => setStoreOpen(true)} />
+            {storesOn && <ActionButton icon="pin" label="Kje je najbližji SPAR" haspopup onClick={() => setStoreOpen(true)} />}
           </div>
         </section>
 
@@ -123,6 +136,11 @@ export function HomeView() {
               <Icon name="arrow-right" size={16} strokeWidth={2.2} />
             </button>
           </div>
+          {noOffers && (
+            <p className={styles.railEmpty} data-testid="home-no-offers" role="status">
+              Trenutno ni aktivnih ponudb. Pretekle kataloge si lahko še vedno ogledaš med katalogi zgoraj.
+            </p>
+          )}
           <ul className={styles.rail} key={`${railTitle(state)}|${rail.length}|${rail[0]}`} data-testid="home-rail">
             {rail.map((id) => (
               <li key={id} className={styles.railItem}>
@@ -136,9 +154,11 @@ export function HomeView() {
       <ProductSheet open={!!sheetProduct} onClose={closeSheet} label={sheetProduct ? `${sheetProduct.name}, ${sheetProduct.packSize}` : ""}>
         {sheetProduct && <ProductCard productId={sheetProduct.id} headingLevel={2} />}
       </ProductSheet>
-      <ProductSheet open={storeOpen} onClose={closeStore} label="Najbližji SPAR">
-        <NearestStoreCard />
-      </ProductSheet>
+      {storesOn && (
+        <ProductSheet open={storeOpen} onClose={closeStore} label="Najbližji SPAR">
+          <NearestStoreCard />
+        </ProductSheet>
+      )}
       <CategorySheet open={categoriesOpen} onClose={closeCategories} selected={products && state.activeDiscovery === "category" ? state.activeCategory : null} onPick={pickCategory} />
     </div>
   );

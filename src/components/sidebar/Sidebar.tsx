@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { relativeDate } from "@/lib/chat/messages";
 import { DEMO_CONVERSATIONS } from "@/lib/demo-conversations";
-import { setActiveConversation, startNewChat, useStore } from "@/lib/store/store";
+import { setActiveConversation, signOutStore, startNewChat, useStore } from "@/lib/store/store";
 import { Icon } from "../ui/Icon";
 import { FullscreenToggle } from "./FullscreenToggle";
 import { SettingsPanel } from "./SettingsPanel";
@@ -77,10 +77,12 @@ export function Sidebar({ open, onClose, isAdmin = false }: { open: boolean; onC
     }
   };
 
-  // Clears the session cookie only; saved products and conversations stay in this browser.
+  // Clears the session cookie and this account's in-memory state. The account's own saved products and conversations
+  // stay in this browser under its per-account key and return on its next login; no other account can read them.
   const [loggingOut, setLoggingOut] = useState(false);
   const logout = async () => {
     setLoggingOut(true);
+    signOutStore();
     try {
       await fetch("/api/auth/logout", { method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store" });
     } finally {

@@ -7,6 +7,7 @@
 import { getPrimaryOffer } from "@/lib/catalog";
 import { forecastFor } from "@/lib/demoForecast";
 import { futurePromos, upcomingItem, type UpcomingItem } from "@/lib/futurePromos";
+import { isDemoFeatureEnabled } from "@/lib/features";
 import { isPromoUpcoming } from "@/lib/promoCalendar";
 import type { Product } from "@/lib/types";
 import { rankDiscounts, type RankedDiscount } from "./discounts";
@@ -33,8 +34,10 @@ export function currentDiscountsOf(productIds: readonly string[]): RankedDiscoun
   return rankDiscounts({ offers, limit: offers.length });
 }
 
-/** Upcoming promos (optionally only of the given products): discount desc, then editorial rank. */
+/** Upcoming promos (optionally only of the given products): discount desc, then editorial rank. Demo data:
+ * empty when the forecast flag is off. */
 export function rankUpcoming(opts: { productIds?: readonly string[]; limit?: number; now?: Date } = {}): UpcomingItem[] {
+  if (!isDemoFeatureEnabled("forecast")) return [];
   const only = opts.productIds ? new Set(opts.productIds) : null;
   return futurePromos
     .filter((p) => isPromoUpcoming(p, opts.now) && (!only || only.has(p.productId)))

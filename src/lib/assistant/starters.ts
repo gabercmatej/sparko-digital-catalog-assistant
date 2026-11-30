@@ -1,4 +1,6 @@
-/** Starter prompts shown on the empty chat and the deterministic follow-up questions. No imports: safe for client code. */
+import { isDemoFeatureEnabled } from "@/lib/features";
+
+/** Starter prompts shown on the empty chat and the deterministic follow-up questions. Client-safe (features.ts only). */
 export const ASK_PRODUCT_TEXT = "Seveda. Kateri izdelek te zanima?";
 
 /** Follow-up for "Kje v trgovini je izdelek?"; the next short reply is resolved as an in-store location lookup. */
@@ -13,3 +15,11 @@ export const STARTER_PROMPTS: { label: string; message: string }[] = [
   { label: "Kje je meni najbližji SPAR?", message: "Kje je meni najbližji SPAR?" },
   { label: "Kdaj bo izdelek najbolj znižan?", message: "Kdaj bo izdelek najbolj znižan?" },
 ];
+
+/**
+ * The starter chips actually shown (Welcome, small-talk and help replies): STARTER_PROMPTS without the ones whose demo
+ * feature is switched off (features.ts). Index 2 = nearest store (stores), index 3 = discount timing (forecast).
+ */
+export function starterPrompts(): { label: string; message: string }[] {
+  return STARTER_PROMPTS.filter((_, i) => (i === 2 ? isDemoFeatureEnabled("stores") : i === 3 ? isDemoFeatureEnabled("forecast") : true));
+}

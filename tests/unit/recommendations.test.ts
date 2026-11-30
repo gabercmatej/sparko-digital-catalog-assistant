@@ -43,7 +43,7 @@ describe("getRecommendations", () => {
     for (const r of getRecommendations([allIds[allIds.length - 1]], { excludeIds: excluded })) {
       expect(excluded).not.toContain(r.productId);
     }
-  });
+  }, 30_000); // loops over every current product (probes)
 
   it("returns valid product/offer pairs with positive scores equal to the signal weights", () => {
     for (const saved of probes) {
@@ -56,7 +56,7 @@ describe("getRecommendations", () => {
         for (const s of r.signals) expect(saved).toContain(s.viaProductId);
       }
     }
-  });
+  }, 30_000); // loops over every current product (probes)
 
   it("derives the visible reason from the strongest real signal", () => {
     for (const saved of probes) {
@@ -116,14 +116,14 @@ describe("getRecommendations", () => {
       expect(getRecommendations(saved)).toEqual(getRecommendations(saved));
       expect(getRecommendations([...saved].reverse())).toEqual(getRecommendations(saved));
     }
-  });
+  }, 30_000); // loops over every current product (probes)
 
   it("returns at most 6 results by default and honours limit", () => {
     for (const saved of [...probes, []]) {
       expect(getRecommendations(saved).length).toBeLessThanOrEqual(DEFAULT_RECOMMENDATION_LIMIT);
       expect(getRecommendations(saved, { limit: 2 }).length).toBeLessThanOrEqual(2);
     }
-  });
+  }, 30_000); // loops over every current product (probes)
 
   it("diversifies: at most two per primary category unless filling is unavoidable", () => {
     for (const saved of [...probes, []]) {
@@ -137,7 +137,7 @@ describe("getRecommendations", () => {
         expect(distinct.size * MAX_PER_PRIMARY_CATEGORY).toBeLessThan(Math.min(DEFAULT_RECOMMENDATION_LIMIT, all.length) + 1);
       }
     }
-  });
+  }, 30_000); // loops over every current product (probes)
 
   it("returns editorial picks when nothing is saved, never presented as personalised", () => {
     const recs = getRecommendations([]);

@@ -4,26 +4,34 @@
  * Never claims that something was saved — the client appends the real store result.
  */
 import { activeProducts } from "@/lib/activeCatalog";
-import { getPlacementsForProduct, getPrimaryOffer, getProduct, getRecipe } from "@/lib/catalog";
+import { formatDate, getPlacementsForProduct, getPrimaryOffer, getProduct, getRecipe, offers, products as allProducts } from "@/lib/catalog";
 import { getRecommendations } from "@/lib/recommendations";
 import { findStoreSection, storeLocationText } from "@/lib/demo/storeMap";
 import { NEAREST_STORE_TEXT } from "@/lib/demo/stores";
+import { isDemoFeatureEnabled } from "@/lib/features";
+import { offerStatusText } from "@/lib/offerStatus";
+import { hasCurrentOffers, isOfferCurrent, offerWindow, referenceDate } from "@/lib/promoCalendar";
 import type { ChatAction, ChatRequest, MessageBlock, Offer, Product } from "@/lib/types";
 import { catalogAnswer, detectCatalog, isGeneralCatalogQuestion, newInCatalog } from "./catalogQuery";
 import { discountTemplate, rankDiscounts } from "./discounts";
 import { COMMAND_STOP, detectIntent, type DetectedIntent, type Intent } from "./intents";
 import { breakfastProducts, mealTemplate, recipeProductIds, suggestMeal, type MealRequest } from "./meals";
 import { displayName, render, type PlaceholderContext } from "./placeholders";
-import { ASK_PRODUCT_TEXT, ASK_STORE_PRODUCT_TEXT, ASK_TIMING_PRODUCT_TEXT, STARTER_PROMPTS } from "./starters";
+import { ASK_PRODUCT_TEXT, ASK_STORE_PRODUCT_TEXT, ASK_TIMING_PRODUCT_TEXT, STARTER_PROMPTS, starterPrompts } from "./starters";
 import { cheaperAlternatives, comparablePrice, productsInLine, queryContentTokens, searchProducts, type SearchHit } from "./search";
 import { currentDiscountsOf, forecastOnlyIds, forecastTemplate, MAX_UPCOMING, rankUpcoming, TIMING_STOP, generalTimingTemplate } from "./timing";
 
-/** Unambiguous example product for the help text: the first catalog product (editorial order). */
-const HELP_EXAMPLE_PRODUCT = activeProducts()[0]?.name ?? "izdelek";
+/**
+ * Unambiguous example product for the help text: the first CURRENT product (editorial order). Evaluated per reply
+ * (never at module load), so a long-running server does not keep a stale example after the offers expire.
+ */
+function helpExampleProduct(): string | null {
+  return activeProducts()[0]?.name ?? null;
+}
 
 export const MAX_PRODUCTS_SHOWN = 4;
 
-export type ReplyKind = Intent | "ambiguous" | "ask_product" | "ask_timing_product" | "price_check";
+export type ReplyKind = Intent | "ambiguous" | "ask_product" | "ask_timing_product" | "price_check" | "no_active_offers";
 
 export type DeterministicReply = {
   intent: Intent;
@@ -50,6 +58,7 @@ export type RecommendFn = (savedProductIds: string[], opts: { limit?: number; ex
 
 export type ResponderDeps = { recommend?: RecommendFn };
 
+/** All starter prompts (fixed indices: 0 price, 1 discounts). Shown chips go through starterPrompts() (demo flags). */
 export const SUGGESTION_CHOICES: { label: string; message: string }[] = STARTER_PROMPTS;
 
 type Draft = Omit<DeterministicReply, "text" | "intent" | "placeholderCtx" | "kind" | "candidatePromoIds"> & { kind?: ReplyKind; candidatePromoIds?: string[] };
@@ -62,7 +71,18 @@ function cardSuffix(o: Offer): string {
   return "";
 }
 
+/**
+ * Status of an offer that is NOT valid on the reference date ("Ponudba je potekla 27. 10. 2026 (…)" / "Velja od …"),
+ * else null. Products can reach a reply from the conversation context (resolveTargets / hitsOf) without the active
+ * filter of searchProducts, so every price sentence checks this first and never quotes such a price as current.
+ */
+function notCurrentStatus(o: Offer): string | null {
+  return isOfferCurrent(o) ? null : offerStatusText(o) ?? "Ponudba ni več veljavna";
+}
+
 function listLine(p: Product, o: Offer): string {
+  const status = notCurrentStatus(o);
+  if (status) return `• {{name:${p.id}}}, {{pack:${p.id}}}: ${status}, cene ne prikazujem kot aktualne`;
   const disc = o.discountPercent != null ? ` ({{discount:${o.id}}} ceneje)` : "";
   // The source catalog on every line: several catalogs with different dates are current at once.
   return `• {{name:${p.id}}}, {{pack:${p.id}}}: {{price:${o.id}}}${cardSuffix(o)}${disc} · {{catalog:${o.id}}}`;
@@ -93,6 +113,8 @@ function availabilitySuffix(o: Offer): string {
 
 /** Single product price sentence: source catalog, the offer's own validity, card conditions and store restriction. */
 function priceTemplate(p: Product, o: Offer, spPlus: ChatRequest["spPlus"]): string {
+  const status = notCurrentStatus(o);
+  if (status) return `${status}: za {{name:${p.id}}}, {{pack:${p.id}}}, cene ne prikazujem kot aktualne.`;
   let t = `V katalogu {{catalog:${o.id}}} je {{name:${p.id}}}, {{pack:${p.id}}}, po {{price:${o.id}}}${cardSuffix(o)}`;
   if (o.discountPercent != null) t += ` ({{discount:${o.id}}} ceneje)`;
   t += `. {{validity:${o.id}}}.${availabilitySuffix(o)}`;
@@ -201,7 +223,8 @@ function singleDraft(h: SearchHit, spPlus: ChatRequest["spPlus"]): Draft {
     actions: [],
     candidateProductIds: [h.product.id],
     candidateRecipeIds: [],
-    allowModel: true,
+    // A non-current offer is answered verbatim (the model must not turn it back into a present-tense price).
+    allowModel: isOfferCurrent(h.offer),
   };
 }
 
@@ -283,6 +306,19 @@ function handleCheaper(d: DetectedIntent, req: ChatRequest): Draft {
     return ambiguousDraft(t.hits, "Za kateri izdelek iščeš cenejšo možnost?", (p) => `Kaj je ceneje kot ${displayName(p)}?`);
   }
   const base = t.hits[0];
+  // A product from an older conversation can be out of its validity window: never quote its price as current.
+  const baseStatus = notCurrentStatus(base.offer);
+  if (baseStatus) {
+    return {
+      template: `${baseStatus}: za {{name:${base.product.id}}}, {{pack:${base.product.id}}}, cene ne prikazujem kot aktualne in je ne primerjam z aktualno ponudbo.`,
+      blocks: [productsBlock([base.offer.id], "card")],
+      contextProductIds: [base.product.id],
+      actions: [],
+      candidateProductIds: [base.product.id],
+      candidateRecipeIds: [],
+      allowModel: false,
+    };
+  }
   const alts = cheaperAlternatives(base.product.id, { spPlus: req.spPlus });
   if (!alts.length) {
     return {
@@ -381,10 +417,12 @@ function handleWhere(d: DetectedIntent): Draft {
     return ambiguousDraft(t.hits, "Kateri izdelek naj poiščem v letaku?", (p) => `Kje je ${displayName(p)}, ${p.packSize} v letaku?`, false);
   }
   const h = t.hits[0];
+  const whereStatus = notCurrentStatus(h.offer);
+  const statusSuffix = whereStatus ? ` ${whereStatus}.` : "";
   const pl = getPlacementsForProduct(h.product.id)[0];
   if (!pl) {
     return {
-      template: `Za {{name:${h.product.id}}} v letaku nimam označenega mesta.`,
+      template: `Za {{name:${h.product.id}}} v letaku nimam označenega mesta.${statusSuffix}`,
       blocks: [productsBlock([h.offer.id], "card")],
       contextProductIds: [h.product.id],
       actions: [],
@@ -394,7 +432,7 @@ function handleWhere(d: DetectedIntent): Draft {
     };
   }
   return {
-    template: `{{name:${h.product.id}}} je v letaku na PDF-strani {{page:${h.product.id}}}.`,
+    template: `{{name:${h.product.id}}} je v letaku na PDF-strani {{page:${h.product.id}}}.${statusSuffix}`,
     blocks: [productsBlock([h.offer.id], "card")],
     contextProductIds: [h.product.id],
     actions: [{ type: "open_leaflet", productId: h.product.id }],
@@ -624,13 +662,21 @@ function noModelDraft(template: string, blocks: MessageBlock[], kind?: ReplyKind
   return { template, blocks, contextProductIds: [], actions: [], candidateProductIds: [], candidateRecipeIds: [], allowModel: false, ...(kind ? { kind } : {}) };
 }
 
+/** Appended to every simulated store answer so the text itself (not only the card badge) says it is demo data. */
+export const DEMO_STORE_NOTE = "(Demo: lokacija in trgovine so simulirane.)";
+export const DEMO_STORE_MAP_NOTE = "(Demo: zemljevid trgovine je simuliran.)";
+export const STORES_UNAVAILABLE_TEXT = "Iskanje najbližje SPAR trgovine trenutno ni na voljo. Lahko ti pomagam z izdelki, cenami in akcijami iz kataloga.";
+export const STORE_MAP_UNAVAILABLE_TEXT = "Zemljevid trgovine trenutno ni na voljo. Lahko ti pomagam z izdelki, cenami in akcijami iz kataloga.";
+
 function handleNearestStore(): Draft {
-  return noModelDraft(NEAREST_STORE_TEXT, [{ type: "nearest_store" }]);
+  if (!isDemoFeatureEnabled("stores")) return noModelDraft(STORES_UNAVAILABLE_TEXT, []);
+  return noModelDraft(`${NEAREST_STORE_TEXT} ${DEMO_STORE_NOTE}`, [{ type: "nearest_store" }]);
 }
 
 function handleStoreLocation(d: DetectedIntent): Draft {
+  if (!isDemoFeatureEnabled("storeMap")) return noModelDraft(STORE_MAP_UNAVAILABLE_TEXT, []);
   const found = findStoreSection(d.text);
-  if (found) return noModelDraft(storeLocationText(found.productLabel, found.section), [{ type: "store_map", sectionId: found.section.id }]);
+  if (found) return noModelDraft(`${storeLocationText(found.productLabel, found.section)} ${DEMO_STORE_MAP_NOTE}`, [{ type: "store_map", sectionId: found.section.id }]);
   // "Kje v trgovini je izdelek?" – ask back; the next short reply is resolved as a store location (see detectIntent).
   if (!queryContentTokens(d.text, STORE_QUERY_STOP).length) return noModelDraft(ASK_STORE_PRODUCT_TEXT, [], "ask_product");
   return noModelDraft("Tega izdelka na zemljevidu trgovine še nimam označenega. Poskusi z drugim izdelkom, na primer s kruhom, mlekom ali sadjem.", [
@@ -645,7 +691,53 @@ function handleStoreLocation(d: DetectedIntent): Draft {
   ]);
 }
 
-function simpleDraft(template: string, choices = SUGGESTION_CHOICES, allowModel = true): Draft {
+// ------------------------------------------------------------------ no current offers (real date past every offer)
+
+/** Intents whose answer would quote an offer price or build a list from current offers. */
+const OFFER_INTENTS: ReadonlySet<Intent> = new Set<Intent>([
+  "price_lookup",
+  "line",
+  "cheaper",
+  "discounts",
+  "discount_timing",
+  "meal",
+  "breakfast",
+  "recommend",
+  "save",
+  "where_in_leaflet",
+  "unknown_product",
+]);
+
+/** Text when nothing is current: before every catalog, or after the last offer ended. Never quotes a price. */
+export function noActiveOffersText(now: Date = new Date()): string {
+  const ref = referenceDate(now);
+  const windows = offers.map((o) => offerWindow(o)).filter((w): w is { from: string; to: string } => !!w);
+  const ended = windows.filter((w) => w.to < ref).map((w) => w.to).sort().reverse()[0];
+  const next = windows.filter((w) => w.from > ref).map((w) => w.from).sort()[0];
+  if (next && !ended) return `Trenutno v SPAR katalogih ni aktivnih ponudb. Ponudba se začne ${formatDate(next)}.`;
+  return (
+    "Trenutno v SPAR katalogih ni aktivnih ponudb" +
+    (ended ? ` – zadnja ponudba je potekla ${formatDate(ended)}` : "") +
+    ". Pretekle kataloge si lahko še vedno ogledaš med letaki, njihovih cen pa ne prikazujem kot aktualnih."
+  );
+}
+
+/** A named product whose offer is no longer current ("Ponudba je potekla"), else null. Never quotes its price. */
+function expiredProductLine(text: string, now: Date = new Date()): string | null {
+  const hit = searchProducts(text, { list: allProducts, limit: 1 })[0];
+  if (!hit || isOfferCurrent(hit.offer, now)) return null;
+  const w = offerWindow(hit.offer);
+  if (!w || w.to >= referenceDate(now)) return null;
+  return `Ponudba je potekla ${formatDate(w.to)}: za ${displayName(hit.product)} (${hit.product.packSize}) cene ne prikazujem kot aktualne.`;
+}
+
+function noActiveOffersDraft(d: DetectedIntent): Draft {
+  const expired = d.intent === "save" || d.intent === "remove" ? null : expiredProductLine(d.text);
+  const template = expired ? `${expired} ${noActiveOffersText()}` : noActiveOffersText();
+  return { ...noModelDraft(template, []), kind: "no_active_offers" };
+}
+
+function simpleDraft(template: string, choices = starterPrompts(), allowModel = true): Draft {
   return {
     template,
     blocks: choices.length ? [{ type: "choices", options: choices }] : [],
@@ -686,6 +778,9 @@ export function buildDeterministicReply(req: ChatRequest, deps: ResponderDeps = 
   const ctx: PlaceholderContext = { spPlus: req.spPlus, budgetCents: null, servings: null };
   const special = catalogScopedDraft(d);
   if (special) draft = special;
+  // Real date past (or before) every offer: offer questions get the honest "no current offers" answer, never an
+  // expired price presented as current. Small talk, help, store features and removing saved items still work.
+  else if (OFFER_INTENTS.has(d.intent) && !hasCurrentOffers()) draft = noActiveOffersDraft(d);
   else switch (d.intent) {
     // Small talk: no numbers, no products, no dates – a live model may rephrase these within the guardrails.
     case "greeting":
@@ -702,11 +797,25 @@ export function buildDeterministicReply(req: ChatRequest, deps: ResponderDeps = 
       break;
     case "help": {
       // Kept exact (no model) so the capability list is always accurate.
-      const examples = /\bvprasa/.test(d.folded) ? `\nNa primer: »Koliko stane ${HELP_EXAMPLE_PRODUCT}?«, »Kaj je najbolj znižano?« ali »Kaj lahko skuham za večerjo?«` : "";
+      const example = helpExampleProduct();
+      const examples = /\bvprasa/.test(d.folded) && example ? `\nNa primer: »Koliko stane ${example}?«, »Kaj je najbolj znižano?« ali »Kaj lahko skuham za večerjo?«` : "";
+      const stores = isDemoFeatureEnabled("stores");
+      const storeMap = isDemoFeatureEnabled("storeMap");
+      const location =
+        stores && storeMap
+          ? " Pomagam ti lahko tudi poiskati najbližji SPAR ali izdelek v trgovini."
+          : stores
+            ? " Pomagam ti lahko tudi poiskati najbližji SPAR."
+            : storeMap
+              ? " Pomagam ti lahko tudi poiskati izdelek v trgovini."
+              : "";
+      const noneActive = hasCurrentOffers() ? "" : `\n${noActiveOffersText()}`;
       draft = simpleDraft(
-        "Pomagam ti raziskovati aktualne SPAR kataloge – preverim cene in akcije, poiščem izdelke, predlagam jedi in izdelke glede na tvoj proračun, dodajam izdelke v Moj katalog in ti pokažem, kje jih najdeš v letaku. Pomagam ti lahko tudi poiskati najbližji SPAR ali izdelek v trgovini." +
-          examples,
-        SUGGESTION_CHOICES,
+        "Pomagam ti raziskovati aktualne SPAR kataloge – preverim cene in akcije, poiščem izdelke, predlagam jedi in izdelke glede na tvoj proračun, dodajam izdelke v Moj katalog in ti pokažem, kje jih najdeš v letaku." +
+          location +
+          examples +
+          noneActive,
+        starterPrompts(),
         false,
       );
       break;
