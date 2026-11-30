@@ -1,0 +1,434 @@
+/**
+ * C1/C4 — the V2 tool loop. The model decides (which tools, what to say); tools own facts; the stream gate releases
+ * text one validated sentence behind the model. Limits: maxIterations model calls, maxToolCalls tool calls and a
+ * wall-clock deadline per turn. On a validator violation the model stream is aborted and exactly one tool-free repair
+ * call is made; if that fails too, the engine answers from a template ("rejected").
+ *
+ * The orchestrator never decides the fallback text itself — it reports *why* the live path ended (outcome) and the
+ * engine renders the deterministic answer from its prefetch.
+ */
+import type Anthropic from "@anthropic-ai/sdk";
+import type { ChatAction, MessageBlock } from "@/lib/types";
+import type { V2Budget, V2Effort } from "./config";
+import type { EngineEvent, ToolContext, ToolDefinition, ToolName, ToolResult } from "./contracts";
+import type { FallbackReason } from "./fallback";
+import type { TurnLedger } from "./ledger";
+import { buildRepairInstruction } from "./prompt";
+import { StreamGate, type GateResult } from "./stream";
+import { countUnions, STRICT_UNION_BUDGET, strictSchemaProblems } from "./tools/schema";
+
+// ---------------------------------------------------------------- model client (the SDK, or a fake in tests)
+
+export type ModelStream = AsyncIterable<Anthropic.RawMessageStreamEvent> & {
+  finalMessage(): Promise<Anthropic.Message>;
+  abort(): void;
+};
+
+/** The subset of the Anthropic SDK the orchestrator uses (`new Anthropic().messages.stream`). */
+export type ModelClient = {
+  messages: { stream(params: Anthropic.MessageStreamParams, options?: { signal?: AbortSignal }): ModelStream };
+};
+
+// ---------------------------------------------------------------- inputs / outputs
+
+export type OrchestratorInput = {
+  client: ModelClient;
+  model: string;
+  effort?: V2Effort;
+  budget: V2Budget;
+  tools: ToolDefinition[];
+  toolCtx: ToolContext;
+  ledger: TurnLedger;
+  system: Anthropic.TextBlockParam[];
+  messages: Anthropic.MessageParam[];
+  /** Turn start (ms, same clock as `now`). */
+  startedAt: number;
+  now?: () => number;
+};
+
+export type LoopUsage = { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; iterations: number; toolCalls: number };
+
+export type OrchestratorOutcome = {
+  /** live = the model answered (possibly after a repair); otherwise the engine must degrade with `reason`. */
+  status: "live" | "fallback";
+  reason?: FallbackReason;
+  /** Everything released to the client (text without directives). */
+  released: string;
+  blocks: MessageBlock[];
+  actions: ChatAction[];
+  shown: { productId: string; offerId: string }[];
+  usage: LoopUsage;
+  /** Diagnostics (evals / logs): stop reasons, repair, refusal, truncation, dropped directives. */
+  trace: { stopReasons: string[]; repaired: boolean; refusal: boolean; truncated: boolean; dropped: string[]; violations: string[]; toolErrors: string[] };
+  /** search_products queries the model ran, with the result ids in rank order (the engine pages "pokaži še druge"). */
+  searches: { query: string; offset: number; productIds: string[] }[];
+  /** Lines of every successful price_basket call (the engine keeps the last as the session basket). */
+  baskets: { productId: string; packs: number }[][];
+};
+
+/** {product_id, packs} lines of a price_basket result (defensive: the data shape is the tool's). */
+export function basketLines(data: unknown): { productId: string; packs: number }[] {
+  const lines = (data as { lines?: unknown } | null)?.lines;
+  if (!Array.isArray(lines)) return [];
+  const out: { productId: string; packs: number }[] = [];
+  for (const l of lines) {
+    const x = l as { product_id?: unknown; packs?: unknown };
+    if (typeof x.product_id === "string" && typeof x.packs === "number" && x.packs > 0) out.push({ productId: x.product_id, packs: x.packs });
+  }
+  return out;
+}
+
+export const REFUSAL_TEXT = "Pri tem ti žal ne morem pomagati. Z veseljem pa ti pomagam z izdelki, cenami in akcijami iz katalogov SPAR.";
+
+class DeadlineError extends Error {
+  constructor() {
+    super("deadline");
+  }
+}
+
+// ---------------------------------------------------------------- helpers
+
+/** API limit: strict tools together may declare at most this many union-typed (nullable / anyOf) parameters. */
+export const STRICT_UNION_LIMIT = STRICT_UNION_BUDGET;
+
+/**
+ * Strict tool use is enabled per tool in list order (catalog tools first) while the running union count stays within
+ * STRICT_UNION_LIMIT; later tools go non-strict. Every tool still validates its own input (zod), so non-strict only
+ * loses grammar-constrained sampling, not safety.
+ */
+export function toApiTools(tools: ToolDefinition[]): Anthropic.Tool[] {
+  let unions = 0;
+  return tools.map((t) => {
+    const input_schema = toApiSchema(t.inputSchema) as Anthropic.Tool.InputSchema;
+    const n = countUnions(input_schema);
+    // Strict only when the schema is strict-compatible (catalog tools: 0 unions) and the shared union budget lasts.
+    const strict = strictSchemaProblems(input_schema).length === 0 && unions + n <= STRICT_UNION_LIMIT;
+    if (strict) unions += n;
+    return { name: t.name, description: t.description, input_schema, strict };
+  });
+}
+
+export { countUnions };
+
+/**
+ * The API rejects `{type: ["string","null"], enum: [...]}` ("Enum value does not match declared type") but accepts
+ * the equivalent `anyOf: [{type:"string", enum}, {type:"null"}]`. Rewrites every such node, recursively; everything
+ * else is copied unchanged.
+ */
+export function toApiSchema(schema: unknown): unknown {
+  if (Array.isArray(schema)) return schema.map(toApiSchema);
+  if (!schema || typeof schema !== "object") return schema;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(schema)) out[k] = k === "enum" ? v : toApiSchema(v);
+  const { type, enum: values, description, ...rest } = out;
+  if (Array.isArray(type) && type.includes("null") && Array.isArray(values)) {
+    const nonNull = type.filter((x) => x !== "null");
+    const inner = { ...rest, type: nonNull.length === 1 ? nonNull[0] : nonNull, enum: values.filter((x) => x !== null) };
+    return { ...(description !== undefined ? { description } : {}), anyOf: [inner, { type: "null" }] };
+  }
+  return out;
+}
+
+/** Copy of the messages with one extra cache breakpoint on the last block of the last message (loop iterations). */
+function withLoopBreakpoint(messages: Anthropic.MessageParam[]): Anthropic.MessageParam[] {
+  if (!messages.length) return messages;
+  const out = messages.slice();
+  const last = out[out.length - 1];
+  if (typeof last.content === "string") {
+    out[out.length - 1] = { ...last, content: [{ type: "text", text: last.content, cache_control: { type: "ephemeral" } }] };
+    return out;
+  }
+  const content = last.content.slice();
+  const i = content.length - 1;
+  const b = content[i];
+  if (b && (b.type === "text" || b.type === "tool_result")) content[i] = { ...b, cache_control: { type: "ephemeral" } } as typeof b;
+  out[out.length - 1] = { ...last, content };
+  return out;
+}
+
+/** Dates (YYYY-MM-DD) anywhere in a tool error hint — e.g. next_catalog.valid_from — become ledger facts. */
+function hintDates(hint: unknown, out: string[] = [], depth = 0): string[] {
+  if (depth > 4 || hint === null || hint === undefined) return out;
+  if (typeof hint === "string") {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(hint)) out.push(hint);
+  } else if (Array.isArray(hint)) {
+    for (const v of hint.slice(0, 20)) hintDates(v, out, depth + 1);
+  } else if (typeof hint === "object") {
+    for (const v of Object.values(hint as Record<string, unknown>)) hintDates(v, out, depth + 1);
+  }
+  return out;
+}
+
+/** What the model sees for a tool result: the data, not the ledger facts (those stay server-side). */
+function toolResultContent(r: ToolResult<unknown>): string {
+  const body = r.ok ? { ok: true, as_of: r.asOf, data: r.data } : { ok: false, as_of: r.asOf, code: r.code, message: r.message, hint: r.hint ?? null };
+  return JSON.stringify(body);
+}
+
+async function withTimeout<T>(p: Promise<T>, ms: number, onTimeout: () => T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const t = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(onTimeout()), ms);
+  });
+  try {
+    return await Promise.race([p, t]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+// ---------------------------------------------------------------- the loop
+
+type CallResult = { message: Anthropic.Message | null; violation?: GateResult["violation"]; aborted: boolean };
+
+export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator<EngineEvent, OrchestratorOutcome> {
+  const now = input.now ?? Date.now;
+  const { budget, ledger } = input;
+  const usage: LoopUsage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, iterations: 0, toolCalls: 0 };
+  const trace: OrchestratorOutcome["trace"] = { stopReasons: [], repaired: false, refusal: false, truncated: false, dropped: [], violations: [], toolErrors: [] };
+  const searches: OrchestratorOutcome["searches"] = [];
+  const baskets: OrchestratorOutcome["baskets"] = [];
+  const gates: StreamGate[] = [];
+  const toolsByName = new Map(input.tools.map((t) => [t.name as string, t]));
+  const apiTools = toApiTools(input.tools);
+  const messages = input.messages.slice();
+
+  const released = () => gates.map((g) => g.released).join("");
+  const outcome = (status: "live" | "fallback", reason?: FallbackReason): OrchestratorOutcome => {
+    for (const g of gates) trace.dropped.push(...g.dropped);
+    return {
+      status,
+      reason,
+      released: released(),
+      blocks: gates.flatMap((g) => g.blocks),
+      actions: gates.flatMap((g) => g.actions),
+      shown: gates.flatMap((g) => g.shown).filter((s, i, a) => a.findIndex((x) => x.productId === s.productId) === i),
+      usage,
+      trace,
+      searches,
+      baskets,
+    };
+  };
+  const remainingMs = () => input.startedAt + budget.deadlineMs - now();
+
+  /** Translate gate output into engine events. */
+  function* emit(r: GateResult): Generator<EngineEvent> {
+    for (const o of r.out) {
+      if (o.type === "text") yield { type: "text_delta", text: o.text };
+      else if (o.type === "block") yield { type: "block", block: o.block };
+      else yield { type: "action", action: o.action };
+    }
+  }
+
+  /**
+   * One streamed model call through `gate`. Stops (aborts the HTTP stream) on the first violating sentence.
+   * Usage is read from the stream events so an aborted call is still accounted for.
+   */
+  async function* call(params: Anthropic.MessageStreamParams, gate: StreamGate): AsyncGenerator<EngineEvent, CallResult> {
+    const ms = remainingMs();
+    if (ms <= 0) throw new DeadlineError();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ms);
+    const stream = input.client.messages.stream(params, { signal: controller.signal });
+    let start: Anthropic.Usage | null = null;
+    let out = 0;
+    let inputDelta: number | null = null;
+    let cacheReadDelta: number | null = null;
+    let cacheWriteDelta: number | null = null;
+    let textBlocks = 0;
+    let violation: GateResult["violation"];
+    const account = () => {
+      usage.inputTokens += inputDelta ?? start?.input_tokens ?? 0;
+      usage.cacheReadTokens += cacheReadDelta ?? start?.cache_read_input_tokens ?? 0;
+      usage.cacheWriteTokens += cacheWriteDelta ?? start?.cache_creation_input_tokens ?? 0;
+      usage.outputTokens += out;
+    };
+    try {
+      for await (const ev of stream) {
+        if (ev.type === "message_start") {
+          start = ev.message.usage;
+          out = ev.message.usage.output_tokens ?? 0;
+        } else if (ev.type === "message_delta") {
+          out = Math.max(out, ev.usage.output_tokens ?? 0);
+          if (ev.usage.input_tokens != null) inputDelta = ev.usage.input_tokens;
+          if (ev.usage.cache_read_input_tokens != null) cacheReadDelta = ev.usage.cache_read_input_tokens;
+          if (ev.usage.cache_creation_input_tokens != null) cacheWriteDelta = ev.usage.cache_creation_input_tokens;
+        } else if (ev.type === "content_block_start" && ev.content_block.type === "text") {
+          // Separate consecutive text blocks (e.g. text before and after a tool call) by a paragraph break.
+          if (textBlocks++ > 0 || released()) {
+            const r = gate.push("\n\n");
+            yield* emit(r);
+          }
+        } else if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") {
+          const r = gate.push(ev.delta.text);
+          yield* emit(r);
+          if (r.violation) {
+            violation = r.violation;
+            break;
+          }
+        } else if (ev.type === "content_block_stop") {
+          const r = gate.end();
+          yield* emit(r);
+          if (r.violation) {
+            violation = r.violation;
+            break;
+          }
+        }
+      }
+      if (violation) {
+        stream.abort();
+        account();
+        return { message: null, violation, aborted: true };
+      }
+      const message = await stream.finalMessage();
+      const r = gate.end();
+      yield* emit(r);
+      account();
+      if (r.violation) return { message, violation: r.violation, aborted: false };
+      return { message, aborted: false };
+    } catch (e) {
+      account();
+      if (controller.signal.aborted) throw new DeadlineError();
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  const baseParams = (iteration: number, toolChoice: Anthropic.ToolChoice, maxTokens: number): Anthropic.MessageStreamParams => {
+    const p: Anthropic.MessageStreamParams = {
+      model: input.model,
+      max_tokens: maxTokens,
+      system: input.system,
+      tools: apiTools,
+      tool_choice: toolChoice,
+      messages: iteration > 0 ? withLoopBreakpoint(messages) : messages,
+    };
+    if (input.effort) (p as Anthropic.MessageStreamParams & { output_config?: Anthropic.OutputConfig }).output_config = { effort: input.effort };
+    return p;
+  };
+
+  /** The single repair call: tool-free continuation with the ledger digest. */
+  async function* repair(violation: NonNullable<GateResult["violation"]>): AsyncGenerator<EngineEvent, boolean> {
+    trace.repaired = true;
+    const instruction = buildRepairInstruction(
+      ledger.digest(),
+      released(),
+      violation.sentence,
+      violation.violations.map((v) => `${v.raw}: ${v.reason}`),
+      ledger.allowedValues(),
+    );
+    const last = messages[messages.length - 1];
+    const repaired: Anthropic.MessageParam[] = messages.slice(0, -1);
+    const lastContent: Anthropic.ContentBlockParam[] = typeof last.content === "string" ? [{ type: "text", text: last.content }] : last.content.slice();
+    lastContent.push({ type: "text", text: instruction });
+    repaired.push({ role: last.role, content: lastContent });
+    const params = baseParams(0, { type: "none" }, budget.repairMaxTokens);
+    params.messages = repaired;
+    const gate = new StreamGate(ledger);
+    gates.push(gate);
+    const r = yield* call(params, gate);
+    if (r.message) trace.stopReasons.push(`repair:${r.message.stop_reason ?? "?"}`);
+    if (r.violation) {
+      trace.violations.push(...r.violation.violations.map((v) => `repair ${v.raw} (${v.reason})`));
+      return false;
+    }
+    return true;
+  }
+
+  try {
+    let gate = new StreamGate(ledger);
+    gates.push(gate);
+    for (let iteration = 0; iteration < budget.maxIterations; iteration++) {
+      const lastIteration = iteration === budget.maxIterations - 1 || usage.toolCalls >= budget.maxToolCalls;
+      usage.iterations++;
+      const r = yield* call(baseParams(iteration, lastIteration ? { type: "none" } : { type: "auto" }, budget.maxTokens), gate);
+
+      if (r.violation) {
+        trace.violations.push(...r.violation.violations.map((v) => `${v.raw} (${v.reason})`));
+        const ok = yield* repair(r.violation);
+        return ok ? outcome("live") : outcome("fallback", "rejected");
+      }
+      const msg = r.message!;
+      const stop = msg.stop_reason ?? "end_turn";
+      trace.stopReasons.push(stop);
+
+      if (stop === "refusal") {
+        trace.refusal = true;
+        if (!released().trim()) {
+          gate = new StreamGate(ledger);
+          gates.push(gate);
+          yield* emit(gate.push(REFUSAL_TEXT));
+          yield* emit(gate.end());
+        }
+        return outcome("live");
+      }
+
+      if (stop === "max_tokens" || stop === "model_context_window_exceeded") {
+        trace.truncated = true;
+        // The released part is valid; an empty answer degrades to the deterministic path.
+        return released().trim() || gates.some((g) => g.blocks.length) ? outcome("live") : outcome("fallback", "unavailable");
+      }
+
+      if (stop === "pause_turn") {
+        messages.push({ role: "assistant", content: msg.content as Anthropic.ContentBlockParam[] });
+        continue;
+      }
+
+      if (stop !== "tool_use") return outcome("live"); // end_turn / stop_sequence
+
+      // ---- tool calls
+      const uses = msg.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
+      messages.push({ role: "assistant", content: msg.content as Anthropic.ContentBlockParam[] });
+      const allowance = Math.max(0, budget.maxToolCalls - usage.toolCalls);
+      const results = await Promise.all(
+        uses.map(async (u, i): Promise<{ use: Anthropic.ToolUseBlock; result: ToolResult<unknown>; ms: number; ran: boolean }> => {
+          const t0 = now();
+          if (i >= allowance) {
+            return { use: u, ran: false, ms: 0, result: { ok: false, asOf: input.toolCtx.asOf, code: "conflict", message: "Omejitev klicev orodij v tej potezi je dosežena; odgovori s tem, kar že imaš." } };
+          }
+          const tool = toolsByName.get(u.name);
+          if (!tool) return { use: u, ran: true, ms: 0, result: { ok: false, asOf: input.toolCtx.asOf, code: "invalid_input", message: `Neznano orodje ${u.name}.` } };
+          const parsed = tool.parse(u.input);
+          if (!parsed.ok) return { use: u, ran: true, ms: now() - t0, result: { ok: false, asOf: input.toolCtx.asOf, code: "invalid_input", message: parsed.message } };
+          const timeout = Math.max(1, Math.min(budget.toolTimeoutMs, remainingMs()));
+          const result = await withTimeout<ToolResult<unknown>>(
+            Promise.resolve()
+              .then(() => tool.run(parsed.value, input.toolCtx))
+              .catch((e: unknown) => ({ ok: false as const, asOf: input.toolCtx.asOf, code: "unavailable" as const, message: e instanceof Error ? e.message : "Napaka orodja." })),
+            timeout,
+            () => ({ ok: false, asOf: input.toolCtx.asOf, code: "timeout", message: "Orodje se ni odzvalo pravočasno." }),
+          );
+          if (u.name === "search_products" && result.ok && parsed.value && typeof parsed.value === "object") {
+            const v = parsed.value as { query?: unknown; offset?: unknown };
+            if (typeof v.query === "string") searches.push({ query: v.query, offset: typeof v.offset === "number" ? v.offset : 0, productIds: result.productIds });
+          }
+          if (u.name === "price_basket" && result.ok) {
+            const lines = basketLines(result.data);
+            if (lines.length) baskets.push(lines);
+          }
+          return { use: u, ran: true, ms: now() - t0, result };
+        }),
+      );
+      const toolResults: Anthropic.ToolResultBlockParam[] = [];
+      for (const { use, result, ms, ran } of results) {
+        if (ran) usage.toolCalls++;
+        if (result.ok) ledger.addResult(result);
+        else {
+          trace.toolErrors.push(`${use.name}:${result.code}`);
+          const dates = hintDates(result.hint);
+          if (dates.length) ledger.addFacts(dates.map((iso, i) => ({ kind: "date" as const, ref: `hint.${use.name}.${i}`, iso, label: "valid_from" as const })));
+        }
+        if (ran) yield { type: "tool", name: use.name as ToolName, ok: result.ok, ms };
+        toolResults.push({ type: "tool_result", tool_use_id: use.id, content: toolResultContent(result), ...(result.ok ? {} : { is_error: true }) });
+      }
+      messages.push({ role: "user", content: toolResults });
+    }
+    // Ran out of iterations while the model still wanted tools.
+    return released().trim() || gates.some((g) => g.blocks.length) ? outcome("live") : outcome("fallback", "timeout");
+  } catch (e) {
+    if (e instanceof DeadlineError) return outcome("fallback", "timeout");
+    trace.toolErrors.push(`model:${e instanceof Error ? e.name : "error"}`);
+    return outcome("fallback", "unavailable");
+  }
+}

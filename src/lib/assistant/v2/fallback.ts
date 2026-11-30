@@ -1,0 +1,201 @@
+/**
+ * C4 — degraded mode. When the model is not configured, unavailable, over quota, out of time or its answer failed
+ * validation twice, the turn is answered deterministically from the prefetch result (a real tool result), with the
+ * same "Omejen način" notices as V1. Nothing here is invented: every number comes from a tool result / the clock.
+ */
+import { formatDate, formatPrice } from "@/lib/catalog";
+import type { ChatAction, MessageBlock } from "@/lib/types";
+import type { ToolResult } from "./contracts";
+
+export type FallbackReason = "not_configured" | "unavailable" | "rejected" | "quota" | "timeout";
+
+/** Same wording as the V1 route (src/app/api/chat/route.ts) so both engines read alike. */
+export const FALLBACK_NOTICE: Record<FallbackReason, string> = {
+  not_configured: "Jezikovni model ni nastavljen, zato odgovarjam v omejenem načinu.",
+  unavailable: "Jezikovni model trenutno ni na voljo, zato odgovarjam v omejenem načinu.",
+  rejected: "Odgovor jezikovnega modela ni prestal preverjanja, zato odgovarjam v omejenem načinu.",
+  quota: "Dosežena je omejitev pogovorov z jezikovnim modelom, zato odgovarjam v omejenem načinu.",
+  timeout: "Jezikovni model se ni odzval pravočasno, zato odgovarjam v omejenem načinu.",
+};
+
+/** A product the answer is about (referent for "tisti prvi", "2 kosa"), with or without a card. */
+export type Shown = { productId: string; offerId: string };
+/** A deterministic answer the engine composed from this turn's tool results (meal, basket totals, refusals, expiry). */
+export type Composed = { text: string; blocks: MessageBlock[]; shown: Shown[] };
+
+export type FallbackAnswer = {
+  text: string;
+  blocks: MessageBlock[];
+  contextProductIds: string[];
+  notice: string;
+  actions?: ChatAction[];
+  /** Referents of the answer when they differ from the cards (an expired offer: no card, still "ta akcija"). */
+  referents?: Shown[];
+};
+
+/** What the deterministic follow-up reading (state.ts interpretFollowUp) resolved for this turn. */
+export type FallbackFollowUp = {
+  /** "Shrani tisti prvi" but no product is shown/in focus: ask which one instead of searching the literal words. */
+  unresolvedReferent?: boolean;
+  /** A client action on a resolved product ("shrani ga", "odstrani drugega", "pokaži ga v letaku"). */
+  action?: { type: ChatAction["type"]; productId: string; offerId: string; name: string };
+};
+
+export type FallbackInput = {
+  reason: FallbackReason;
+  asOf: string;
+  /** The deterministic prefetch of this turn (null = nothing was looked up, e.g. a greeting). */
+  prefetch: ToolResult<unknown> | null;
+  /** True when the prefetch had to include expired offers because nothing is valid on asOf. */
+  expiredOnly?: boolean;
+  /** Next catalog known to the engine (used when the tool hint carries none). */
+  nextCatalog?: { title: string; validFrom: string; validTo: string } | null;
+  followUp?: FallbackFollowUp;
+  /** Answer composed by the engine from this turn's tool results; used as is. */
+  composed?: Composed | null;
+};
+
+export const UNRESOLVED_REFERENT_TEXT = "Ne vem točno, kateri izdelek misliš. Napiši ime izdelka ali ga izberi med prikazanimi.";
+
+const ACTION_TEXT: Record<ChatAction["type"], (name: string) => string> = {
+  save: (n) => `Izdelek ${n} sem dodal med shranjene izdelke.`,
+  remove: (n) => `Izdelek ${n} sem odstranil iz shranjenih izdelkov.`,
+  open_leaflet: (n) => `Odpiram letak z izdelkom ${n}.`,
+};
+
+const MAX_CARDS = 5;
+
+type Hint = { next_catalog?: { title?: unknown; valid_from?: unknown; valid_to?: unknown } | null };
+
+function nextFrom(input: FallbackInput): { title: string; validFrom: string; validTo: string } | null {
+  const p = input.prefetch;
+  if (p && !p.ok && p.hint && typeof p.hint === "object") {
+    const n = (p.hint as Hint).next_catalog;
+    if (n && typeof n.title === "string" && typeof n.valid_from === "string" && typeof n.valid_to === "string") {
+      return { title: n.title, validFrom: n.valid_from, validTo: n.valid_to };
+    }
+  }
+  return input.nextCatalog ?? null;
+}
+
+const MONTHS_GEN = ["januarja", "februarja", "marca", "aprila", "maja", "junija", "julija", "avgusta", "septembra", "oktobra", "novembra", "decembra"];
+
+/** "2026-11-03" → "3. novembra 2026" (dates without a card are written out, never as a bare numeric date). */
+export function longDate(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  if (!m) return formatDate(iso);
+  return `${Number(m[3])}. ${MONTHS_GEN[Number(m[2]) - 1] ?? ""} ${m[1]}`;
+}
+
+export function nextCatalogText(next: { title: string; validFrom: string; validTo: string } | null): string {
+  return next ? `Naslednji katalog, ${next.title}, velja od ${longDate(next.validFrom)} do ${longDate(next.validTo)}.` : "";
+}
+
+function nothingActiveText(asOf: string, next: { title: string; validFrom: string; validTo: string } | null): string {
+  const head = `Na današnji dan (${longDate(asOf)}) ne velja nobena ponudba iz katalogov – vse so že potekle.`;
+  return next ? `${head} ${nextCatalogText(next)}` : head;
+}
+
+/** "Ponudba za X je potekla – veljala je do D." (+ the next catalog, + an offer to look for an alternative). No card. */
+export function expiredText(name: string, validTo: string, next: { title: string; validFrom: string; validTo: string } | null): string {
+  // Without the pack spec ("3,5 % m. m.", "1 l"): with no card beside it, a bare number reads like a price or a date.
+  const plain = name.replace(/\s+\d.*$/, "").trim() || name;
+  const parts = [`Ponudba za ${plain} je potekla – veljala je do ${longDate(validTo)}.`];
+  if (next) parts.push(nextCatalogText(next));
+  parts.push("Če želiš, poiščem podoben izdelek, ki je v akciji zdaj.");
+  return parts.join(" ");
+}
+
+/** Search terms the tool reported as matching nothing (dropped_terms with reason no_match). */
+function noMatchTerms(data: unknown): string[] {
+  const d = (data as { dropped_terms?: { term?: unknown; reason?: unknown }[] } | null)?.dropped_terms;
+  return Array.isArray(d) ? d.filter((x) => x?.reason === "no_match" && typeof x.term === "string").map((x) => x.term as string) : [];
+}
+
+/** Cheapest price among the shown offers of a search-like result (for a one-line summary), if the data has it. */
+function firstPrice(data: unknown): number | null {
+  const results = (data as { results?: { offer?: { price_cents?: unknown } }[] } | null)?.results;
+  const c = Array.isArray(results) ? results[0]?.offer?.price_cents : undefined;
+  return typeof c === "number" ? c : null;
+}
+
+export function buildFallback(input: FallbackInput): FallbackAnswer {
+  const notice = FALLBACK_NOTICE[input.reason];
+  const p = input.prefetch;
+  const next = nextFrom(input);
+  const fu = input.followUp;
+
+  if (fu?.action) {
+    const a = fu.action;
+    return {
+      text: ACTION_TEXT[a.type](a.name),
+      blocks: a.offerId ? [{ type: "products", offerIds: [a.offerId], layout: "card" }] : [],
+      contextProductIds: [a.productId],
+      notice,
+      actions: [{ type: a.type, productId: a.productId }],
+    };
+  }
+  if (fu?.unresolvedReferent) return { text: UNRESOLVED_REFERENT_TEXT, blocks: [], contextProductIds: [], notice };
+  if (input.composed) {
+    const c = input.composed;
+    return { text: c.text, blocks: c.blocks, contextProductIds: c.shown.map((x) => x.productId), notice, referents: c.shown };
+  }
+
+  if (!p) {
+    return {
+      text: "Pomagam ti lahko z izdelki, cenami in akcijami iz katalogov SPAR. Napiši, kaj iščeš, na primer »mleko« ali »kava v akciji«.",
+      blocks: [],
+      contextProductIds: [],
+      notice,
+    };
+  }
+
+  if (!p.ok) {
+    if (p.code === "unavailable") return { text: nothingActiveText(input.asOf, next), blocks: [], contextProductIds: [], notice };
+    if (p.code === "not_found") {
+      return { text: "Za to v katalogih nisem našel ustreznega izdelka. Poskusi z drugim izrazom ali bolj splošnim imenom izdelka.", blocks: [], contextProductIds: [], notice };
+    }
+    return { text: "Tega trenutno ne morem preveriti. Poskusi znova čez trenutek.", blocks: [], contextProductIds: [], notice };
+  }
+
+  // Cards only for result rows: a find_alternatives reference is the ceiling being undercut, never an answer card.
+  const refOffer = (p.data as { reference?: { offer?: { offer_id?: string } | null } } | null)?.reference?.offer?.offer_id;
+  const refProduct = (p.data as { reference?: { product_id?: string } } | null)?.reference?.product_id;
+  const offerIds = p.offerIds.filter((o) => o !== refOffer).slice(0, MAX_CARDS);
+  if (!offerIds.length) {
+    // search_products answers "nothing relevant" with ok + results: [] and the words that matched nothing.
+    const terms = noMatchTerms(p.data);
+    const what = terms.length ? `»${terms.join(" ")}«` : "Tega izdelka";
+    return { text: `${what} ni na voljo v trenutnih katalogih – nisem našel ustrezne ponudbe. Poskusi z drugim izrazom ali bolj splošnim imenom izdelka.`, blocks: [], contextProductIds: [], notice };
+  }
+  if (input.expiredOnly) {
+    // Expired offers never get a card: say that the offer ended (with its date) and point to the next catalog.
+    const row = (p.data as { results?: { product_id?: string; name?: string; offer?: { offer_id?: string; valid_to?: string } }[] } | null)?.results?.[0];
+    if (row?.name && row.offer?.valid_to && row.product_id && row.offer.offer_id) {
+      const ref = { productId: row.product_id, offerId: row.offer.offer_id };
+      return { text: expiredText(row.name, row.offer.valid_to, next), blocks: [], contextProductIds: [ref.productId], notice, referents: [ref] };
+    }
+    return { text: nothingActiveText(input.asOf, next), blocks: [], contextProductIds: [], notice };
+  }
+  const parts: string[] = [];
+  const terms = noMatchTerms(p.data).filter((t) => /[a-zčšž]{3}/i.test(t));
+  if (terms.length) {
+    // Most of what was asked matched nothing: say so and show no unrelated cards; otherwise show the closest hits.
+    const asked = String((p.data as { query?: unknown } | null)?.query ?? "").split(/[^a-zA-ZčšžČŠŽ]+/).filter((w) => w.length >= 3).length;
+    const missed = terms.join(" ").split(/\s+/).length;
+    if (missed * 2 >= asked) {
+      return { text: `»${terms.join(" ")}« ni na voljo v trenutnih katalogih – nisem našel ponudbe. Poskusi z drugim izrazom ali bolj splošnim imenom izdelka.`, blocks: [], contextProductIds: [], notice };
+    }
+    parts.push(`Za »${terms.join(" ")}« v trenutnih katalogih nisem našel ponudbe; najbližje, kar je v akciji:`);
+  }
+  else {
+    const price = firstPrice(p.data);
+    parts.push(price !== null ? `To sem našel v katalogih; prvi zadetek stane ${formatPrice(price)}.` : "To sem našel v katalogih.");
+  }
+  return {
+    text: parts.join(" "),
+    blocks: [{ type: "products", offerIds, layout: offerIds.length === 1 ? "card" : "list" }],
+    contextProductIds: p.productIds.filter((id) => id !== refProduct).slice(0, MAX_CARDS),
+    notice,
+  };
+}

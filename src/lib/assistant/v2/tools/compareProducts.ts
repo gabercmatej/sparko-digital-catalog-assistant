@@ -1,0 +1,109 @@
+import { z } from "zod";
+import type { LedgerFact, ToolContext } from "@/lib/assistant/v2/contracts";
+import type { CatalogRepository, OfferView } from "@/lib/catalog/repository";
+import { packPrice, unitPrice } from "@/lib/pricing";
+import { defineTool, err, offerDto, offerFacts, ok, pickOffer, productDto, upcomingHint, type OfferDto, type ProductDto } from "./common";
+import { s } from "./schema";
+
+const zod = z.strictObject({
+  product_ids: z
+    .array(z.string().trim().min(1).max(200))
+    .min(2)
+    .max(6)
+    .refine((ids) => new Set(ids).size === ids.length, "product_ids must be unique"),
+});
+
+const inputSchema = s.object({
+  product_ids: s.array(s.string("Catalog product id."), "2-6 distinct product ids from previous tool results."),
+});
+
+type Row = ProductDto & { offer: OfferDto | null; pack_price_cents: number | null; unavailable_reason: string | null };
+type Pick = { product_id: string; offer_id: string; cents: number; per: "kg" | "l" | "pack" } | null;
+
+export type CompareData = {
+  products: Row[];
+  /** Lowest price per kg / l among products with the same unit dimension as the majority; null when < 2 comparable. */
+  cheapest_by_unit: Pick;
+  cheapest_by_pack: Pick;
+  /** Products not comparable by unit price (piece goods, other dimension, weight unknown). */
+  not_unit_comparable: string[];
+};
+
+async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogRepository) {
+  const products = [];
+  for (const id of input.product_ids) {
+    const p = await repo.getProduct(id);
+    if (!p) return err(ctx, "not_found", `Unknown product_id "${id}".`);
+    products.push(p);
+  }
+  const rows: Row[] = [];
+  const views: OfferView[] = [];
+  const facts: LedgerFact[] = [];
+  for (const p of products) {
+    const v = await pickOffer(repo, p.id, ctx.asOf, false);
+    if (!v) {
+      rows.push({ ...productDto(p), offer: null, pack_price_cents: null, unavailable_reason: `no offer valid on ${ctx.asOf}` });
+      continue;
+    }
+    const dto = await offerDto(repo, v);
+    facts.push(...offerFacts(v, dto));
+    views.push(v);
+    rows.push({ ...productDto(p), offer: dto, pack_price_cents: packPrice(v.offer, v.product)?.cents ?? null, unavailable_reason: null });
+  }
+  if (views.length < 2) {
+    return err(ctx, "unavailable", `Fewer than two of the products have an offer valid on ${ctx.asOf}.`, {
+      ...(await upcomingHint(repo, ctx.asOf)),
+      priced_product_ids: views.map((v) => v.product.id),
+    });
+  }
+
+  const units = views.map((v) => ({ v, u: unitPrice(v.offer, v.product) })).filter((x) => x.u !== null);
+  const kg = units.filter((x) => x.u!.per === "kg");
+  const l = units.filter((x) => x.u!.per === "l");
+  const group = kg.length >= l.length ? kg : l;
+  let cheapestUnit: Pick = null;
+  if (group.length >= 2) {
+    const best = [...group].sort((a, b) => a.u!.cents - b.u!.cents)[0];
+    cheapestUnit = { product_id: best.v.product.id, offer_id: best.v.offer.id, cents: best.u!.cents, per: best.u!.per };
+    for (const x of group) {
+      if (x === best) continue;
+      facts.push({ kind: "total", ref: `unit_difference:${x.v.product.id}`, cents: x.u!.cents - best.u!.cents, label: "difference" });
+    }
+  }
+  const packs = views.map((v) => ({ v, pp: packPrice(v.offer, v.product) })).filter((x) => x.pp !== null);
+  let cheapestPack: Pick = null;
+  if (packs.length >= 2) {
+    const best = [...packs].sort((a, b) => a.pp!.cents - b.pp!.cents)[0];
+    cheapestPack = { product_id: best.v.product.id, offer_id: best.v.offer.id, cents: best.pp!.cents, per: "pack" };
+    for (const x of packs) {
+      if (x === best) continue;
+      facts.push({ kind: "total", ref: `pack_difference:${x.v.product.id}`, cents: x.pp!.cents - best.pp!.cents, label: "difference" });
+    }
+  }
+  const inGroup = new Set(group.length >= 2 ? group.map((x) => x.v.product.id) : []);
+  const data: CompareData = {
+    products: rows,
+    cheapest_by_unit: cheapestUnit,
+    cheapest_by_pack: cheapestPack,
+    not_unit_comparable: views.filter((v) => !inGroup.has(v.product.id)).map((v) => v.product.id),
+  };
+  return ok(
+    ctx,
+    views.map((v) => v.catalog.id),
+    data,
+    facts,
+    products.map((p) => p.id),
+    views.map((v) => v.offer.id),
+  );
+}
+
+export const compareProductsSpec = {
+  name: "compare_products" as const,
+  description:
+    "Compare 2-6 products by their current offers: pack price and price per kg / l (only products of the same unit dimension are unit-compared). Returns cheapest_by_unit, cheapest_by_pack and difference facts. not_found for unknown ids; unavailable when fewer than two have a valid offer.",
+  inputSchema,
+  zod,
+  run,
+};
+
+export const createCompareProducts = (repo?: CatalogRepository) => defineTool(compareProductsSpec, repo);

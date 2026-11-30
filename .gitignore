@@ -61,3 +61,7 @@ next-env.d.ts
 
 # python bytecode
 __pycache__/
+
+# eval raw results (selected reports are force-added)
+/evals/results/
+/evals/explore.ts

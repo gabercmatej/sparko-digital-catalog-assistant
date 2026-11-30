@@ -1,0 +1,150 @@
+/**
+ * C5 — POST /api/chat/v2 (dev-only). Kept outside route.ts so tests can inject the gates and the engine
+ * (a route file may only export Next's route fields).
+ *
+ * Gate order: flag (404 unless CHAT_V2_ENABLED=1 and NODE_ENV !== "production") → session (401) → burst (429) →
+ * 32 KB body (413) → live quota (over quota: deterministic fallback, no model call) → SSE stream of EngineEvents.
+ * Errors never expose internals; logs contain categories and usage only.
+ */
+import type { SpPlusSetting } from "@/lib/types";
+import { isV2Enabled } from "@/lib/assistant/v2/config";
+import type { ChatEngine, EngineEvent } from "@/lib/assistant/v2/contracts";
+import { createV2Engine, type V2EngineOptions } from "@/lib/assistant/v2/engine";
+import { toSse } from "@/lib/assistant/v2/stream";
+
+export const MAX_BODY_BYTES = 32 * 1024;
+const MAX_TEXT = 1000;
+const MAX_HISTORY = 24;
+const MAX_HISTORY_TEXT = 4000;
+const NO_STORE = { "Cache-Control": "no-store" };
+const ID = /^[A-Za-z0-9_-]{1,80}$/;
+
+export type V2Deps = {
+  env?: Record<string, string | undefined>;
+  /** 401 response or null (default: rejectUnauthenticated). */
+  rejectUnauthenticated: () => Promise<Response | null>;
+  /** Account id of the signed-in user (default: getSession().account.id). */
+  userId: () => Promise<string | null>;
+  burst: (ipHash: string) => { allowed: true } | { allowed: false; retryAfterSec: number };
+  liveQuota: (ipHash: string) => Promise<{ allowed: boolean }>;
+  ipHash: (headers: Headers) => string;
+  engine: (opts: Pick<V2EngineOptions, "client" | "offlineReason">) => ChatEngine;
+};
+
+type Body = {
+  conversationId: string;
+  turnId: string;
+  text: string;
+  history: { role: "user" | "assistant"; text: string }[];
+  savedProductIds: string[];
+  spPlus: boolean;
+};
+
+function json(status: number, error: string, code: string, extra: Record<string, string> = {}): Response {
+  return Response.json({ error, code }, { status, headers: { ...NO_STORE, ...extra } });
+}
+
+/** Strict body parsing. `uiEvent` (a tapped choice / button) is accepted and its label used when text is empty. */
+export function parseBody(raw: unknown): Body | null {
+  if (!raw || typeof raw !== "object") return null;
+  const b = raw as Record<string, unknown>;
+  if (typeof b.conversationId !== "string" || !ID.test(b.conversationId)) return null;
+  if (typeof b.turnId !== "string" || !ID.test(b.turnId)) return null;
+  let text = typeof b.text === "string" ? b.text : "";
+  const ui = b.uiEvent as { label?: unknown } | undefined;
+  if (!text.trim() && ui && typeof ui === "object" && typeof ui.label === "string") text = ui.label;
+  text = text.trim();
+  if (!text || text.length > MAX_TEXT) return null;
+  const history: Body["history"] = [];
+  if (b.history !== undefined) {
+    if (!Array.isArray(b.history)) return null;
+    for (const h of b.history.slice(-MAX_HISTORY)) {
+      const m = h as { role?: unknown; text?: unknown };
+      if ((m.role !== "user" && m.role !== "assistant") || typeof m.text !== "string") return null;
+      history.push({ role: m.role, text: m.text.slice(0, MAX_HISTORY_TEXT) });
+    }
+  }
+  const saved = Array.isArray(b.savedProductIds) ? b.savedProductIds.filter((x): x is string => typeof x === "string" && ID.test(x)).slice(0, 200) : [];
+  const sp = b.spPlus as SpPlusSetting | boolean | undefined;
+  return { conversationId: b.conversationId, turnId: b.turnId, text, history, savedProductIds: saved, spPlus: sp === true || sp === "yes" };
+}
+
+export async function handleV2(request: Request, deps: V2Deps): Promise<Response> {
+  if (!isV2Enabled(deps.env ?? process.env)) return new Response("Not Found", { status: 404, headers: NO_STORE });
+
+  const unauthorized = await deps.rejectUnauthenticated();
+  if (unauthorized) return unauthorized;
+
+  const ipHash = deps.ipHash(request.headers);
+  const burst = deps.burst(ipHash);
+  if (!burst.allowed) {
+    return json(429, "Prejel sem preveč vprašanj naenkrat. Počakaj nekaj sekund in poskusi znova.", "rate_limited", { "Retry-After": String(burst.retryAfterSec) });
+  }
+
+  const declared = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) return json(413, "Sporočilo je predolgo.", "bad_request");
+  let body: Body | null;
+  try {
+    const raw = await request.text();
+    if (Buffer.byteLength(raw, "utf8") > MAX_BODY_BYTES) return json(413, "Sporočilo je predolgo.", "bad_request");
+    body = parseBody(JSON.parse(raw));
+  } catch {
+    body = null;
+  }
+  if (!body) return json(400, "Sporočila nisem razumel. Poskusi znova.", "bad_request");
+
+  const userId = await deps.userId();
+  if (!userId) return json(401, "Za dostop se prijavite.", "unauthorized");
+
+  const quota = await deps.liveQuota(ipHash).catch(() => ({ allowed: false }));
+  const engine = deps.engine(quota.allowed ? {} : { client: null, offlineReason: "quota" });
+  const input = { userId, ...body };
+
+  const encoder = new TextEncoder();
+  const iterator = engine.run(input)[Symbol.asyncIterator]();
+  const stream = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { value, done } = await iterator.next();
+        if (done) {
+          controller.close();
+          return;
+        }
+        controller.enqueue(encoder.encode(toSse(value)));
+      } catch (err) {
+        console.error(`[chat-v2] server_error: ${err instanceof Error ? err.name : "unknown"}`);
+        const e: EngineEvent = { type: "error", code: "server_error", message: "Sparko trenutno ne more odgovoriti. Poskusi znova čez trenutek." };
+        controller.enqueue(encoder.encode(toSse(e)));
+        controller.close();
+      }
+    },
+    async cancel() {
+      await iterator.return?.(undefined);
+    },
+  });
+  return new Response(stream, {
+    status: 200,
+    headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store, no-transform", Connection: "keep-alive", "X-Accel-Buffering": "no" },
+  });
+}
+
+/** GET flag probe: 404 when disabled, 401 when signed out, otherwise `{ enabled: true }`. */
+export async function probeV2(deps: Pick<V2Deps, "env" | "rejectUnauthenticated">): Promise<Response> {
+  if (!isV2Enabled(deps.env ?? process.env)) return new Response("Not Found", { status: 404, headers: NO_STORE });
+  const unauthorized = await deps.rejectUnauthenticated();
+  if (unauthorized) return unauthorized;
+  return Response.json({ enabled: true }, { headers: NO_STORE });
+}
+
+/** Production wiring (lazy imports keep the auth/ratelimit modules out of unit tests that inject deps). */
+export async function defaultDeps(): Promise<V2Deps> {
+  const [{ rejectUnauthenticated, getSession }, rl] = await Promise.all([import("@/lib/auth/server"), import("@/lib/assistant/ratelimit")]);
+  return {
+    rejectUnauthenticated,
+    userId: async () => (await getSession())?.account.id ?? null,
+    burst: (h) => rl.burstLimiter.check(h),
+    liveQuota: (h) => rl.checkLiveQuota(h),
+    ipHash: (headers) => rl.hashIp(rl.clientIp(headers)),
+    engine: (opts) => createV2Engine(opts),
+  };
+}

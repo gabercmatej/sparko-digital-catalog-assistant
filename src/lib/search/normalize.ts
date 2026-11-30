@@ -1,0 +1,154 @@
+/**
+ * Search V2 text normalization: diacritic folding, tokenization, light Slovenian stemming, edit distance,
+ * stopwords and the small synonym / category lexicons. Pure and deterministic.
+ */
+
+/** Lowercase + strip diacritics (č→c, š→s, ž→z, ć→c, đ→d), hyphens and slashes become spaces. */
+export function fold(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/đ/g, "d")
+    .normalize("NFD")
+    .replace(/\p{M}+/gu, "")
+    .replace(/[-–—/_]+/g, " ");
+}
+
+/** Alphanumeric tokens of already folded text. */
+export function wordTokens(folded: string): string[] {
+  return folded.split(/[^a-z0-9]+/).filter(Boolean);
+}
+
+// Longest first; the stem keeps at least 3 characters.
+const SUFFIXES = ["ega", "emu", "ima", "ami", "ih", "im", "om", "em", "ov", "ev", "ja", "je", "ji", "jo", "a", "e", "i", "o", "u"];
+
+/** Lemma-like stem of one folded word (numbers are returned unchanged). */
+export function stem(word: string): string {
+  if (/^\d/.test(word)) return word;
+  for (const s of SUFFIXES) {
+    if (word.length - s.length >= 3 && word.endsWith(s)) return word.slice(0, -s.length);
+  }
+  return word;
+}
+
+/** Bounded edit distance (optimal string alignment: an adjacent swap counts as one edit). Returns max + 1 as soon as it exceeds max. */
+export function editDistance(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev2: number[] = [];
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let rowMin = i;
+    for (let j = 1; j <= b.length; j++) {
+      let v = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, prev2[j - 2] + 1);
+      cur.push(v);
+      if (v < rowMin) rowMin = v;
+    }
+    if (rowMin > max) return max + 1;
+    prev2 = prev;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+/** Filler words of shopping questions (folded). Never product words. */
+export const STOPWORDS = new Set([
+  "a", "ali", "bo", "bi", "bodo", "da", "do", "ce", "h", "k", "s", "z", "v", "o", "na", "po", "pri", "iz", "od", "za", "in", "ter",
+  "pa", "se", "ne", "ni", "je", "so", "sem", "si", "smo", "ste", "kaj", "kje", "kdaj", "koliko", "kako", "kateri", "katera",
+  "katero", "katere", "kateremu", "imate", "imas", "ima", "imajo", "mi", "me", "ti", "te", "ta", "to", "tega", "teh", "tisto",
+  "kot", "tudi", "samo", "le", "malo", "nekaj", "kaksen", "kaksna", "kaksno", "kaksne", "rad", "rada", "radi", "zelim",
+  "hocem", "iscem", "rabim", "potrebujem", "prosim", "lahko", "mogoce", "nek", "neka", "neko", "nekaj", "kak", "kaka",
+  "kupiti", "kupim", "kupil", "kupila", "cena", "cene", "ceno", "stane", "stanejo", "akcija", "akciji", "akcije", "akcijo",
+  "popust", "popusta", "ponudba", "ponudbi", "ponudbe", "katalog", "katalogu", "kataloga", "danes", "zdaj", "sedaj",
+  "trenutno", "ta", "teden", "tedna", "tednu", "vse", "vsi", "vsa", "dober", "dobra", "dobro", "kaj", "neki", "nekaj",
+  "obstaja", "obstajajo", "dobim", "dobi", "najdem", "najdi", "pokazi", "povej", "daj", "mal", "zame", "nam", "meni",
+  "the", "and", "of", "with", "kos", "kosov",
+]);
+
+/** Folded word → equivalent folded words (both directions listed explicitly). */
+export const SYNONYMS: Record<string, string[]> = {
+  kola: ["cola"],
+  cola: ["kola"],
+  coke: ["cola"],
+  jogurti: ["jogurt"],
+  pir: ["pivo"],
+  piscanec: ["piscancji"],
+  piscancji: ["piscanec"],
+  krompir: ["krompirjev"],
+  cokolada: ["cokoladni", "cokoladna"],
+  ketchup: ["kecap"],
+  kecap: ["ketchup"],
+  wc: ["toaletni"],
+  // product-type words with spelling variants (dictionary words: never typo-matched to something else)
+  svece: ["sveca", "svecka", "svecke", "nagrobna", "nagrobne"],
+  sveca: ["svece", "svecka", "svecke"],
+  cvetje: ["cvetlice", "krizantema", "sopek"],
+};
+
+/**
+ * Occasion / meal words → the product words they stand for. Keyed by folded word or its stem; the original word
+ * still matches literally too. "grob" is the All Saints' grave visit: candles, grave arrangements, flowers.
+ */
+export const OCCASIONS: Record<string, string[]> = {
+  grob: ["nagrobni", "nagrobna", "nagrobne", "svece", "sveca", "svecka", "cvetje", "krizantema", "krizanteme", "aranzma", "venec", "vencek"],
+  grobov: ["nagrobni", "nagrobna", "nagrobne", "svece", "sveca", "svecka", "cvetje", "krizantema", "krizanteme", "aranzma", "venec", "vencek"],
+  piknik: ["zar", "cevapcici", "pleskavice", "nabodala", "pecenice", "oglje", "raznjici", "klobase"],
+  zar: ["cevapcici", "pleskavice", "nabodala", "pecenice", "oglje", "raznjici"],
+  zajtrk: ["kosmici", "musli", "marmelada", "granola"],
+};
+
+/**
+ * Variant words: when a query asks for one and a product lacks it, the product is a different variant (Cola vs
+ * Cola Zero), so it ranks below every product that has the variant, whatever the brand. Stems of folded words.
+ */
+export const VARIANT_STEMS = new Set(["zero", "zer", "light", "lajt", "bio", "eko", "laktoz", "vegan", "vegansk", "decaf", "brezalkoholn", "integraln", "polnozrnat"]);
+
+/** Stem of a folded category word → category slug of the data. */
+export const CATEGORY_WORDS: Record<string, string> = {
+  sir: "sir",
+  piv: "pivo",
+  sad: "sadje",
+  sadj: "sadje",
+  zelenjav: "zelenjava",
+  mes: "meso",
+  perutnin: "perutnina",
+  rib: "ribe",
+  kruh: "kruh",
+  pecivo: "pekovsko",
+  vin: "vino",
+  kav: "kava",
+  caj: "caj",
+  sok: "sokovi",
+  sokov: "sokovi",
+  vod: "voda",
+  pijac: "pijace",
+  jogurt: "jogurti",
+  sladkarij: "sladkarije",
+  slascic: "slascice",
+  grickalk: "grickalke",
+  prigrizk: "prigrizki",
+  testenin: "testenine",
+  zacimb: "zacimbe",
+  omak: "omake",
+  namaz: "namazi",
+  cistil: "cistila",
+  higien: "higiena",
+  kozmetik: "nega",
+  zamrznjen: "zamrznjeno",
+  mlecn: "mlecni-izdelki",
+  zit: "zita",
+  alkohol: "alkoholne-pijace",
+  zajtrk: "zajtrk",
+};
+
+/**
+ * Fresh produce words: a query for "banane" asks for the fruit, never a banana cake or a strawberry yogurt. Stem →
+ * the category a product must have to match the word at all (the word still matches literally inside that category).
+ */
+export const PRODUCE_STEMS: Record<string, string> = Object.fromEntries([
+  ...["banana", "banane", "jabolka", "jabolko", "hruske", "hruska", "pomarance", "pomaranca", "mandarine", "mandarina", "limone", "limona",
+    "grozdje", "jagode", "jagoda", "maline", "borovnice", "ananas", "kivi", "slive", "breskve", "marelice", "lubenica", "lubenice", "avokado"]
+    .map((w) => [stem(w), "sadje"]),
+  ...["paradiznik", "paradiznika", "kumare", "kumara", "paprika", "paprike", "korenje", "cebula", "cesen", "brokoli", "cvetaca", "bucke"]
+    .map((w) => [stem(w), "zelenjava"]),
+]);

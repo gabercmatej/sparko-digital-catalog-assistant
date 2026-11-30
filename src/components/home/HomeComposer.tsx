@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { armChatEntryReveal } from "@/lib/chatEntryFlag";
 import { composerAction, MAX_INPUT_CHARS } from "@/lib/chat/messages";
 import { sendFromHome, useChat } from "@/lib/chat/useChat";
+import { sendFromHomeV2, useChatV2Enabled } from "../chat/v2/chatV2";
 import { Icon } from "../ui/Icon";
 import composer from "../chat/Composer.module.css";
 import styles from "./HomeComposer.module.css";
@@ -16,6 +17,8 @@ import styles from "./HomeComposer.module.css";
 export function HomeComposer() {
   const router = useRouter();
   const { hydrated } = useChat();
+  // Dev-only Chat V2 switch (see ../chat/v2/chatV2.ts); always false in production builds.
+  const v2 = useChatV2Enabled();
   const [value, setValue] = useState("");
   // Guards the hand-off against a double Enter / tap before the route changes (one submit = one conversation).
   const sending = useRef(false);
@@ -29,7 +32,7 @@ export function HomeComposer() {
   const submit = () => {
     if (!canSend || sending.current) return;
     sending.current = true;
-    if (!sendFromHome(value)) {
+    if (!(v2 ? sendFromHomeV2 : sendFromHome)(value)) {
       sending.current = false;
       return;
     }

@@ -1,0 +1,155 @@
+import { z } from "zod";
+import type { LedgerFact, ToolContext } from "@/lib/assistant/v2/contracts";
+import type { CatalogRepository, OfferView } from "@/lib/catalog/repository";
+import { basketTotals, linePrice, type PricedLine } from "@/lib/pricing";
+import { defineTool, err, ok, pickOffer, upcomingHint } from "./common";
+import { s } from "./schema";
+
+const zod = z.strictObject({
+  lines: z
+    .array(
+      z.strictObject({
+        product_id: z.string().trim().min(1).max(200),
+        packs: z.int().min(1).max(99),
+      }),
+    )
+    .min(1)
+    .max(30),
+});
+
+const inputSchema = s.object({
+  lines: s.array(
+    s.object({
+      product_id: s.string("Catalog product id from a previous tool result."),
+      packs: s.int("Number of packs, 1-99."),
+    }),
+    "1-30 basket lines. Repeated product ids are summed.",
+  ),
+});
+
+export type BasketLine = {
+  product_id: string;
+  name: string;
+  offer_id: string;
+  catalog_id: string;
+  packs: number;
+  unit_cents: number;
+  line_cents: number;
+  /** Null when the offer has no verified regular price. */
+  regular_line_cents: number | null;
+  basis: "printed" | "computed";
+  valid_to: string;
+};
+export type UnpricedBasketLine = { product_id: string; packs: number; reason: "not_found" | "no_current_offer" | "weight_priced_unknown_weight" };
+export type BasketRequirement =
+  | { kind: "spar_plus"; offer_id: string; product_id: string; spar_plus_missing: boolean }
+  | { kind: "coupon"; offer_id: string; product_id: string }
+  | { kind: "condition"; offer_id: string; product_id: string; note: string }
+  | { kind: "restriction"; offer_id: string; product_id: string; note: string };
+
+export type BasketData = {
+  lines: BasketLine[];
+  total_cents: number;
+  /** Null when any priced line lacks a regular price. */
+  regular_total_cents: number | null;
+  savings_cents: number | null;
+  unpriced: UnpricedBasketLine[];
+  requires: BasketRequirement[];
+  /** Earliest valid_to of the priced lines: the basket price holds through this date. */
+  valid_through: string;
+};
+
+async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogRepository) {
+  // Merge repeated product ids (keeps first-occurrence order).
+  const merged = new Map<string, number>();
+  for (const l of input.lines) merged.set(l.product_id, (merged.get(l.product_id) ?? 0) + l.packs);
+
+  const lines: BasketLine[] = [];
+  const priced: PricedLine[] = [];
+  const views: OfferView[] = [];
+  const unpriced: UnpricedBasketLine[] = [];
+  const requires: BasketRequirement[] = [];
+  const facts: LedgerFact[] = [];
+
+  for (const [productId, packs] of merged) {
+    const product = await repo.getProduct(productId);
+    if (!product) {
+      unpriced.push({ product_id: productId, packs, reason: "not_found" });
+      continue;
+    }
+    const v = await pickOffer(repo, product.id, ctx.asOf, false);
+    if (!v) {
+      unpriced.push({ product_id: productId, packs, reason: "no_current_offer" });
+      continue;
+    }
+    const lp = linePrice(v.offer, v.product, packs);
+    if (!lp.priced) {
+      unpriced.push({ product_id: productId, packs, reason: lp.reason === "invalid_packs" ? "no_current_offer" : lp.reason });
+      continue;
+    }
+    priced.push(lp);
+    views.push(v);
+    lines.push({
+      product_id: product.id,
+      name: product.name,
+      offer_id: v.offer.id,
+      catalog_id: v.catalog.id,
+      packs,
+      unit_cents: lp.unitCents,
+      line_cents: lp.lineCents,
+      regular_line_cents: lp.regularLineCents,
+      basis: lp.basis,
+      valid_to: v.window.to,
+    });
+    facts.push({ kind: "price", productId: product.id, offerId: v.offer.id, cents: lp.unitCents, label: "price", per: "pack" });
+    facts.push({ kind: "quantity", productId: product.id, amount: packs, unit: "pack" });
+    facts.push({ kind: "total", ref: product.id, cents: lp.lineCents, label: "line" });
+    facts.push({ kind: "date", ref: v.offer.id, iso: v.window.to, label: "valid_to" });
+    const c = v.offer.conditions;
+    const ids = { offer_id: v.offer.id, product_id: product.id };
+    if (c.spPlusRequired) requires.push({ kind: "spar_plus", ...ids, spar_plus_missing: !ctx.spPlus });
+    if (c.couponRequired) requires.push({ kind: "coupon", ...ids });
+    if (c.note) requires.push({ kind: "condition", ...ids, note: c.note });
+    if (v.offer.availability.restricted) requires.push({ kind: "restriction", ...ids, note: v.offer.availability.note ?? v.catalog.availability ?? "restricted" });
+  }
+
+  if (lines.length === 0) {
+    return err(ctx, "unavailable", `None of the basket lines can be priced on ${ctx.asOf}.`, { ...(await upcomingHint(repo, ctx.asOf)), unpriced });
+  }
+  const totals = basketTotals(priced);
+  const validThrough = lines.map((l) => l.valid_to).sort()[0];
+  facts.push({ kind: "total", ref: "basket", cents: totals.totalCents, label: "total" });
+  if (totals.regularTotalCents !== null) facts.push({ kind: "total", ref: "basket", cents: totals.regularTotalCents, label: "regular_total" });
+  if (totals.savingsCents !== null) facts.push({ kind: "total", ref: "basket", cents: totals.savingsCents, label: "savings" });
+  facts.push({ kind: "date", ref: "basket", iso: validThrough, label: "valid_to" });
+  facts.push({ kind: "count", ref: "basket_unpriced", value: unpriced.length });
+
+  const data: BasketData = {
+    lines,
+    total_cents: totals.totalCents,
+    regular_total_cents: totals.regularTotalCents,
+    savings_cents: totals.savingsCents,
+    unpriced,
+    requires,
+    valid_through: validThrough,
+  };
+  return ok(
+    ctx,
+    views.map((v) => v.catalog.id),
+    data,
+    facts,
+    lines.map((l) => l.product_id),
+    lines.map((l) => l.offer_id),
+  );
+}
+
+export const priceBasketSpec = {
+  name: "price_basket" as const,
+  description:
+    "Price a basket of 1-30 lines {product_id, packs 1-99} with the offers valid today. Returns per-line unit/line/regular cents, total_cents, regular_total_cents and savings_cents (null when any regular price is unknown), unpriced lines with reasons, requires (SPAR plus, coupon, conditions, store restrictions) and valid_through (earliest valid_to). unavailable when no line can be priced.",
+  inputSchema,
+  zod,
+  run,
+};
+
+export const createPriceBasket = (repo?: CatalogRepository) => defineTool(priceBasketSpec, repo);

@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useChat } from "@/lib/chat/useChat";
+import { retryMessageV2, sendMessageV2, useChatV2Enabled, useChatV2Streaming } from "./v2/chatV2";
 import { Icon } from "../ui/Icon";
 import { Composer } from "./Composer";
 import { MessageItem } from "./MessageItem";
@@ -14,7 +15,15 @@ const NEAR_BOTTOM_PX = 120;
 
 /** The Sparko chat page: carousel + welcome or conversation, and the composer. */
 export function ChatView() {
-  const { hydrated, conversation, isDemo, pending, send, retry, showProduct } = useChat();
+  const chat = useChat();
+  const { hydrated, conversation, isDemo, pending, showProduct } = chat;
+  // Dev-only Chat V2 switch (see ./v2/chatV2.ts); always false in production builds.
+  const v2 = useChatV2Enabled();
+  const send = v2 ? sendMessageV2 : chat.send;
+  // V2 keeps streaming after the placeholder turns "ok"; stay busy until the stream ends (no visual change).
+  const v2Streaming = useChatV2Streaming(v2 ? conversation?.id : null);
+  const busy = pending || v2Streaming;
+  const retry = v2 ? (messageId: string) => (conversation ? retryMessageV2(conversation.id, messageId) : false) : chat.retry;
   const scrollRef = useRef<HTMLDivElement>(null);
   const nearBottom = useRef(true);
   const forceScroll = useRef(false);
@@ -124,12 +133,12 @@ export function ChatView() {
             )}
             <div role="log" aria-live="polite" aria-label="Pogovor s Sparkom" className={styles.messages}>
               {messages.map((m) => (
-                <MessageItem key={m.id} message={m} onChoice={handleSend} onRetry={retry} busy={pending} />
+                <MessageItem key={m.id} message={m} onChoice={handleSend} onRetry={retry} busy={busy} />
               ))}
             </div>
           </div>
         ) : (
-          <Welcome onSuggestion={handleSend} disabled={pending} />
+          <Welcome onSuggestion={handleSend} disabled={busy} />
         )}
       </div>
       {showPill && (
@@ -138,7 +147,7 @@ export function ChatView() {
           <Icon name="chevron-down" size={16} strokeWidth={2.2} />
         </button>
       )}
-      <Composer onSend={handleSend} busy={pending} />
+      <Composer onSend={handleSend} busy={busy} />
     </div>
   );
 }

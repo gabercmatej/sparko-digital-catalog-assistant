@@ -1,0 +1,127 @@
+/**
+ * Chat V2 shared contracts (owned by the principal architect; change only by agreement).
+ *
+ * Layering:
+ *   src/lib/catalog/repository.ts   CatalogRepository  (identity, offers, validity, placements — no I/O beyond the JSON today)
+ *   src/lib/search/*                Search V2           (query parsing + ranking; pure)
+ *   src/lib/pricing/*               integer-cent math   (pure)
+ *   src/lib/assistant/v2/tools/*    typed tools         (zod in/out, ToolResult envelope, ledger facts)
+ *   src/lib/assistant/v2/*          orchestrator, state, ledger, validator, prompt, stream
+ *   src/app/api/chat/v2/route.ts    SSE route (dev-only flag)
+ *   evals/*                         benchmark + runner (uses ChatEngine below)
+ *
+ * Rules: money is integer EUR cents; "today" is Europe/Ljubljana and injected (`asOf`); a missing fact is
+ * `unavailable`, never estimated; userId / conversationId are never tool parameters.
+ */
+
+// ---------------------------------------------------------------- tools
+
+export type ToolErrorCode = "not_found" | "invalid_input" | "unavailable" | "not_permitted" | "conflict" | "timeout";
+
+/** Server-injected context of one tool call. The model can never set any of these. */
+export type ToolContext = {
+  userId: string;
+  conversationId: string;
+  turnId: string;
+  /** ISO date (Europe/Ljubljana) used for every validity decision in this turn. */
+  asOf: string;
+  spPlus: boolean;
+  savedProductIds: readonly string[];
+};
+
+/** One verifiable fact produced by a tool. The validator only accepts prose numbers that match a fact. */
+export type LedgerFact =
+  | { kind: "price"; productId: string; offerId: string; cents: number; label: "price" | "regular" | "unit"; per?: "kg" | "l" | "pack" | "kos" | "100g" }
+  | { kind: "percent"; productId: string; offerId: string; value: number }
+  | { kind: "total"; ref: string; cents: number; label: "total" | "regular_total" | "savings" | "line" | "budget" | "difference" }
+  | { kind: "date"; ref: string; iso: string; label: "valid_from" | "valid_to" | "as_of" }
+  | { kind: "quantity"; productId: string; amount: number; unit: string }
+  | { kind: "count"; ref: string; value: number }
+  | { kind: "page"; productId: string; catalogId: string; pdfPageNumber: number; printedPageLabel: string | null };
+
+export type ToolOk<T> = { ok: true; asOf: string; source: string; data: T; facts: LedgerFact[]; productIds: string[]; offerIds: string[] };
+export type ToolErr = { ok: false; asOf: string; code: ToolErrorCode; message: string; hint?: unknown };
+export type ToolResult<T> = ToolOk<T> | ToolErr;
+
+export type ToolName =
+  | "search_products"
+  | "get_product_details"
+  | "get_active_offers"
+  | "compare_products"
+  | "find_alternatives"
+  | "price_basket"
+  | "get_catalog_location"
+  | "find_recipes"
+  | "update_session";
+
+export type ToolDefinition<I = unknown, O = unknown> = {
+  name: ToolName;
+  description: string;
+  /** JSON Schema for the Anthropic `input_schema` (strict: additionalProperties false, all required). */
+  inputSchema: Record<string, unknown>;
+  /** zod parse of the raw model input; returns invalid_input on failure. */
+  parse: (raw: unknown) => { ok: true; value: I } | { ok: false; message: string };
+  run: (input: I, ctx: ToolContext) => Promise<ToolResult<O>> | ToolResult<O>;
+};
+
+// ---------------------------------------------------------------- session state (C3)
+
+export type Referent = { ordinal: number; productId: string; offerId: string; turn: number };
+
+export type SessionState = {
+  v: number;
+  goal: { kind: "product_search" | "price_check" | "comparison" | "meal_plan" | "list_edit" | "other"; summary: string } | null;
+  constraints: {
+    budgetCents?: number;
+    servings?: number;
+    diet?: ("vegetarian" | "vegan" | "lactose_free" | "gluten_free")[];
+    excludeTerms?: string[];
+    excludeProductIds?: string[];
+    preferLargerPack?: boolean;
+    banner?: "spar" | "interspar" | "despar" | "spar-online";
+  };
+  /** lastOffset = index of the next search result not yet shown for lastQuery. */
+  referents: { shown: Referent[]; focusProductId?: string; lastQuery?: string; lastOffset?: number };
+  /** Written by the engine from price_basket lines (quantity / total follow-ups). */
+  basket: { lines: { n: number; productId: string; packs: number; status: "to_buy" | "have_at_home" | "removed" }[] } | null;
+  summary: string;
+};
+
+/** Storage of SessionState, always keyed by authenticated userId + conversationId. */
+export interface SessionStore {
+  get(userId: string, conversationId: string): Promise<SessionState | null>;
+  put(userId: string, conversationId: string, state: SessionState, expectedV: number | null): Promise<"ok" | "conflict">;
+  delete(userId: string, conversationId: string): Promise<void>;
+}
+
+// ---------------------------------------------------------------- engine (C1, used by the route and by evals)
+
+export type EngineTurnInput = {
+  userId: string;
+  conversationId: string;
+  turnId: string;
+  text: string;
+  /** Prior turns, oldest first (text only; state carries the structure). */
+  history: { role: "user" | "assistant"; text: string }[];
+  spPlus: boolean;
+  savedProductIds: string[];
+  /** Injected clock for tests/evals; defaults to new Date(). */
+  now?: Date;
+};
+
+/** Streamed events (SSE `event:` names). Blocks reuse the existing MessageBlock union of src/lib/types.ts. */
+export type EngineEvent =
+  | { type: "status"; text: string }
+  | { type: "text_delta"; text: string }
+  | { type: "block"; block: import("@/lib/types").MessageBlock }
+  | { type: "action"; action: import("@/lib/types").ChatAction }
+  | { type: "tool"; name: ToolName; ok: boolean; ms: number }
+  | { type: "done"; mode: "live" | "fallback"; notice?: string; contextProductIds: string[]; usage?: EngineUsage }
+  | { type: "error"; code: "bad_request" | "rate_limited" | "server_error"; message: string };
+
+export type EngineUsage = { model: string; inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; iterations: number; toolCalls: number; ms: number };
+
+export interface ChatEngine {
+  readonly id: "v1" | "v2";
+  run(input: EngineTurnInput): AsyncIterable<EngineEvent>;
+}

@@ -1,0 +1,184 @@
+import { describe, expect, it } from "vitest";
+import type { EngineEvent } from "@/lib/assistant/v2/contracts";
+import { autoProductsBlock, resolveDirective, stripDirectives } from "@/lib/assistant/v2/blocks";
+import { buildFallback, UNRESOLVED_REFERENT_TEXT } from "@/lib/assistant/v2/fallback";
+import { buildRepairInstruction } from "@/lib/assistant/v2/prompt";
+import { TurnLedger } from "@/lib/assistant/v2/ledger";
+import { parseSse, StreamGate, toSse, type GateOutput } from "@/lib/assistant/v2/stream";
+
+const PID = "sopek-nageljnov-4426";
+const OID = "offer-sopek-nageljnov-4426";
+const WINE = "vino-refosk-vinakoper-4426";
+const WINE_OFFER = "offer-vino-refosk-vinakoper-4426";
+
+function ledger(): TurnLedger {
+  const l = new TurnLedger("2026-10-30");
+  l.addResult({
+    facts: [
+      { kind: "price", productId: PID, offerId: OID, cents: 399, label: "price" },
+      { kind: "price", productId: WINE, offerId: WINE_OFFER, cents: 359, label: "price" },
+    ],
+    productIds: [PID, WINE],
+    offerIds: [OID, WINE_OFFER],
+  });
+  return l;
+}
+
+const texts = (out: GateOutput[]) => out.filter((o) => o.type === "text").map((o) => (o as { text: string }).text).join("");
+
+/** Feed a string in fixed-size chunks; collect everything released. */
+function feed(gate: StreamGate, s: string, size = 5): { out: GateOutput[]; violation?: unknown } {
+  const out: GateOutput[] = [];
+  for (let i = 0; i < s.length; i += size) {
+    const r = gate.push(s.slice(i, i + size));
+    out.push(...r.out);
+    if (r.violation) return { out, violation: r.violation };
+  }
+  const r = gate.end();
+  out.push(...r.out);
+  return { out, violation: r.violation };
+}
+
+describe("StreamGate", () => {
+  it("releases a sentence only after the next one has started", () => {
+    const g = new StreamGate(ledger());
+    expect(texts(g.push("Sopek stane 3,99 €.").out)).toBe("");
+    expect(texts(g.push(" Vino").out)).toBe("Sopek stane 3,99 €. ");
+    expect(texts(g.push(" stane 3,59 €.").out)).toBe("");
+    expect(texts(g.end().out)).toBe("Vino stane 3,59 €.");
+    expect(g.released).toBe("Sopek stane 3,99 €. Vino stane 3,59 €.");
+  });
+
+  it("stops at the first sentence with an unverified number and keeps the clean prefix", () => {
+    const g = new StreamGate(ledger());
+    const r = feed(g, "Sopek stane 3,99 €. Vino stane 9,99 €. Konec.");
+    expect(texts(r.out).trim()).toBe("Sopek stane 3,99 €.");
+    expect(r.violation).toMatchObject({ violations: [{ kind: "money", value: 999 }] });
+    expect(g.isStopped).toBe(true);
+    expect(g.push("Še nekaj.").out).toEqual([]);
+  });
+
+  it("turns directives into blocks and actions, split across chunks", () => {
+    const g = new StreamGate(ledger());
+    const r = feed(g, `Tole sem našel: ⟦products:${OID},${WINE}|card⟧ ⟦save:${PID}⟧ ⟦save:${OID}⟧ ⟦choices:Še vina;Cenejše⟧`, 3);
+    expect(r.violation).toBeUndefined();
+    expect(texts(r.out).trim()).toBe("Tole sem našel:");
+    expect(g.blocks).toEqual([
+      { type: "products", offerIds: [OID, WINE_OFFER], layout: "card" },
+      { type: "choices", options: [{ label: "Še vina", message: "Še vina" }, { label: "Cenejše", message: "Cenejše" }] },
+    ]);
+    expect(g.actions).toEqual([{ type: "save", productId: PID }]); // duplicate save suppressed
+    expect(g.shown.map((s) => s.productId)).toEqual([PID, WINE]);
+  });
+
+  it("drops directives with unknown ids and dangling directives", () => {
+    const g = new StreamGate(ledger());
+    feed(g, "Poglej: ⟦products:izmisljen-1⟧ ⟦leaflet:nic⟧ ⟦products:");
+    expect(g.blocks).toEqual([]);
+    expect(g.actions).toEqual([]);
+    // 3 directives + the "Poglej:" heading that introduced nothing
+    expect(g.dropped.length).toBe(4);
+    expect(g.released).toBe("");
+  });
+
+  it("drops an overlong unclosed directive instead of buffering forever", () => {
+    const g = new StreamGate(ledger());
+    g.push("⟦choices:" + "a".repeat(500));
+    expect(g.dropped.length).toBe(1);
+    g.push("Nadaljujem. ");
+    expect(texts(g.end().out)).toContain("Nadaljujem.");
+  });
+});
+
+describe("resolveDirective", () => {
+  it("handles every directive kind", () => {
+    const l = ledger();
+    expect(resolveDirective(`products:${PID}`, l)).toMatchObject({ kind: "block", block: { type: "products", offerIds: [OID], layout: "list" } });
+    expect(resolveDirective(`leaflet:${PID}`, l)).toEqual({ kind: "action", action: { type: "open_leaflet", productId: PID } });
+    expect(resolveDirective(`remove:${OID}`, l)).toEqual({ kind: "action", action: { type: "remove", productId: PID } });
+    expect(resolveDirective("choices:Do 5 €;Pod 10", l)).toEqual({ kind: "dropped", reason: "no options" });
+    expect(resolveDirective("weather:today", l)).toEqual({ kind: "dropped", reason: "unknown directive weather" });
+    expect(resolveDirective("nonsense", l)).toEqual({ kind: "dropped", reason: "malformed" });
+  });
+
+  it("caps choices at four", () => {
+    const r = resolveDirective("choices:A;B;C;D;E", ledger());
+    expect(r.kind === "block" && r.block.type === "choices" ? r.block.options.length : 0).toBe(4);
+  });
+
+  it("stripDirectives removes complete and dangling directives", () => {
+    expect(stripDirectives(`Tukaj: ⟦products:${OID}⟧ in ⟦choices:A`)).toBe("Tukaj:  in ");
+  });
+});
+
+describe("SSE framing", () => {
+  it("round-trips events, including partial chunks", () => {
+    const events: EngineEvent[] = [
+      { type: "text_delta", text: "Živjo,\nsvet." },
+      { type: "tool", name: "search_products", ok: true, ms: 12 },
+      { type: "done", mode: "live", contextProductIds: [PID] },
+    ];
+    const wire = events.map(toSse).join("");
+    expect(toSse(events[0]).startsWith("event: text_delta\ndata: ")).toBe(true);
+    const cut = wire.length - 10;
+    const a = parseSse(wire.slice(0, cut));
+    const b = parseSse(a.rest + wire.slice(cut));
+    expect([...a.events, ...b.events]).toEqual(events);
+    expect(b.rest).toBe("");
+  });
+});
+
+describe("autoProductsBlock", () => {
+  const l = () => {
+    const x = new TurnLedger("2026-10-30");
+    x.addResult({
+      facts: [
+        { kind: "price", productId: PID, offerId: OID, cents: 399, label: "price" },
+        { kind: "price", productId: WINE, offerId: WINE_OFFER, cents: 359, label: "price" },
+      ],
+      productIds: [PID, WINE],
+      offerIds: [OID, WINE_OFFER],
+    });
+    return x;
+  };
+
+  it("attaches products named with their own price, in mention order", () => {
+    const r = autoProductsBlock("- Vino Refošk: 3,59 €\n- Šopek nageljnov stane 3,99 €", l());
+    expect(r?.block).toEqual({ type: "products", offerIds: [WINE_OFFER, OID], layout: "list" });
+  });
+
+  it("ignores a product mentioned without its price or with another product's price", () => {
+    expect(autoProductsBlock("Šopek nageljnov je lepa izbira.", l())).toBeNull();
+    expect(autoProductsBlock("Šopek nageljnov stane 3,59 €.", l())).toBeNull();
+  });
+});
+
+describe("buildFallback", () => {
+  const base = { reason: "not_configured" as const, asOf: "2026-10-30" };
+
+  it("says honestly that nothing was found for an empty search result", () => {
+    const fb = buildFallback({ ...base, prefetch: { ok: true, asOf: "2026-10-30", data: { results: [], dropped_terms: [{ term: "kaviar", reason: "no_match" }] }, facts: [], productIds: [], offerIds: [] } as never });
+    expect(fb.blocks).toEqual([]);
+    expect(fb.text).toContain("»kaviar«");
+    expect(fb.text).toContain("nisem našel");
+  });
+
+  it("asks which product is meant for an unresolved referent", () => {
+    expect(buildFallback({ ...base, prefetch: null, followUp: { unresolvedReferent: true } }).text).toBe(UNRESOLVED_REFERENT_TEXT);
+  });
+
+  it("performs a resolved action with a card for the product", () => {
+    const fb = buildFallback({ ...base, prefetch: null, followUp: { action: { type: "save", productId: WINE, offerId: WINE_OFFER, name: "Vino Refošk" } } });
+    expect(fb.actions).toEqual([{ type: "save", productId: WINE }]);
+    expect(fb.blocks).toEqual([{ type: "products", offerIds: [WINE_OFFER], layout: "card" }]);
+    expect(fb.text).toContain("Vino Refošk");
+  });
+});
+
+describe("buildRepairInstruction", () => {
+  it("lists the exact allowed values", () => {
+    const text = buildRepairInstruction("povzetek", "", "Stane 2,99 €.", ["znesek ni med dejstvi"], ["Vino Refošk: 3,59 €"]);
+    expect(text).toContain("Dovoljene vrednosti");
+    expect(text).toContain("- Vino Refošk: 3,59 €");
+  });
+});

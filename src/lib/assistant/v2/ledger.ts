@@ -1,0 +1,386 @@
+/**
+ * C4 — the per-turn fact ledger. Everything the answer may state as a number has to be in here:
+ *  - facts returned by tools (and by the deterministic prefetch, which uses the same fact shapes);
+ *  - numbers the user typed this turn (echoing "do 10 €" back is fine);
+ *  - the turn date (asOf) and state counts (budget, servings, shown items).
+ * It also remembers which product / offer ids the tools surfaced, so block directives can only show those.
+ */
+import { formatDate, formatPrice, getOffer, getOffersForProduct, getProduct, productsWithIdentity } from "@/lib/catalog";
+import { packPrice, unitPrice } from "@/lib/pricing";
+import { offerWindow } from "@/lib/promoCalendar";
+import type { LedgerFact, SessionState } from "./contracts";
+
+export type QtyUnit = "g" | "ml" | "kos";
+
+/** Normalise an amount + unit to grams / millilitres / pieces. Unknown unit → null. */
+export function toBaseQuantity(amount: number, unit: string): { amount: number; unit: QtyUnit } | null {
+  const u = unit.toLowerCase().replace(/\.$/, "");
+  if (u === "g") return { amount, unit: "g" };
+  if (u === "dag") return { amount: amount * 10, unit: "g" };
+  if (u === "kg") return { amount: amount * 1000, unit: "g" };
+  if (u === "ml") return { amount, unit: "ml" };
+  if (u === "cl") return { amount: amount * 10, unit: "ml" };
+  if (u === "dl") return { amount: amount * 100, unit: "ml" };
+  if (u === "l") return { amount: amount * 1000, unit: "ml" };
+  if (/^kos/.test(u)) return { amount, unit: "kos" };
+  return null;
+}
+
+const near = (a: number, b: number, eps = 1e-6) => Math.abs(a - b) <= eps;
+
+/** Is the offer valid on the turn date (its own printed dates, else its catalog's)? Unknown offer → false. */
+export function offerValidOn(offerId: string, asOf: string): boolean {
+  const o = getOffer(offerId);
+  const w = o ? offerWindow(o) : null;
+  return !!w && w.from <= asOf && asOf <= w.to;
+}
+
+/**
+ * Today's offer of a product from an earlier turn: the same product's offer when it is valid on asOf, else the same
+ * product (identityKey) in a catalog valid on asOf, else null (the offer expired and nothing replaces it).
+ */
+export function todayOffer(productId: string, asOf: string): { productId: string; offerId: string } | null {
+  const p = getProduct(productId);
+  if (!p) return null;
+  const own = getOffersForProduct(productId).find((o) => offerValidOn(o.id, asOf));
+  if (own) return { productId, offerId: own.id };
+  for (const q of productsWithIdentity(p.identityKey)) {
+    if (q.id === productId) continue;
+    const o = getOffersForProduct(q.id).find((x) => offerValidOn(x.id, asOf));
+    if (o) return { productId: q.id, offerId: o.id };
+  }
+  return null;
+}
+
+/** Pack price of an offer; null when the pack price is unknown (never the per-kg price instead). */
+export function packCentsOf(offerId: string): number | null {
+  const o = getOffer(offerId);
+  const p = o ? getProduct(o.productId) : undefined;
+  return o && p ? (packPrice(o, p)?.cents ?? null) : null;
+}
+
+export class TurnLedger {
+  readonly facts: LedgerFact[] = [];
+  private money = new Set<number>();
+  /** Totals (basket sums, budget): amounts that belong to no single product. */
+  private totals = new Set<number>();
+  private percents: number[] = [];
+  private dates = new Set<string>();
+  private quantities: { amount: number; unit: QtyUnit }[] = [];
+  private counts = new Set<number>();
+  private pages = new Set<string>();
+  /** Catalog codes as 4 digits ("4426" = "44/26"). */
+  private catalogCodes = new Set<string>();
+  private userNumbers: number[] = [];
+  /** productId → offerIds in the order the tools surfaced them. */
+  private productOffers = new Map<string, string[]>();
+  private offerProduct = new Map<string, string>();
+
+  /** Products that may not be shown as cards this turn (already shown / not cheaper than the reference). */
+  private hiddenProducts = new Set<string>();
+  private maxPackCents: number | null = null;
+
+  constructor(readonly asOf: string) {
+    this.addFacts([{ kind: "date", ref: "asOf", iso: asOf, label: "as_of" }]);
+  }
+
+  /** Record one tool (or prefetch) result. */
+  addResult(r: { facts: LedgerFact[]; productIds: string[]; offerIds: string[] }): void {
+    this.addFacts(r.facts);
+    for (const offerId of r.offerIds) {
+      const o = getOffer(offerId);
+      if (o) this.linkOffer(o.productId, o.id);
+    }
+    for (const productId of r.productIds) {
+      const p = getProduct(productId);
+      if (!p || this.productOffers.has(productId)) continue;
+      this.productOffers.set(productId, []);
+      if (p.quantity) this.addQuantity(p.quantity.amount, p.quantity.unit);
+      this.addPrintedText([p.name, p.descriptor, p.packSize].filter(Boolean).join(" · "));
+    }
+    if (r.productIds.length) this.counts.add(r.productIds.length);
+    if (r.offerIds.length) this.counts.add(r.offerIds.length);
+  }
+
+  addFacts(facts: LedgerFact[]): void {
+    for (const f of facts) {
+      this.facts.push(f);
+      switch (f.kind) {
+        case "price":
+          this.money.add(f.cents);
+          this.linkOffer(f.productId, f.offerId);
+          break;
+        case "percent":
+          this.percents.push(f.value);
+          this.linkOffer(f.productId, f.offerId);
+          break;
+        case "total":
+          this.money.add(f.cents);
+          this.totals.add(f.cents);
+          break;
+        case "date":
+          this.dates.add(f.iso);
+          break;
+        case "quantity": {
+          const q = toBaseQuantity(f.amount, f.unit);
+          if (q) this.quantities.push(q);
+          break;
+        }
+        case "count":
+          this.counts.add(f.value);
+          break;
+        case "page":
+          this.pages.add(String(f.pdfPageNumber));
+          if (f.printedPageLabel) this.pages.add(f.printedPageLabel);
+          break;
+      }
+    }
+  }
+
+  /**
+   * A product + offer known from an earlier turn (shown referent, focus, basket line). Seeds the same price facts a tool
+   * would return (price, regular, unit per kg/l, percent) so the answer may quote them again without a new tool call.
+   */
+  addKnownOffer(productId: string, offerId: string): { productId: string; offerId: string } | null {
+    const known = getOffer(offerId);
+    if (!known || known.productId !== productId) return null;
+    // An offer from an earlier turn may have expired since: its price is no longer a fact, today's offer's is.
+    const today = offerValidOn(offerId, this.asOf) ? { productId, offerId } : todayOffer(productId, this.asOf);
+    if (!today) return null;
+    ({ productId, offerId } = today);
+    const o = getOffer(offerId);
+    const p = getProduct(productId);
+    if (!o || !p) return null;
+    const per = o.priceUnit;
+    const facts: LedgerFact[] = [{ kind: "price", productId, offerId, cents: o.priceCents, label: "price", per }];
+    if (o.regularPriceCents !== null) facts.push({ kind: "price", productId, offerId, cents: o.regularPriceCents, label: "regular", per });
+    const u = unitPrice(o, p);
+    if (u) facts.push({ kind: "price", productId, offerId, cents: u.cents, label: "unit", per: u.per });
+    if (o.discountPercent !== null) facts.push({ kind: "percent", productId, offerId, value: o.discountPercent });
+    this.addFacts(facts);
+    return today;
+  }
+
+  /**
+   * Display policy for product cards this turn: excluded products (e.g. already shown before »pokaži še«) and, for
+   * »cenejše«, a hard pack-price ceiling (offers priced at or above it are never shown as cards).
+   */
+  setDisplayPolicy(p: { excludeProductIds?: Iterable<string>; maxPackCents?: number | null }): void {
+    for (const id of p.excludeProductIds ?? []) this.hiddenProducts.add(id);
+    if (p.maxPackCents !== undefined) this.maxPackCents = p.maxPackCents;
+  }
+
+  /** May this product / offer be shown as a card under the display policy? */
+  displayable(productId: string, offerId: string): boolean {
+    if (this.hiddenProducts.has(productId)) return false;
+    if (getOffer(offerId)?.productId !== productId) return false;
+    // Expired (or not yet started) offers never get a card.
+    if (!offerValidOn(offerId, this.asOf)) return false;
+    if (this.maxPackCents === null) return true;
+    // Unknown pack price = not provably cheaper.
+    const cents = packCentsOf(offerId);
+    return cents !== null && cents < this.maxPackCents;
+  }
+
+  /**
+   * »Cenejše«: may the text present this product with a price? False for a product that is not strictly below the
+   * ceiling on today's offer (unknown pack price = not cheaper). Hidden products (the reference itself) are exempt:
+   * naming the reference's own price is how the answer explains the comparison.
+   */
+  cheaperThanCeiling(productId: string): boolean {
+    if (this.maxPackCents === null || this.hiddenProducts.has(productId)) return true;
+    const offers = (this.productOffers.get(productId) ?? []).filter((id) => offerValidOn(id, this.asOf));
+    const cents = offers.map(packCentsOf).filter((c): c is number => c !== null);
+    return cents.length > 0 && Math.min(...cents) < this.maxPackCents;
+  }
+
+  /** The pack-price ceiling of a »cenejše« turn (null = none). */
+  ceilingCents(): number | null {
+    return this.maxPackCents;
+  }
+
+  /** The pack quantity of a product the tools surfaced ("500 g") is a fact too. */
+  private linkOffer(productId: string, offerId: string): void {
+    if (!productId || !offerId) return;
+    const list = this.productOffers.get(productId) ?? [];
+    if (!list.includes(offerId)) list.push(offerId);
+    this.productOffers.set(productId, list);
+    this.offerProduct.set(offerId, productId);
+    const code = /(\d{4})$/.exec(getOffer(offerId)?.catalogId ?? "")?.[1];
+    if (code) this.catalogCodes.add(code);
+    const p = getProduct(productId);
+    if (p?.quantity) this.addQuantity(p.quantity.amount, p.quantity.unit);
+    // Printed product text is a fact too: "mleko 3,5 % m. m.", "pivo 0,5 l", "6 x 0,5 l", the offer's condition note.
+    if (p) this.addPrintedText([p.name, p.descriptor, p.packSize, getOffer(offerId)?.conditions.note].filter(Boolean).join(" · "));
+  }
+
+  private addQuantity(amount: number, unit: string): void {
+    const q = toBaseQuantity(amount, unit);
+    if (q && !this.quantities.some((x) => x.unit === q.unit && near(x.amount, q.amount))) this.quantities.push(q);
+  }
+
+  /** Percents and quantities written in printed catalog text (names, descriptors, pack sizes, condition notes). */
+  private addPrintedText(text: string): void {
+    for (const m of text.matchAll(/(?<![\d,.])(\d+(?:[.,]\d+)?)\s*(?:%|odstot)/giu)) {
+      const v = Number(m[1].replace(",", "."));
+      if (Number.isFinite(v) && !this.percents.includes(v)) this.percents.push(v);
+    }
+    for (const m of text.matchAll(/(?<![\d,.])(\d+(?:[.,]\d+)?)\s*(kg|dag|g|ml|cl|dl|l)(?![\p{L}\d])/giu)) {
+      const v = Number(m[1].replace(",", "."));
+      if (Number.isFinite(v)) this.addQuantity(v, m[2].toLowerCase());
+    }
+  }
+
+  /**
+   * Numbers the user typed THIS turn back only a budget ("do 10 €"), a quantity ("2 kg") and a count / servings
+   * ("za 4", "2 kosa"). Never a price, a percent, a date or a page: the user may be wrong. Earlier user turns are not
+   * read at all (what they established lives in the session state: budget, servings, basket).
+   */
+  addUserText(text: string): void {
+    for (const m of text.matchAll(/\d+(?:[.,]\d+)?/g)) {
+      const n = Number(m[0].replace(",", "."));
+      if (!Number.isFinite(n)) continue;
+      this.userNumbers.push(n);
+      if (Number.isInteger(n)) this.counts.add(n);
+    }
+    const budget = /(?<!\p{L})(?:do|pod|najve[čc]|budget\w*|prora[čc]un\w*|limit\w*|imam)\s*(?:je\s*|za\s*)?(\d{1,4}(?:[.,]\d{1,2})?)\s*(?:€|eur|evr)/giu;
+    for (const m of text.matchAll(budget)) {
+      const cents = Math.round(Number(m[1].replace(",", ".")) * 100);
+      if (cents > 0) this.addFacts([{ kind: "total", ref: "user.budget", cents, label: "budget" }]);
+    }
+  }
+
+  /** Budget, servings and the number of shown items are state facts. */
+  addState(state: SessionState): void {
+    const c = state.constraints;
+    if (c.budgetCents !== undefined) this.addFacts([{ kind: "total", ref: "session.budget", cents: c.budgetCents, label: "budget" }]);
+    if (c.servings !== undefined) this.addFacts([{ kind: "count", ref: "session.servings", value: c.servings }]);
+    if (state.referents.shown.length) this.counts.add(state.referents.shown.length);
+    for (const l of state.basket?.lines ?? []) this.counts.add(l.packs);
+  }
+
+  /** A known publication's issue label ("44/26") or code ("4426"). */
+  addCatalogCode(label: string): void {
+    const m = /^(\d{2})\s*\/?\s*(\d{2})$/.exec(label.trim());
+    if (m) this.catalogCodes.add(`${m[1]}${m[2]}`);
+  }
+
+  // ------------------------------------------------------------ queries used by the validator
+
+  hasMoney(cents: number): boolean {
+    return this.money.has(cents);
+  }
+
+  /** A total / budget amount (belongs to no single product). */
+  isTotal(cents: number): boolean {
+    return this.totals.has(cents);
+  }
+
+  /** Does this product own a price fact of exactly this amount (pack, regular or unit price)? */
+  isPriceOf(productId: string, cents: number): boolean {
+    return this.facts.some((f) => f.kind === "price" && f.productId === productId && f.cents === cents);
+  }
+
+  /** Products with at least one price fact this turn (candidates for binding a price in the text). */
+  pricedProductIds(): string[] {
+    const out = new Set<string>();
+    for (const f of this.facts) if (f.kind === "price") out.add(f.productId);
+    return [...out];
+  }
+
+  /** Percent facts are matched with rounding tolerance (33,3 % may be written as 33 %). */
+  hasPercent(value: number): boolean {
+    return this.percents.some((p) => Math.abs(p - value) <= 0.5);
+  }
+
+  /** Full ISO date, or day + month only (year omitted in prose) when `iso` is "--MM-DD". */
+  hasDate(iso: string): boolean {
+    if (iso.startsWith("--")) {
+      const md = iso.slice(1); // "-MM-DD"
+      for (const d of this.dates) if (d.endsWith(md)) return true;
+      return false;
+    }
+    return this.dates.has(iso);
+  }
+
+  hasQuantity(amount: number, unit: string): boolean {
+    const q = toBaseQuantity(amount, unit);
+    if (!q) return true; // unknown unit → not a checked claim
+    // Reference units of unit prices ("na 1 kg", "100 g") are allowed.
+    if ((amount === 1 || amount === 100) && q.unit !== "kos") return true;
+    if (this.quantities.some((x) => x.unit === q.unit && near(x.amount, q.amount, 0.001))) return true;
+    return this.userNumbers.some((n) => near(n, amount));
+  }
+
+  hasCount(n: number): boolean {
+    return this.counts.has(n) || n <= 1;
+  }
+
+  hasCatalogCode(code: string): boolean {
+    return this.catalogCodes.has(code.replace(/\D/g, ""));
+  }
+
+  hasPage(label: string): boolean {
+    return this.pages.has(label);
+  }
+
+  // ------------------------------------------------------------ ids
+
+  knowsProduct(productId: string): boolean {
+    return this.productOffers.has(productId);
+  }
+
+  knowsOffer(offerId: string): boolean {
+    return this.offerProduct.has(offerId);
+  }
+
+  /** Resolve a product id or an offer id surfaced this turn to {productId, offerId}; unknown → null. */
+  resolve(id: string): { productId: string; offerId: string } | null {
+    const viaOffer = this.offerProduct.get(id);
+    if (viaOffer) return { productId: viaOffer, offerId: id };
+    const offers = this.productOffers.get(id);
+    if (offers?.length) return { productId: id, offerId: offers[0] };
+    return null;
+  }
+
+  productIds(): string[] {
+    return [...this.productOffers.keys()];
+  }
+
+  /**
+   * The exact values an answer may state, already formatted as they should be written (for the repair prompt):
+   * prices per product, totals, percents, dates and catalog codes. Capped so the repair prompt stays small.
+   */
+  allowedValues(max = 60): string[] {
+    const out: string[] = [];
+    const perProduct = new Map<string, string[]>();
+    const fmtPct = (v: number) => `${String(Math.round(v * 10) / 10).replace(".", ",")} %`;
+    for (const f of this.facts) {
+      if (f.kind === "price") {
+        const label = f.label === "regular" ? "redna cena " : f.label === "unit" ? "cena na enoto " : "";
+        const v = `${label}${formatPrice(f.cents)}${f.label === "unit" && f.per ? ` / ${f.per}` : ""}`;
+        const l = perProduct.get(f.productId) ?? [];
+        if (!l.includes(v)) l.push(v);
+        perProduct.set(f.productId, l);
+      } else if (f.kind === "percent") {
+        const l = perProduct.get(f.productId) ?? [];
+        const v = `popust ${fmtPct(f.value)}`;
+        if (!l.includes(v)) l.push(v);
+        perProduct.set(f.productId, l);
+      }
+    }
+    for (const [id, vals] of perProduct) out.push(`${getProduct(id)?.name ?? id}: ${vals.join(", ")}`);
+    for (const f of this.facts) if (f.kind === "total") out.push(`${f.label}: ${formatPrice(f.cents)}`);
+    const dates = [...this.dates].sort().map((d) => formatDate(d));
+    if (dates.length) out.push(`datumi: ${dates.join(", ")}`);
+    if (this.catalogCodes.size) out.push(`katalogi: ${[...this.catalogCodes].map((c) => `${c.slice(0, 2)}/${c.slice(2)}`).join(", ")}`);
+    return out.slice(0, max);
+  }
+
+  /** Compact JSON-able digest of the facts (for the repair prompt). */
+  digest(): string {
+    const names = new Map<string, string>();
+    for (const id of this.productOffers.keys()) names.set(id, getProduct(id)?.name ?? id);
+    return JSON.stringify({ asOf: this.asOf, products: Object.fromEntries(names), facts: this.facts.slice(0, 200) });
+  }
+}

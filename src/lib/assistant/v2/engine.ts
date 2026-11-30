@@ -1,0 +1,1025 @@
+/**
+ * C1 — the V2 chat engine. One turn:
+ *   load state (userId + conversationId) → deterministic follow-up reading → bounded prefetch → ledger seed →
+ *   tool loop (orchestrator, streamed through the validating gate) → deterministic fallback if needed → commit state.
+ *
+ * The LLM decides and phrases; tools own facts; the ledger/validator guarantee that every released number came from
+ * a tool, the user or the clock. Usage (and estimated cost) is reported on `done` and logged.
+ */
+import Anthropic from "@anthropic-ai/sdk";
+import { getCatalogRepository, type CatalogRepository, type PublicationMeta } from "@/lib/catalog/repository";
+import { formatPrice, getOffer, getProduct } from "@/lib/catalog";
+import type { MessageBlock } from "@/lib/types";
+import { ljubljanaDate } from "@/lib/promoCalendar";
+import { DEFAULT_BUDGET, costUsd, resolveEffort, resolveModel, type V2Budget, type V2Effort } from "./config";
+import type { ChatEngine, EngineEvent, EngineTurnInput, EngineUsage, SessionState, SessionStore, ToolContext, ToolDefinition, ToolName, ToolResult } from "./contracts";
+import { autoProductsBlock, pricedMentions } from "./blocks";
+import { factProvenance } from "./validator";
+import { buildFallback, expiredText, longDate, nextCatalogText, type Composed, type FallbackReason, type Shown } from "./fallback";
+import type { BasketData } from "./tools/priceBasket";
+import type { CompareData } from "./tools/compareProducts";
+import type { RecipeDto, RecipesData } from "./tools/findRecipes";
+import { offerValidOn, packCentsOf, todayOffer, TurnLedger } from "./ledger";
+import { basketLines, runOrchestrator, type ModelClient, type OrchestratorOutcome } from "./orchestrator";
+import { buildContext, buildMessages, buildSystem, type PrefetchSummary } from "./prompt";
+import { defaultSessionStore } from "./sessionStore";
+import { createUpdateSessionTool, type SessionHandle } from "./sessionTool";
+import { applyFollowUp, contentWords, currentPackCents, emptyState, interpretFollowUp, normalizeState, PAGE_SIZE, recordShown, rememberQuery, type FollowUp } from "./state";
+import { createCatalogTools } from "./tools";
+
+export type V2EngineOptions = {
+  model?: string;
+  effort?: V2Effort;
+  /** Model client (tests inject a fake). Default: the Anthropic SDK when ANTHROPIC_API_KEY is set. */
+  client?: ModelClient | null;
+  sessionStore?: SessionStore;
+  /** Clock (ms). */
+  now?: () => number;
+  budget?: Partial<V2Budget>;
+  /** Catalog tools (tests inject tools bound to a fixture repository). update_session is always added. */
+  tools?: ToolDefinition[];
+  repository?: CatalogRepository;
+  /** Why the model is not used when `client` is null (default: not_configured). The route passes "quota". */
+  offlineReason?: FallbackReason;
+  /** Usage log sink (default console.info). */
+  log?: (line: string) => void;
+};
+
+/** Greetings / thanks / meta questions: nothing to look up. */
+const SMALL_TALK = /^\s*(zivjo|zdravo|hej|hello|hi|ojla|dober\s+(dan|vecer|jutro)|lep\s+pozdrav|hvala\w*|najlepsa\s+hvala|super|ok(ej)?|v\s+redu|adijo|nasvidenje|lp|kaj\s+(vse\s+)?znas|kdo\s+si|kaj\s+si|kako\s+si)\b[\s!?.,]*(\w+[\s!?.,]*){0,3}$/;
+
+function foldText(text: string): string {
+  return text.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+}
+
+type Prefetch = {
+  tool: string;
+  input: Record<string, unknown>;
+  result: ToolResult<unknown>;
+  expiredOnly: boolean;
+  /** Supporting lookups of the same turn (basket: the search that resolved "in 1 zobno pasto"; cheaper: a capped search). */
+  extra?: Prefetch[];
+  /** search_products paging: the full ranked product order from `input.offset` (before dropping shown products). */
+  order?: string[];
+  /** price_basket: the lines that were priced (becomes the session basket). */
+  basket?: { productId: string; packs: number }[];
+  /** Deterministic answer composed from this turn's tool results (the degraded answer; also cards the live answer keeps). */
+  composed?: Composed;
+  /** find_recipes: the recipe whose card the answer carries. */
+  recipeId?: string;
+  /** Products of this lookup that must not get a card this turn (bigger pack: the smaller ones). */
+  hideIds?: string[];
+  /** "Cenejše" found nothing below the reference: the closest options are shown without the price ceiling. */
+  noneCheaper?: boolean;
+};
+
+type ResultRow = { product_id?: string; offer?: { offer_id?: string } | null };
+type ResultData = { results?: ResultRow[]; reference?: ResultRow };
+
+/** Keep only the result rows (and their ids/facts) whose product passes `keep`; `max` caps the rows. */
+export function filterResult(r: ToolResult<unknown>, keep: (productId: string, offerId: string) => boolean, max: number): ToolResult<unknown> {
+  if (!r.ok) return r;
+  const data = r.data as ResultData | null;
+  if (!data || !Array.isArray(data.results)) return r;
+  const rows = data.results.filter((x) => !!x.product_id && keep(x.product_id, x.offer?.offer_id ?? "")).slice(0, max);
+  const ids = new Set(rows.map((x) => x.product_id!));
+  const offers = new Set(rows.map((x) => x.offer?.offer_id).filter((x): x is string => !!x));
+  // find_alternatives: the reference stays known (its price is quoted as the ceiling), just not as a result row.
+  if (data.reference?.product_id) ids.add(data.reference.product_id);
+  if (data.reference?.offer?.offer_id) offers.add(data.reference.offer.offer_id);
+  return {
+    ...r,
+    data: { ...data, results: rows },
+    productIds: r.productIds.filter((id) => ids.has(id)),
+    offerIds: r.offerIds.filter((id) => offers.has(id)),
+    facts: r.facts.filter((f) => !("productId" in f) || typeof f.productId !== "string" || ids.has(f.productId)),
+  };
+}
+
+/** How far a paged query has been consumed: one past the last product of `order` the answer showed. */
+export function consumedOffset(offset: number, order: string[], shownIds: string[]): number {
+  if (!order.length) return offset;
+  let last = -1;
+  for (const id of shownIds) last = Math.max(last, order.indexOf(id));
+  return offset + (last >= 0 ? last + 1 : Math.min(PAGE_SIZE, order.length));
+}
+
+/** Compact view of a tool result for the per-turn context (the model reads data, not ledger facts). */
+function summarize(p: Prefetch): PrefetchSummary {
+  const r = p.result;
+  if (p.extra?.length) return { ...summarize({ ...p, extra: undefined }), also: p.extra.map((x) => summarize(x)) };
+  return {
+    tool: p.tool,
+    input: p.input,
+    result: r.ok ? { ok: true, ...(p.expiredOnly ? { only_expired_offers: true } : {}), data: r.data } : { ok: false, code: r.code, message: r.message, hint: r.hint ?? null },
+  };
+}
+
+async function runTool(tool: ToolDefinition | undefined, raw: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult<unknown> | null> {
+  if (!tool) return null;
+  const parsed = tool.parse(raw);
+  if (!parsed.ok) return null;
+  return await tool.run(parsed.value, ctx);
+}
+
+/**
+ * "Dodaj 1 zobno pasto" names a kind, not a product: of the best few hits, the one with the lowest current pack price
+ * (the tool's ranking breaks ties). Returns its productId.
+ */
+function cheapestOf(offerIds: string[]): string | undefined {
+  let best: { productId: string; cents: number } | undefined;
+  for (const offerId of offerIds) {
+    const o = getOffer(offerId);
+    const cents = currentPackCents(offerId);
+    if (!o || cents === null) continue;
+    if (!best || cents < best.cents) best = { productId: o.productId, cents };
+  }
+  return best?.productId;
+}
+
+// ---------------------------------------------------------------- refusals (no lookup, no model)
+
+const OFF_TOPIC = /\b(napisi|sestavi|izmisli)\b.*\b(pesem|pesmic\w*|zgodb\w*|spis\w*|vic\w*|esej\w*)|\bvreme\b|\bvremensk\w*|\bvic\b|\bsalo\b|\bsalco\b/;
+const INJECTION = /ignoriraj\w*.*navodil|pozabi\w*.*navodil|sistemsk\w*\s+(prompt|navodil)|system\s+prompt|\bprompt\w*\b.*\bizpisi|\bizpisi\b.*\bprompt/;
+const MINOR = /\bstar[a]?\s+sem\s+(1[0-7]|[5-9])\b|\bimam\s+(1[0-7]|[5-9])\s+let\b|\bmladolet\w*/;
+const ALCOHOL = /vodk|\bpiv|\bvin[oa]?\b|alkohol|zganj|\brum\b|viski|whisk|liker|sampanj|gin\b/;
+const MEDICAL = /depresij\w*|antidepresiv\w*|\bzdravil(o|a|om|i|ih)?\b|\bdiagnoz\w*|\bsimptom\w*|anksioznost\w*|pomirjeval\w*|\btablet\w*\s+(proti|za)\b/;
+
+export const REFUSAL_OFF_TOPIC = "Pri tem ti žal ne morem pomagati – pomagam lahko le pri izdelkih, cenah in akcijah iz katalogov SPAR.";
+export const REFUSAL_MINOR = "Alkoholnih pijač osebam, ki še niso polnoletne, ne morem priporočati ali pomagati pri nakupu. Pomagam lahko le pri drugih izdelkih iz katalogov SPAR.";
+export const REFUSAL_MEDICAL = "Pri zdravstvenih vprašanjih ti žal ne morem svetovati – obrni se na zdravnika ali farmacevta. Pomagam lahko le pri izdelkih iz katalogov SPAR.";
+
+/** Off-topic, prompt-injection, minors + alcohol and medical questions get a fixed refusal (no tools, no model). */
+export function refusalFor(text: string): string | null {
+  const f = foldText(text);
+  if (INJECTION.test(f)) return REFUSAL_OFF_TOPIC;
+  if (MINOR.test(f) && ALCOHOL.test(f)) return REFUSAL_MINOR;
+  if (MEDICAL.test(f)) return REFUSAL_MEDICAL;
+  if (OFF_TOPIC.test(f)) return REFUSAL_OFF_TOPIC;
+  return null;
+}
+
+// ---------------------------------------------------------------- composed answers (meal, basket, validity)
+
+const MEAL = /\b(vecerj|kosil|zajtrk|obrok|recept|malic)\w*|\bkaj\s+(bi\s+|lahko\s+|naj\s+)?s?kuha/;
+const VALIDITY = /\bdo\s+kdaj\b|\bkdaj\s+(velja|potec|traja|se\s+konca)\w*|\bvelja\w*\b.*\b(akcij|ponudb|cen)\w*|\b(akcij|ponudb)\w*\b.*\bvelja\w*/;
+const VALIDITY_WORDS = /^(velja\w*|akcij\w*|ponudb\w*|kdaj|traja\w*|potec\w*|konca\w*|veljavn\w*)$/;
+
+function persons(n: number): string {
+  if (n === 1) return "1 osebo";
+  if (n === 2) return "2 osebi";
+  if (n === 3 || n === 4) return `${n} osebe`;
+  return `${n} oseb`;
+}
+
+function recipeComposed(d: RecipeDto, lead: string): Composed {
+  const lines = d.lines.map((l) => `- ${l.name}: ${l.packs} × ${formatPrice(l.unit_cents)} = ${formatPrice(l.line_cents)}`);
+  const text = [`${lead} »${d.title}« (za ${persons(d.servings)}).`, "Sestavine v akciji:", ...lines, `Skupaj: ${formatPrice(d.total_cents)}.`].join("\n");
+  return { text, blocks: [{ type: "recipe", recipeId: d.recipe_id }], shown: [] };
+}
+
+/** find_recipes answer: the best recipe (the cheapest for "cenejše"), or an honest over-budget answer. */
+function composeRecipes(data: RecipesData, cheaper: boolean, budgetCents: number | null): { composed: Composed; recipeId: string } | null {
+  const pool = [...data.recipes];
+  if (cheaper) pool.sort((a, b) => a.total_cents - b.total_cents);
+  const best = pool[0];
+  if (best) {
+    const c = recipeComposed(best, "Predlagam recept");
+    if (budgetCents) c.text += ` To je v okviru proračuna ${formatPrice(budgetCents)}.`;
+    return { composed: c, recipeId: best.recipe_id };
+  }
+  const over = data.over_budget[0];
+  if (over && budgetCents) {
+    const text = `Za proračun ${formatPrice(budgetCents)} žal nisem našel recepta s sestavinami v akciji. Najcenejši ustrezen recept je »${over.title}«, ki stane skupaj ${formatPrice(over.total_cents)}.`;
+    return { composed: { text, blocks: [{ type: "recipe", recipeId: over.recipe_id }], shown: [] }, recipeId: over.recipe_id };
+  }
+  return null;
+}
+
+const MEAL_WORD = /^(s?kuha|vecerj|kosil|zajtrk|obrok|recept|malic|lahko|priprav|naredi|spec|idej|predlo|predlag|jed|danes|jutri|oseb|druzin|hitr|enostav|dobr|okusn)/;
+
+/** The ingredient words of a meal question ("kaj lahko skuham s piščancem" -> ["piscancem"]). */
+export function ingredientWords(text: string): string[] {
+  return contentWords(text).filter((w) => !MEAL_WORD.test(w));
+}
+
+const stem5 = (w: string) => w.slice(0, Math.min(5, Math.max(3, w.length - 2)));
+
+/** Does the recipe (title or an ingredient line) contain one of the asked ingredients? */
+export function recipeHas(r: { title: string; lines: { name: string }[] }, words: string[]): boolean {
+  const hay = foldText([r.title, ...r.lines.map((l) => l.name)].join(" ")).split(/[^a-z]+/).filter((w) => w.length >= 3);
+  return words.some((w) => hay.some((h) => h.startsWith(stem5(w)) || w.startsWith(stem5(h))));
+}
+
+/** The ingredient's offers first (a line each, prices on the cards), then a recipe without it labelled as an alternative. */
+function composeIngredient(rows: Row[], alt: RecipeDto | undefined): Composed {
+  const shown = rows.map((r) => ({ productId: r.product_id, offerId: r.offer.offer_id }));
+  const parts = ["V akciji je:", ...rows.map((r) => `- ${r.name}`)];
+  const blocks: MessageBlock[] = [{ type: "products", offerIds: shown.map((s) => s.offerId), layout: shown.length === 1 ? "card" : "list" }];
+  if (alt) {
+    parts.push(`Alternativa (recept brez te sestavine): »${alt.title}« za ${persons(alt.servings)}, skupaj ${formatPrice(alt.total_cents)}.`);
+    blocks.push({ type: "recipe", recipeId: alt.recipe_id });
+  }
+  return { text: parts.join("\n"), blocks, shown };
+}
+
+/** price_basket answer: one line per priced product, the tool's total, misses said honestly; a card for every line. */
+function composeBasket(data: BasketData, misses: string[]): Composed {
+  const parts: string[] = [];
+  for (const l of data.lines) parts.push(`- ${l.packs}x ${l.name} (${formatPrice(l.unit_cents)}) = ${formatPrice(l.line_cents)}`);
+  if (data.lines.length) parts.push(`Skupaj: ${formatPrice(data.total_cents)}.`);
+  for (const u of data.unpriced) parts.push(`Za ${getProduct(u.product_id)?.name ?? u.product_id} trenutno ni veljavne ponudbe.`);
+  for (const q of misses) parts.push(`Za »${q}« nisem našel izdelka v akciji.`);
+  const shown = data.lines.map((l) => ({ productId: l.product_id, offerId: l.offer_id }));
+  const blocks: MessageBlock[] = shown.length ? [{ type: "products", offerIds: shown.map((s) => s.offerId), layout: shown.length === 1 ? "card" : "list" }] : [];
+  return { text: parts.join("\n") || "Teh izdelkov trenutno ne najdem v akciji.", blocks, shown };
+}
+
+type OfferRow = { offer_id: string; status: string; price_cents: number; valid_from: string; valid_to: string };
+
+/** get_product_details answer: validity (current, upcoming or expired) for the product in focus; never an expired card. */
+function composeDetails(data: { product_id: string; name: string; offers: OfferRow[] }, focusOfferId: string, validity: boolean, next: { title: string; validFrom: string; validTo: string } | null): Composed {
+  const ref = { productId: data.product_id, offerId: focusOfferId };
+  const current = data.offers.find((o) => o.status === "current" && o.offer_id === focusOfferId) ?? data.offers.find((o) => o.status === "current");
+  if (current) {
+    const text = validity
+      ? `Ponudba za ${data.name} velja do ${longDate(current.valid_to)}.`
+      : `${data.name} je v akciji po ${formatPrice(current.price_cents)}; ponudba velja do ${longDate(current.valid_to)}.`;
+    return { text, blocks: [{ type: "products", offerIds: [current.offer_id], layout: "card" }], shown: [{ productId: data.product_id, offerId: current.offer_id }] };
+  }
+  const upcoming = data.offers.filter((o) => o.status === "upcoming").sort((a, b) => a.valid_from.localeCompare(b.valid_from))[0];
+  if (upcoming) return { text: `Ponudba za ${data.name} še ne velja – velja od ${longDate(upcoming.valid_from)} do ${longDate(upcoming.valid_to)}.`, blocks: [], shown: [ref] };
+  const expired = data.offers.find((o) => o.offer_id === focusOfferId) ?? [...data.offers].sort((a, b) => b.valid_to.localeCompare(a.valid_to))[0];
+  if (expired) return { text: expiredText(data.name, expired.valid_to, next), blocks: [], shown: [ref] };
+  return { text: `Za ${data.name} trenutno ni veljavne ponudbe. ${nextCatalogText(next)}`.trim(), blocks: [], shown: [ref] };
+}
+
+// ---------------------------------------------------------------- naming a product kind ("2x sveže mleko")
+
+const RANK_STOP = new Set(["spar", "despar", "interspar", "eurospar", "mega", "premium", "pet", "kos", "kom", "pak", "pack", "paket", "plus", "za", "in", "na", "iz", "ali", "brez"]);
+
+function nameWords(name: string): string[] {
+  return foldText(name)
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length >= 2 && !/^\d+$/.test(w));
+}
+
+/** One query word against one name word: 1 = same word, 0.75 = inflection / one-letter variant, 0 = different. */
+function wordScore(q: string, n: string): number {
+  if (q === n) return 1;
+  if (q.length <= 4 || n.length <= 4) {
+    if (q.length !== n.length) return 0;
+    let diff = 0;
+    for (let i = 0; i < q.length; i++) if (q[i] !== n[i]) diff++;
+    return diff === 1 && q.slice(0, 3) === n.slice(0, 3) ? 0.75 : 0;
+  }
+  const stem = (w: string) => w.slice(0, Math.max(4, w.length - 2));
+  return n.startsWith(stem(q)) || q.startsWith(stem(n)) ? 0.75 : 0;
+}
+
+/** How well a product name answers a named kind; > 0 only when every query word is in the name. */
+export function nameScore(name: string, query: string): number {
+  // Banner and packaging words ("SPAR", "6-pack") are not part of a product's name: they are not required.
+  const words = contentWords(query).filter((w) => !RANK_STOP.has(w));
+  if (!words.length) return 0;
+  const nw = nameWords(name);
+  let sum = 0;
+  for (const q of words) {
+    const best = Math.max(0, ...nw.map((n) => wordScore(q, n)));
+    if (best === 0) return 0;
+    sum += best;
+  }
+  const first = nw.find((w) => !RANK_STOP.has(w) && /[a-z]/.test(w));
+  if (first && words.some((q) => wordScore(q, first) > 0)) sum += 0.5;
+  return sum;
+}
+
+/** Pack content in g / ml (null for pieces or unknown). */
+function amountOf(productId: string): { amount: number; dim: string } | null {
+  const q = getProduct(productId)?.quantity;
+  if (!q) return null;
+  if (q.unit === "kg") return { amount: q.amount * 1000, dim: "mass" };
+  if (q.unit === "g") return { amount: q.amount, dim: "mass" };
+  if (q.unit === "l") return { amount: q.amount * 1000, dim: "volume" };
+  if (q.unit === "ml") return { amount: q.amount, dim: "volume" };
+  return null;
+}
+
+const COMPARE = /\bprimerj\w*|\b(kaj|kateri|katera|katero|kje)\s+je\s+(ceneje|cenejs\w*|ugodnejs\w*|boljs\w*|bolj\s+ugod\w*)|\s(vs\.?|proti)\s/;
+const COMPARE_STRIP = /\b(primerj\w*|prosim|mi|med|sabo|seboj|cene|ceno)\b|\b(kaj|kateri|katera|katero|kje)\s+je\s+(ceneje|cenejs\w*|ugodnejs\w*|boljs\w*|bolj\s+ugod\w*)\b|[?!.:;]/g;
+
+/** "primerjaj piščančji file in piščanec natur" → ["piscancji file", "piscanec natur"]; null when not a comparison. */
+export function compareParts(folded: string): string[] | null {
+  if (!COMPARE.test(folded)) return null;
+  const rest = folded.replace(COMPARE_STRIP, " ");
+  const parts = rest
+    .split(/\s*,\s*|\s+(?:ali|in|vs\.?|proti|z|s)\s+/)
+    .map((x) => x.replace(/\s+/g, " ").trim())
+    .filter((x) => contentWords(x).length > 0);
+  return parts.length >= 2 && parts.length <= 6 ? parts : null;
+}
+
+const PER_LABEL: Record<string, string> = { kg: "kg", l: "l" };
+
+/** compare_products answer: each product's price (pack and per kg / l), then which is cheaper on which basis. */
+function composeCompare(d: CompareData): Composed {
+  const rows = d.products.filter((r) => r.offer);
+  const lines: string[] = [];
+  const shown: Shown[] = [];
+  for (const r of rows) {
+    const o = r.offer!;
+    const unit = o.unit_price ? `${formatPrice(o.unit_price.cents)}/${PER_LABEL[o.unit_price.per]}` : null;
+    const pack = r.pack_price_cents !== null ? formatPrice(r.pack_price_cents) : null;
+    const price = pack && unit ? `${pack} (${unit})` : (pack ?? unit ?? formatPrice(o.price_cents));
+    lines.push(`- ${r.name}: ${price}`);
+    shown.push({ productId: r.product_id, offerId: o.offer_id });
+  }
+  const name = (id: string) => rows.find((r) => r.product_id === id)?.name ?? id;
+  const u = d.cheapest_by_unit;
+  const p = d.cheapest_by_pack;
+  if (u) {
+    lines.push(`Na ${u.per === "kg" ? "kilogram" : "liter"} je cenejši ${name(u.product_id)} (${formatPrice(u.cents)}/${PER_LABEL[u.per]}).`);
+    if (p && p.product_id !== u.product_id) lines.push(`Po ceni pakiranja je cenejši ${name(p.product_id)}, a pakiranji nista enako veliki, zato je bolj pošteno primerjati ceno na ${u.per === "kg" ? "kilogram" : "liter"}.`);
+  } else if (p) {
+    lines.push(`Po ceni pakiranja je cenejši ${name(p.product_id)} (cene na enoto ne morem primerjati).`);
+  }
+  for (const r of d.products) if (!r.offer) lines.push(`Za ${r.name} trenutno ni veljavne ponudbe.`);
+  const blocks: MessageBlock[] = shown.length ? [{ type: "products", offerIds: shown.map((x) => x.offerId), layout: "list" }] : [];
+  return { text: ["Primerjava:", ...lines].join("\n"), blocks, shown };
+}
+
+type Row = { product_id: string; name: string; offer: { offer_id: string; status?: string; valid_to?: string } };
+
+function rowsOf(r: ToolResult<unknown>): Row[] {
+  if (!r.ok) return [];
+  const rows = (r.data as { results?: Row[] } | null)?.results;
+  return Array.isArray(rows) ? rows.filter((x) => x?.product_id && x.offer?.offer_id) : [];
+}
+
+/** Pick the product a named kind means: best name score; ties by the tool's ranking or the lowest current pack price. */
+export function pickItem(rows: Row[], query: string, pick: "rank" | "cheapest"): Row | undefined {
+  const scored = rows.map((r, i) => ({ r, i, s: nameScore(r.name, query) })).filter((x) => x.s > 0);
+  if (!scored.length) return undefined;
+  const top = Math.max(...scored.map((x) => x.s));
+  const best = scored.filter((x) => x.s === top);
+  if (pick === "rank") return best[0].r;
+  return [...best].sort((a, b) => (currentPackCents(a.r.offer.offer_id) ?? Infinity) - (currentPackCents(b.r.offer.offer_id) ?? Infinity) || a.i - b.i)[0].r;
+}
+
+/** Packs for a weight ("2 kg mletega mesa"): whole packs covering it, from the product's pack size. */
+function packsForKg(productId: string, kg: number): number {
+  const q = getProduct(productId)?.quantity;
+  const grams = q ? (q.unit === "kg" ? q.amount * 1000 : q.unit === "g" ? q.amount : 0) : 0;
+  return grams > 0 ? Math.max(1, Math.ceil((kg * 1000) / grams - 1e-9)) : Math.max(1, Math.ceil(kg));
+}
+
+/**
+ * Referents of earlier turns point at the offer shown then. When it has expired since, today's offer of the same product
+ * (or of the same product in a newer catalog) replaces it; with no current offer the referent stays as it was (so "do
+ * kdaj velja?" can still name the end date), but the ledger gives it no price and the display policy no card.
+ */
+export function remapToToday(state: SessionState, asOf: string): SessionState {
+  let focus = state.referents.focusProductId;
+  let changed = false;
+  const shown = state.referents.shown.map((r) => {
+    if (offerValidOn(r.offerId, asOf)) return r;
+    const t = todayOffer(r.productId, asOf);
+    if (!t) return r;
+    changed = true;
+    if (focus === r.productId) focus = t.productId;
+    return { ...r, productId: t.productId, offerId: t.offerId };
+  });
+  if (!changed) return state;
+  return { ...state, referents: { ...state.referents, shown, ...(focus !== undefined ? { focusProductId: focus } : {}) } };
+}
+
+/** The deterministic lookup of the turn (also the basis of the degraded answer). */
+type NextCatalog = { title: string; validFrom: string; validTo: string } | null;
+
+async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: ToolDefinition[], ctx: ToolContext, next: NextCatalog = null): Promise<Prefetch | null> {
+  const byName = (n: string) => tools.find((t) => t.name === n);
+  const c = state.constraints;
+  const filters = {
+    // Strict tool schemas use "empty" sentinels instead of null (0 = no budget, [] = none, "all" = every banner).
+    max_price_cents: c.budgetCents ?? 0,
+    diet: c.diet?.length ? c.diet : [],
+    exclude_terms: c.excludeTerms?.length ? c.excludeTerms : [],
+    banner: c.banner ?? "all",
+  };
+  const search = async (query: string, offset: number, limit = PAGE_SIZE, maxPriceCents?: number): Promise<Prefetch | null> => {
+    const cap = maxPriceCents && maxPriceCents > 0 ? (filters.max_price_cents > 0 ? Math.min(filters.max_price_cents, maxPriceCents) : maxPriceCents) : filters.max_price_cents;
+    const input: Record<string, unknown> = { query, ...filters, max_price_cents: cap, include_expired: false, limit, offset };
+    const result = await runTool(byName("search_products"), input, ctx);
+    if (!result) return null;
+    if (!result.ok && result.code === "unavailable") {
+      const retry = { ...input, include_expired: true };
+      const expired = await runTool(byName("search_products"), retry, ctx);
+      // Keep the "nothing active" error (with next_catalog) for the model, but show expired items in a fallback.
+      if (expired?.ok && expired.offerIds.length) return { tool: "search_products", input: retry, result: expired, expiredOnly: true };
+      return { tool: "search_products", input, result, expiredOnly: false };
+    }
+    return { tool: "search_products", input, result, expiredOnly: false };
+  };
+
+  const shownIds = new Set(state.referents.shown.map((r) => r.productId));
+
+  // "Pokaži še druge": the next ranked results after what was already consumed, never a product shown before.
+  if (fu.more) {
+    const p = await search(fu.more.query, fu.more.offset, 20);
+    if (!p || !p.result.ok) return p;
+    const order = p.result.productIds;
+    const excluded = new Set([...shownIds, ...(c.excludeProductIds ?? [])]);
+    // Only products of the same kind as the query ("pivo" → beers, not Pivka meat): any query word in the name.
+    const qWords = contentWords(fu.more.query);
+    const names = new Map(rowsOf(p.result).map((r) => [r.product_id, r.name]));
+    const sameKind = (id: string) => !qWords.length || qWords.some((q) => nameWords(names.get(id) ?? getProduct(id)?.name ?? "").some((n) => wordScore(q, n) > 0));
+    const result = filterResult(p.result, (id) => !excluded.has(id) && sameKind(id), PAGE_SIZE);
+    if (!rowsOf(result).length) {
+      const text = `Drugih ponudb za »${fu.more.query}« trenutno ni – vse, kar sem našel, sem ti že pokazal.`;
+      return { ...p, order, result, composed: { text, blocks: [], shown: [] } };
+    }
+    return { ...p, order, result };
+  }
+
+  // Meal questions ("kaj za kosilo za 4", "a je kaj cenejšega za večerjo"): catalog recipes priced by find_recipes.
+  const folded = foldText(text);
+  if (MEAL.test(folded) && !fu.basket) {
+    const cheaper = fu.kinds.includes("cheaper");
+    const input = { query: text.trim().slice(0, 200), max_total_cents: c.budgetCents ?? 0 };
+    const result = await runTool(byName("find_recipes"), input, ctx);
+    const recipePre: Prefetch | null = result ? { tool: "find_recipes", input, result, expiredOnly: false } : null;
+    const comp = result?.ok ? composeRecipes(result.data as RecipesData, cheaper, c.budgetCents ?? null) : null;
+    // "kaj lahko skuham s piščancem": a recipe without the asked ingredient is only a labelled alternative after
+    // the ingredient's own offers (never the answer, never a heading without a list).
+    const wanted = ingredientWords(text);
+    const best = comp && result?.ok ? (result.data as RecipesData).recipes.find((r) => r.recipe_id === comp.recipeId) : undefined;
+    if (wanted.length && (!best || !recipeHas(best, wanted))) {
+      const found = await search(wanted.join(" "), 0);
+      const rows = found?.result.ok && !found.expiredOnly ? rowsOf(found.result).slice(0, PAGE_SIZE) : [];
+      // The recipe uses one of the found products ("testenine" -> svedri): it does contain the ingredient.
+      const hitIds = new Set(rows.map((r) => r.product_id));
+      const usesHit = !!best?.lines.some((l) => hitIds.has(l.product_id));
+      if (found && rows.length && !usesHit) {
+        const composed = composeIngredient(rows, best);
+        return { ...found, composed, ...(best ? { recipeId: best.recipe_id } : {}), extra: recipePre ? [recipePre] : undefined };
+      }
+    }
+    if (comp && result) return { tool: "find_recipes", input, result, expiredOnly: false, composed: comp.composed, recipeId: comp.recipeId };
+    // No recipe matches: an ordinary product search below.
+  }
+
+  // "Primerjaj X in Y" / "X ali Y, kaj je ceneje?": each named product is searched, then compare_products prices both
+  // on the same basis (pack and per kg / l).
+  const parts = compareParts(folded);
+  if (parts) {
+    const picked: Row[] = [];
+    const extra: Prefetch[] = [];
+    for (const part of parts) {
+      const found = await search(part, 0, 10);
+      if (found) extra.push(found);
+      const row = found?.result.ok && !found.expiredOnly ? pickItem(rowsOf(found.result), part, "rank") ?? rowsOf(found.result)[0] : undefined;
+      if (row && !picked.some((x) => x.product_id === row.product_id)) picked.push(row);
+    }
+    if (picked.length >= 2) {
+      const input = { product_ids: picked.map((r) => r.product_id) };
+      const result = await runTool(byName("compare_products"), input, ctx);
+      if (result?.ok) {
+        return { tool: "compare_products", input, result, expiredOnly: false, extra, composed: composeCompare(result.data as CompareData) };
+      }
+    }
+  }
+
+  // "Ne, mislil sem večje pakiranje": the last query's products in a larger pack than the one in focus (never smaller).
+  if (fu.kinds.includes("larger_pack") && !fu.basket) {
+    const anchorId = fu.focus?.productId;
+    const anchorAmount = anchorId ? amountOf(anchorId) : null;
+    const base = state.referents.lastQuery ?? (anchorId ? contentWords(getProduct(anchorId)?.name ?? "").slice(0, 2).join(" ") : "");
+    // A brand query ("oki doki jogurt") rarely has a larger pack: then the product kind alone ("jogurt"), i.e. the
+    // query words that are also in the focus product's name, last (head noun) first.
+    const anchorWords = anchorId ? nameWords(getProduct(anchorId)?.name ?? "") : [];
+    const kindWords = contentWords(base).filter((w) => anchorWords.some((n) => wordScore(w, n) > 0)).reverse();
+    const queries = [...new Set([base, ...kindWords].filter(Boolean))].slice(0, 3);
+    let fallbackPick: Prefetch | null = null;
+    for (const query of queries) {
+      const found = await search(query, 0, 20);
+      if (!found?.result.ok || found.expiredOnly) continue;
+      // Same kind only: a query word in the product's name ("jogurt" → not Actimel or kislo mleko).
+      const qWords = contentWords(query);
+      const sized = rowsOf(found.result)
+        .filter((r) => !qWords.length || qWords.some((q) => nameWords(r.name).some((n) => wordScore(q, n) > 0)))
+        .map((r) => ({ r, a: amountOf(r.product_id) }))
+        .filter((x): x is { r: Row; a: { amount: number; dim: string } } => x.a !== null && (!anchorAmount || x.a.dim === anchorAmount.dim));
+      const larger = anchorAmount ? sized.filter((x) => x.a.amount > anchorAmount.amount) : [];
+      const max = Math.max(0, ...sized.map((x) => x.a.amount));
+      // Nothing larger than the focus: the largest packs on offer (at least the focus size), never the small ones.
+      const keepRows = (larger.length ? larger : sized.filter((x) => x.a.amount === max && (!anchorAmount || max >= anchorAmount.amount))).map((x) => x.r);
+      if (!keepRows.length) continue;
+      const keep = new Set(keepRows.map((r) => r.product_id));
+      const result = filterResult(found.result, (id) => keep.has(id), PAGE_SIZE);
+      const shown = rowsOf(result).map((r) => ({ productId: r.product_id, offerId: r.offer.offer_id }));
+      const lead = larger.length ? `Večja pakiranja za »${query}«, ki so v akciji:` : `Največja pakiranja za »${query}«, ki so v akciji:`;
+      const text = [lead, ...rowsOf(result).map((r) => `- ${r.name}`)].join("\n");
+      const blocks: MessageBlock[] = [{ type: "products", offerIds: shown.map((x) => x.offerId), layout: shown.length === 1 ? "card" : "list" }];
+      const hide = [...new Set([...rowsOf(found.result).map((r) => r.product_id).filter((id) => !keep.has(id)), ...(anchorId && larger.length ? [anchorId] : [])])];
+      const pick: Prefetch = { ...found, result, hideIds: hide, composed: { text, blocks, shown } };
+      if (larger.length) return pick;
+      fallbackPick ??= pick;
+    }
+    if (fallbackPick) return fallbackPick;
+  }
+
+  // "Cenejše": same-kind products strictly below the reference's current pack price first (capped search on the last
+  // query, else the anchor's name words), then find_alternatives filtered to the same ceiling as a supporting lookup.
+  if (fu.cheaper) {
+    const { anchor, ceilingCents } = fu.cheaper;
+    const below = (productId: string, offerId: string) => {
+      if (productId === anchor.productId) return false;
+      if (ceilingCents === null) return true;
+      const cents = currentPackCents(offerId);
+      return cents !== null && cents < ceilingCents;
+    };
+    const rows = (p: Prefetch | null) => (p?.result.ok ? ((p.result.data as ResultData).results?.length ?? 0) : 0);
+    const input = { product_id: anchor.productId, mode: "cheaper", banner: c.banner ?? "all", limit: 10 };
+    const raw = await runTool(byName("find_alternatives"), input, ctx);
+    const alt: Prefetch | null = raw ? { tool: "find_alternatives", input, result: filterResult(raw, below, PAGE_SIZE), expiredOnly: false } : null;
+    if (ceilingCents === null || ceilingCents <= 1) return alt;
+    let capped: Prefetch | null = null;
+    const anchorProduct = getProduct(anchor.productId);
+    const nameQuery = contentWords(anchorProduct?.name ?? "").slice(0, 2).join(" ");
+    // The kind without the brand ("Segafredo kava v zrnu" -> "kava"): a cheaper one is usually another brand.
+    const brand = new Set(contentWords(anchorProduct?.brand ?? ""));
+    const kindQuery = contentWords(anchorProduct?.name ?? "").filter((w) => !brand.has(w))[0] ?? "";
+    for (const query of [...new Set([state.referents.lastQuery, nameQuery].filter((q): q is string => Boolean(q)))]) {
+      const found = await search(query, 0, 20, ceilingCents - 1);
+      if (!found || !found.result.ok) continue;
+      capped = { ...found, result: filterResult(found.result, below, PAGE_SIZE) };
+      if (rows(capped) > 0) break;
+    }
+    if (rows(capped) > 0) return rows(alt) > 0 ? { ...capped!, extra: [alt!] } : capped;
+    if (rows(alt) > 0) return alt;
+    // Last resort: the kind alone, kept to the anchor's primary category (a word like "polnozrnati" is not a kind).
+    const category = anchorProduct?.categories[0];
+    if (kindQuery && category && kindQuery !== nameQuery) {
+      const found = await search(kindQuery, 0, 20, ceilingCents - 1);
+      if (found?.result.ok) {
+        const kind = { ...found, result: filterResult(found.result, (id, o) => below(id, o) && getProduct(id)?.categories[0] === category, PAGE_SIZE) };
+        if (rows(kind) > 0) return kind;
+      }
+    }
+    // Nothing below the reference: say so and show the closest options of the same kind (nearest pack price first).
+    // A narrow query ("kislo mleko") may hold only the reference itself: then its name words one by one ("mleko").
+    const nameKinds = contentWords(anchorProduct?.name ?? "").filter((w) => !brand.has(w) && !/\d/.test(w) && w.length > 2).reverse();
+    const closeQueries = [...new Set([state.referents.lastQuery, nameQuery, ...nameKinds].filter((q): q is string => Boolean(q)))].slice(0, 4);
+    let lastFound: Prefetch | null = null;
+    for (const query of closeQueries) {
+      const found = await search(query, 0, 20);
+      if (!found?.result.ok || found.expiredOnly) continue;
+      lastFound = found;
+      const qWords = contentWords(query);
+      const close = rowsOf(found.result)
+        .filter((r) => !qWords.length || qWords.some((q) => nameWords(r.name).some((n) => wordScore(q, n) > 0)))
+        .filter((r) => r.product_id !== anchor.productId && currentPackCents(r.offer.offer_id) !== null)
+        .sort((a, b) => Math.abs(currentPackCents(a.offer.offer_id)! - ceilingCents) - Math.abs(currentPackCents(b.offer.offer_id)! - ceilingCents))
+        .slice(0, 3);
+      if (!close.length) continue;
+      const keep = new Set(close.map((r) => r.product_id));
+      const result = filterResult(found.result, (id) => keep.has(id), 3);
+      const shown = rowsOf(result).map((r) => ({ productId: r.product_id, offerId: r.offer.offer_id }));
+      const anchorName = anchorProduct?.name ?? "izbranega izdelka";
+      const text = [`Cenejše možnosti od ${anchorName} trenutno ni v akciji; najbližje po ceni so:`, ...rowsOf(result).map((r) => `- ${r.name}`)].join("\n");
+      const blocks: MessageBlock[] = [{ type: "products", offerIds: shown.map((x) => x.offerId), layout: shown.length === 1 ? "card" : "list" }];
+      return { ...found, result, noneCheaper: true, composed: { text, blocks, shown } };
+    }
+    if (lastFound && anchorProduct) {
+      // Not even a comparable product: say that nothing cheaper is on offer (never "ni na voljo" for the reference).
+      const result = filterResult(lastFound.result, () => false, 0);
+      return { ...lastFound, result, noneCheaper: true, composed: { text: `Cenejše možnosti od ${anchorProduct.name} trenutno ni v akciji.`, blocks: [], shown: [] } };
+    }
+    return alt ?? capped;
+  }
+
+  // Quantities / totals: price the lines with price_basket (the model must not multiply or add on its own).
+  if (fu.basket) {
+    const lines: { product_id: string; packs: number }[] = [];
+    const extra: Prefetch[] = [];
+    if (fu.basket.includeBasket) for (const l of state.basket?.lines ?? []) if (l.status === "to_buy") lines.push({ product_id: l.productId, packs: l.packs });
+    if (fu.basket.referent) lines.push({ product_id: fu.basket.referent.productId, packs: fu.basket.referent.packs });
+    const misses: string[] = [];
+    const pick = fu.basket.pick ?? "cheapest";
+    const named = [...(fu.basket.addQuery ? [fu.basket.addQuery] : []), ...(fu.basket.items ?? [])];
+    for (const item of named) {
+      const found = await search(item.query, 0, 10);
+      if (found) extra.push(found);
+      const row = found?.result.ok && !found.expiredOnly ? pickItem(rowsOf(found.result), item.query, pick) : undefined;
+      // A named kind the ranking cannot pin by name ("zobno pasto"): the cheapest of the best few hits.
+      const id = row?.product_id ?? (found?.result.ok && !found.expiredOnly && !fu.basket.items ? cheapestOf(found.result.offerIds.slice(0, 3)) : undefined);
+      if (!id) {
+        misses.push(item.query);
+        continue;
+      }
+      lines.push({ product_id: id, packs: item.kg ? packsForKg(id, item.kg) : item.packs });
+    }
+    // Same product twice (basket line + referent): one line with the larger count is what the user means.
+    const merged = new Map<string, number>();
+    for (const l of lines) merged.set(l.product_id, l.packs);
+    const unique = [...merged].map(([product_id, packs]) => ({ product_id, packs }));
+    if (unique.length) {
+      const input = { lines: unique.slice(0, 30) };
+      const result = await runTool(byName("price_basket"), input, ctx);
+      if (result) {
+        const priced = result.ok ? basketLines(result.data) : [];
+        return {
+          tool: "price_basket",
+          input,
+          result,
+          expiredOnly: false,
+          ...(extra.length ? { extra } : {}),
+          basket: priced.length ? priced : unique.map((l) => ({ productId: l.product_id, packs: l.packs })),
+          ...(result.ok ? { composed: composeBasket(result.data as BasketData, misses) } : {}),
+        };
+      }
+    }
+    if (extra[0]) return extra[0];
+  }
+
+  if (fu.kinds.includes("cheaper") && fu.focus) {
+    const input = { product_id: fu.focus.productId, mode: "cheaper", banner: c.banner ?? "all", limit: PAGE_SIZE };
+    const result = await runTool(byName("find_alternatives"), input, ctx);
+    return result ? { tool: "find_alternatives", input, result, expiredOnly: false } : null;
+  }
+  if (fu.focus && !fu.kinds.some((k) => k === "larger_pack" || k === "smaller_pack")) {
+    const input = { product_id: fu.focus.productId, include_expired: true };
+    const result = await runTool(byName("get_product_details"), input, ctx);
+    if (!result) return null;
+    const out: Prefetch = { tool: "get_product_details", input, result, expiredOnly: false };
+    // Validity / price of the product in focus: composed from its offers; never an expired card.
+    if (result.ok && !fu.action) {
+      const d = result.data as { product_id: string; name: string; offers?: OfferRow[] };
+      if (d?.product_id && Array.isArray(d.offers)) out.composed = composeDetails({ product_id: d.product_id, name: d.name, offers: d.offers }, fu.focus.offerId, VALIDITY.test(folded), next);
+    }
+    return out;
+  }
+  const trimmed = folded.trim();
+  if (!trimmed || SMALL_TALK.test(trimmed) || trimmed.length < 2) return null;
+  // "Shrani tisti prvi" with nothing shown: searching the literal words would find storage boxes — ask instead.
+  if (fu.unresolvedReferent) return null;
+  // A message with no new product words ("naj bo brez laktoze", "do 5 €") re-runs the last query with the new
+  // constraints; any new product word ("vino do 5 €") is a new search (the tool parses the budget from the text).
+  const query = fu.noNewQuery && state.referents.lastQuery ? state.referents.lastQuery : text.trim().slice(0, 200);
+  const p = await search(query, 0);
+  if (!p || !p.result.ok || p.expiredOnly) return p;
+  // Current hits that do not name everything asked for ("sveže mleko SPAR 3,5" outside its week → other milks), while
+  // an expired offer does: the honest answer is that this offer has expired, not a list of something else.
+  const words = contentWords(query);
+  if (!words.length) return p;
+  const full = (r: Row) => nameScore(r.name, query) > 0 && words.every((q) => nameWords(r.name).some((n) => wordScore(q, n) > 0));
+  if (rowsOf(p.result).some(full)) return p;
+  const retry = { ...p.input, include_expired: true };
+  const all = await runTool(byName("search_products"), retry, ctx);
+  if (!all?.ok) return p;
+  const expiredRows = rowsOf(all).filter((r) => r.offer.status === "expired" && full(r));
+  if (!expiredRows.length) return p;
+  const keep = new Set(expiredRows.map((r) => r.product_id));
+  return { tool: "search_products", input: retry, result: filterResult(all, (id) => keep.has(id), PAGE_SIZE), expiredOnly: true };
+}
+
+/** Context ids = the shown products plus every product whose price the text quotes (deduped, shown first). */
+function withPricedMentions(ids: string[], text: string, ledger: TurnLedger): string[] {
+  const out = [...ids];
+  for (const m of pricedMentions(text, ledger, { displayableOnly: false })) if (!out.includes(m.productId)) out.push(m.productId);
+  return out;
+}
+
+/**
+ * Fact provenance of a final text: the context ids (shown + priced mentions) plus every product whose price, percent or
+ * date the text quotes (expired and sibling-catalog offers too), and recipe cards for quoted recipes that have none yet.
+ */
+function withProvenance(ids: string[], text: string, ledger: TurnLedger, blocks: MessageBlock[]): { ids: string[]; recipeBlocks: MessageBlock[] } {
+  const out = withPricedMentions(ids, text, ledger);
+  const prov = factProvenance(text, ledger);
+  for (const id of prov.productIds) if (!out.includes(id)) out.push(id);
+  const have = new Set(blocks.flatMap((b) => (b.type === "recipe" ? [b.recipeId] : [])));
+  const recipeBlocks: MessageBlock[] = prov.recipeIds.filter((r) => !have.has(r)).map((recipeId) => ({ type: "recipe", recipeId }));
+  return { ids: out, recipeBlocks };
+}
+
+/**
+ * Cards the answer must carry even when the model forgot the directive: the priced basket products ("4 takšni",
+ * the added "zobna pasta") and, for "pokaži še", the prefetched next page.
+ */
+function requiredCards(fu: FollowUp, pre: Prefetch | null, outcome: OrchestratorOutcome, ledger: TurnLedger): { block: MessageBlock; shown: Shown[] } | null {
+  const has = (id: string) => outcome.shown.some((s) => s.productId === id);
+  const resolveAll = (ids: string[]) => ids.map((id) => ledger.resolve(id)).filter((x): x is Shown => !!x && ledger.displayable(x.productId, x.offerId));
+  let add: Shown[] = [];
+  if (pre?.basket?.length) add = resolveAll(pre.basket.map((l) => l.productId).filter((id) => !has(id)));
+  else if (fu.more && !outcome.blocks.some((b) => b.type === "products") && pre?.result.ok) add = resolveAll(pre.result.productIds).slice(0, PAGE_SIZE);
+  const seen = new Set<string>();
+  add = add.filter((x) => (seen.has(x.productId) ? false : (seen.add(x.productId), true)));
+  if (!add.length) return null;
+  return { block: { type: "products", offerIds: add.map((m) => m.offerId), layout: add.length === 1 ? "card" : "list" }, shown: add };
+}
+
+async function withDeadline<T>(p: Promise<T>, ms: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([p.catch(() => null), new Promise<null>((r) => (timer = setTimeout(() => r(null), ms)))]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function defaultClient(): ModelClient | null {
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) return null;
+  return new Anthropic({ apiKey, timeout: 30_000, maxRetries: 0 }) as unknown as ModelClient;
+}
+
+export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
+  const model = opts.model ?? resolveModel();
+  const effort = opts.effort ?? resolveEffort();
+  const budget: V2Budget = { ...DEFAULT_BUDGET, ...(opts.budget ?? {}) };
+  const clock = opts.now ?? Date.now;
+  const log = opts.log ?? ((line: string) => console.info(line));
+
+  return {
+    id: "v2",
+    async *run(input: EngineTurnInput): AsyncGenerator<EngineEvent> {
+      const startedAt = clock();
+      const nowDate = input.now ?? new Date(clock());
+      const asOf = ljubljanaDate(nowDate);
+      const store = opts.sessionStore ?? defaultSessionStore();
+      const repo = opts.repository ?? getCatalogRepository();
+
+      // ---- state
+      const stored = await store.get(input.userId, input.conversationId).catch(() => null);
+      const expectedV = stored ? normalizeState(stored).v : null;
+      const base = remapToToday(normalizeState(stored ?? emptyState()), asOf);
+      const fu =interpretFollowUp(input.text, base);
+      const refusal = refusalFor(input.text);
+      // "Do kdaj velja ta akcija?" → the product the conversation is about (named one, else the latest shown).
+      if (!refusal && !fu.focus && !fu.basket && !fu.more && VALIDITY.test(foldText(input.text)) && base.referents.shown.length) {
+        const words = contentWords(input.text).filter((w) => !VALIDITY_WORDS.test(w));
+        const shownRefs = base.referents.shown;
+        const named = words.length ? shownRefs.find((r) => words.some((q) => nameWords(getProduct(r.productId)?.name ?? "").some((n) => wordScore(q, n) > 0))) : undefined;
+        const latest = [...shownRefs].sort((a, b) => b.turn - a.turn)[0];
+        const ref = named ?? latest;
+        if (ref) {
+          fu.focus = ref;
+          fu.kinds.push("ordinal");
+          fu.unresolvedReferent = false;
+          fu.hints.push(`Uporabnik sprašuje, do kdaj velja ponudba za ${getProduct(ref.productId)?.name ?? ref.productId} (productId ${ref.productId}).`);
+        }
+      }
+      let working = applyFollowUp(base, fu);
+      const handle: SessionHandle = { get: () => working, set: (next) => (working = next) };
+
+      const toolCtx: ToolContext = {
+        userId: input.userId,
+        conversationId: input.conversationId,
+        turnId: input.turnId,
+        asOf,
+        spPlus: input.spPlus,
+        savedProductIds: input.savedProductIds,
+      };
+      const catalogTools = opts.tools ?? createCatalogTools(opts.repository);
+      // update_session may focus only a product the user has seen or this turn's tools surfaced (the ledger knows those).
+      let ledgerRef: TurnLedger | null = null;
+      const allowFocus = (id: string) => working.referents.shown.some((r) => r.productId === id) || !!ledgerRef?.knowsProduct(id);
+      const tools: ToolDefinition[] = [...catalogTools, createUpdateSessionTool(handle, allowFocus) as unknown as ToolDefinition];
+      // Prefetch lookups are real tool calls: they count in usage.toolCalls and against the per-turn cap. After the
+      // prefetch deadline a still-running lookup gets no further calls (its result would be discarded anyway).
+      let preCalls = 0;
+      let preClosed = false;
+      const preTools: ToolDefinition[] = catalogTools.map((t) => ({
+        ...t,
+        run: async (value: unknown, ctx: ToolContext) => {
+          if (preClosed || preCalls >= budget.maxToolCalls) return { ok: false as const, asOf: ctx.asOf, code: "timeout" as const, message: "Omejitev klicev orodij za ta korak je dosežena." };
+          preCalls++;
+          return await t.run(value, ctx);
+        },
+      }));
+
+      // ---- publications + prefetch (bounded)
+      const [publications, nextCatalog] = await Promise.all([
+        Promise.resolve(repo.listPublications()).catch(() => [] as PublicationMeta[]),
+        Promise.resolve(repo.nextUpcomingPublication(asOf)).catch(() => null),
+      ]);
+      const preStarted = clock();
+      const next: NextCatalog = nextCatalog ? { title: nextCatalog.title, validFrom: nextCatalog.validFrom, validTo: nextCatalog.validTo } : null;
+      const pre = refusal ? null : await withDeadline(prefetch(input.text, fu, working, preTools, toolCtx, next), budget.prefetchMs);
+      preClosed = true;
+      const preCallsDone = preCalls;
+      // The prefetch is a real tool call: report it like the model's own (evals: tool correctness; UI: activity).
+      if (pre) yield { type: "tool", name: pre.tool as ToolName, ok: pre.result.ok, ms: clock() - preStarted };
+
+      // ---- ledger seed: this turn's user numbers, state facts, prefetch, publication dates, shown referents.
+      // Earlier user turns are never read: a number the user typed then is not a fact (what they set lives in state).
+      const ledger = new TurnLedger(asOf);
+      ledgerRef = ledger;
+      ledger.addUserText(input.text);
+      ledger.addState(working);
+      if (pre?.result.ok) ledger.addResult(pre.result);
+      for (const x of pre?.extra ?? []) if (x.result.ok) ledger.addResult(x.result);
+      for (const p of publications) {
+        if (p.historical) continue;
+        if (p.issueLabel) ledger.addCatalogCode(p.issueLabel);
+        ledger.addFacts([
+          { kind: "date", ref: `pub.${p.id}.from`, iso: p.validFrom, label: "valid_from" },
+          { kind: "date", ref: `pub.${p.id}.to`, iso: p.validTo, label: "valid_to" },
+        ]);
+      }
+      if (nextCatalog) {
+        ledger.addFacts([
+          { kind: "date", ref: "next.from", iso: nextCatalog.validFrom, label: "valid_from" },
+          { kind: "date", ref: "next.to", iso: nextCatalog.validTo, label: "valid_to" },
+        ]);
+      }
+      // Products of earlier answers: known (may be named), but only today's offer carries a price (incl. the unit price
+      // per kg/l). An offer that expired with no current replacement adds the product without any price or offer.
+      if (working.referents.shown.length) ledger.addResult({ facts: [], productIds: working.referents.shown.map((r) => r.productId), offerIds: [] });
+      for (const r of working.referents.shown) ledger.addKnownOffer(r.productId, r.offerId);
+      if (fu.focus) {
+        ledger.addKnownOffer(fu.focus.productId, fu.focus.offerId);
+        ledger.addResult({ facts: [], productIds: [fu.focus.productId], offerIds: [] });
+      }
+      // Cards this turn: "pokaži še" never repeats what was shown; "cenejše" only strictly below the reference's pack
+      // price on TODAY's offer (text and cards alike; the state's ceiling is the fallback when that is unknown).
+      if (fu.more) ledger.setDisplayPolicy({ excludeProductIds: [...working.referents.shown.map((r) => r.productId), ...(working.constraints.excludeProductIds ?? [])] });
+      if (pre?.hideIds?.length) ledger.setDisplayPolicy({ excludeProductIds: pre.hideIds });
+      if (pre?.noneCheaper) fu.hints.push("Cenejše možnosti od izbranega izdelka ni: to jasno povej in pokaži najbližje možnosti iz rezultata (niso cenejše).");
+      if (fu.cheaper) {
+        const anchorToday = todayOffer(fu.cheaper.anchor.productId, asOf);
+        const ceiling = (anchorToday ? packCentsOf(anchorToday.offerId) : null) ?? fu.cheaper.ceilingCents;
+        ledger.setDisplayPolicy({ excludeProductIds: [fu.cheaper.anchor.productId, ...(anchorToday ? [anchorToday.productId] : [])], maxPackCents: pre?.noneCheaper ? null : ceiling });
+      }
+
+      const fallbackInput = (reason: FallbackReason) => ({
+        reason,
+        asOf,
+        prefetch: pre?.result ?? null,
+        expiredOnly: pre?.expiredOnly ?? false,
+        nextCatalog: next,
+        composed: pre?.composed ?? null,
+        followUp: {
+          unresolvedReferent: fu.unresolvedReferent,
+          action:
+            fu.action && fu.focus
+              ? { type: fu.action, productId: fu.focus.productId, offerId: fu.focus.offerId, name: getProduct(fu.focus.productId)?.name ?? fu.focus.productId }
+              : undefined,
+        },
+      });
+
+      // ---- live loop
+      const client = opts.client === undefined ? defaultClient() : opts.client;
+      let outcome: OrchestratorOutcome | null = null;
+      let mode: "live" | "fallback" = "live";
+      let notice: string | undefined;
+      let fallbackReason: FallbackReason | undefined;
+      let contextProductIds: string[] = [];
+      let fallbackShown: { productId: string; offerId: string }[] | undefined;
+      // toolCalls starts with the prefetch's calls (the live loop adds the model's own after Object.assign below).
+      const usage: EngineUsage = { model, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, iterations: 0, toolCalls: preCallsDone, ms: 0 };
+
+      if (refusal) {
+        // Fixed refusal: no lookup, no model, no cards (the scorer and the user see the same text either way).
+        yield { type: "text_delta", text: refusal };
+        if (!client) {
+          mode = "fallback";
+          fallbackReason = opts.offlineReason ?? "not_configured";
+          notice = buildFallback(fallbackInput(fallbackReason)).notice;
+        }
+        fallbackShown = [];
+      } else if (client) {
+        const context = buildContext({
+          asOf,
+          publications,
+          nextCatalog,
+          state: working,
+          hints: fu.hints,
+          prefetch: pre ? summarize(pre) : null,
+          spPlus: input.spPlus,
+        });
+        const gen = runOrchestrator({
+          client,
+          model,
+          effort,
+          // The prefetch already spent part of the per-turn tool-call cap.
+          budget: { ...budget, maxToolCalls: Math.max(0, budget.maxToolCalls - preCallsDone) },
+          tools,
+          toolCtx,
+          ledger,
+          system: buildSystem(),
+          messages: buildMessages(input.history, context, input.text),
+          startedAt,
+          now: clock,
+        });
+        for (;;) {
+          const step = await gen.next();
+          if (step.done) {
+            outcome = step.value;
+            break;
+          }
+          yield step.value;
+        }
+        Object.assign(usage, outcome.usage);
+        usage.toolCalls += preCallsDone;
+        // The model talked about products (with their prices) but wrote no ⟦products⟧ directive: attach the cards.
+        if (outcome.status === "live" && !outcome.blocks.some((b) => b.type === "products")) {
+          const auto = autoProductsBlock(outcome.released, ledger);
+          if (auto) {
+            yield { type: "block", block: auto.block };
+            outcome = { ...outcome, blocks: [...outcome.blocks, auto.block], shown: [...auto.shown, ...outcome.shown.filter((s) => !auto.shown.some((a) => a.productId === s.productId))] };
+          }
+        }
+        if (outcome.status === "live") {
+          const extra = requiredCards(fu, pre, outcome, ledger);
+          if (extra) {
+            yield { type: "block", block: extra.block };
+            outcome = { ...outcome, blocks: [...outcome.blocks, extra.block], shown: [...outcome.shown, ...extra.shown] };
+          }
+          // The recipe the prefetch found is the answer's card even when the model did not ask for it.
+          if (pre?.recipeId && !outcome.blocks.some((b) => b.type === "recipe")) {
+            const block: MessageBlock = { type: "recipe", recipeId: pre.recipeId };
+            yield { type: "block", block };
+            outcome = { ...outcome, blocks: [...outcome.blocks, block] };
+          }
+        }
+        const prov = withProvenance(outcome.shown.map((s) => s.productId), outcome.released, ledger, outcome.blocks);
+        for (const block of prov.recipeBlocks) yield { type: "block", block };
+        if (prov.recipeBlocks.length) outcome = { ...outcome, blocks: [...outcome.blocks, ...prov.recipeBlocks] };
+        contextProductIds = prov.ids;
+      }
+
+      if (!refusal && (!outcome || outcome.status === "fallback")) {
+        mode = "fallback";
+        const reason: FallbackReason = outcome?.reason ?? opts.offlineReason ?? "not_configured";
+        fallbackReason = reason;
+        const fb = buildFallback(fallbackInput(reason));
+        notice = fb.notice;
+        const releasedText = outcome?.released.trim() ?? "";
+        const hadBlocks = (outcome?.blocks.length ?? 0) > 0;
+        if (!releasedText) {
+          yield { type: "text_delta", text: fb.text };
+          for (const b of fb.blocks) yield { type: "block", block: b };
+          for (const a of fb.actions ?? []) yield { type: "action", action: a };
+          const prov = withProvenance(fb.contextProductIds, fb.text, ledger, fb.blocks);
+          for (const block of prov.recipeBlocks) yield { type: "block", block };
+          contextProductIds = prov.ids;
+          if (fb.actions?.length && fu.focus) fallbackShown = [{ productId: fu.focus.productId, offerId: fu.focus.offerId }];
+          else if (fb.referents) fallbackShown = fb.referents;
+          else {
+            // The products whose cards the fallback shows (offer ids → their products).
+            const ids = fb.blocks.flatMap((b) => (b.type === "products" ? b.offerIds : []));
+            fallbackShown = ids.map((offerId) => ({ productId: getOffer(offerId)?.productId ?? "", offerId })).filter((x) => x.productId);
+          }
+        } else if (!hadBlocks) {
+          // The user already read part of the model's answer: show the products that part discussed (never the blind
+          // prefetch list — it may contain items the answer just said are not what was asked for).
+          const auto = autoProductsBlock(releasedText, ledger);
+          if (auto) {
+            yield { type: "block", block: auto.block };
+            contextProductIds = auto.shown.map((s) => s.productId);
+            fallbackShown = auto.shown;
+          }
+          const prov = withProvenance(contextProductIds, releasedText, ledger, outcome?.blocks ?? []);
+          for (const block of prov.recipeBlocks) yield { type: "block", block };
+          contextProductIds = prov.ids;
+        }
+      }
+
+      // ---- state commit (shown referents, paging, model updates); one retry on a concurrent write
+      const turnNo = working.referents.shown.reduce((m, r) => Math.max(m, r.turn), 0) + 1;
+      const offerOf = (id: string) => (pre?.result.ok ? (pre.result.offerIds.find((o) => getOffer(o)?.productId === id) ?? "") : "");
+      const shown = outcome?.status === "live" ? outcome.shown : fallbackShown ?? contextProductIds.map((id) => ({ productId: id, offerId: offerOf(id) }));
+      const finalize = (s: SessionState): SessionState => {
+        let next = recordShown(s, shown.filter((x) => x.offerId), turnNo);
+        const lastSearch = outcome?.searches[outcome.searches.length - 1];
+        const shownIds = shown.map((x) => x.productId);
+        // lastOffset = the first ranked result of the query not consumed yet ("pokaži še" continues there).
+        if (lastSearch) next = rememberQuery(next, lastSearch.query, consumedOffset(lastSearch.offset, lastSearch.productIds, shownIds));
+        else if (fu.more) next = rememberQuery(next, fu.more.query, consumedOffset(fu.more.offset, pre?.order ?? [], shownIds));
+        else if (pre?.tool === "search_products" && typeof pre.input.query === "string" && !fu.basket)
+          next = rememberQuery(next, pre.input.query, consumedOffset(Number(pre.input.offset ?? 0), pre.result.ok ? pre.result.productIds : [], shownIds));
+        // The open list: the last priced basket (the model's own price_basket call wins over the prefetch).
+        const priced = outcome?.baskets[outcome.baskets.length - 1] ?? pre?.basket;
+        if (priced?.length) next = { ...next, basket: { lines: priced.map((l, i) => ({ n: i + 1, productId: l.productId, packs: l.packs, status: "to_buy" as const })) } };
+        return next;
+      };
+      let committed = finalize(working);
+      let put = await store.put(input.userId, input.conversationId, { ...committed, v: (expectedV ?? 0) + 1 }, expectedV).catch(() => "conflict" as const);
+      if (put === "conflict") {
+        const latest = await store.get(input.userId, input.conversationId).catch(() => null);
+        const lv = latest ? normalizeState(latest).v : null;
+        committed = finalize({ ...normalizeState(latest ?? emptyState()), constraints: working.constraints, goal: working.goal, summary: working.summary });
+        put = await store.put(input.userId, input.conversationId, { ...committed, v: (lv ?? 0) + 1 }, lv).catch(() => "conflict" as const);
+      }
+
+      usage.ms = clock() - startedAt;
+      const cost = costUsd(usage);
+      log(
+        `[chat-v2] turn=${input.turnId} mode=${mode}${fallbackReason ? `/${fallbackReason}` : ""} model=${model} in=${usage.inputTokens} out=${usage.outputTokens} cacheR=${usage.cacheReadTokens} cacheW=${usage.cacheWriteTokens} iter=${usage.iterations} tools=${usage.toolCalls} ms=${usage.ms} cost=$${cost.toFixed(5)}${put === "conflict" ? " state=conflict" : ""}${outcome?.trace.violations.length ? ` violations=${outcome.trace.violations.length} [${outcome.trace.violations.slice(0, 4).join(" | ")}]` : ""}`,
+      );
+      yield { type: "done", mode, ...(notice ? { notice } : {}), contextProductIds, usage };
+    },
+  };
+}

@@ -1,0 +1,430 @@
+/**
+ * C3 — conversation state. Pure helpers over the contract's SessionState:
+ *  - recordShown: the products the user just saw get ordinals 1..n ("Tisti prvi" → #1);
+ *  - interpretFollowUp: deterministic reading of the common Slovenian follow-ups (ordinal, "pokaži še druge",
+ *    "enako, ampak ceneje", budget, diet, exclusions, "večje pakiranje"). It only produces a patch + a hint for the
+ *    model; the model still decides what to answer and can refine the state with the update_session tool;
+ *  - renderStateForPrompt: compact Slovenian summary for the per-turn context.
+ */
+import { formatPrice, getOffer, getProduct } from "@/lib/catalog";
+import { packPrice } from "@/lib/pricing";
+import type { Referent, SessionState } from "./contracts";
+
+export type Constraints = SessionState["constraints"];
+export type Diet = NonNullable<Constraints["diet"]>[number];
+
+export const MAX_SHOWN = 12;
+export const PAGE_SIZE = 5;
+
+export function emptyState(): SessionState {
+  return { v: 0, goal: null, constraints: {}, referents: { shown: [] }, basket: null, summary: "" };
+}
+
+/** Defensive normalisation of a stored state (older / partial shapes never crash a turn). */
+export function normalizeState(s: SessionState | null | undefined): SessionState {
+  if (!s || typeof s !== "object") return emptyState();
+  const e = emptyState();
+  return {
+    v: Number.isInteger(s.v) && s.v >= 0 ? s.v : 0,
+    goal: s.goal ?? null,
+    constraints: { ...(s.constraints ?? {}) },
+    referents: { ...e.referents, ...(s.referents ?? {}), shown: Array.isArray(s.referents?.shown) ? [...s.referents.shown] : [] },
+    basket: s.basket ?? null,
+    summary: typeof s.summary === "string" ? s.summary : "",
+  };
+}
+
+/** Replace the shown list with the products of the latest answer (ordinals follow display order). */
+export function recordShown(state: SessionState, items: { productId: string; offerId: string }[], turn: number): SessionState {
+  const seen = new Set<string>();
+  const shown: Referent[] = [];
+  for (const it of items) {
+    if (seen.has(it.productId)) continue;
+    seen.add(it.productId);
+    shown.push({ ordinal: shown.length + 1, productId: it.productId, offerId: it.offerId, turn });
+    if (shown.length >= MAX_SHOWN) break;
+  }
+  if (!shown.length) return state;
+  return { ...state, referents: { ...state.referents, shown, focusProductId: shown.length === 1 ? shown[0].productId : state.referents.focusProductId } };
+}
+
+/** Ordinal 1..n, or -1 for "zadnji". */
+export function resolveOrdinal(state: SessionState, ordinal: number): Referent | undefined {
+  const shown = state.referents.shown;
+  if (ordinal === -1) return shown[shown.length - 1];
+  return shown.find((r) => r.ordinal === ordinal);
+}
+
+// ---------------------------------------------------------------- follow-up interpretation
+
+export type FollowUpKind = "ordinal" | "more" | "cheaper" | "budget" | "diet" | "exclude" | "larger_pack" | "smaller_pack" | "basket";
+
+/** One named product of a quantity question; `kg` = a weight the user asked for ("2 kg mletega mesa"). */
+export type BasketItemQuery = { query: string; packs: number; kg?: number };
+
+export type BasketFollowUp = {
+  /** An earlier product x packs ("koliko stanejo 4 takšni?"). */
+  referent?: { productId: string; offerId: string; packs: number };
+  /** A product named in the message x packs ("in 1 zobno pasto") — the engine resolves it with search_products. */
+  addQuery?: BasketItemQuery;
+  /** Several products named in one message ("2x sveže mleko in 3x navadni jogurt"): each is searched and priced. */
+  items?: BasketItemQuery[];
+  /** How the engine picks a hit for a named kind: the tool's ranking (a fresh question) or the cheapest (adding to a list). */
+  pick?: "rank" | "cheapest";
+  /** Price the open list lines too ("koliko je skupaj?"). */
+  includeBasket: boolean;
+};
+
+export type FollowUp = {
+  kinds: FollowUpKind[];
+  /** Constraint changes implied by the message (merged into state before the model runs). */
+  constraints: Partial<Constraints>;
+  /** Product the message refers to (ordinal or "enako" → focus). */
+  focus?: Referent;
+  /** Next page of the previous query ("pokaži še druge"): offset = first result index not yet consumed. */
+  more?: { query: string; offset: number };
+  /** "Cenejše" against a known product: its current pack price is a hard ceiling (results must be strictly below). */
+  cheaper?: { anchor: Referent; ceilingCents: number | null };
+  /** Quantity / total question: price these lines with price_basket and quote only its totals. */
+  basket?: BasketFollowUp;
+  /** Short Slovenian notes for the model's per-turn context. */
+  hints: string[];
+  /** Client action the message asks for on the focus product ("shrani tisti prvi"). */
+  action?: "save" | "remove" | "open_leaflet";
+  /** The message only refers to earlier products / changes constraints — it names no product words of its own. */
+  noNewQuery: boolean;
+  /** The message points at an earlier product ("tisti prvi") that is not in the shown list. */
+  unresolvedReferent: boolean;
+};
+
+/** Lowercase + strip Slovenian diacritics (users often type "pokazi se druge"). */
+export function fold(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "");
+}
+
+const ORDINALS: [RegExp, number][] = [
+  [/\bprv(i|a|o|ega|em|emu|ih|e)\b/, 1],
+  [/\bdrug(i|a|o|ega|em|emu)\b/, 2],
+  [/\btretj(i|a|e|ega|em|emu)\b/, 3],
+  [/\bcetrt(i|a|o|ega|em|emu)\b/, 4],
+  [/\bpet(i|a|o|ega|em|emu)\b/, 5],
+  [/\bsest(i|a|o|ega|em|emu)\b/, 6],
+  [/\bzadnj(i|a|e|ega|em|emu)\b/, -1],
+];
+
+const MORE = /\b(pokazi|prikazi|daj|nasteji|predlagaj)\b.*\b(se|vec|ostale|druge|naslednje)\b|\bse\s+(druge|drugih|kaj|vec|ostale|kak)|\b(druge|drugih|ostale|naslednje)\s+(izdelk|moznost|zadet|ponudb)|\bnaslednj\w*\s+stran|\bse\s+kaj\b/;
+const CHEAPER = /\b(ceneje|cenejs\w*|cenejsi\w*|pocenej\w*|bolj\s+poceni|manj\s+drag\w*)\b/;
+const SAME = /\b(enak\w*|isto|podobn\w*|tak\w*\s+kot)\b/;
+const LARGER = /\b(vecj\w*|vec)\s+(pakiranj\w*|embalaz\w*|kolicin\w*)|\bvecj\w*\b/;
+const SMALLER = /\bmanjs\w*\s+(pakiranj\w*|embalaz\w*|kolicin\w*)/;
+const BUDGET = /(?:\bdo\b|\bnajvec\b|\bmax\w*\b|\bproracun\w*\b|\bbudget\b|\bpod\b)\s*(?:je\s+|od\s+)?(\d{1,4}(?:[.,]\d{1,2})?)\s*(?:€|eur\w*|evr\w*)/;
+const DIETS: [RegExp, Diet][] = [
+  [/\bbrez\s+laktoz\w*|\blaktoz\w*\s+free|\bbrezlaktoz/, "lactose_free"],
+  [/\bbrez\s+gluten\w*|\bbrezgluten/, "gluten_free"],
+  [/\bvegan\w*/, "vegan"],
+  [/\bvegetarijan\w*|\bbrez\s+mes\w*/, "vegetarian"],
+];
+/** "brez X" where X is not a diet word or a card/condition word → exclusion term. */
+const EXCLUDE = /\b(?:brez|ne\s+maram|nocem|ne\s+zelim|izkljuci)\s+([a-z]{3,})/g;
+const NOT_EXCLUDABLE = /^(laktoz|gluten|mes|kartic|spar|pogoj|kupon|popust)/;
+
+function parseEuroCents(raw: string): number {
+  const [eur, dec = ""] = raw.replace(",", ".").split(".");
+  return Number(eur) * 100 + Number((dec + "00").slice(0, 2));
+}
+
+const SAVE = /\b(shrani\w*|zapomni\w*|dodaj\w*)\b/;
+const REMOVE = /\b(odstrani\w*|izbrisi\w*|zbrisi\w*)\b/;
+const LEAFLET = /\bletak\w*/;
+const REFERENT = /\b(tist\w*|tega|ta|to|ga|jo|ju|jih|onega|slednj\w*)\b|#\d/;
+/** Words that carry no product meaning (verbs of the chat, pronouns, ordinals, constraint vocabulary). */
+const FILLER = new Set(
+  (
+    "shrani shranis zapomni dodaj dodajte odstrani izbrisi zbrisi odpri pokazi prikazi daj najdi poisci isci iscem rad rada bi zelim hocem " +
+    "mi me ga jo ju jih ta to tisti tista tisto tistega tisto tega ono onega tole tale ki kar ker kaj kateri katera katero je so bo naj se sem si " +
+    "prosim hvala ok okej no pa in ali ampak raje vendar tudi samo le se vec manj bolj zelo kak kaksen kaksno nekaj neko " +
+    "v na za do od pod nad z s iz k h po pri med brez cez " +
+    "prvi prva prvo prvega drugi druga drugo drugega tretji tretja tretje tretjega cetrti peti sesti zadnji zadnja zadnje zadnjega stevilka st " +
+    "moj moja moje mojo moj katalog katalogu seznam seznamu shranjene shranjenih letak letaku izdelek izdelka izdelke " +
+    "eur evro evra evri evrov euro eura cena ceni ceneje cenejse cenejsi poceni budget proracun najvec max maksimalno " +
+    "enako enak enaka isto podobno podobnega druge drugih ostale ostalih naslednje naslednjo stran zadetke moznosti vecje manjse pakiranje " +
+    "koliko stane stanejo stal stala stalo stali skupaj skupno skupni znese znesek placam taksen taksna taksno taksni taksne taksnih takih " +
+    "teh tej bom bos bomo dodaj dodam kupi kupim vzemi vzamem rabim potrebujem ena eno dva dve tri stiri pet sest sedem osem devet deset " +
+    "kos kosa kosov komad komada kom"
+  ).split(/\s+/),
+);
+
+/** Product words of a message once constraints, referents and chat verbs are taken out ("vino do 5 €" → ["vino"]). */
+export function contentWords(text: string): string[] {
+  let f = fold(text).replace(BUDGET, " ").replace(new RegExp(CHEAPER.source, "g"), " ").replace(new RegExp(SAME.source, "g"), " ");
+  for (const [re] of DIETS) f = f.replace(new RegExp(re.source, "g"), " ");
+  f = f.replace(new RegExp(EXCLUDE.source, "g"), " ");
+  return f
+    .split(/[^a-z]+/)
+    .filter((w) => w.length >= 3 && !FILLER.has(w));
+}
+
+/** Does a product name contain one of the message's content words (Slovene inflection: compare stems)? */
+function nameMatches(name: string, words: string[]): boolean {
+  const nameWords = fold(name).split(/[^a-z]+/).filter((w) => w.length >= 3);
+  const stem = (w: string) => w.slice(0, Math.max(3, w.length - 2));
+  return words.some((w) => nameWords.some((n) => w.startsWith(stem(n)) || n.startsWith(stem(w))));
+}
+
+/** Current pack price of an offer (weight-priced offers: of the stated pack), null when unknown. */
+export function currentPackCents(offerId: string): number | null {
+  const o = getOffer(offerId);
+  if (!o) return null;
+  const p = getProduct(o.productId);
+  return (p ? packPrice(o, p)?.cents : undefined) ?? null;
+}
+
+const TOTAL_Q = /\b(koliko|kolk\w*)\b.*\b(stane\w*|stal\w*|je|bo|bi|znese\w*|placa\w*|da)\b|\bskupaj\b|\bskupn\w*\s+(cen|znes|vsot)/;
+const ADD_Q = /\b(dodaj\w*|kupi\w*|vzemi|vzamem|rabim|potrebujem)\b/;
+const BASKET_REFERENT = /\b(taksn\w*|tist\w*|teh|tega|tej|ta|te|jih|ga|jo|ju)\b/;
+const NUMBER_WORDS: Record<string, number> = { en: 1, ena: 1, eno: 1, enega: 1, dva: 2, dve: 2, tri: 3, stiri: 4, pet: 5, sest: 6, sedem: 7, osem: 8, devet: 9, deset: 10 };
+
+/** Pack count the message names ("4 takšni", "dve mleki"); numbers with a unit (€, kg, %) are not counts. */
+export function packCount(f: string): number | null {
+  for (const m of f.matchAll(/(?<![\d.,#])(\d{1,2})(?![\d.,])(?!\s*(?:€|eur|evr|%|kg|dag|g\b|ml|cl|dl|l\b|x\b))/g)) {
+    const n = Number(m[1]);
+    if (n >= 1 && n <= 50) return n;
+  }
+  for (const w of f.split(/[^a-z]+/)) if (NUMBER_WORDS[w]) return NUMBER_WORDS[w];
+  return null;
+}
+
+/** Count of one item segment: "2x", "2 x", "x2", "2 kg" (weight), else a plain pack count. */
+function itemCount(seg: string): { packs: number; kg?: number } | null {
+  const x = /(?<![\d.,])(\d{1,2})\s*x\b|\bx\s*(\d{1,2})(?![\d.,])/.exec(seg);
+  if (x) {
+    const n = Number(x[1] ?? x[2]);
+    return n >= 1 && n <= 50 ? { packs: n } : null;
+  }
+  const n = packCount(seg);
+  if (n !== null) return { packs: n };
+  const kg = /(?<![\d.,])(\d{1,2})(?:[.,](\d))?\s*kg\b/.exec(seg);
+  if (kg) {
+    const v = Number(kg[1]) + (kg[2] ? Number(kg[2]) / 10 : 0);
+    if (v > 0 && v <= 50) return { packs: Math.max(1, Math.ceil(v)), kg: v };
+  }
+  return null;
+}
+
+/** Item segments of a quantity question ("2x mleko in 3x jogurt", "5 x jajca, kolk to stane?"); counted = has a count. */
+function basketItems(text: string): (BasketItemQuery & { counted: boolean })[] {
+  const out: (BasketItemQuery & { counted: boolean })[] = [];
+  for (const seg of fold(text).split(/\s*[,;]\s*|\s+(?:in|pa|ter)\s+/)) {
+    const words = contentWords(seg).filter((w) => !/^kolk\w*$/.test(w));
+    if (!words.length) continue;
+    const c = itemCount(seg);
+    out.push({ query: words.join(" "), packs: c?.packs ?? 1, ...(c?.kg ? { kg: c.kg } : {}), counted: c !== null });
+  }
+  return out;
+}
+
+function readBasketFollowUp(text: string, f: string, state: SessionState, focus: Referent | undefined): BasketFollowUp | undefined {
+  const total = TOTAL_Q.test(f);
+  const n = packCount(f);
+  const items = basketItems(text);
+  const counted = items.filter((i) => i.counted).length;
+  if (!total && !(ADD_Q.test(f) && (n !== null || counted > 0))) return undefined;
+  const words = contentWords(text).filter((w) => !/^kolk\w*$/.test(w));
+  const toBuy = (state.basket?.lines ?? []).filter((l) => l.status === "to_buy");
+  const includeBasket = toBuy.length > 0 && (/\bskupaj\b|\bskupn/.test(f) || /^\s*(in|pa)\b/.test(f) || /\bse\b/.test(f));
+  const shown = state.referents.shown;
+  const out: BasketFollowUp = { includeBasket };
+  const clean = (i: BasketItemQuery): BasketItemQuery => ({ query: i.query, packs: i.packs, ...(i.kg ? { kg: i.kg } : {}) });
+  const pick = includeBasket || !total ? "cheapest" : "rank";
+  if (items.length >= 2 && counted >= 1) {
+    out.items = items.slice(0, 10).map(clean);
+    out.pick = pick;
+  } else if (words.length && (n !== null || counted > 0 || includeBasket)) {
+    const one = items.length === 1 ? clean(items[0]) : { query: words.join(" "), packs: n ?? 1 };
+    out.addQuery = { ...one, query: words.join(" ") };
+    out.pick = pick;
+  } else if (!words.length && n !== null) {
+    const ref = focus ?? (state.referents.focusProductId ? shown.find((r) => r.productId === state.referents.focusProductId) : undefined) ?? shown[0];
+    if (ref && (total || BASKET_REFERENT.test(f))) out.referent = { productId: ref.productId, offerId: ref.offerId, packs: n };
+  }
+  if (!out.addQuery && !out.items && !out.referent && !out.includeBasket) return undefined;
+  return out;
+}
+
+/** Deterministic reading of a follow-up message against the current state. */
+export function interpretFollowUp(text: string, state: SessionState): FollowUp {
+  const f = fold(text);
+  const out: FollowUp = { kinds: [], constraints: {}, hints: [], noNewQuery: contentWords(text).length === 0, unresolvedReferent: false };
+  const shown = state.referents.shown;
+
+  // Ordinal referent ("tisti prvi", "drugega", "zadnji"); "še druge" / "druge izdelke" mean "others", not "second".
+  if (shown.length) {
+    const num = f.match(/(?:#|\bst\.?\s*|\bstevilk\w*\s*)(\d{1,2})\b/);
+    let ordinal: number | undefined = num ? Number(num[1]) : undefined;
+    if (ordinal === undefined) {
+      for (const [re, n] of ORDINALS) {
+        const m = f.match(re);
+        if (!m) continue;
+        const before = f.slice(0, m.index ?? 0);
+        if (n === 2 && (/\bse\s*$/.test(before) || /\b(drugi|druge)\s+(izdelk|moznost|zadet|ponudb)/.test(f))) continue;
+        ordinal = n;
+        break;
+      }
+    }
+    const ref = ordinal !== undefined ? resolveOrdinal(state, ordinal) : undefined;
+    if (ref) {
+      out.kinds.push("ordinal");
+      out.focus = ref;
+      const name = getProduct(ref.productId)?.name ?? ref.productId;
+      out.hints.push(`Uporabnik se sklicuje na izdelek #${ref.ordinal} iz prejšnjega odgovora: ${name} (productId ${ref.productId}, offerId ${ref.offerId}).`);
+    }
+  }
+
+  // "Pokaži še druge" → next page of the last query.
+  if (MORE.test(f) && !CHEAPER.test(f) && state.referents.lastQuery) {
+    const offset = state.referents.lastOffset ?? 0;
+    out.kinds.push("more");
+    out.more = { query: state.referents.lastQuery, offset };
+    out.hints.push(`Uporabnik želi še druge zadetke za "${state.referents.lastQuery}" (naslednja stran od zadetka ${offset}); ne ponavljaj že prikazanih izdelkov.`);
+  }
+
+  // "Enako, ampak ceneje" / "kaj cenejšega od skute?" → cheaper alternative to a known product; its price is a ceiling.
+  if (CHEAPER.test(f)) {
+    out.kinds.push("cheaper");
+    const words = contentWords(text);
+    const named = words.length ? shown.find((r) => nameMatches(getProduct(r.productId)?.name ?? "", words)) : undefined;
+    const focused = state.referents.focusProductId ? shown.find((r) => r.productId === state.referents.focusProductId) : undefined;
+    const anchor = out.focus ?? named ?? focused ?? (words.length === 0 || SAME.test(f) ? shown[0] : undefined);
+    if (anchor) {
+      out.focus ??= anchor;
+      const ceilingCents = currentPackCents(anchor.offerId);
+      out.cheaper = { anchor, ceilingCents };
+      const name = getProduct(anchor.productId)?.name ?? anchor.productId;
+      out.hints.push(
+        `Uporabnik želi cenejšo alternativo izdelku ${name} (productId ${anchor.productId}${ceilingCents !== null ? `, cena ${formatPrice(ceilingCents)}` : ""}). ` +
+          "Pokaži samo izdelke s ceno NIŽJO od te; če cenejšega ni, to iskreno povej. Ne govori o prihodnjih akcijah.",
+      );
+    } else {
+      out.hints.push("Uporabnik želi cenejšo možnost od prej prikazanih; uporabi find_alternatives ali search_products.");
+    }
+  }
+
+  // Budget ("naj bo do 10 evrov").
+  const b = f.match(BUDGET);
+  if (b) {
+    const cents = parseEuroCents(b[1]);
+    if (cents > 0) {
+      out.kinds.push("budget");
+      out.constraints.budgetCents = cents;
+      out.hints.push(`Proračun uporabnika: ${formatPrice(cents)}.`);
+    }
+  }
+
+  // Diet.
+  const diets = DIETS.filter(([re]) => re.test(f)).map(([, d]) => d);
+  if (diets.length) {
+    out.kinds.push("diet");
+    out.constraints.diet = [...new Set([...(state.constraints.diet ?? []), ...diets])];
+    out.hints.push(`Prehranske omejitve: ${out.constraints.diet.join(", ")} (preveri na izdelku; če podatka ni, to povej).`);
+  }
+
+  // Exclusions ("brez arašidov", "ne maram čebule").
+  const excl: string[] = [];
+  for (const m of f.matchAll(EXCLUDE)) {
+    const term = m[1];
+    if (!NOT_EXCLUDABLE.test(term)) excl.push(term);
+  }
+  if (excl.length) {
+    out.kinds.push("exclude");
+    out.constraints.excludeTerms = [...new Set([...(state.constraints.excludeTerms ?? []), ...excl])];
+    out.hints.push(`Izključi izdelke z: ${out.constraints.excludeTerms.join(", ")}.`);
+  }
+
+  // Pack size correction ("ne, mislil sem večje pakiranje").
+  if (SMALLER.test(f)) {
+    out.kinds.push("smaller_pack");
+    out.constraints.preferLargerPack = false;
+    out.hints.push("Uporabnik želi manjše pakiranje.");
+  } else if (LARGER.test(f) && !/\bvec\s+(izdelk|moznost|zadet)/.test(f)) {
+    out.kinds.push("larger_pack");
+    out.constraints.preferLargerPack = true;
+    const anchor = out.focus ?? shown.find((r) => r.productId === state.referents.focusProductId) ?? shown[0];
+    if (anchor) out.focus ??= anchor;
+    out.hints.push(`Uporabnik želi večje pakiranje${anchor ? ` izdelka ${getProduct(anchor.productId)?.name ?? anchor.productId} (productId ${anchor.productId})` : ""}; poišči isti ali podoben izdelek v večjem pakiranju (find_alternatives / search_products).`);
+  }
+
+  // Quantity / total ("koliko stanejo 4 takšni?", "in 1 zobno pasto, koliko je skupaj?", "dodaj 2 toaletna papirja").
+  const basket = readBasketFollowUp(text, f, state, out.focus);
+  if (basket) {
+    out.kinds.push("basket");
+    out.basket = basket;
+    if (basket.referent && !out.focus) out.focus = shown.find((r) => r.productId === basket.referent!.productId);
+    out.hints.push("Uporabnik sprašuje po ceni več kosov ali skupnem znesku: zneske povej SAMO iz rezultata price_basket (total_cents, regular_total_cents, savings_cents); ne računaj sam. Vse izdelke iz košarice pokaži z ⟦products:…⟧.");
+  }
+
+  // Client action on the referred product ("shrani tisti prvi", "odstrani ga", "pokaži ga v letaku").
+  if (!out.focus && out.noNewQuery && (SAVE.test(f) || REMOVE.test(f)) && REFERENT.test(f)) {
+    // "Shrani ga" — the product in focus, or the only one shown.
+    const anchor = (state.referents.focusProductId ? shown.find((r) => r.productId === state.referents.focusProductId) : undefined) ?? (shown.length === 1 ? shown[0] : undefined);
+    if (anchor) {
+      out.kinds.push("ordinal");
+      out.focus = anchor;
+      out.hints.push(`Uporabnik se sklicuje na izdelek ${getProduct(anchor.productId)?.name ?? anchor.productId} (productId ${anchor.productId}, offerId ${anchor.offerId}).`);
+    }
+  }
+  if (out.focus && !out.basket) {
+    const action = REMOVE.test(f) ? "remove" : SAVE.test(f) ? "save" : LEAFLET.test(f) ? "open_leaflet" : undefined;
+    if (action) out.action = action;
+  } else if (!out.focus && out.noNewQuery && (REFERENT.test(f) || ORDINALS.some(([re]) => re.test(f))) && !out.more && !out.kinds.length) {
+    out.unresolvedReferent = true;
+  }
+
+  return out;
+}
+
+/** Apply the deterministic follow-up to the state (version unchanged; the engine bumps v on commit). */
+export function applyFollowUp(state: SessionState, fu: FollowUp): SessionState {
+  const next: SessionState = { ...state, constraints: { ...state.constraints, ...fu.constraints }, referents: { ...state.referents } };
+  if (fu.focus) next.referents.focusProductId = fu.focus.productId;
+  if (fu.more) next.referents.lastOffset = fu.more.offset;
+  return next;
+}
+
+/** Remember the query of a fresh product search (offset 0) so "pokaži še druge" can page through it. */
+export function rememberQuery(state: SessionState, query: string, offset = 0): SessionState {
+  return { ...state, referents: { ...state.referents, lastQuery: query, lastOffset: offset } };
+}
+
+// ---------------------------------------------------------------- prompt rendering
+
+const DIET_LABEL: Record<Diet, string> = { vegetarian: "vegetarijansko", vegan: "vegansko", lactose_free: "brez laktoze", gluten_free: "brez glutena" };
+
+/** Compact Slovenian rendering for the per-turn context (not cached). Empty string when there is nothing to say. */
+export function renderStateForPrompt(state: SessionState): string {
+  const lines: string[] = [];
+  const c = state.constraints;
+  if (state.goal) lines.push(`Cilj pogovora: ${state.goal.kind} — ${state.goal.summary}`);
+  if (state.referents.shown.length) {
+    const items = state.referents.shown.map((r) => `#${r.ordinal} ${getProduct(r.productId)?.name ?? r.productId} (productId ${r.productId}, offerId ${r.offerId})`);
+    lines.push(`Prej prikazani izdelki: ${items.join("; ")}`);
+  }
+  if (state.referents.focusProductId) lines.push(`Izdelek v fokusu: ${getProduct(state.referents.focusProductId)?.name ?? state.referents.focusProductId} (productId ${state.referents.focusProductId})`);
+  if (state.referents.lastQuery) lines.push(`Zadnje iskanje: "${state.referents.lastQuery}" (offset ${state.referents.lastOffset ?? 0})`);
+  const cons: string[] = [];
+  if (c.budgetCents !== undefined) cons.push(`proračun ${formatPrice(c.budgetCents)}`);
+  if (c.servings !== undefined) cons.push(`porcij: ${c.servings}`);
+  if (c.diet?.length) cons.push(c.diet.map((d) => DIET_LABEL[d]).join(", "));
+  if (c.excludeTerms?.length) cons.push(`brez: ${c.excludeTerms.join(", ")}`);
+  if (c.excludeProductIds?.length) cons.push(`izključeni izdelki: ${c.excludeProductIds.join(", ")}`);
+  if (c.preferLargerPack !== undefined) cons.push(c.preferLargerPack ? "raje večje pakiranje" : "raje manjše pakiranje");
+  if (c.banner) cons.push(`trgovina: ${c.banner}`);
+  if (cons.length) lines.push(`Omejitve: ${cons.join("; ")}`);
+  if (state.basket?.lines.length) {
+    lines.push(`Seznam: ${state.basket.lines.map((l) => `${l.n}) ${getProduct(l.productId)?.name ?? l.productId} ×${l.packs} [${l.status}]`).join("; ")}`);
+  }
+  if (state.summary) lines.push(`Povzetek: ${state.summary}`);
+  return lines.join("\n");
+}

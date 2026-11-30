@@ -1,0 +1,229 @@
+/**
+ * Shared plumbing of the V2 catalog tools: ToolResult envelopes, the offer DTO, ledger facts, diet / exclusion
+ * text rules and the tool factory (zod parse → asOf check → run, never throws).
+ */
+import type { z } from "zod";
+import type { LedgerFact, ToolContext, ToolDefinition, ToolErr, ToolErrorCode, ToolName, ToolOk, ToolResult } from "@/lib/assistant/v2/contracts";
+import { getCatalogRepository, isIsoDate, type CatalogRepository, type OfferView, type PublicationMeta } from "@/lib/catalog/repository";
+import { packPrice, unitPrice, type UnitPrice } from "@/lib/pricing";
+import { fold } from "@/lib/search/normalize";
+import type { PriceUnit, Product } from "@/lib/types";
+import type { JsonSchema } from "./schema";
+
+// ---------------------------------------------------------------- envelopes
+
+export function ok<T>(ctx: ToolContext, catalogIds: Iterable<string>, data: T, facts: LedgerFact[], productIds: Iterable<string>, offerIds: Iterable<string>): ToolOk<T> {
+  const ids = [...new Set(catalogIds)].sort();
+  return {
+    ok: true,
+    asOf: ctx.asOf,
+    source: `catalog:${ids.length ? ids.join(",") : "none"}`,
+    data,
+    facts: [{ kind: "date", ref: "as_of", iso: ctx.asOf, label: "as_of" }, ...dedupeFacts(facts)],
+    productIds: [...new Set(productIds)],
+    offerIds: [...new Set(offerIds)],
+  };
+}
+
+export function err(ctx: ToolContext, code: ToolErrorCode, message: string, hint?: unknown): ToolErr {
+  return hint === undefined ? { ok: false, asOf: ctx.asOf, code, message } : { ok: false, asOf: ctx.asOf, code, message, hint };
+}
+
+function dedupeFacts(facts: LedgerFact[]): LedgerFact[] {
+  const seen = new Set<string>();
+  return facts.filter((f) => {
+    const k = JSON.stringify(f);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+// ---------------------------------------------------------------- hints
+
+export type UpcomingHint = { next_catalog: { catalog_id: string; title: string; valid_from: string; valid_to: string } | null };
+
+export async function upcomingHint(repo: CatalogRepository, asOf: string): Promise<UpcomingHint> {
+  const next: PublicationMeta | null = await repo.nextUpcomingPublication(asOf);
+  return { next_catalog: next ? { catalog_id: next.id, title: next.title, valid_from: next.validFrom, valid_to: next.validTo } : null };
+}
+
+export async function noActiveOffersError(ctx: ToolContext, repo: CatalogRepository): Promise<ToolErr> {
+  const hint = await upcomingHint(repo, ctx.asOf);
+  return err(
+    ctx,
+    "unavailable",
+    hint.next_catalog
+      ? `No catalog offer is valid on ${ctx.asOf}. The next catalog (${hint.next_catalog.title}) starts on ${hint.next_catalog.valid_from}.`
+      : `No catalog offer is valid on ${ctx.asOf} and no upcoming catalog is known.`,
+    hint,
+  );
+}
+
+// ---------------------------------------------------------------- offer DTO and facts
+
+export type OfferDto = {
+  offer_id: string;
+  catalog_id: string;
+  status: "current" | "upcoming" | "expired";
+  price_cents: number;
+  price_kind: "catalog_price" | "loyalty_price" | "coupon_price";
+  /** What price_cents is per: pack, kg, 100g or kos. */
+  price_unit: PriceUnit;
+  regular_price_cents: number | null;
+  discount_percent: number | null;
+  unit_price: UnitPrice | null;
+  conditions: { spar_plus_required: boolean; coupon_required: boolean; note: string | null };
+  valid_from: string;
+  valid_to: string;
+  restriction: string | null;
+  source: { publication_id: string; page: number | null; printed_page_label: string | null };
+};
+
+export type ProductDto = {
+  product_id: string;
+  name: string;
+  brand: string | null;
+  pack: string;
+  attributes: { descriptor: string | null; quantity: { amount: number; unit: string } | null; categories: string[]; identity_key: string };
+};
+
+export function productDto(p: Product): ProductDto {
+  return {
+    product_id: p.id,
+    name: p.name,
+    brand: p.brand,
+    pack: p.packSize,
+    attributes: { descriptor: p.descriptor, quantity: p.quantity, categories: p.categories, identity_key: p.identityKey },
+  };
+}
+
+export async function offerDto(repo: CatalogRepository, v: OfferView): Promise<OfferDto> {
+  const placements = await repo.getPlacements(v.offer.id);
+  const first = placements[0];
+  const o = v.offer;
+  return {
+    offer_id: o.id,
+    catalog_id: v.catalog.id,
+    status: v.status,
+    price_cents: o.priceCents,
+    price_kind: o.priceKind,
+    price_unit: o.priceUnit,
+    regular_price_cents: o.regularPriceCents,
+    discount_percent: o.discountPercent,
+    unit_price: unitPrice(o, v.product),
+    conditions: { spar_plus_required: o.conditions.spPlusRequired, coupon_required: o.conditions.couponRequired, note: o.conditions.note },
+    valid_from: v.window.from,
+    valid_to: v.window.to,
+    restriction: o.availability.restricted ? (o.availability.note ?? v.catalog.availability ?? "restricted") : null,
+    source: { publication_id: v.catalog.id, page: first?.pdfPageNumber ?? null, printed_page_label: first?.printedPageLabel ?? null },
+  };
+}
+
+const PER: Record<PriceUnit, "pack" | "kg" | "100g" | "kos"> = { pack: "pack", kg: "kg", "100g": "100g", kos: "kos" };
+
+export function offerFacts(v: OfferView, dto: OfferDto): LedgerFact[] {
+  const productId = v.product.id;
+  const offerId = v.offer.id;
+  const facts: LedgerFact[] = [{ kind: "price", productId, offerId, cents: dto.price_cents, label: "price", per: PER[dto.price_unit] }];
+  if (dto.regular_price_cents !== null) facts.push({ kind: "price", productId, offerId, cents: dto.regular_price_cents, label: "regular", per: PER[dto.price_unit] });
+  if (dto.unit_price) facts.push({ kind: "price", productId, offerId, cents: dto.unit_price.cents, label: "unit", per: dto.unit_price.per });
+  if (dto.discount_percent !== null) facts.push({ kind: "percent", productId, offerId, value: dto.discount_percent });
+  facts.push({ kind: "date", ref: offerId, iso: dto.valid_from, label: "valid_from" }, { kind: "date", ref: offerId, iso: dto.valid_to, label: "valid_to" });
+  if (dto.source.page !== null) facts.push({ kind: "page", productId, catalogId: dto.catalog_id, pdfPageNumber: dto.source.page, printedPageLabel: dto.source.printed_page_label });
+  if (v.product.quantity) facts.push({ kind: "quantity", productId, amount: v.product.quantity.amount, unit: v.product.quantity.unit });
+  return facts;
+}
+
+/** Best offer of a product on asOf: current first; expired only when allowed; upcoming never. */
+export async function pickOffer(repo: CatalogRepository, productId: string, asOf: string, includeExpired: boolean): Promise<OfferView | null> {
+  const views = await repo.getOffersForProduct(productId, asOf);
+  return views.find((v) => v.status === "current") ?? (includeExpired ? (views.find((v) => v.status === "expired") ?? null) : null);
+}
+
+/** Comparable price: unit price per kg/l when known, else pack price; null when neither is exact. */
+export function comparablePrice(v: OfferView): { cents: number; per: "kg" | "l" | "pack" } | null {
+  const u = unitPrice(v.offer, v.product);
+  if (u) return { cents: u.cents, per: u.per };
+  const pp = packPrice(v.offer, v.product);
+  return pp ? { cents: pp.cents, per: "pack" } : null;
+}
+
+// ---------------------------------------------------------------- diet and exclusions
+
+export const DIETS = ["vegetarian", "vegan", "lactose_free", "gluten_free"] as const;
+export type Diet = (typeof DIETS)[number];
+
+const NON_FOOD = new Set(["dom", "vrt", "gospodinjstvo", "higiena", "nega", "cistila", "kuhinja", "tekstil", "hisni-ljubljencki"]);
+const MEAT = new Set(["meso", "perutnina", "mesni-izdelki", "ribe"]);
+const DIET_TEXT: Record<Exclude<Diet, "vegetarian">, RegExp> = {
+  lactose_free: /\bbrez laktoze\b|\blactose free\b|\blaktoze prost/,
+  gluten_free: /\bbrez glutena\b|\bgluten free\b/,
+  vegan: /\bvegan|\btofu\b/,
+};
+export const DIET_BASIS: Record<Diet, string> = {
+  vegetarian: "food product outside the meat, poultry, meat-product and fish categories",
+  vegan: "printed marker 'vegan' or tofu",
+  lactose_free: "printed marker 'brez laktoze'",
+  gluten_free: "printed marker 'brez glutena'",
+};
+
+function productText(p: Product): string {
+  return ` ${fold([p.name, p.brand ?? "", p.descriptor ?? "", ...p.aliases].join(" ")).replace(/[^a-z0-9%]+/g, " ")} `;
+}
+
+export function isFood(p: Product): boolean {
+  return !NON_FOOD.has(p.categories[0] ?? "");
+}
+
+export function matchesDiet(p: Product, diet: Diet): boolean {
+  if (!isFood(p)) return false;
+  if (diet === "vegetarian") return !p.categories.some((c) => MEAT.has(c));
+  return DIET_TEXT[diet].test(productText(p));
+}
+
+/** True when any folded exclusion term occurs as a word prefix in the product's text. */
+export function matchesExclusion(p: Product, terms: readonly string[]): string | null {
+  const text = productText(p);
+  for (const t of terms) {
+    const f = fold(t).replace(/[^a-z0-9%]+/g, " ").trim();
+    if (f && text.includes(` ${f}`)) return t;
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------- tool factory
+
+export type ToolSpec<S extends z.ZodType, O> = {
+  name: ToolName;
+  description: string;
+  inputSchema: JsonSchema;
+  zod: S;
+  run: (input: z.output<S>, ctx: ToolContext, repo: CatalogRepository) => Promise<ToolResult<O>>;
+};
+
+/** Builds a ToolDefinition: zod parse → asOf check → run; unexpected errors become `unavailable`, never throws. */
+export function defineTool<S extends z.ZodType, O>(spec: ToolSpec<S, O>, repo?: CatalogRepository): ToolDefinition {
+  const resolve = () => repo ?? getCatalogRepository();
+  const parse = (raw: unknown): { ok: true; value: z.output<S> } | { ok: false; message: string } => {
+    const r = spec.zod.safeParse(raw);
+    if (r.success) return { ok: true, value: r.data };
+    return { ok: false, message: r.error.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; ") };
+  };
+  return {
+    name: spec.name,
+    description: spec.description,
+    inputSchema: spec.inputSchema,
+    parse,
+    run: async (input: unknown, ctx: ToolContext) => {
+      if (!isIsoDate(ctx.asOf)) return err(ctx, "invalid_input", `asOf must be an ISO date (YYYY-MM-DD), got ${JSON.stringify(ctx.asOf)}`);
+      const parsed = parse(input);
+      if (!parsed.ok) return err(ctx, "invalid_input", parsed.message);
+      try {
+        return await spec.run(parsed.value, ctx, resolve());
+      } catch (e) {
+        return err(ctx, "unavailable", `Catalog lookup failed: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    },
+  };
+}

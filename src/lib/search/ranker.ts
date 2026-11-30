@@ -1,0 +1,253 @@
+/**
+ * Search V2 ranker: scores products against a ParsedQuery with term coverage and reports, per hit, which query
+ * terms matched, which matched only fuzzily (typo tolerance) and which did not match at all. `exact` is true only
+ * when every term matched. Ordering: more matched terms first (a typo match counts half, a missing variant word such
+ * as "zero" / "bio" / "brez laktoze" counts −1, so Cola Zero of any brand beats plain Coca-Cola for "Coca Cola Zero"),
+ * then score, then editorial rank.
+ *
+ * Relevance floor (default on): weak matches are dropped instead of padding the list — typo-only hits when real
+ * matches exist, hits whose best word match is weaker than a description word, and hits scoring below
+ * RELATIVE_FLOOR × the best score. An empty list is a valid answer.
+ * Pure; the per-product index is built once per products array (WeakMap cache).
+ */
+import type { Product } from "@/lib/types";
+import { VARIANT_STEMS, editDistance, fold, stem, wordTokens } from "./normalize";
+import type { ParsedQuery, QueryTerm } from "./parser";
+
+const FIELD_WEIGHTS = { name: 3, aliases: 3, brand: 1.5, line: 1.5, descriptor: 1 } as const;
+/** A query word naming a category (sir, pivo, sadje) matches every product of that category at least as strongly as a name word. */
+const CATEGORY_WEIGHT = 3.5;
+/** Bonus when the category word is also in the product name ("Heineken svetlo pivo" above a radler for "pivo"). */
+const CATEGORY_NAME_BONUS = 0.5;
+const PREFIX = 0.7;
+const REVERSE_PREFIX = 0.6;
+const FUZZY = 0.45;
+const PHRASE_BONUS = 2.5;
+const BRAND_BONUS = 2;
+/** Primary-key penalty per variant word the product lacks. */
+const VARIANT_PENALTY = 1;
+/** A hit needs at least one word match this strong (= exact description word; name prefix / typo also pass). */
+export const MIN_WORD_STRENGTH = 1;
+/** Hits scoring below this share of the best score are dropped. */
+export const RELATIVE_FLOOR = 0.4;
+
+type IndexEntry = {
+  product: Product;
+  weights: Map<string, number>;
+  stems: string[];
+  categories: Set<string>;
+  percents: number[];
+  sizes: { base: number; dim: "mass" | "volume" }[];
+  packCounts: number[];
+  phraseText: string;
+  brand: string | null;
+  /** Stems of the brand / line fields: proper names, matched only exactly (never by prefix or typo). */
+  brandStems: Set<string>;
+  /** Stems of the product name (a category word that is also in the name ranks above a category-only match). */
+  nameStems: Set<string>;
+};
+
+export type SearchHit = {
+  product: Product;
+  score: number;
+  matched: string[];
+  /** Subset of matched terms that only matched via typo tolerance. */
+  fuzzy: string[];
+  unmatched: string[];
+  exact: boolean;
+};
+
+const cache = new WeakMap<readonly Product[], IndexEntry[]>();
+
+const PERCENT_RE = /(\d+(?:[.,]\d+)?)\s*%/g;
+const SIZE_RE = /(\d+(?:[.,]\d+)?)\s*(kg|g|ml|dl|cl|l)\b/g;
+const SIZE_FACTOR: Record<string, [number, "mass" | "volume"]> = { kg: [1000, "mass"], g: [1, "mass"], l: [1000, "volume"], dl: [100, "volume"], cl: [10, "volume"], ml: [1, "volume"] };
+
+function indexProduct(p: Product): IndexEntry {
+  const weights = new Map<string, number>();
+  const add = (text: string | null, w: number) => {
+    if (!text) return;
+    for (const t of wordTokens(fold(text))) {
+      if (t.length < 2 && !/^\d$/.test(t)) continue;
+      const s = stem(t);
+      if ((weights.get(s) ?? 0) < w) weights.set(s, w);
+    }
+  };
+  add(p.name, FIELD_WEIGHTS.name);
+  for (const a of p.aliases) add(a, FIELD_WEIGHTS.aliases);
+  add(p.brand, FIELD_WEIGHTS.brand);
+  add(p.line, FIELD_WEIGHTS.line);
+  add(p.descriptor, FIELD_WEIGHTS.descriptor);
+
+  const attrText = [p.name, p.descriptor ?? "", p.packSize].join(" ").toLowerCase();
+  const percents = [...attrText.matchAll(PERCENT_RE)].map((m) => Number(m[1].replace(",", ".")));
+  const sizes: IndexEntry["sizes"] = [...p.packSize.toLowerCase().matchAll(SIZE_RE)].map((m) => {
+    const [f, dim] = SIZE_FACTOR[m[2]];
+    return { base: Math.round(Number(m[1].replace(",", ".")) * f), dim };
+  });
+  if (p.quantity && p.quantity.unit !== "kos") {
+    const [f, dim] = SIZE_FACTOR[p.quantity.unit];
+    sizes.push({ base: Math.round(p.quantity.amount * f), dim });
+  }
+  const packCounts: number[] = [];
+  const multi = /(\d+)\s*[x×]/.exec(p.packSize);
+  if (multi) packCounts.push(Number(multi[1]));
+  const pieces = /(\d+)\s*(?:kos|kapsul|tablet|rol|vreč)/i.exec(p.packSize);
+  if (pieces) packCounts.push(Number(pieces[1]));
+  if (p.quantity?.unit === "kos") packCounts.push(p.quantity.amount);
+
+  const stemsOf = (...texts: (string | null)[]) =>
+    new Set(texts.flatMap((t) => (t ? wordTokens(fold(t)).map(stem) : [])));
+  return {
+    product: p,
+    weights,
+    brandStems: stemsOf(p.brand, p.line),
+    nameStems: stemsOf(p.name),
+    stems: [...weights.keys()],
+    categories: new Set(p.categories),
+    percents,
+    sizes,
+    packCounts,
+    phraseText: ` ${[p.name, ...p.aliases].map((s) => wordTokens(fold(s)).join(" ")).join(" | ")} `,
+    brand: p.brand ? wordTokens(fold(p.brand)).join(" ") : null,
+  };
+}
+
+function getIndex(products: readonly Product[]): IndexEntry[] {
+  let idx = cache.get(products);
+  if (!idx) {
+    idx = products.map(indexProduct);
+    cache.set(products, idx);
+  }
+  return idx;
+}
+
+/** Best match quality × field weight of one term on one product (0 = no match). */
+function matchTerm(term: QueryTerm, e: IndexEntry): { value: number; fuzzy: boolean } {
+  switch (term.kind) {
+    case "percent":
+      return { value: e.percents.some((v) => Math.abs(v - term.value) < 1e-9) ? 2 : 0, fuzzy: false };
+    case "size":
+      return { value: e.sizes.some((s) => s.dim === term.dim && Math.abs(s.base - term.base) <= term.base * 0.01) ? 1.5 : 0, fuzzy: false };
+    case "pack":
+      return { value: e.packCounts.includes(term.count) ? 1 : 0, fuzzy: false };
+    case "word": {
+      if (term.requiredCategory && !e.categories.has(term.requiredCategory)) return { value: 0, fuzzy: false };
+      let best = 0;
+      if (term.category && e.categories.has(term.category)) {
+        best = CATEGORY_WEIGHT + ([term.stem, ...term.alt].some((c) => e.nameStems.has(c)) ? CATEGORY_NAME_BONUS : 0);
+      }
+      const cands = [term.stem, ...term.alt];
+      for (const c of cands) {
+        const w = e.weights.get(c);
+        if (w !== undefined && w > best) best = w;
+      }
+      if (best >= FIELD_WEIGHTS.name) return { value: best, fuzzy: false };
+      for (const c of cands) {
+        // Expansions (synonyms / occasions) prefix-match only when long enough: "cvet" (cvetje) must not hit "cvetaca".
+        if (c.length < (c === term.stem ? 3 : 5)) continue;
+        for (const t of e.stems) {
+          // Brand names are proper names: "pivo" must not prefix-match the brand Pivka.
+          if (e.brandStems.has(t)) continue;
+          // A short category stem ("piv") is covered by its category; prefixing "pivska malica" is noise.
+          const shortCategoryStem = !!term.category && c === term.stem && c.length <= 3;
+          if (!shortCategoryStem && t.length > c.length && t.startsWith(c)) best = Math.max(best, e.weights.get(t)! * PREFIX);
+          else if (t.length >= 4 && c.length > t.length && c.startsWith(t)) best = Math.max(best, e.weights.get(t)! * REVERSE_PREFIX);
+        }
+      }
+      if (best > 0 || term.noFuzzy) return { value: best, fuzzy: false };
+      for (const c of cands) {
+        if (c.length < 4 || /^\d/.test(c)) continue;
+        const max = c.length >= 7 ? 2 : 1;
+        for (const t of e.stems) {
+          if (t.length < 3 || /^\d/.test(t) || e.brandStems.has(t)) continue;
+          if (editDistance(c, t, max) <= max) best = Math.max(best, e.weights.get(t)! * FUZZY);
+        }
+      }
+      return { value: best, fuzzy: best > 0 };
+    }
+  }
+}
+
+export type RankOptions = {
+  /** Keep only hits with at least this many matched terms (default 1). */
+  minMatched?: number;
+  /** Apply the relevance floor (default true). */
+  floor?: boolean;
+};
+
+type Scored = SearchHit & { strength: number; realWord: boolean; missingVariants: number; extraVariants: number };
+
+export function rankProducts(products: readonly Product[], query: ParsedQuery, options: RankOptions = {}): SearchHit[] {
+  const terms = query.terms;
+  if (terms.length === 0) return [];
+  const hasWord = terms.some((t) => t.kind === "word");
+  const phrase = terms
+    .filter((t) => t.kind === "word")
+    .map((t) => t.text)
+    .join(" ");
+  const minMatched = options.minMatched ?? 1;
+  const hits: Scored[] = [];
+
+  for (const e of getIndex(products)) {
+    let raw = 0;
+    let wordMatched = false;
+    let strength = 0;
+    let realWord = false;
+    let missingVariants = 0;
+    const asked = new Set(terms.flatMap((t) => (t.kind === "word" ? [t.stem, t.text] : [])));
+    // Variant words the product has but the query did not ask for (brezalkoholno, zero): a tie-break only.
+    const extraVariants = [...e.nameStems].filter((s) => VARIANT_STEMS.has(s) && !asked.has(s)).length;
+    const matched: string[] = [];
+    const fuzzy: string[] = [];
+    const unmatched: string[] = [];
+    for (const t of terms) {
+      const r = matchTerm(t, e);
+      if (r.value > 0) {
+        raw += r.value;
+        matched.push(t.text);
+        if (r.fuzzy) fuzzy.push(t.text);
+        if (t.kind === "word") {
+          wordMatched = true;
+          strength = Math.max(strength, r.value);
+          if (!r.fuzzy) realWord = true;
+        }
+      } else {
+        unmatched.push(t.text);
+        if (t.kind === "word" && t.variant) missingVariants++;
+      }
+    }
+    if (matched.length < minMatched || (hasWord && !wordMatched)) continue;
+    if (phrase.includes(" ") && e.phraseText.includes(` ${phrase} `)) raw += PHRASE_BONUS;
+    if (query.brand && e.brand === query.brand) raw += BRAND_BONUS;
+    const coverage = matched.length / terms.length;
+    const score = Math.round(raw * (0.4 + 0.6 * coverage) * 1000) / 1000;
+    hits.push({ product: e.product, score, matched, fuzzy, unmatched, exact: unmatched.length === 0, strength, realWord, missingVariants, extraVariants });
+  }
+
+  let kept = hits;
+  if ((options.floor ?? true) && hasWord && hits.length > 0) {
+    const anyReal = hits.some((h) => h.realWord && h.strength >= MIN_WORD_STRENGTH);
+    kept = hits.filter((h) => h.strength >= MIN_WORD_STRENGTH && (h.realWord || !anyReal));
+    const top = Math.max(0, ...kept.map((h) => h.score));
+    kept = kept.filter((h) => h.score >= top * RELATIVE_FLOOR);
+  }
+
+  const key = (h: Scored) => h.matched.length - h.fuzzy.length * 0.5 - h.missingVariants * VARIANT_PENALTY;
+  return kept
+    .sort(
+      (a, b) =>
+        key(b) - key(a) ||
+      b.score - a.score ||
+      a.product.editorialRank - b.product.editorialRank ||
+        (a.product.id < b.product.id ? -1 : 1),
+    )
+    .map(({ product, score, matched, fuzzy, unmatched, exact }) => ({ product, score, matched, fuzzy, unmatched, exact }));
+}
+
+/** Meaningful query terms that none of the given hits matched (they were effectively dropped). */
+export function droppedTerms(query: ParsedQuery, hits: readonly SearchHit[]): string[] {
+  const seen = new Set<string>();
+  for (const h of hits) for (const m of h.matched) seen.add(m);
+  return query.terms.map((t) => t.text).filter((t) => !seen.has(t));
+}

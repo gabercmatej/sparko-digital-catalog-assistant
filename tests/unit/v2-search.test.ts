@@ -1,0 +1,197 @@
+import { describe, expect, it } from "vitest";
+import { getCatalogRepository } from "@/lib/catalog/repository";
+import { editDistance, fold } from "@/lib/search/normalize";
+import { brandLexicon, parseQuery } from "@/lib/search/parser";
+import { droppedTerms, rankProducts } from "@/lib/search/ranker";
+import type { Product } from "@/lib/types";
+
+const product = (id: string, name: string, over: Partial<Product> = {}): Product => ({
+  id,
+  identityKey: id,
+  name,
+  brand: null,
+  line: null,
+  descriptor: null,
+  packSize: "1 kos",
+  quantity: null,
+  categories: ["razno"],
+  aliases: [],
+  image: { src: `/p/${id}.webp`, width: 1, height: 1 },
+  theme: null,
+  editorialRank: 1,
+  isNew: false,
+  newSource: null,
+  ...over,
+});
+
+const COLA = [
+  product("coca-cola", "Coca-Cola Original", { brand: "Coca-Cola", categories: ["pijace"], packSize: "1,5 l", quantity: { amount: 1.5, unit: "l" }, editorialRank: 1 }),
+  product("coca-cola-zero", "Coca-Cola Zero", { brand: "Coca-Cola", categories: ["pijace"], packSize: "1,5 l", quantity: { amount: 1.5, unit: "l" }, editorialRank: 5 }),
+  product("budget-cola-zero", "S-Budget Cola Zero", { brand: "S-BUDGET", categories: ["pijace"], editorialRank: 2 }),
+  product("pepsi", "Pepsi Max", { brand: "Pepsi", categories: ["pijace"] }),
+];
+
+describe("V2 search: parser", () => {
+  it("'Mleko 3,5 %' is a percent attribute, never a price", () => {
+    const q = parseQuery("Mleko 3,5 %");
+    expect(q.terms).toContainEqual(expect.objectContaining({ kind: "percent", value: 3.5 }));
+    expect(q.terms).toContainEqual(expect.objectContaining({ kind: "word", text: "mleko" }));
+    expect(q.budgetCents).toBeNull();
+  });
+
+  it("'Ali bo kaj cenejšega od skute?' → cheaper_than skuta", () => {
+    const q = parseQuery("Ali bo kaj cenejšega od skute?");
+    expect(q.intent.kind).toBe("cheaper_than");
+    expect(q.intent.kind === "cheaper_than" && fold(q.intent.target)).toMatch(/^skut/);
+  });
+
+  it("budgets only with currency (or explicit option); bare number is reported", () => {
+    expect(parseQuery("čokolada do 5 €").budgetCents).toBe(500);
+    expect(parseQuery("pivo pod 3 evre").budgetCents).toBe(300);
+    const bare = parseQuery("sir do 5");
+    expect(bare.budgetCents).toBeNull();
+    expect(bare.uninterpreted.length).toBeGreaterThan(0);
+    expect(parseQuery("sir do 5", { bareNumberIsBudget: true }).budgetCents).toBe(500);
+  });
+
+  it("sizes and cheapest intent", () => {
+    const q = parseQuery("najcenejše mleko 1 l");
+    expect(q.intent.kind).toBe("cheapest");
+    expect(q.terms).toContainEqual(expect.objectContaining({ kind: "size", base: 1000, dim: "volume" }));
+  });
+
+  it("detects brand from lexicon", () => {
+    const q = parseQuery("Coca Cola Zero", { brands: brandLexicon(COLA) });
+    expect(q.brand).toBe("coca cola");
+  });
+
+  it("edit distance helper", () => {
+    expect(editDistance("mlkeo", "mleko", 2)).toBeLessThanOrEqual(2);
+    expect(editDistance("pivo", "sadje", 1)).toBeGreaterThan(1);
+  });
+});
+
+describe("V2 search: ranker (fixture)", () => {
+  it("'Coca Cola Zero' ranks Coca-Cola Zero first; plain Coca-Cola is not exact and reports zero unmatched", () => {
+    const q = parseQuery("Coca Cola Zero", { brands: brandLexicon(COLA) });
+    const hits = rankProducts(COLA, q);
+    expect(hits[0].product.id).toBe("coca-cola-zero");
+    expect(hits[0].exact).toBe(true);
+    const plain = hits.find((h) => h.product.id === "coca-cola")!;
+    expect(plain).toBeDefined();
+    expect(plain.exact).toBe(false);
+    expect(plain.unmatched).toContain("zero");
+    expect(hits.find((h) => h.product.id === "pepsi")).toBeUndefined();
+  });
+
+  it("a missing variant word ranks below a cross-brand item that has it; exact stays honest", () => {
+    const noOriginalZero = COLA.filter((p) => p.id !== "coca-cola-zero");
+    const hits = rankProducts(noOriginalZero, parseQuery("Coca Cola Zero", { brands: brandLexicon(noOriginalZero) }));
+    expect(hits.map((h) => h.product.id).slice(0, 2)).toEqual(["budget-cola-zero", "coca-cola"]);
+    expect(hits.some((h) => h.exact)).toBe(false);
+  });
+
+  it("the relevance floor drops weak matches; floor: false keeps them", () => {
+    const items = [
+      product("aranzma", "Nagrobni aranžma", { categories: ["dom", "vrt"] }),
+      product("desc-only", "Vaza", { descriptor: "za aranžma", categories: ["dom"] }),
+    ];
+    const q = parseQuery("nagrobni aranžma");
+    expect(rankProducts(items, q).map((h) => h.product.id)).toEqual(["aranzma"]);
+    expect(rankProducts(items, q, { floor: false }).map((h) => h.product.id)).toEqual(["aranzma", "desc-only"]);
+  });
+
+  it("droppedTerms lists words no hit matched", () => {
+    const q = parseQuery("Coca Cola banana", { brands: brandLexicon(COLA) });
+    const hits = rankProducts(COLA, q);
+    expect(droppedTerms(q, hits)).toEqual(["banana"]);
+  });
+});
+
+describe("V2 search: real catalog", () => {
+  const repo = getCatalogRepository();
+  const products = repo.listProducts();
+  const brands = brandLexicon(products);
+  const search = (text: string) => rankProducts(products, parseQuery(text, { brands }));
+
+  it("'Mleko 3,5 %' finds the 3.5 % milk first", () => {
+    const hits = search("Mleko 3,5 %");
+    expect(hits[0].product.id).toBe("sveze-mleko-spar-3-5-pet-1l-4426");
+  });
+
+  it("'Coca Cola Zero' on real data (no Coca-Cola Zero in catalogs): plain Coca-Cola is never exact, reports zero unmatched", () => {
+    const hits = search("Coca Cola Zero");
+    expect(hits.some((h) => h.exact)).toBe(false);
+    const plain = hits.find((h) => h.product.id === "coca-cola-original-2x15l-4426")!;
+    expect(plain.exact).toBe(false);
+    expect(plain.unmatched).toEqual(["zero"]);
+    const budgetZero = hits.find((h) => h.product.id === "s-budget-cola-zero-4326")!;
+    expect(budgetZero.unmatched).toEqual(["coca"]);
+  });
+
+  it("'Coca Cola Zero': S-Budget Cola Zero outranks plain Coca-Cola (variant beats brand)", () => {
+    const ids = search("Coca Cola Zero").map((h) => h.product.id);
+    expect(ids.indexOf("s-budget-cola-zero-4326")).toBeGreaterThanOrEqual(0);
+    expect(ids.indexOf("s-budget-cola-zero-4326")).toBeLessThan(ids.indexOf("coca-cola-original-2x15l-4426"));
+  });
+
+  it("'cenejše za na grob' returns grave flowers / arrangements, not mushrooms, appliances or Halloween", () => {
+    const hits = search("cenejše za na grob");
+    expect(hits.length).toBeGreaterThan(0);
+    for (const h of hits) {
+      expect(h.product.id).not.toMatch(/gob|sesal|halloween|buc/);
+      expect(h.product.categories).toContain("vrt");
+    }
+    expect(hits.some((h) => h.product.id.startsWith("nagrobni-aranzma"))).toBe(true);
+  });
+
+  it.each([
+    ["piknik", /klobas|nabodal|cevapcic|pleskavic|pecenic|hrenov|kolin|frankfurter|oglje|raznjic/],
+    ["žar", /zar|nabodal|cevapcic|pleskavic|pecenic|oglje|raznjic/],
+  ])("occasion '%s' expands to fitting products", (query, re) => {
+    const hits = search(query);
+    expect(hits.length).toBeGreaterThan(0);
+    for (const h of hits.slice(0, 8)) expect(fold(`${h.product.name} ${h.product.id}`), h.product.id).toMatch(re);
+  });
+
+  it("a query nothing relevant matches returns no hits instead of fuzzy noise", () => {
+    expect(search("helikopter")).toEqual([]);
+  });
+
+  it("typos are tolerated and marked fuzzy", () => {
+    const hits = search("mlkeo");
+    expect(hits.length).toBeGreaterThan(0);
+    expect(fold(hits[0].product.name)).toContain("mlek");
+    expect(hits[0].fuzzy).toEqual(["mlkeo"]);
+    expect(search("skuat").some((h) => h.product.id.includes("skuta"))).toBe(true);
+  });
+
+  it("multi-word queries prefer products matching all words", () => {
+    const hits = search("bio skuta");
+    expect(hits[0].product.id).toBe("bio-skuta-kocjancic-500g-4426");
+    expect(hits[0].exact).toBe(true);
+  });
+
+  it.each([
+    ["sir", "sir", 18],
+    ["pivo", "pivo", 11],
+    ["sadje", "sadje", 20],
+  ])("category query '%s' returns the %s category", (query, category, count) => {
+    const hits = search(query);
+    const inCat = hits.filter((h) => h.product.categories.includes(category));
+    expect(inCat.length).toBe(count);
+    expect(hits[0].product.categories).toContain(category);
+  });
+
+  it(`runs under 20 ms per query over ${products.length} products`, () => {
+    expect(products.length).toBeGreaterThanOrEqual(700);
+    const queries = ["Coca Cola Zero", "Mleko 3,5 %", "Ali bo kaj cenejšega od skute?", "mlkeo", "sir", "pivo", "sadje", "bio skuta", "čokolada do 5 €", "kava v zrnju 1 kg"];
+    search("warm up");
+    const runs = 5;
+    const t0 = performance.now();
+    for (let i = 0; i < runs; i++) for (const q of queries) search(q);
+    const perQuery = (performance.now() - t0) / (runs * queries.length);
+    console.info(`[v2-search] ${perQuery.toFixed(2)} ms/query over ${products.length} products`);
+    expect(perQuery).toBeLessThan(20);
+  });
+});

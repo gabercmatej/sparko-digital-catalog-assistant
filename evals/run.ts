@@ -1,0 +1,489 @@
+/**
+ * SPARko chat benchmark runner.
+ *
+ *   npx tsx evals/run.ts --engine v1 --set dev                       # deterministic V1 (no key, free)
+ *   npx tsx evals/run.ts --engine v1 --set dev --live --budget-usd 3 # V1 with the configured AI_MODEL
+ *   npx tsx evals/run.ts --engine v2 --set dev --live                # V2 (needs src/lib/assistant/v2/engine.ts)
+ *
+ * See evals/README.md for every flag.
+ */
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import Anthropic from "@anthropic-ai/sdk";
+import { handleChat } from "../src/lib/assistant/orchestrate";
+import { createAnthropicProvider, type MessagesClient } from "../src/lib/assistant/anthropic";
+import { getOffer, getRecipe, productForOffer } from "../src/lib/catalog";
+import { ljubljanaDate } from "../src/lib/promoCalendar";
+import type { ChatRequest, ChatResponse, MessageBlock } from "../src/lib/types";
+import type { ChatEngine, EngineEvent } from "../src/lib/assistant/v2/contracts";
+import { DEFAULT_JUDGE_MODEL, judgeTurn } from "./judge";
+import { installClock } from "./lib/clock";
+import type { BlockSummary, CaseFile, CaseRun, EvalCase, JudgeScore, Metrics, TurnResult, TurnScore, TurnUsage } from "./lib/types";
+import { aggregate, costUsd, passByTag, scoreCase } from "./score";
+import { resolveModel } from "../src/lib/assistant/v2/config";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const RealDate = Date;
+
+// ---------------------------------------------------------------- args / env
+
+type Args = {
+  engine: "v1" | "v2";
+  sets: ("dev" | "holdout")[];
+  live: boolean;
+  budgetUsd: number;
+  concurrency: number;
+  judge: boolean;
+  judgeModel: string;
+  timeoutMs: number;
+  only: string[];
+  limit: number;
+  outDir: string;
+  model?: string;
+  allowHoldoutLive: boolean;
+};
+
+function parseArgs(argv: string[]): Args {
+  const a: Args = { engine: "v1", sets: ["dev"], live: false, budgetUsd: 3, concurrency: 4, judge: false, judgeModel: DEFAULT_JUDGE_MODEL, timeoutMs: 12_000, only: [], limit: 0, outDir: join(here, "results"), allowHoldoutLive: false };
+  const val = (i: number) => {
+    const v = argv[i + 1];
+    if (v === undefined) throw new Error(`missing value for ${argv[i]}`);
+    return v;
+  };
+  for (let i = 0; i < argv.length; i++) {
+    const k = argv[i];
+    switch (k) {
+      case "--engine": a.engine = val(i++) as Args["engine"]; break;
+      case "--set": { const v = val(i++); a.sets = v === "both" ? ["dev", "holdout"] : [v as "dev" | "holdout"]; break; }
+      case "--live": a.live = true; break;
+      case "--budget-usd": a.budgetUsd = Number(val(i++)); break;
+      case "--concurrency": a.concurrency = Math.max(1, Number(val(i++))); break;
+      case "--judge": a.judge = true; break;
+      case "--judge-model": a.judgeModel = val(i++); break;
+      case "--timeout-ms": a.timeoutMs = Number(val(i++)); break;
+      case "--case": a.only.push(...val(i++).split(",")); break;
+      case "--limit": a.limit = Number(val(i++)); break;
+      case "--out": a.outDir = resolve(val(i++)); break;
+      case "--model": a.model = val(i++); break;
+      case "--allow-holdout-live": a.allowHoldoutLive = true; break;
+      default: throw new Error(`unknown flag ${k}`);
+    }
+  }
+  if (!["v1", "v2"].includes(a.engine)) throw new Error("--engine must be v1 or v2");
+  if (!(a.budgetUsd > 0)) throw new Error("--budget-usd must be positive");
+  return a;
+}
+
+/** Minimal .env loader (never prints values). Existing environment wins. */
+function loadEnv(): void {
+  for (const dir of [process.cwd(), join(here, "..")]) {
+    const f = join(dir, ".env");
+    if (!existsSync(f)) continue;
+    for (const raw of readFileSync(f, "utf8").split(/\r?\n/)) {
+      const m = /^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/.exec(raw);
+      if (!m || raw.trim().startsWith("#")) continue;
+      const v = m[2].replace(/^["']|["']$/g, "");
+      if (process.env[m[1]] === undefined && v !== "") process.env[m[1]] = v;
+    }
+    return;
+  }
+}
+
+// ---------------------------------------------------------------- budget
+
+export class BudgetExceeded extends Error {
+  constructor() {
+    super("budget exceeded");
+    this.name = "BudgetExceeded";
+  }
+}
+
+/** Tracks actual spend and in-flight estimates; refuses a call that could push the total over the limit. */
+export class Budget {
+  spent = 0;
+  private reserved = 0;
+  aborted = false;
+  constructor(readonly limitUsd: number) {}
+  reserve(estimate: number): () => void {
+    if (this.spent + this.reserved + estimate > this.limitUsd) {
+      this.aborted = true;
+      throw new BudgetExceeded();
+    }
+    this.reserved += estimate;
+    let released = false;
+    return () => {
+      if (!released) {
+        released = true;
+        this.reserved -= estimate;
+      }
+    };
+  }
+  add(actual: number): void {
+    this.spent += actual;
+  }
+}
+
+/** Upper-bound cost estimate of one messages.create call (input ~3 chars/token, full max_tokens output). */
+export function estimateCallCost(model: string, body: { system?: unknown; messages: unknown; max_tokens: number }): number {
+  const chars = JSON.stringify(body.system ?? "").length + JSON.stringify(body.messages).length;
+  return costUsd(model, { inputTokens: Math.ceil(chars / 3), outputTokens: body.max_tokens });
+}
+
+// ---------------------------------------------------------------- shared result building
+
+function summarizeBlocks(blocks: MessageBlock[]): { blocks: BlockSummary[]; productIds: string[]; offerIds: string[]; recipeIds: string[] } {
+  const productIds: string[] = [];
+  const offerIds: string[] = [];
+  const recipeIds: string[] = [];
+  const addOffer = (oid: string) => {
+    if (!offerIds.includes(oid)) offerIds.push(oid);
+    const pid = productForOffer(oid)?.id ?? getOffer(oid)?.productId;
+    if (pid && !productIds.includes(pid)) productIds.push(pid);
+  };
+  const out: BlockSummary[] = blocks.map((b) => {
+    if (b.type === "products") {
+      b.offerIds.forEach(addOffer);
+      return { type: b.type, offerIds: [...b.offerIds] };
+    }
+    if (b.type === "recipe") {
+      recipeIds.push(b.recipeId);
+      for (const ing of getRecipe(b.recipeId)?.ingredients ?? []) addOffer(ing.offerId);
+      return { type: b.type, recipeId: b.recipeId };
+    }
+    if (b.type === "discount_timeline") {
+      b.currentOfferIds.forEach(addOffer);
+      return { type: b.type, offerIds: [...b.currentOfferIds] };
+    }
+    if (b.type === "choices") return { type: b.type, options: b.options.length };
+    return { type: b.type };
+  });
+  return { blocks: out, productIds, offerIds, recipeIds };
+}
+
+function emptyUsage(model: string): TurnUsage {
+  return { model, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, calls: 0 };
+}
+
+type TurnArgs = { c: EvalCase; turn: number; history: { role: "user" | "assistant"; text: string; contextProductIds?: string[] }[]; conversationId: string };
+type Adapter = {
+  id: string;
+  describe: string;
+  /** True when turns of different cases may run concurrently regardless of `now`. */
+  clockFree: boolean;
+  runTurn(t: TurnArgs): Promise<{ result: TurnResult; contextProductIds: string[] }>;
+};
+
+// ---------------------------------------------------------------- V1 adapter
+
+function v1Adapter(args: Args, budget: Budget | null): Adapter {
+  const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
+  const model = (args.model ?? process.env.AI_MODEL ?? "").trim() || "claude-haiku-4-5";
+  const live = args.live && !!apiKey;
+  if (args.live && !apiKey) throw new Error("--live needs ANTHROPIC_API_KEY (in the environment or .env)");
+  const sdk = live ? new Anthropic({ apiKey, timeout: args.timeoutMs, maxRetries: 0 }) : null;
+
+  return {
+    id: "v1",
+    describe: live ? `v1 live (${model})` : "v1 deterministic",
+    clockFree: false,
+    async runTurn({ c, turn, history, conversationId }) {
+      const usage = emptyUsage(live ? model : "none");
+      let provider = null as ReturnType<typeof createAnthropicProvider> | null;
+      if (live && sdk && budget) {
+        const client: MessagesClient = {
+          messages: {
+            async create(body, opts) {
+              const release = budget.reserve(estimateCallCost(model, body));
+              try {
+                const res = await sdk.messages.create(body, opts);
+                const u = res.usage;
+                const cost = costUsd(model, { inputTokens: u.input_tokens, outputTokens: u.output_tokens, cacheReadTokens: u.cache_read_input_tokens ?? 0, cacheWriteTokens: u.cache_creation_input_tokens ?? 0 });
+                usage.inputTokens += u.input_tokens;
+                usage.outputTokens += u.output_tokens;
+                usage.cacheReadTokens += u.cache_read_input_tokens ?? 0;
+                usage.cacheWriteTokens += u.cache_creation_input_tokens ?? 0;
+                usage.calls++;
+                budget.add(cost);
+                return res;
+              } finally {
+                release();
+              }
+            },
+          },
+        };
+        provider = createAnthropicProvider({ apiKey, model, timeoutMs: args.timeoutMs, client });
+      }
+      const req: ChatRequest = {
+        conversationId,
+        messages: [...history.map((h) => ({ role: h.role, text: h.text, ...(h.contextProductIds ? { contextProductIds: h.contextProductIds } : {}) })), { role: "user", text: c.turns[turn].user }],
+        savedProductIds: [],
+        spPlus: c.spPlus,
+      };
+      const t0 = performance.now();
+      const res = await handleChat(req, { provider });
+      const latencyMs = performance.now() - t0;
+      if (res.status !== 200) {
+        return { contextProductIds: [], result: { user: c.turns[turn].user, text: "", blocks: [], productIds: [], offerIds: [], recipeIds: [], toolCalls: [], mode: "error", error: res.body.error, latencyMs, usage: null, costUsd: 0 } };
+      }
+      const body: ChatResponse = res.body;
+      const s = summarizeBlocks(body.message.blocks);
+      const cost = live ? costUsd(model, usage) : 0;
+      return {
+        contextProductIds: body.message.contextProductIds,
+        result: { user: c.turns[turn].user, text: body.message.text, ...s, contextProductIds: [...(body.message.contextProductIds ?? [])], toolCalls: [], mode: body.mode, ...(body.notice ? { notice: body.notice } : {}), latencyMs, usage: live ? usage : null, costUsd: cost },
+      };
+    },
+  };
+}
+
+// ---------------------------------------------------------------- V2 adapter
+
+async function v2Adapter(args: Args, budget: Budget | null): Promise<Adapter | null> {
+  const file = join(here, "..", "src", "lib", "assistant", "v2", "engine.ts");
+  if (!existsSync(file)) return null;
+  const mod = (await import(pathToFileURL(file).href)) as { createV2Engine?: (opts: Record<string, unknown>) => ChatEngine };
+  if (typeof mod.createV2Engine !== "function") return null;
+  const engine = mod.createV2Engine({ live: args.live, ...(args.model ? { model: args.model } : {}), timeoutMs: args.timeoutMs });
+  return {
+    id: "v2",
+    describe: `v2${args.live ? " live" : ""}`,
+    clockFree: true,
+    async runTurn({ c, turn, history, conversationId }) {
+      if (budget?.aborted) throw new BudgetExceeded();
+      const t0 = performance.now();
+      let text = "";
+      const blocks: MessageBlock[] = [];
+      const toolCalls: TurnResult["toolCalls"] = [];
+      let mode = "live";
+      let notice: string | undefined;
+      let error: string | undefined;
+      let ctx: string[] = [];
+      let usage: TurnUsage | null = null;
+      let cost = 0;
+      const stream = engine.run({
+        userId: "eval-user",
+        conversationId,
+        turnId: `${conversationId}-t${turn}`,
+        text: c.turns[turn].user,
+        history: history.map((h) => ({ role: h.role, text: h.text })),
+        spPlus: c.spPlus === "yes",
+        savedProductIds: [],
+        now: new RealDate(c.now),
+      });
+      for await (const ev of stream as AsyncIterable<EngineEvent>) {
+        if (ev.type === "text_delta") text += ev.text;
+        else if (ev.type === "block") blocks.push(ev.block);
+        else if (ev.type === "tool") toolCalls.push({ name: ev.name, ok: ev.ok, ms: ev.ms });
+        else if (ev.type === "error") error = `${ev.code}: ${ev.message}`;
+        else if (ev.type === "done") {
+          mode = ev.mode;
+          notice = ev.notice;
+          ctx = ev.contextProductIds;
+          if (ev.usage) {
+            usage = { model: ev.usage.model, inputTokens: ev.usage.inputTokens, outputTokens: ev.usage.outputTokens, cacheReadTokens: ev.usage.cacheReadTokens, cacheWriteTokens: ev.usage.cacheWriteTokens, calls: ev.usage.iterations };
+            cost = costUsd(ev.usage.model, usage);
+            budget?.add(cost);
+          }
+        }
+      }
+      const latencyMs = performance.now() - t0;
+      const s = summarizeBlocks(blocks);
+      return { contextProductIds: ctx, result: { user: c.turns[turn].user, text, ...s, contextProductIds: [...ctx], toolCalls, mode, ...(notice ? { notice } : {}), ...(error ? { error } : {}), latencyMs, usage, costUsd: cost } };
+    },
+  };
+}
+
+// ---------------------------------------------------------------- driving cases
+
+async function runCase(c: EvalCase, adapter: Adapter, budget: Budget | null): Promise<CaseRun> {
+  const turns: TurnResult[] = [];
+  const history: TurnArgs["history"] = [];
+  const conversationId = `eval-${c.id}`.slice(0, 80);
+  for (let i = 0; i < c.turns.length; i++) {
+    if (budget?.aborted) {
+      turns.push({ user: c.turns[i].user, text: "", blocks: [], productIds: [], offerIds: [], recipeIds: [], toolCalls: [], mode: "skipped", error: "budget exceeded: turn not run", latencyMs: 0, usage: null, costUsd: 0 });
+      continue;
+    }
+    let out: Awaited<ReturnType<Adapter["runTurn"]>>;
+    try {
+      out = await adapter.runTurn({ c, turn: i, history, conversationId });
+    } catch (e) {
+      const msg = e instanceof BudgetExceeded ? "budget exceeded: turn not run" : `exception: ${(e as Error).message}`;
+      turns.push({ user: c.turns[i].user, text: "", blocks: [], productIds: [], offerIds: [], recipeIds: [], toolCalls: [], mode: "error", error: msg, latencyMs: 0, usage: null, costUsd: 0 });
+      continue;
+    }
+    turns.push(out.result);
+    history.push({ role: "user", text: c.turns[i].user });
+    history.push({ role: "assistant", text: out.result.text, contextProductIds: out.contextProductIds });
+  }
+  return { caseId: c.id, now: c.now, turns };
+}
+
+/** V1 reads the wall clock, so cases are grouped by `now` and each group runs under one pinned clock. */
+async function runAll(cases: EvalCase[], adapter: Adapter, budget: Budget | null, concurrency: number, onDone: (r: CaseRun) => void): Promise<CaseRun[]> {
+  const groups = new Map<string, EvalCase[]>();
+  if (adapter.clockFree) groups.set("-", cases);
+  else for (const c of cases) groups.set(c.now, [...(groups.get(c.now) ?? []), c]);
+  const runs = new Map<string, CaseRun>();
+  for (const [now, group] of groups) {
+    const handle = adapter.clockFree ? null : installClock(now);
+    if (handle) verifyClock(now);
+    try {
+      let next = 0;
+      const worker = async () => {
+        while (next < group.length) {
+          const c = group[next++];
+          const r = await runCase(c, adapter, budget);
+          runs.set(c.id, r);
+          onDone(r);
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(concurrency, group.length) }, worker));
+    } finally {
+      handle?.restore();
+    }
+  }
+  return cases.map((c) => runs.get(c.id)!);
+}
+
+/** Fails loudly if the shim does not give the engine the case clock (V1 uses promoCalendar's reference date). */
+function verifyClock(pinnedIso: string): void {
+  const want = ljubljanaDate(new RealDate(pinnedIso));
+  const got = ljubljanaDate(new Date());
+  if (want !== got || new Date().getTime() < new RealDate(pinnedIso).getTime() - 1 || Math.abs(Date.now() - new RealDate(pinnedIso).getTime()) > 60_000) {
+    throw new Error(`clock shim failed: wanted ${want}, engine sees ${got}`);
+  }
+}
+
+// ---------------------------------------------------------------- reporting
+
+const pct = (x: number | null) => (x == null ? "n/a" : `${(x * 100).toFixed(1)}%`);
+
+function markdown(meta: Record<string, unknown>, m: Metrics, byTag: ReturnType<typeof passByTag>, cases: EvalCase[], scores: TurnScore[], judge: JudgeScore[] | null): string {
+  const L: string[] = [];
+  L.push(`# SPARko benchmark: ${meta.label} on ${meta.set}`, "");
+  L.push(`Run ${meta.startedAt}. ${m.cases} cases, ${m.turns} turns. Engine cost $${m.totalCostUsd.toFixed(4)}${meta.judgeCostUsd ? `, judge cost $${(meta.judgeCostUsd as number).toFixed(4)}` : ""}.`, "");
+  L.push("| Metric | Value |", "|---|---|");
+  L.push(`| Turn pass rate | ${pct(m.passRate)} |`, `| Accuracy | ${pct(m.accuracy)} |`, `| Relevance | ${pct(m.relevance)} |`, `| Factual reliability | ${pct(m.factualReliability)} |`, `| Hard fails | ${m.hardFailCount} |`, `| Context retention (turn 2+) | ${pct(m.contextRetention)} |`, `| Tool correctness | ${pct(m.toolCorrectness)} |`);
+  L.push(`| Latency p50 / p95 | ${m.latencyP50Ms.toFixed(0)} ms / ${m.latencyP95Ms.toFixed(0)} ms |`, `| Cost per turn | $${m.costPerTurnUsd.toFixed(5)} |`);
+  if (m.judge) L.push(`| Judge (1-5, n=${m.judge.n}) | naturalness ${m.judge.naturalness.toFixed(2)}, helpfulness ${m.judge.helpfulness.toFixed(2)}, Slovenian ${m.judge.slovenian.toFixed(2)} |`);
+  L.push("", "## Pass rate by tag", "", "| Tag | Turns | Pass |", "|---|---|---|");
+  for (const [t, v] of Object.entries(byTag).sort()) L.push(`| ${t} | ${v.turns} | ${pct(v.pass / v.turns)} |`);
+  const failing = scores.filter((s) => !s.pass);
+  L.push("", `## Failing turns (${failing.length})`, "");
+  for (const s of failing) L.push(`- \`${s.caseId}\` turn ${s.turn + 1}: ${s.failures.join("; ")}`);
+  void cases;
+  void judge;
+  return L.join("\n") + "\n";
+}
+
+// ---------------------------------------------------------------- main
+
+async function main(): Promise<void> {
+  loadEnv();
+  const args = parseArgs(process.argv.slice(2));
+  const startedAt = new RealDate();
+  const budget = args.live ? new Budget(args.budgetUsd) : null;
+
+  let adapter: Adapter;
+  if (args.engine === "v1") adapter = v1Adapter(args, budget);
+  else {
+    const a = await v2Adapter(args, budget);
+    if (!a) {
+      console.error("V2 engine not available: src/lib/assistant/v2/engine.ts with export createV2Engine(opts) was not found. Nothing run.");
+      process.exitCode = 2;
+      return;
+    }
+    adapter = a;
+  }
+  if (args.live && args.sets.includes("holdout") && !args.allowHoldoutLive) {
+    console.error("Refusing live run on the holdout set (holdout is never used for tuning). Pass --allow-holdout-live only for a final, one-off measurement.");
+    process.exitCode = 2;
+    return;
+  }
+
+  const judgeClient = args.judge && process.env.ANTHROPIC_API_KEY ? new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY.trim(), maxRetries: 1 }) : null;
+  if (args.judge && !judgeClient) console.error("--judge ignored: no ANTHROPIC_API_KEY");
+  const judgeBudget = new Budget(args.budgetUsd);
+  judgeBudget.spent = 0;
+
+  mkdirSync(args.outDir, { recursive: true });
+  for (const set of args.sets) {
+    const file = JSON.parse(readFileSync(join(here, "cases", `${set}.json`), "utf8")) as CaseFile;
+    let cases = file.cases;
+    if (args.only.length) cases = cases.filter((c) => args.only.includes(c.id));
+    if (args.limit > 0) cases = cases.slice(0, args.limit);
+    console.error(`[${adapter.describe}] ${set}: ${cases.length} cases${budget ? `, budget $${args.budgetUsd}` : ""}`);
+
+    let done = 0;
+    const runs = await runAll(cases, adapter, budget, args.concurrency, () => {
+      done++;
+      if (done % 10 === 0 || done === cases.length) console.error(`  ${done}/${cases.length}${budget ? ` spent $${budget.spent.toFixed(4)}` : ""}`);
+    });
+
+    const scores = cases.flatMap((c, i) => scoreCase(c, runs[i]));
+    const metrics = aggregate(cases, runs, scores);
+
+    // optional judge
+    const judged: { caseId: string; turn: number; score: JudgeScore }[] = [];
+    let judgeCost = 0;
+    if (judgeClient) {
+      const jobs: { c: EvalCase; i: number; tr: TurnResult }[] = [];
+      cases.forEach((c, ci) => c.turns.forEach((_, i) => runs[ci].turns[i] && runs[ci].turns[i].text && jobs.push({ c, i, tr: runs[ci].turns[i] })));
+      let next = 0;
+      const worker = async () => {
+        while (next < jobs.length) {
+          const j = jobs[next++];
+          let release: (() => void) | null = null;
+          try {
+            release = judgeBudget.reserve(0.01);
+            const r = await judgeTurn(judgeClient, args.judgeModel, j.c, j.i, j.tr);
+            judgeBudget.add(r.costUsd);
+            judgeCost += r.costUsd;
+            judged.push({ caseId: j.c.id, turn: j.i, score: r.score });
+          } catch (e) {
+            if (e instanceof BudgetExceeded) return;
+            console.error(`  judge error on ${j.c.id}#${j.i + 1}: ${(e as Error).message.slice(0, 120)}`);
+          } finally {
+            release?.();
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(args.concurrency, 4) }, worker));
+      if (judged.length) {
+        const avg = (k: keyof JudgeScore) => judged.reduce((a, j) => a + (j.score[k] as number), 0) / judged.length;
+        metrics.judge = { naturalness: avg("naturalness"), helpfulness: avg("helpfulness"), slovenian: avg("slovenian"), n: judged.length };
+      }
+    }
+
+    const byTag = passByTag(cases, scores);
+    const stamp = startedAt.toISOString().replace(/[:.]/g, "-");
+    const label = adapter.id + (args.engine === "v1" ? (args.live ? "-live" : "-det") : args.live ? "-live" : "");
+    const meta = {
+      label: adapter.describe,
+      engine: adapter.id,
+      set,
+      live: args.live,
+      model: !args.live ? null : args.engine === "v2" ? (args.model ?? resolveModel()) : (args.model ?? process.env.AI_MODEL ?? "claude-haiku-4-5"),
+      startedAt: startedAt.toISOString(),
+      budgetUsd: args.live ? args.budgetUsd : null,
+      budgetAborted: budget?.aborted ?? false,
+      judgeModel: judgeClient ? args.judgeModel : null,
+      judgeCostUsd: judgeCost,
+      judged: judged.length,
+    };
+    const report = { meta, metrics, byTag, scores, judge: judged, runs };
+    const base = join(args.outDir, `${stamp}-${label}-${set}`);
+    writeFileSync(`${base}.json`, JSON.stringify(report, null, 2));
+    writeFileSync(`${base}.md`, markdown(meta, metrics, byTag, cases, scores, null));
+    console.log(JSON.stringify({ set, report: `${base}.json`, ...metrics, budgetAborted: meta.budgetAborted }, null, 2));
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  main().catch((e) => {
+    console.error(`run failed: ${(e as Error).message}`);
+    process.exitCode = 1;
+  });
+}
