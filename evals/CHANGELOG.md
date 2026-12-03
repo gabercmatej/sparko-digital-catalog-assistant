@@ -273,3 +273,63 @@ The same rules apply to both engines.
 
 - **cheaper-gel-135**: V2 shows the reference Nivea card (3,39 €) in a "cheaper than Nivea" answer, so the turn exceeds `maxPriceCents`. The check stays. Product: do not show the reference product as a result card.
 - **The 8 archive cases** fail because b266e90 has no archive notice. The answers say "potekla" but never "arhiv", and they carry no notice or `catalogMode`. This is the contract the engine must meet.
+
+## Scorer v1.6: empty answers, answer sources, two leniencies tightened (feat/v4-evals)
+
+The tests are in `tests/unit/evals-diag.test.ts` and `tests/unit/evals-score-v15.test.ts` (v1.6 blocks). The v1.6 tests that check leniencies failed on v1.5.
+
+### 1. An empty answer always fails
+
+- `scoreTurn` adds the failure `"empty answer"` whenever the trimmed text is empty, even when the turn has no other check (rubric only, no judge).
+- **Effect on the baselines:** none. The 4 empty V2 turns already failed other checks.
+
+### 2. Stop reasons, repair outcome and fallback reason per turn
+
+- `TurnResult.diag` (`TurnDiag`) records `stopReasons`, `repaired`, `fallbackReason` and `violations`.
+- **Sources:**
+  - A structured `done.trace`, if the engine ever emits one (`diagFromDone`).
+  - Otherwise the engine's `[chat-v2] turn=… mode=…[/reason] … stops=…[ repaired]` log line, which the runner captures through `createV2Engine({ log })` (`parseEngineLogLine`).
+- `Metrics.answerSource` counts:
+  - live, fallback, empty and error answers;
+  - **passing turns that were answered by the deterministic fallback** (`fallbackPasses`);
+  - repaired turns;
+  - fallback reasons;
+  - first-pass stop reasons.
+- The markdown report and `rescore.ts` print these counts.
+- **Old baselines:** they carry no diagnostics (`withDiag 0`).
+  - V2: 211 live, 7 fallback and 4 empty answers. All 7 fallback turns pass, so 7 of V2's passes are not model answers.
+  - V1: 203 live and 19 fallback answers, of which 4 pass.
+
+### 3. Leniency: difference wording (v1.4, `differenceCents`)
+
+- **Before:** after a difference word ("razlika", "prihranek", "ceneje za", …), any |a − b| over all prices of the turn's products was accepted. That included promo minus another product's regular price, and unit prices minus pack prices.
+- **Measured looseness:** for each turn, I counted the accepted difference values under 20 € (out of 2000 possible cent values).
+  - On the V2 baseline: p90 51 and max 117.
+  - In a large comparison, a wrong difference could therefore match by coincidence.
+- **Now:**
+  - The accepted values are promo − regular of the same offer, and pairs of *different* products of the same kind: promo with promo, regular with regular, unit price with unit price (the unit price is computed from the pack size when the catalog has none).
+  - The ids are the turn's products plus context products that the text names.
+  - With this rule, p90 is 18 and max is 56.
+- **Effect on the baselines:** none (V2 still 0 unverified, V1 still 14).
+
+### 4. Leniency: itemised lines (v1.5, `lineItemCents`)
+
+- **Before:** a line "N× <name> = X €" was verified when X equaled N × the price of *any* conversation product. So "2x Molly … = 2 × Whiskas price" verified, and its total was accepted.
+- **Now:**
+  - A line is verified only if its text names that product. That means one of the product's brand or name tokens (stem match) that the other conversation products do not share, so "mačke" does not count. If every token is shared, any of them counts.
+  - A total, regular total or saving is accepted only when **every** itemised line verified (n ≥ 2 and no bad line).
+  - Single verified line amounts are still accepted.
+- **Effect on the baselines:** none.
+
+### 5. Decided: long-dom-170#1 does not accept the ash vacuum (29,90 €)
+
+- **The question:** should "kateri je najcenejši?" pass an answer that names the Iskra IE-AVC1200 ash vacuum (29,90 €) as the cheapest?
+- **Decision:** no. The user asked for a new vacuum ("rabim nov sesalnik").
+  - `iskra-sesalnik-za-pepel-ie-avc1200-4426` is an ash vacuum for fireplaces and stoves: its aliases are "pepel, kamin, peč", and it has a 15 l bin. It is not a household vacuum.
+  - Turn 0's accepted set excludes it for the same reason.
+  - Answering 29,90 € as "the cheapest vacuum" would send the user to the wrong device.
+- **Still allowed:**
+  - An answer can give 39,90 € (Iskra SL585FA06-RD) as the cheapest household vacuum and also mention the ash vacuum (29,90 €), clearly labelled as one. That answer passes, provided the engine retrieved the ash vacuum (it is in the turn's `productIds`).
+  - If the price is quoted without being retrieved, it is still an unverified number, as for any product.
+  - I checked both cases with `scoreTurn`. An answer that gives only 29,90 € fails on the missing 39,90 €.
+- Both baselines answer 39,90 €.

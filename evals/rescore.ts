@@ -44,6 +44,7 @@ for (const file of files) {
   console.log(`\n## ${file.split(/[\\/]/).pop()} (${r.meta.engine} ${r.meta.live ? r.meta.model : "det"}; ${scores.length} turns)`);
   for (const k of keys) console.log(`  ${k.padEnd(20)} ${f(k, r.metrics[k]).padStart(6)} -> ${f(k, m[k]).padStart(6)}`);
   console.log(`  toolTurns ${m.toolTurns ?? "n/a"}, contextTurns ${m.contextTurns ?? "n/a"}`);
+  console.log(`  answers ${JSON.stringify((m as unknown as { answerSource?: unknown }).answerSource ?? null)}`);
   console.log(`  unverified left: ${unv.length}${unv.length ? " | " + unv.slice(0, 12).join("; ") : ""}`);
   if (audit) {
     for (const s of scores) {

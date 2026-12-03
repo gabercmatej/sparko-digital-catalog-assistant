@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { offers } from "../../src/lib/catalog";
 
 const getOffersForProduct = (pid: string) => offers.filter((o) => o.productId === pid);
-import { lineItemCents, scoreTurn, UNAVAILABLE_LANGUAGE } from "../../evals/score";
+import { differenceCents, lineItemCents, scoreTurn, UNAVAILABLE_LANGUAGE } from "../../evals/score";
 import type { CaseRun, EvalCase, TurnResult } from "../../evals/lib/types";
 
 const tr = (over: Partial<TurnResult>): TurnResult => ({
@@ -41,6 +41,32 @@ describe("scorer v1.5 lineItemCents", () => {
     const s = lineItemCents(lines(molly.priceCents * 5), [WHISKAS]);
     expect(s.has((molly.regularPriceCents ?? molly.priceCents) * 5)).toBe(false);
     expect(s.has(molly.priceCents * 5 + whiskas.priceCents)).toBe(false);
+  });
+});
+
+describe("scorer v1.6 lineItemCents tightening", () => {
+  it("does not verify a line whose amount is N x the price of a different product than the one it names", () => {
+    // the Molly line carries N x the Whiskas price: before v1.6 it verified against Whiskas
+    const text = `- 2x Molly hrana za mačke v vrečki (70 g) = ${eur(whiskas.priceCents * 2)}`;
+    const s = lineItemCents(text, [MOLLY, WHISKAS]);
+    expect(s.has(whiskas.priceCents * 2)).toBe(false);
+  });
+  it("accepts no total when one itemised line is wrong, even if the rest are right", () => {
+    const text = `- 5x Molly hrana za mačke v vrečki (70 g) = ${eur(molly.priceCents * 5)}\n- 1x Briketi za mačke Whiskas (1,4 kg) = ${eur(whiskas.priceCents)}\n- 1x Molly hrana za mačke = 9,99 €`;
+    const s = lineItemCents(text, [MOLLY, WHISKAS]);
+    expect(s.has(molly.priceCents * 5 + whiskas.priceCents)).toBe(false);
+    expect(s.has(molly.priceCents * 5)).toBe(true);
+  });
+});
+
+describe("scorer v1.6 differenceCents", () => {
+  it("keeps promo-regular of one offer and same-kind differences, drops cross-kind pairs", () => {
+    const d = differenceCents([MOLLY, WHISKAS]);
+    if (molly.regularPriceCents && molly.regularPriceCents !== molly.priceCents) expect(d.has(molly.regularPriceCents - molly.priceCents)).toBe(true);
+    if (molly.priceCents !== whiskas.priceCents) expect(d.has(Math.abs(molly.priceCents - whiskas.priceCents))).toBe(true);
+    const cross = whiskas.regularPriceCents != null ? Math.abs(whiskas.regularPriceCents - molly.priceCents) : null;
+    const sameKind = new Set([Math.abs(molly.priceCents - whiskas.priceCents), Math.abs((molly.regularPriceCents ?? 0) - (whiskas.regularPriceCents ?? 0)), (molly.regularPriceCents ?? molly.priceCents) - molly.priceCents, (whiskas.regularPriceCents ?? whiskas.priceCents) - whiskas.priceCents]);
+    if (cross != null && !sameKind.has(cross)) expect(d.has(cross)).toBe(false);
   });
 });
 
