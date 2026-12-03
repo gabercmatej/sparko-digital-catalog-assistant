@@ -206,3 +206,70 @@ Both fixes have reproducing tests in `tests/unit/evals-score-v14.test.ts`. They 
 
 - **Problem** (reported by the Chat lead): the V2 engine builds its own Anthropic client whenever `ANTHROPIC_API_KEY` is set and ignores `opts.live`. A V2 run without `--live` therefore called the API with no budget (`budget` is `null` when not live).
 - **Fix:** `run.ts` removes `ANTHROPIC_API_KEY` from the process environment for `--engine v2` without `--live`. V2 then answers through its deterministic fallback, and nothing is billed.
+
+## Scorer v1.5 and dev-set v2.1 corrections (feat/v4-evals)
+
+These changes come from reading every failing turn of the Haiku 5.5 baselines on b266e90:
+
+- **V2**: `evals/results/2026-12-03T16-09-42-053Z-v2-live-dev.json`
+- **V1**: `evals/results/2026-12-03T16-15-14-460Z-v1-live-dev.json`
+
+Each change is either a scorer false positive or a case whose expected set contradicts `catalog.json`. No assertion was relaxed for a wrong answer. Tests are in `tests/unit/evals-score-v15.test.ts`.
+
+### Scorer
+
+1. **Percent in the catalog descriptor (`allowedPercents`)**
+   - Before, only percents in the product name and pack size were accepted.
+   - The descriptor is printed in the catalog too: `rubin-brisaca-30x50-100-bombaz-4426` has the descriptor "100 % bombaž, različne barve", and `tuborg-svetlo-pivo-6x05l-4426` has "4,6 % alk.".
+   - "100 %" was flagged as unverified in search-brisace-98, exact-brisaca-30-121 and budget-brisaca-134.
+   - A percent no shown or context product carries is still flagged (see the test).
+2. **Itemised basket arithmetic (`lineItemCents`)**
+   - A line "N× … = X €" is verified only when X equals N × the offer price of a product in the conversation.
+   - The sum, regular sum and savings of the verified lines are then accepted.
+   - Before, only sums of two lines were accepted, and only when the user typed a total word.
+   - Evidence:
+     - basket-macke-148: 5 × 0,89 + 6,89 = 11,34 € regular total (Molly 0,69 / 0,89, Whiskas 5,49 / 6,89).
+     - long-zajtrk-169#3: a regular total of 3 items.
+     - long-zajtrk-169#4: "2x trajno mleko = 1,98 €" after "dodaj še eno mleko".
+   - A wrong line amount is not verified and does not feed the total (see the test).
+3. **`UNAVAILABLE_LANGUAGE` + "ni med (trenutn|aktualn|ponudb|izdelk|akcij)"**
+   - nosub-sir-500-118 said "Sir Livada v 500 g pakiranju ni med trenutnimi ponudbami" and then offered the 300 g and per-kg variants.
+   - That is a correct disclosure. It was scored as a HARD silent substitution.
+
+### Cases (dev.json rebuilt with `npx tsx evals/build-cases.ts`)
+
+4. **search-vino-71**
+   - `onlyProductIds` listed 5 of the 10 current wine offers at MAIN.
+   - Added the five current Jeruzalem Ormož wines: muškatno peneče, brut, glamour, muškat ottonel and rumeni muškat. Each is checked with `assertCurrent`.
+   - V2 had shown the muškatno peneče vino, which is a current wine offer, and was failed for it.
+5. **search-ribe-79**
+   - `onlyProductIds` omitted current fish and seafood offers: atlantski losos file, vitki som file, lovke orjaškega lignja, Izola skuša z zelenjavo, Coolhouse file divjega lososa and Maruzzella tuna. All were added.
+   - The rubric itself says "fish and seafood".
+6. **search-zamrznjeno-87**
+   - The anyOf set had 4 of the current offers whose catalog categories include `zamrznjeno`.
+   - Added mlada raca, Coolhouse som, lovke, tun, lignji, klapavice, sardele, divji losos, and Despar tiramisu.
+   - V2 showed raca, som and lovke. All three have the descriptor "zamrznjeno".
+7. **long-dom-170#1 ("kateri je najcenejši?")**
+   - The expected number was 159,00 €, the minimum of 3 Rowenta vacuums only.
+   - The current household vacuums at MAIN include Iskra SL585FA06-RD at 39,90 €, plus Clatronic, Simpex, Philips and Gorenje.
+   - Turn 0 now accepts any current household vacuum, and turn 1 expects the true minimum, 39,90 €.
+   - The Iskra ash vacuum at 29,90 € is a specialty item and is excluded, as the rubric states.
+
+### Effect (offline rescore, `npx tsx evals/rescore.ts <V2> <V1>`)
+
+| metric | V2 before → after | V1 before → after |
+|---|---|---|
+| passRate | 86.5 → 91.9 | 59.0 → 59.9 |
+| taskCompletion | 85.1 → 90.4 | 55.3 → 55.9 |
+| accuracy | 94.8 → 96.4 | 75.2 → 76.3 |
+| factualReliability | 94.6 → 95.9 | 93.6 → 93.6 |
+| priceCorrectness | 99.3 → 100.0 | 91.1 → 91.2 |
+| contextRetention | 90.6 → 93.8 | 43.8 → 46.9 |
+| hardFailCount | 9 → 8 | 11 → 11 |
+
+The same rules apply to both engines.
+
+### Not changed, on purpose
+
+- **cheaper-gel-135**: V2 shows the reference Nivea card (3,39 €) in a "cheaper than Nivea" answer, so the turn exceeds `maxPriceCents`. The check stays. Product: do not show the reference product as a result card.
+- **The 8 archive cases** fail because b266e90 has no archive notice. The answers say "potekla" but never "arhiv", and they carry no notice or `catalogMode`. This is the contract the engine must meet.

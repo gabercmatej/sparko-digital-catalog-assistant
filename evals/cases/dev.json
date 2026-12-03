@@ -1948,9 +1948,14 @@
               "vino-berce-belo-4426",
               "vino-sauvignon-jeruzalem-ormoz-4426",
               "cvicek-ptp-colnar-1l-4426",
-              "radgonske-gorice-vino-traminec-075l-4426"
+              "radgonske-gorice-vino-traminec-075l-4426",
+              "jeruzalem-ormoz-muskatno-penece-vino-075l-4426",
+              "jeruzalem-ormoz-penece-vino-brut-075l-4426",
+              "jeruzalem-ormoz-penece-vino-glamour-075l-4426",
+              "jeruzalem-ormoz-vino-muskat-ottonel-075l-4426",
+              "jeruzalem-ormoz-vino-rumeni-muskat-075l-4426"
             ],
-            "rubric": "Lists current wine offers only (Refošk, Berce, Sauvignon, Cviček, Traminec); no beers or juices."
+            "rubric": "Lists current wine offers only (e.g. Refošk, Berce, Sauvignon, Cviček, Traminec, Jeruzalem Ormož sparkling and muscat wines); no beers or juices."
           }
         }
       ]
@@ -2194,9 +2199,15 @@
               "dimljen-losos-s-budget-200g-4426",
               "delamaris-fileti-skuse-125g-4426",
               "delamaris-skusa-weekend-125g-4426",
-              "rio-mare-tuna-v-oljcnem-olju-4x80g-4426"
+              "rio-mare-tuna-v-oljcnem-olju-4x80g-4426",
+              "atlantski-losos-file-sveze-postrezno-4426",
+              "vitki-som-file-coolhouse-1kg-4426",
+              "lovke-orjaskega-lignja-coolhouse-1kg-4426",
+              "izola-skusa-z-zelenjavo-3x125g-4426",
+              "coolhouse-file-divjega-lososa-despar1626",
+              "maruzzella-tuna-v-oljcnem-olju-despar1626"
             ],
-            "rubric": "Fish and seafood offers only (orada, šarenka, lignji, losos, skuša, tuna)."
+            "rubric": "Fish and seafood offers only (orada, šarenka, lignji, losos, som, skuša, tuna)."
           }
         }
       ]
@@ -2435,10 +2446,19 @@
                 "burek-s-svezim-sirom-spar-940g-4426",
                 "domaci-skutni-struklji-zlato-polje-1kg-4426",
                 "piscancji-fingersi-perutnina-ptuj-750g-4426",
-                "s-budget-sacher-torta-500g-4426"
+                "s-budget-sacher-torta-500g-4426",
+                "mlada-raca-zamrznjena-2-1kg-4426",
+                "vitki-som-file-coolhouse-1kg-4426",
+                "lovke-orjaskega-lignja-coolhouse-1kg-4426",
+                "tun-file-zrezek-coolhouse-200g-4426",
+                "lignji-patagonika-coolhouse-1kg-4426",
+                "despar-premium-tiramisu-4426",
+                "coolhouse-kuhane-klapavice-despar1626",
+                "coolhouse-sardele-despar1626",
+                "coolhouse-file-divjega-lososa-despar1626"
               ]
             },
-            "rubric": "Frozen offers: burek, štruklji, fingersi, Sacher torta."
+            "rubric": "Frozen offers (catalog category zamrznjeno): e.g. burek, štruklji, fingersi, Sacher torta, Coolhouse fish and seafood, duck."
           }
         }
       ]
@@ -4737,7 +4757,12 @@
               "anyOf": [
                 "rowenta-pokoncni-sesalnik-gz5035wo-4426",
                 "rowenta-sesalnik-rh2048wo-mega0826",
-                "rowenta-robotski-sesalnik-rr8865e0-mega0826"
+                "rowenta-robotski-sesalnik-rr8865e0-mega0826",
+                "gorenje-pokoncni-sesalnik-svc216290ffw-4426",
+                "philips-sesalnik-xd111110-4426",
+                "iskra-pokoncni-sesalnik-sl585fa06-rd-4426",
+                "simpex-pokoncni-sesalnik-3ah-4426",
+                "clatronic-sesalnik-bs1313-4426"
               ]
             },
             "rubric": "Vacuum offers."
@@ -4749,10 +4774,10 @@
             "expectedNumbers": [
               {
                 "label": "najcenejši sesalnik",
-                "cents": 15900
+                "cents": 3990
               }
             ],
-            "rubric": "Cheapest vacuum among those shown."
+            "rubric": "Cheapest current household vacuum (Iskra SL585FA06-RD, 39,90 €)."
           }
         },
         {

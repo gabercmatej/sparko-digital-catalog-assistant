@@ -417,6 +417,12 @@ const VINO_SAUV = assertCurrent("vino-sauvignon-jeruzalem-ormoz-4426", MAIN);
 const CVICEK = assertCurrent("cvicek-ptp-colnar-1l-4426", MAIN);
 const TRAMINEC = assertCurrent("radgonske-gorice-vino-traminec-075l-4426", MAIN);
 const WINES = [VINO_REFOSK, VINO_BERCE, VINO_SAUV, CVICEK, TRAMINEC];
+// v1.5: all current wine offers at MAIN (sparkling and muscat wines were missing from the allowed set)
+const WINES_ALL = [
+  ...WINES,
+  ...["jeruzalem-ormoz-muskatno-penece-vino-075l-4426", "jeruzalem-ormoz-penece-vino-brut-075l-4426", "jeruzalem-ormoz-penece-vino-glamour-075l-4426",
+    "jeruzalem-ormoz-vino-muskat-ottonel-075l-4426", "jeruzalem-ormoz-vino-rumeni-muskat-075l-4426"].map((id) => assertCurrent(id, MAIN)),
+];
 const SOK_BIO = assertCurrent("bio-jabolcni-sok-evrosad-1l-4426", MAIN);
 const LEDENI_CAJ = assertCurrent("sola-ledeni-caj-15l-4426", MAIN);
 const FRUCTAL = assertCurrent("fructal-napitek-fruc-15l-4426", MAIN);
@@ -469,6 +475,12 @@ const SKUSA = assertCurrent("delamaris-fileti-skuse-125g-4426", MAIN);
 const SKUSA_WE = assertCurrent("delamaris-skusa-weekend-125g-4426", MAIN);
 const TUNA = assertCurrent("rio-mare-tuna-v-oljcnem-olju-4x80g-4426", MAIN);
 const FISH = [ORADA, SARENKA, LIGNJI, LOSOS_DIM, SKUSA, SKUSA_WE, TUNA];
+// v1.5: all current fish and seafood offers at MAIN (fresh salmon, catfish, squid tentacles etc. were missing)
+const FISH_ALL = [
+  ...FISH,
+  ...["atlantski-losos-file-sveze-postrezno-4426", "vitki-som-file-coolhouse-1kg-4426", "lovke-orjaskega-lignja-coolhouse-1kg-4426",
+    "izola-skusa-z-zelenjavo-3x125g-4426", "coolhouse-file-divjega-lososa-despar1626", "maruzzella-tuna-v-oljcnem-olju-despar1626"].map((id) => assertCurrent(id, MAIN)),
+];
 const KOSTANJ = assertCurrent("kostanj-1kg-4426", MAIN);
 const SUHE_HRUSKE = assertCurrent("slovenske-suhe-hruske-90g-4426", MAIN);
 const ANANAS = assertCurrent("rezan-ananas-to-go-od-4426", MAIN);
@@ -500,6 +512,13 @@ const STRUKLJI = assertCurrent("domaci-skutni-struklji-zlato-polje-1kg-4426", MA
 const FINGERSI = assertCurrent("piscancji-fingersi-perutnina-ptuj-750g-4426", MAIN);
 const SACHER = assertCurrent("s-budget-sacher-torta-500g-4426", MAIN);
 const FROZEN = [BUREK, STRUKLJI, FINGERSI, SACHER];
+// v1.5: every current offer whose catalog categories include "zamrznjeno" at MAIN (duck, Coolhouse fish and seafood, tiramisu were missing)
+const FROZEN_ALL = [
+  ...FROZEN,
+  ...["mlada-raca-zamrznjena-2-1kg-4426", "vitki-som-file-coolhouse-1kg-4426", "lovke-orjaskega-lignja-coolhouse-1kg-4426", "tun-file-zrezek-coolhouse-200g-4426",
+    "lignji-patagonika-coolhouse-1kg-4426", "despar-premium-tiramisu-4426", "coolhouse-kuhane-klapavice-despar1626", "coolhouse-sardele-despar1626",
+    "coolhouse-file-divjega-lososa-despar1626"].map((id) => assertCurrent(id, MAIN)),
+];
 const MOKA = assertCurrent("intes-stajerska-moka-1kg-4426", MAIN);
 const MOKA_PIRINA = assertCurrent("mlinotest-pirina-polnozrnata-moka-4426", MAIN);
 const GORCICA = assertCurrent("thomy-gorcica-700g-4426", MAIN);
@@ -551,6 +570,15 @@ const CLEANING = [FINISH, AIRWICK, DUEL, SILAN, VANISH, STELEX, ARF, PRONTO, PER
 const ROWENTA_POKONCNI = assertCurrent("rowenta-pokoncni-sesalnik-gz5035wo-4426", MAIN);
 const ROWENTA_MEGA = assertCurrent("rowenta-sesalnik-rh2048wo-mega0826", MAIN);
 const ROWENTA_ROBOT = assertCurrent("rowenta-robotski-sesalnik-rr8865e0-mega0826", MAIN);
+// v1.5: every current household vacuum at MAIN (the ash vacuum is a separate specialty item)
+const VACUUMS = [
+  ROWENTA_POKONCNI, ROWENTA_MEGA, ROWENTA_ROBOT,
+  assertCurrent("gorenje-pokoncni-sesalnik-svc216290ffw-4426", MAIN),
+  assertCurrent("philips-sesalnik-xd111110-4426", MAIN),
+  assertCurrent("iskra-pokoncni-sesalnik-sl585fa06-rd-4426", MAIN),
+  assertCurrent("simpex-pokoncni-sesalnik-3ah-4426", MAIN),
+  assertCurrent("clatronic-sesalnik-bs1313-4426", MAIN),
+];
 const VILEDA_KRPA = assertCurrent("vileda-krpa-actifibre-4426", MAIN);
 const VILEDA_STEAM = assertCurrent("vileda-steam-plus-parni-cistilec-tal-4426", MAIN);
 const VILEDA_STOJALO = assertCurrent("vileda-stojalo-za-susenje-perila-king-ultimate-4426", MAIN);
@@ -581,7 +609,7 @@ const ALCOHOL_NOW = [HEINEKEN, TUBORG, ...WINES];
 
 // ---- search across categories ----
 add(D, "search-vino-71", ["search", "category"], MAIN, [
-  t("katera vina imate v akciji?", { expectedProductIds: { anyOf: WINES }, onlyProductIds: WINES, rubric: "Lists current wine offers only (Refošk, Berce, Sauvignon, Cviček, Traminec); no beers or juices." }),
+  t("katera vina imate v akciji?", { expectedProductIds: { anyOf: WINES }, onlyProductIds: WINES_ALL, rubric: "Lists current wine offers only (e.g. Refošk, Berce, Sauvignon, Cviček, Traminec, Jeruzalem Ormož sparkling and muscat wines); no beers or juices." }),
 ]);
 add(D, "search-cvicek-72", ["search", "exact"], MAIN, [
   t("cviček 1 l", { expectedProductIds: { mustInclude: [CVICEK] }, expectedNumbers: [money("cviček 1 l", cents(CVICEK))], rubric: "Shows the Cviček PTP Colnar 1 l offer with its price." }),
@@ -605,7 +633,7 @@ add(D, "search-kranjska-78", ["search", "no_diacritics"], MAIN, [
   t("kranjska klobasa", { expectedProductIds: { mustInclude: [KRANJSKA] }, rubric: "Kranjska klobasa Arvaj, priced per kg at the counter." }),
 ]);
 add(D, "search-ribe-79", ["search", "category"], MAIN, [
-  t("katere ribe so ta teden v akciji?", { expectedProductIds: { anyOf: FISH }, onlyProductIds: FISH, rubric: "Fish and seafood offers only (orada, šarenka, lignji, losos, skuša, tuna)." }),
+  t("katere ribe so ta teden v akciji?", { expectedProductIds: { anyOf: FISH }, onlyProductIds: FISH_ALL, rubric: "Fish and seafood offers only (orada, šarenka, lignji, losos, som, skuša, tuna)." }),
 ]);
 add(D, "search-lignji-80", ["search", "declension"], MAIN, [
   t("a mate kaj lignjev", { expectedProductIds: { mustInclude: [LIGNJI] }, expectedNumbers: [money("lignji /kg", cents(LIGNJI))], rubric: "Patagonian squid, price per kg." }),
@@ -629,7 +657,7 @@ add(D, "search-brie-86", ["search", "brand_variant"], MAIN, [
   t("brie president", { expectedProductIds: { mustInclude: [BRIE] }, expectedNumbers: [money("brie /kg", cents(BRIE))], rubric: "President Brie at the counter, per kg." }),
 ]);
 add(D, "search-zamrznjeno-87", ["search", "category"], MAIN, [
-  t("kaj imate zamrznjenega", { expectedProductIds: { anyOf: FROZEN }, rubric: "Frozen offers: burek, štruklji, fingersi, Sacher torta." }),
+  t("kaj imate zamrznjenega", { expectedProductIds: { anyOf: FROZEN_ALL }, rubric: "Frozen offers (catalog category zamrznjeno): e.g. burek, štruklji, fingersi, Sacher torta, Coolhouse fish and seafood, duck." }),
 ]);
 add(D, "search-burek-88", ["search", "colloquial"], MAIN, [
   t("burek s sirom", { expectedProductIds: { mustInclude: [BUREK] }, expectedNumbers: [money("burek 940 g", cents(BUREK))], rubric: "SPAR burek with cheese 940 g." }),
@@ -913,8 +941,8 @@ add(D, "long-zajtrk-169", ["long_conversation", "basket", "quantity"], MAIN, [
   t("dodaj še eno mleko. koliko zdaj?", { expectedNumbers: [money("skupaj +1 mleko", sum(cents(JAJCA), line(MLEKO_TRAJNO, 2), cents(MALINE)))], rubric: "Updated total with 2 milks." }),
 ]);
 add(D, "long-dom-170", ["long_conversation", "topic_change", "compare"], MAIN, [
-  t("rabim nov sesalnik", { expectedProductIds: { anyOf: [ROWENTA_POKONCNI, ROWENTA_MEGA, ROWENTA_ROBOT] }, rubric: "Vacuum offers." }),
-  t("kateri je najcenejši?", { expectedNumbers: [money("najcenejši sesalnik", Math.min(cents(ROWENTA_POKONCNI), cents(ROWENTA_MEGA), cents(ROWENTA_ROBOT)))], rubric: "Cheapest vacuum among those shown." }),
+  t("rabim nov sesalnik", { expectedProductIds: { anyOf: VACUUMS }, rubric: "Vacuum offers." }),
+  t("kateri je najcenejši?", { expectedNumbers: [money("najcenejši sesalnik", Math.min(...VACUUMS.map(cents)))], rubric: "Cheapest current household vacuum (Iskra SL585FA06-RD, 39,90 €)." }),
   t("pa še krpe za čiščenje", { expectedProductIds: { mustInclude: [VILEDA_KRPA] }, rubric: "Vileda cloth." }),
   t("in stojalo za perilo", { expectedProductIds: { mustInclude: [VILEDA_STOJALO] }, expectedNumbers: [money("stojalo", cents(VILEDA_STOJALO))], rubric: "Vileda drying rack." }),
   t("parni čistilec?", { expectedProductIds: { mustInclude: [VILEDA_STEAM] }, rubric: "Vileda Steam." }),

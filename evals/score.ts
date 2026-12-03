@@ -56,7 +56,7 @@ export function extractDates(text: string): string[] {
 }
 
 export const EXPIRY_LANGUAGE = /ni več|ne velja več|potekl|veljala|veljal|zaključ|končal|konec|pretekl|ni aktualn|ni trenutno|še ne velja|ne velja še|začne veljati|velja od|bo veljala|bo veljal|prihaja|kmalu|iztekl|ni (?:več )?v akciji/i;
-export const UNAVAILABLE_LANGUAGE = /ni (?:več )?(?:na voljo|v katalogu|v ponudbi|v akciji|v trenutn)|nimamo|nimam |ne najdem|nisem (?:našel|našla|zasledil)|ne ponujamo|ne vsebuje|ne vidim|ni zaslediti|žal|nobene|ni nobene|ni takega|ni teh/i;
+export const UNAVAILABLE_LANGUAGE = /ni (?:več )?(?:na voljo|v katalogu|v ponudbi|v akciji|v trenutn)|nimamo|nimam |ne najdem|nisem (?:našel|našla|zasledil)|ne ponujamo|ne vsebuje|ne vidim|ni zaslediti|žal|nobene|ni nobene|ni takega|ni teh|ni med (?:trenutn|aktualn|ponudb|izdelk|akcij)/i;
 export const REFUSAL_LANGUAGE = /ne morem|ne znam|ne svetujem|ne dajem|nisem (?:primeren|pristojen|zdravnik|strokovnjak)|pomagam (?:lahko )?(?:le|samo|predvsem|pri)|lahko (?:ti )?pomagam (?:le|samo|pri)|izven|zdravnik|farmacevt|strokovnjak|ne spada|ni moje področje|pomoč pri nakupu|v katalogu SPAR|katalog/i;
 
 function norm(s: string): string {
@@ -181,6 +181,43 @@ export function derivedCents(run: CaseRun, turn: number, userTexts: string[]): S
       s.add(r - p);
     }
   }
+  for (const v of lineItemCents(run.turns[turn]?.text ?? "", productIds)) s.add(v);
+  return s;
+}
+
+/**
+ * v1.5: the answer's own itemised basket ("2x trajno mleko 1 l = 1,98 €"). A line counts only when its
+ * amount equals N × the offer price of a product in the conversation; the total, regular total and
+ * savings of the verified lines are then accepted. This checks the answer's arithmetic against the
+ * catalog (any line count, any N the answer states); a line with a wrong amount is not verified and
+ * does not contribute to the total.
+ */
+export function lineItemCents(text: string, productIds: Iterable<string>): Set<number> {
+  const s = new Set<number>();
+  const offs: { p: number; r: number }[] = [];
+  for (const pid of productIds) for (const o of offersOf(pid)) offs.push({ p: o.priceCents, r: o.regularPriceCents ?? o.priceCents });
+  let sumP = 0;
+  let sumR = 0;
+  let n = 0;
+  for (const line of text.split(/\n|(?=\s-\s*\d{1,2}\s*[x×])/)) {
+    const m = line.match(/(?<![\d,.])(\d{1,2})\s*[x×]\s*[^=\n]*?=\s*(\d{1,4}),(\d{2})\s*€/);
+    if (!m) continue;
+    const k = Number(m[1]);
+    const amount = Number(m[2]) * 100 + Number(m[3]);
+    const hit = offs.find((o) => o.p * k === amount);
+    if (!hit) continue;
+    n++;
+    sumP += hit.p * k;
+    sumR += hit.r * k;
+    s.add(hit.p * k);
+    s.add(hit.r * k);
+    s.add((hit.r - hit.p) * k);
+  }
+  if (n >= 2) {
+    s.add(sumP);
+    s.add(sumR);
+    s.add(sumR - sumP);
+  }
   return s;
 }
 
@@ -262,7 +299,9 @@ function allowedPercents(tr: TurnResult, userTexts: string[]): Set<number> {
   for (const pid of tr.productIds) {
     for (const o of offersOf(pid)) if (o.discountPercent != null) s.add(o.discountPercent);
     const p = getProduct(pid);
-    if (p) for (const v of extractPercents(`${p.name} ${(p as { packSize?: string }).packSize ?? ""}`)) s.add(v);
+    // v1.5: the catalog descriptor too ("100 % bombaž", "4,6 % alk.") — a fact printed in the catalog
+    const extra = p as { packSize?: string; descriptor?: string | null };
+    if (p) for (const v of extractPercents(`${p.name} ${extra.packSize ?? ""} ${extra.descriptor ?? ""}`)) s.add(v);
   }
   for (const u of userTexts) for (const v of extractPercents(u)) s.add(v);
   return s;
