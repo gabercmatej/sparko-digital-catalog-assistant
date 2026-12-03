@@ -270,6 +270,15 @@ describe("required cards from the turn's deterministic lookup (V4)", () => {
     if (at >= 0) expect(at).toBe(r.shownOffers.length - 1);
   });
 
+  it("a comparison shows every compared product even when the answer shows only the recommended one", async () => {
+    const PERWOLL = "perwoll-detergent-gel-3l-4426";
+    const WEISSER = "weisser-riese-pranje-perila-gel-225l-4426";
+    const r = await runTurn(new InMemorySessionStore(), "Perwoll ali Weisser Riese, kaj je ceneje?", `Ceneje je Weisser Riese. ⟦products:${WEISSER}⟧`);
+    expect(r.events.find((e) => e.type === "tool")).toMatchObject({ name: "compare_products" });
+    expect(r.shownOffers).toContain(offerOf(WEISSER));
+    expect(r.shownOffers).toContain(offerOf(PERWOLL));
+  });
+
   it("an empty live answer degrades to the composed answer of the lookup", async () => {
     const s = rememberQuery(recordShown(emptyState(), [ref(OKI)], 1), "jogurt", PAGE_SIZE);
     const store = await storeWith({ ...s, referents: { ...s.referents, focusProductId: OKI } });

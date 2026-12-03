@@ -834,6 +834,8 @@ function requiredCards(fu: FollowUp, pre: Prefetch | null, outcome: Orchestrator
   let add: Shown[] = [];
   const showsNone = (ids: string[]) => !ids.some(has);
   if (pre?.basket?.length) add = resolveAll(pre.basket.map((l) => l.productId).filter((id) => !has(id)));
+  // A comparison shows every compared product, not only the one the answer recommends.
+  else if (pre?.tool === "compare_products" && pre.composed?.shown.length) add = resolveAll(pre.composed.shown.map((s) => s.productId).filter((id) => !has(id)));
   // A deterministic lookup of this turn already holds the answer's products (bigger pack, closest-to-cheaper, "pokaži
   // še" with nothing new, compare): when the live answer shows none of them, their cards are attached.
   else if (pre?.composed?.shown.length && showsNone(pre.composed.shown.map((s) => s.productId))) add = resolveAll(pre.composed.shown.map((s) => s.productId));
