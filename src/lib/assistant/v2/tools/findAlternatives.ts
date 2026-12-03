@@ -4,11 +4,18 @@ import { archiveOffers, dedupeByIdentity, recentFirst, resolveCatalogMode, type 
 import { packPrice, unitPrice } from "@/lib/pricing";
 import { fold, stem, STOPWORDS, wordTokens } from "@/lib/search/normalize";
 import type { Product } from "@/lib/types";
-import { DIET_BASIS, defineTool, err, matchesDiet, noOffersAtAllError, offerDto, offerFacts, ok, productDto, type OfferDto, type ProductDto } from "./common";
+import { DIET_BASIS, defineTool, type Diet, err, matchesDiet, noOffersAtAllError, offerDto, offerFacts, ok, productDto, type OfferDto, type ProductDto } from "./common";
+import { attributeFacts, differences, sizeRatio, type AttributeFacts, type Difference } from "./differences";
 import { s } from "./schema";
 import { BANNER_FILTER, bannerFilter } from "./searchProducts";
 
-const MODES = ["cheaper", "similar", "lactose_free"] as const;
+/**
+ * cheaper / similar: same kind; larger / smaller: same kind, bigger / smaller pack (same unit); same_line: same brand
+ * (and line when known), any kind; lactose_free / vegan / vegetarian / gluten_free: same kind meeting the diet.
+ */
+const MODES = ["cheaper", "similar", "larger", "smaller", "same_line", "lactose_free", "vegan", "vegetarian", "gluten_free"] as const;
+type Mode = (typeof MODES)[number];
+const DIET_MODES = new Set<Mode>(["lactose_free", "vegan", "vegetarian", "gluten_free"]);
 
 const zod = z.strictObject({
   product_id: z.string().trim().min(1).max(200),
@@ -19,20 +26,24 @@ const zod = z.strictObject({
 
 const inputSchema = s.object({
   product_id: s.string("Reference product id (may have an expired offer)."),
-  mode: s.enumOf(MODES, "cheaper = same kind at a lower comparable price; similar = same kind; lactose_free = same kind marked 'brez laktoze'."),
+  mode: s.enumOf(MODES, "cheaper = same kind at a lower comparable price; similar = same kind; larger / smaller = same kind in a bigger / smaller pack; same_line = other products of the same brand / line; lactose_free / vegan / vegetarian / gluten_free = same kind meeting that diet (printed marker)."),
   banner: s.enumOf(BANNER_FILTER, "Store format filter for alternatives; 'all' = every store format."),
   limit: s.int("1-10 (normally 5)."),
 });
 
 export type Alternative = ProductDto & {
   offer: OfferDto;
-  similarity: { shared_words: string[]; shared_categories: string[]; score: number };
+  similarity: { shared_words: string[]; shared_categories: string[]; score: number; same_kind: boolean };
+  /** Attribute differences vs the reference (kind, brand, pack size, fat %, variants, diet). Say them; never hide them. */
+  differences: Difference[];
+  /** Candidate pack size / reference pack size (same unit), null when not comparable. */
+  size_ratio: number | null;
   /** Candidate minus reference (negative = cheaper), on the compared basis; null when not comparable. */
   difference: { cents: number; per: "kg" | "l" | "pack" } | null;
 };
 export type AlternativesData = {
-  reference: ProductDto & { offer: OfferDto | null };
-  mode: (typeof MODES)[number];
+  reference: ProductDto & { offer: OfferDto | null; facts: AttributeFacts };
+  mode: Mode;
   basis: string;
   results: Alternative[];
 };
@@ -72,29 +83,55 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     return err(ctx, "unavailable", `"${ref.name}" has no comparable price, so cheaper alternatives cannot be determined.`);
   }
 
+  const refFacts = attributeFacts(ref);
+  if ((input.mode === "larger" || input.mode === "smaller") && !refFacts.pack_total) {
+    return err(ctx, "unavailable", `"${ref.name}" has no known pack size, so ${input.mode} packs cannot be determined.`);
+  }
+  if (input.mode === "same_line" && !ref.brand && !ref.line) {
+    return err(ctx, "unavailable", `"${ref.name}" has no brand or line, so other products of the same line cannot be determined.`);
+  }
+  const sameLine = (p: Product) => (ref.line && p.line ? p.line === ref.line : !!ref.brand && p.brand === ref.brand);
   const refStems = nameStems(ref);
   const refCats = new Set(ref.categories);
   const refHasSpecific = ref.categories.some((c) => !BROAD_CATEGORIES.has(c));
   // Archive mode: candidates come from the latest expired catalogs (status expired), never mixed with current ones.
   const pool = mode.archive ? await archiveOffers(repo, ctx.asOf, { banner: input.banner }) : await repo.activeOffers(ctx.asOf, { banner: input.banner });
   const candidates = dedupeByIdentity(pool)
-    .filter((v) => v.product.identityKey !== ref.identityKey && v.product.categories.some((c) => refCats.has(c)))
-    .filter((v) => input.mode !== "lactose_free" || matchesDiet(v.product, "lactose_free"));
+    .filter((v) => v.product.identityKey !== ref.identityKey)
+    .filter((v) => (input.mode === "same_line" ? sameLine(v.product) : v.product.categories.some((c) => refCats.has(c))))
+    .filter((v) => !DIET_MODES.has(input.mode) || matchesDiet(v.product, input.mode as Diet));
 
-  const scored: { v: OfferView; words: string[]; cats: string[]; score: number; diff: number | null }[] = [];
+  type Scored = { v: OfferView; words: string[]; cats: string[]; score: number; diff: number | null; sameKind: boolean; facts: AttributeFacts; ratio: number | null };
+  const scored: Scored[] = [];
   for (const v of candidates) {
     const words = [...nameStems(v.product)].filter((w) => refStems.has(w));
     const cats = v.product.categories.filter((c) => refCats.has(c));
-    // Same kind of product: a shared specific category (not just "dom" / "kosilo" …) when the reference has one,
-    // otherwise a shared name word; plus the same primary category or a shared name word.
-    if (refHasSpecific ? !cats.some((c) => !BROAD_CATEGORIES.has(c)) : words.length === 0) continue;
-    if (words.length === 0 && v.product.categories[0] !== ref.categories[0]) continue;
+    const facts = attributeFacts(v.product);
+    const sameKind = refFacts.kind !== null && facts.kind === refFacts.kind;
+    if (input.mode !== "same_line") {
+      // Same kind of product: a shared specific category (not just "dom" / "kosilo" …) when the reference has one,
+      // otherwise a shared name word; plus the same primary category or a shared name word.
+      if (refHasSpecific ? !cats.some((c) => !BROAD_CATEGORIES.has(c)) : words.length === 0) continue;
+      if (words.length === 0 && !sameKind && v.product.categories[0] !== ref.categories[0]) continue;
+    }
     const price = priceOn(v, basis);
     const diff = price !== null && refPrice !== null ? price - refPrice : null;
     if (input.mode === "cheaper" && (diff === null || diff >= 0)) continue;
-    scored.push({ v, words, cats, score: 2 * words.length + cats.length, diff });
+    const ratio = sizeRatio(refFacts, facts);
+    // A bigger / smaller pack of a different product kind (cream for milk) is not a pack-size alternative.
+    if ((input.mode === "larger" || input.mode === "smaller") && refFacts.kind !== null && !sameKind) continue;
+    if (input.mode === "larger" && (ratio === null || ratio <= 1)) continue;
+    if (input.mode === "smaller" && (ratio === null || ratio >= 1)) continue;
+    // Same kind (head-noun lemma) is the strongest similarity signal; then shared name words, then categories.
+    scored.push({ v, words, cats, score: (sameKind ? 3 : 0) + 2 * words.length + cats.length, diff, sameKind, facts, ratio });
   }
-  scored.sort((a, b) => b.score - a.score || (input.mode === "cheaper" ? a.diff! - b.diff! : 0) || a.v.product.editorialRank - b.v.product.editorialRank);
+  const tie = (a: Scored, b: Scored) => {
+    if (input.mode === "cheaper") return a.diff! - b.diff!;
+    if (input.mode === "larger") return a.ratio! - b.ratio!; // closest bigger pack first
+    if (input.mode === "smaller") return b.ratio! - a.ratio!; // closest smaller pack first
+    return 0;
+  };
+  scored.sort((a, b) => b.score - a.score || tie(a, b) || a.v.product.editorialRank - b.v.product.editorialRank || (a.v.product.id < b.v.product.id ? -1 : 1));
   const page = scored.slice(0, input.limit);
 
   const facts: LedgerFact[] = [];
@@ -111,14 +148,16 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     results.push({
       ...productDto(x.v.product),
       offer: dto,
-      similarity: { shared_words: x.words, shared_categories: x.cats, score: x.score },
+      similarity: { shared_words: x.words, shared_categories: x.cats, score: x.score, same_kind: x.sameKind },
       difference: x.diff === null ? null : { cents: x.diff, per: basis },
+      differences: differences(refFacts, x.facts),
+      size_ratio: x.ratio === null ? null : Math.round(x.ratio * 100) / 100,
     });
   }
   const data: AlternativesData = {
-    reference: { ...productDto(ref), offer: refOffer },
+    reference: { ...productDto(ref), offer: refOffer, facts: refFacts },
     mode: input.mode,
-    basis: `${input.mode === "lactose_free" ? DIET_BASIS.lactose_free + "; " : ""}price compared per ${basis}`,
+    basis: `${DIET_MODES.has(input.mode) ? DIET_BASIS[input.mode as Diet] + "; " : ""}price compared per ${basis}`,
     results,
   };
   const catalogs = [...page.map((x) => x.v.catalog.id), ...(refView ? [refView.catalog.id] : [])];
@@ -128,7 +167,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
 export const findAlternativesSpec = {
   name: "find_alternatives" as const,
   description:
-    "Alternatives to a product among offers valid today (same specific category or shared name words, other identity; never just the same department). mode: cheaper (lower price per kg / l, else per pack), similar, lactose_free. The reference offer may be expired and is then marked. limit 1-10. Empty results = none found.",
+    "Alternatives to a product among offers valid today (same specific category or shared name words, other identity; never just the same department). mode: cheaper (lower price per kg / l, else per pack), similar, larger / smaller (pack size), same_line (same brand / line), lactose_free / vegan / vegetarian / gluten_free. Each result carries differences[] vs the reference (kind, brand, pack size, fat %, variants, diet) and size_ratio: mention material differences. The reference offer may be expired and is then marked. limit 1-10. Empty results = none found.",
   inputSchema,
   zod,
   run,

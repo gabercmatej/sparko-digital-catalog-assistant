@@ -477,3 +477,76 @@ describe("V2 tools: search_products ranking upgrades (asOf 2026-10-30)", () => {
     expect((await search({ query: "mleko", include_expired: true })).diversified).toBe(false);
   });
 });
+
+describe("V2 tools: alternatives modes, difference facts, basket budget (asOf 2026-10-30)", () => {
+  const tools = createCatalogTools(getCatalogRepository());
+  const c = ctx("2026-10-30");
+  const MILK = "sveze-mleko-spar-3-5-pet-1l-4426";
+  const COLA = "coca-cola-original-2x15l-4426";
+  const TORTA = "cokoladna-torta-slascice-spar-900g-4426";
+
+  it("find_alternatives larger / smaller: same kind, ratio on the right side of 1, closest pack first", async () => {
+    const big = okRes(await call(tools, "find_alternatives", { product_id: TORTA, mode: "larger", banner: null, limit: 5 }, c)).data;
+    const small = okRes(await call(tools, "find_alternatives", { product_id: TORTA, mode: "smaller", banner: null, limit: 5 }, c)).data;
+    expect(big.results.length).toBeGreaterThan(0);
+    expect(small.results.length).toBeGreaterThan(0);
+    for (const r of big.results) expect(r.size_ratio).toBeGreaterThan(1);
+    for (const r of small.results) expect(r.size_ratio).toBeLessThan(1);
+    for (const r of [...big.results, ...small.results]) {
+      expect(r.similarity.same_kind).toBe(true);
+      expect(r.differences).toContainEqual(expect.objectContaining({ attribute: "pack_total", reference: "900 g" }));
+    }
+    const kinds = big.results.map((r: AnyData) => r.size_ratio);
+    expect(kinds[0]).toBeLessThanOrEqual(kinds[kinds.length - 1]);
+  });
+
+  it("find_alternatives smaller for milk never offers cream (other kind)", async () => {
+    const d = okRes(await call(tools, "find_alternatives", { product_id: MILK, mode: "smaller", banner: null, limit: 10 }, c)).data;
+    for (const r of d.results) expect(r.differences.some((x: AnyData) => x.attribute === "kind")).toBe(false);
+  });
+
+  it("find_alternatives same_line keeps the brand; reference carries facts", async () => {
+    const d = okRes(await call(tools, "find_alternatives", { product_id: TORTA, mode: "same_line", banner: null, limit: 10 }, c)).data;
+    expect(d.reference.facts.brand).toBeTruthy();
+    expect(d.results.length).toBeGreaterThan(0);
+    for (const r of d.results) expect(r.differences.some((x: AnyData) => x.attribute === "brand")).toBe(false);
+  });
+
+  it("find_alternatives diet mode: every result meets the diet, basis names it", async () => {
+    const d = okRes(await call(tools, "find_alternatives", { product_id: MILK, mode: "lactose_free", banner: null, limit: 10 }, c)).data;
+    expect(d.basis).toMatch(/lakto|lactose/i);
+    for (const r of d.results) expect(r.differences.find((x: AnyData) => x.attribute === "diet")?.candidate ?? "").toMatch(/lactose|laktoz/);
+  });
+
+  it("find_alternatives is deterministic", async () => {
+    const a = okRes(await call(tools, "find_alternatives", { product_id: MILK, mode: "similar", banner: null, limit: 10 }, c)).data;
+    const b = okRes(await call(tools, "find_alternatives", { product_id: MILK, mode: "similar", banner: null, limit: 10 }, c)).data;
+    expect(a.results.map((r: AnyData) => r.product_id)).toEqual(b.results.map((r: AnyData) => r.product_id));
+  });
+
+  it("compare_products: per-product facts and differences vs the first product", async () => {
+    const d = okRes(await call(tools, "compare_products", { product_ids: [MILK, COLA] }, c)).data;
+    expect(d.products[0].differences_vs_first).toEqual([]);
+    expect(d.products[0].facts).toMatchObject({ kind: "mleko", fat_percent: 3.5, pack_total: { amount: 1000, unit: "ml" } });
+    const diff = d.products[1].differences_vs_first.map((x: AnyData) => x.attribute);
+    expect(diff).toEqual(expect.arrayContaining(["kind", "brand", "pack_total"]));
+  });
+
+  it("price_basket budget and servings: integer cents, half-up per serving, ledger facts", async () => {
+    const r = okRes(await call(tools, "price_basket", { lines: [{ product_id: MILK, packs: 3 }, { product_id: "ne-obstaja", packs: 1 }], budget_cents: 300, servings: 7 }, c));
+    expect(r.data.total_cents).toBe(357);
+    expect(r.data.budget).toEqual({ budget_cents: 300, within: false, over_by_cents: 57, remaining_cents: 0 });
+    expect(r.data.servings).toEqual({ servings: 7, per_serving_cents: 51, rounding: "half_up_to_cent" });
+    expect(r.data.partial).toBe(true);
+    expect(r.facts).toContainEqual({ kind: "total", ref: "basket", cents: 300, label: "budget" });
+    expect(r.facts).toContainEqual({ kind: "total", ref: "basket_budget", cents: 57, label: "difference" });
+    expect(r.facts).toContainEqual({ kind: "total", ref: "basket_per_serving", cents: 51, label: "total" });
+    const within = okRes(await call(tools, "price_basket", { lines: [{ product_id: MILK, packs: 1 }], budget_cents: 500, servings: 0 }, c)).data;
+    expect(within.budget).toEqual({ budget_cents: 500, within: true, over_by_cents: 0, remaining_cents: 381 });
+    expect(within.servings).toBeNull();
+    expect(within.partial).toBe(false);
+    const none = okRes(await call(tools, "price_basket", { lines: [{ product_id: MILK, packs: 1 }], budget_cents: null }, c)).data;
+    expect(none.budget).toBeNull();
+    errRes(await call(tools, "price_basket", { lines: [{ product_id: MILK, packs: 1 }], servings: -1 }, c));
+  });
+});
