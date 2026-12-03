@@ -297,6 +297,12 @@ function composeBasket(data: BasketData, misses: string[]): Composed {
   const parts: string[] = [];
   for (const l of data.lines) parts.push(`- ${l.packs}x ${l.name} (${formatPrice(l.unit_cents)}) = ${formatPrice(l.line_cents)}`);
   if (data.lines.length) parts.push(`Skupaj: ${formatPrice(data.total_cents)}.`);
+  if (data.lines.length && data.budget) {
+    const b = data.budget;
+    parts.push(b.within ? `To je v okviru proračuna ${formatPrice(b.budget_cents)}; ostane ti ${formatPrice(b.remaining_cents)}.` : `To je ${formatPrice(b.over_by_cents)} nad proračunom ${formatPrice(b.budget_cents)}.`);
+  }
+  if (data.lines.length && data.servings) parts.push(`Na osebo (${data.servings.servings}): ${formatPrice(data.servings.per_serving_cents)}.`);
+  if (data.lines.length && data.partial) parts.push("Vsota ne vključuje postavk brez veljavne ponudbe.");
   for (const u of data.unpriced) parts.push(`Za ${getProduct(u.product_id)?.name ?? u.product_id} trenutno ni veljavne ponudbe.`);
   for (const q of misses) parts.push(`Za »${q}« nisem našel izdelka v akciji.`);
   const shown = data.lines.map((l) => ({ productId: l.product_id, offerId: l.offer_id }));
@@ -745,7 +751,11 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
     for (const l of lines) merged.set(l.product_id, l.packs);
     const unique = [...merged].map(([product_id, packs]) => ({ product_id, packs }));
     if (unique.length) {
-      const input = { lines: unique.slice(0, 30) };
+      // A budget stated with this basket question ("imam 20 €") and the number of people go to the tool, which states
+      // the difference and the per-person amount (the model never computes them).
+      const budget = fu.constraints.budgetCents;
+      const servings = fu.constraints.servings ?? c.servings;
+      const input = { lines: unique.slice(0, 30), ...(budget ? { budget_cents: budget } : {}), ...(servings ? { servings } : {}) };
       const result = await runTool(byName("price_basket"), input, ctx);
       if (result) {
         const priced = result.ok ? basketLines(result.data) : [];
