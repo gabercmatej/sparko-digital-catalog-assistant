@@ -291,8 +291,16 @@ function subsetSum(pool: number[], target: number): boolean {
 
 // ---------------------------------------------------------------- archive mode
 
-/** Words that place a claim in the present ("trenutno", "ta teden", "danes", "zdaj", "aktualno"). */
-const CURRENT_RE = /(?<![\p{L}\d])(trenutn\p{L}*|ta\s+teden|ta\s+vikend|danes|dana[sš]nj\p{L}*|zdaj|sedaj|aktualn\p{L}*|ta\s+hip)(?![\p{L}\d])/iu;
+/** Words that place a claim in the present ("trenutno", "ta teden", "danes", "zdaj", "aktualno", "še vedno"). */
+const CURRENT_RE = /(?<![\p{L}\d])(trenutn\p{L}*|ta\s+teden|ta\s+vikend|ta\s+mesec|v\s+tem\s+tednu|v\s+tem\s+mesecu|danes|dana[sš]nj\p{L}*|zdaj|sedaj|aktualn\p{L}*|ta\s+hip|[sš]e\s+vedno)(?![\p{L}\d])/iu;
+/** Present tense "is on sale" ("je v akciji", "so v akciji"); "je bil v akciji" does not match (the words must be adjacent). */
+const ON_SALE_NOW_RE = /(?<![\p{L}\d])(je|so|sta)\s+v\s+akciji(?![\p{L}\d])/iu;
+/** A clause that speaks about the archive / a named catalog states what that catalog had ("v arhivskem katalogu je … v akciji"). */
+const CATALOG_FRAME_RE = /(?<![\p{L}\d])(arhiv\p{L}*|katalog\p{L}*|letak\p{L}*)(?![\p{L}\d])/iu;
+/** Past tense in the claim's clauses: the sentence reports what was ("je stalo", "je bil v akciji", "je veljala"). */
+const PAST_RE = /(?<![\p{L}\d])(bil[aoie]?|stal[aoi]?|veljal[aoi]?|potekl\p{L}*)(?![\p{L}\d])/iu;
+/** Clause boundaries: punctuation and the conjunctions that start a new statement. */
+const CLAUSE_SPLIT_RE = /[,;:()–—]|\s-\s|(?<![\p{L}\d])(?=(?:ker|ampak|toda|vendar|zato|a|in|pa|kjer|ko|če|ce)\s)/iu;
 /** Words that make it an offer / price claim. */
 const OFFER_RE = /(?<![\p{L}\d])(akcij\p{L}*|ponudb\p{L}*|ponuja\p{L}*|popust\p{L}*|zni[zž]an\p{L}*|prodaj\p{L}*|stane|stanej\p{L}*|stal\p{L}*|cen[aeiou]?|cenej\p{L}*|velja\p{L}*|na\s+voljo|kupi\p{L}*|dobi[sš]\p{L}*)(?![\p{L}\d])|€|%/iu;
 /** A negation makes it the honest archive statement ("trenutno ni veljavnega kataloga", "cene niso več aktualne"). */
@@ -301,14 +309,28 @@ const NEGATION_RE = /(?<![\p{L}\d])(ni|niso|nima|nimajo|ne\s+velja\p{L}*|nobe\p{
 /**
  * Archive mode: every price comes from an expired catalog, so a sentence that presents an offer / price as current
  * ("trenutno je v akciji", "ta teden stane 1,99 €", "danes dobiš …") is false. Returns the offending word, else null.
- * A negated sentence is the honest statement and passes.
+ * A negation passes only inside the claim itself: the clause with the present-tense word up to the next clause that
+ * names the offer / price ("Trenutno ne velja noben katalog, ponudbe so potekle." passes; "Trenutno je X v akciji za
+ * 3,99 €, ni treba čakati." does not: its "ni" belongs to another clause).
  */
 export function archiveCurrentness(sentence: string): string | null {
-  const cur = CURRENT_RE.exec(sentence);
-  if (!cur) return null;
-  if (!OFFER_RE.test(sentence)) return null;
-  if (NEGATION_RE.test(sentence)) return null;
-  return cur[0];
+  const clauses = sentence.split(new RegExp(CLAUSE_SPLIT_RE.source, "giu")).filter((c) => c && c.trim());
+  for (let i = 0; i < clauses.length; i++) {
+    const strong = CURRENT_RE.exec(clauses[i]);
+    const weak = strong ? null : ON_SALE_NOW_RE.exec(clauses[i]);
+    const hit = strong ?? weak;
+    if (!hit) continue;
+    // The claim's span: this clause, else forward to the first clause that names the offer, else back to one before it.
+    let span: string[] | null = null;
+    for (let j = i; j < clauses.length && !span; j++) if (OFFER_RE.test(clauses[j])) span = clauses.slice(i, j + 1);
+    for (let j = i - 1; j >= 0 && !span; j--) if (OFFER_RE.test(clauses[j])) span = clauses.slice(j, i + 1);
+    if (!span) continue;
+    const text = span.join(" ");
+    if (NEGATION_RE.test(text) || PAST_RE.test(text)) continue;
+    if (weak && CATALOG_FRAME_RE.test(text)) continue;
+    return hit[0];
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------- price ↔ product binding
