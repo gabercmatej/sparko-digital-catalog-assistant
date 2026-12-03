@@ -4,7 +4,8 @@
  *
  * Gate order: mode (404 when CHAT_V2_MODE resolves to "off") → session (401) → per-account eligibility
  * (resolveChatEngine; 404 when the account is not eligible) → burst (429) → 32 KB body (413) → daily live quota
- * (per user + global; over quota: deterministic fallback, no model call) → SSE stream of EngineEvents.
+ * (per user + global; over quota: deterministic fallback, no model call) → SSE stream of browser events (an explicit
+ * per-type field allowlist in browserEvents.ts: no `done.usage`, no `tool` events).
  * The eligibility check runs on every request from the server-side session only; no query, header or body field
  * can grant access. Errors never expose internals; logs contain categories and usage only.
  */
@@ -13,7 +14,7 @@ import { resolveChatEngine, type V2AccessAccount } from "@/lib/assistant/v2/acce
 import { isV2Enabled } from "@/lib/assistant/v2/config";
 import type { ChatEngine, EngineEvent } from "@/lib/assistant/v2/contracts";
 import { createV2Engine, type V2EngineOptions } from "@/lib/assistant/v2/engine";
-import { toSse } from "@/lib/assistant/v2/stream";
+import { toBrowserSse, toolLogEntry } from "./browserEvents";
 
 export const MAX_BODY_BYTES = 32 * 1024;
 const MAX_TEXT = 1000;
@@ -113,19 +114,36 @@ export async function handleV2(request: Request, deps: V2Deps): Promise<Response
 
   const encoder = new TextEncoder();
   const iterator = engine.run(input)[Symbol.asyncIterator]();
+  // Tool names and timings stay server-side: one log line per turn, never in the browser stream.
+  const tools: string[] = [];
+  const flushToolLog = () => {
+    if (tools.length) console.info(`[chat-v2] turn=${body.turnId} tool_events=${tools.join(",")}`);
+    tools.length = 0;
+  };
   const stream = new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
-        const { value, done } = await iterator.next();
-        if (done) {
-          controller.close();
-          return;
+        // Skip events the browser does not get (tool, unknown) so each pull enqueues at most one frame.
+        for (;;) {
+          const { value, done } = await iterator.next();
+          if (done) {
+            flushToolLog();
+            controller.close();
+            return;
+          }
+          const tool = toolLogEntry(value);
+          if (tool) tools.push(tool);
+          const frame = toBrowserSse(value);
+          if (frame) {
+            controller.enqueue(encoder.encode(frame));
+            return;
+          }
         }
-        controller.enqueue(encoder.encode(toSse(value)));
       } catch (err) {
+        flushToolLog();
         console.error(`[chat-v2] server_error: ${err instanceof Error ? err.name : "unknown"}`);
         const e: EngineEvent = { type: "error", code: "server_error", message: "Sparko trenutno ne more odgovoriti. Poskusi znova čez trenutek." };
-        controller.enqueue(encoder.encode(toSse(e)));
+        controller.enqueue(encoder.encode(toBrowserSse(e)));
         controller.close();
       }
     },

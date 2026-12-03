@@ -113,7 +113,6 @@ type V2Event =
   | { type: "text_delta"; text: string }
   | { type: "block"; block: MessageBlock }
   | { type: "action"; action: ChatAction }
-  | { type: "tool"; name: string; ok: boolean; ms: number }
   | {
       type: "done";
       mode: "live" | "fallback";
