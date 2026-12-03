@@ -13,7 +13,7 @@ import { getCatalogRepository } from "@/lib/catalog/repository";
 import type { Product } from "@/lib/types";
 
 /** Minimum passes per class. Raised to the measured value after each improvement; never loosened silently. */
-const FLOORS: Record<string, number> = { intent: 0, slang: 0, household: 0, relax: 0, unit: 0, discount: 0, basket: 0 };
+const FLOORS: Record<string, number> = { intent: 9, slang: 13, household: 5, relax: 5, unit: 4, discount: 3, basket: 16 };
 
 const A = "2026-10-29";
 const repo = getCatalogRepository();
