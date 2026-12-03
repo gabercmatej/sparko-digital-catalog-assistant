@@ -46,8 +46,11 @@ if (!process.env.E2E_BASE_URL) {
 const RELEASE_SPECS = /release-.*\.spec\.ts$/;
 /** Viewport-agnostic legacy specs also run on 768/1440 as a smoke; the rest are phone-layout specs. */
 const LEGACY_WIDE_SMOKE = /(auth|home|leaflet|moj-katalog|shell|chat)\.spec\.ts$/;
+/** Tests inside those specs that assert phone geometry (equal phone gutters, a 2-column grid); they run on 390 only. */
+const LEGACY_PHONE_ONLY = /chat layout: bubbles stay on their side|'Poglej vse' opens the recommendations tab: 2-column grid/;
 const SETUP = /auth\.setup\.ts$/;
-const forSuite = (p: Project): Project => (suite === "release" ? { ...p, testMatch: RELEASE_SPECS, testIgnore: SETUP } : p);
+const forSuite = (p: Project): Project =>
+  suite === "release" ? { ...p, testMatch: RELEASE_SPECS, testIgnore: SETUP, grepInvert: undefined } : p;
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -88,12 +91,14 @@ export default defineConfig({
       name: "tablet-768",
       dependencies: ["setup"],
       testMatch: LEGACY_WIDE_SMOKE,
+      grepInvert: LEGACY_PHONE_ONLY,
       use: { browserName: "chromium", viewport: { width: 768, height: 1024 }, deviceScaleFactor: 2, hasTouch: true, storageState: AUTH_STATE_FILE },
     }),
     forSuite({
       name: "desktop-1440",
       dependencies: ["setup"],
       testMatch: LEGACY_WIDE_SMOKE,
+      grepInvert: LEGACY_PHONE_ONLY,
       use: { browserName: "chromium", viewport: { width: 1440, height: 900 }, storageState: AUTH_STATE_FILE },
     }),
   ],

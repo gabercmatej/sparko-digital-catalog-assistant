@@ -40,7 +40,7 @@ There are two E2E suites, and each needs its own build. `NEXT_PUBLIC_SPARKO_DEMO
 - Both scripts build first. `npm run test:e2e:legacy` rebuilds the real-date build when it finishes (unless `E2E_KEEP_FIXTURE_BUILD=1`), so `.next` never stays on the fixture date.
 - `npm run build` writes `.next/sparko-build.json` (`kind: "fixture" | "real"`) and prints `FIXTURE-DATE build (…): test-only, never deploy` for a fixture build. `playwright.config.ts` reads the marker and refuses to run a suite against the wrong kind of build, or with no marker.
 - Extra arguments go to Playwright, e.g. `npm run test:e2e:legacy -- --project=setup --project=mobile-390`. `E2E_SKIP_BUILD=1` reuses an existing build of the right kind; the marker check still applies. `E2E_CHAT_V2_MODE=internal|off|all` limits the release run to one mode.
-- In the legacy suite, all specs run on `mobile-390` (and the `-mobile` specs on `webkit-iphone`); a viewport-agnostic subset runs on `tablet-768` and `desktop-1440` as a smoke.
+- In the legacy suite, all specs run on `mobile-390` (and the `-mobile` specs on `webkit-iphone`); a viewport-agnostic subset runs on `tablet-768` and `desktop-1440` as a smoke; two tests in those specs that assert phone geometry (equal phone gutters in chat, the 2-column recommendations grid) are excluded there by title (`LEGACY_PHONE_ONLY`) and run on 390 only.
 
 **Also check:**
 - A clean-checkout build: `git worktree add --detach <tmp> HEAD`, then `npm ci` and `npm run build` with no `.env`. Remove the worktree afterwards.
