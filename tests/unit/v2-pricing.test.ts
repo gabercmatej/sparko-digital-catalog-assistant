@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { basketTotals, formatEur, linePrice, packPrice, productContent, savingsCents, unitPrice } from "@/lib/pricing";
+import { basketTotals, derivedUnitPrice, formatEur, linePrice, packPrice, productContent, savingsCents, unitPrice } from "@/lib/pricing";
 import type { Offer, Product } from "@/lib/types";
 
 type PriceOffer = Pick<Offer, "priceCents" | "priceUnit" | "regularPriceCents" | "unitPrice">;
@@ -75,5 +75,20 @@ describe("V2 pricing: lines and baskets", () => {
     const lp = linePrice(offer({ priceUnit: "100g", priceCents: 133, regularPriceCents: 177 }), qty(333, "g"), 7);
     if (!lp.priced) throw new Error("expected priced");
     for (const v of [lp.unitCents, lp.lineCents, lp.regularLineCents!]) expect(Number.isInteger(v)).toBe(true);
+  });
+});
+
+describe("V2 pricing: derivedUnitPrice", () => {
+  const pack = (unit: "g" | "ml" | "kos", total: number, over: { approx?: boolean; range?: unknown } = {}) => ({ unit, total, approx: false, range: null, ...over });
+  it("per piece from an exact piece count; per kg / l from exact content when the record has no quantity", () => {
+    expect(derivedUnitPrice(offer({ priceCents: 499 }), NONE, pack("kos", 18))).toEqual({ cents: 28, per: "kos", basis: "derived", count: 18 });
+    expect(derivedUnitPrice(offer({ priceCents: 250 }), NONE, pack("g", 500))).toEqual({ cents: 500, per: "kg", basis: "derived", count: 1 });
+    expect(derivedUnitPrice(offer({ priceCents: 120, priceUnit: "kos" }), NONE, null)).toEqual({ cents: 120, per: "kos", basis: "derived", count: 1 });
+  });
+  it("never derives from a range, an approximate or unknown pack, nor when a unit price exists", () => {
+    expect(derivedUnitPrice(offer(), NONE, pack("g", 275, { range: [275, 300], approx: true }))).toBeNull();
+    expect(derivedUnitPrice(offer(), NONE, pack("kos", 10, { approx: true }))).toBeNull();
+    expect(derivedUnitPrice(offer(), NONE, null)).toBeNull();
+    expect(derivedUnitPrice(offer(), qty(1, "l"), pack("ml", 1000))).toBeNull();
   });
 });

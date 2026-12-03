@@ -552,6 +552,24 @@ describe("V2 tools: alternatives modes, difference facts, basket budget (asOf 20
     expect(d.results[0].differences.find((x: AnyData) => x.attribute === "form").candidate).not.toBe("ml");
   });
 
+  it("search sort=unit_price: one basis group at a time, cheapest first, skipped rows counted and last", async () => {
+    const d = okRes(await call(tools, "search_products", { query: "jogurt", sort: "unit_price", limit: 20 }, c)).data;
+    expect(d.unit_sort.groups.length).toBeGreaterThan(0);
+    const units = d.results.map((r: AnyData) => r.offer.unit_price ?? r.offer.derived_unit_price ?? null);
+    let lastPer: string | null = null;
+    let lastCents = -1;
+    const seenPer = new Set<string>();
+    let sawNull = false;
+    for (const u of units) {
+      if (!u) { sawNull = true; continue; }
+      expect(sawNull).toBe(false);
+      if (u.per !== lastPer) { expect(seenPer.has(u.per)).toBe(false); seenPer.add(u.per); lastPer = u.per; lastCents = -1; }
+      expect(u.cents).toBeGreaterThanOrEqual(lastCents);
+      lastCents = u.cents;
+    }
+    expect(units.filter((u: AnyData) => !u).length).toBeLessThanOrEqual(d.unit_sort.skipped);
+  });
+
   it("find_alternatives smaller for milk never offers cream (other kind)", async () => {
     const d = okRes(await call(tools, "find_alternatives", { product_id: MILK, mode: "smaller", banner: null, limit: 10 }, c)).data;
     for (const r of d.results) expect(r.differences.some((x: AnyData) => x.attribute === "kind")).toBe(false);
