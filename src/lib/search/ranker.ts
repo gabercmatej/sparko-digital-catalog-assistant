@@ -20,6 +20,10 @@ const FIELD_WEIGHTS = { name: 3, aliases: 3, brand: 1.5, line: 1.5, descriptor: 
 const CATEGORY_WEIGHT = 3.5;
 /** Bonus when the category word is also in the product name ("Heineken svetlo pivo" above a radler for "pivo"). */
 const CATEGORY_NAME_BONUS = 0.5;
+/** Most a broad intent word ("sladkega") earns from a literal, non-category match. */
+const INTENT_LITERAL_CAP = 0.5;
+/** A purpose modifier ("za h kavi", "za na zabavo") describes the use, not the product: it counts at this fraction. */
+const MODIFIER_FACTOR = 0.4;
 const PREFIX = 0.7;
 const REVERSE_PREFIX = 0.6;
 const FUZZY = 0.45;
@@ -166,40 +170,54 @@ function matchTerm(term: QueryTerm, e: IndexEntry): { value: number; fuzzy: bool
       // an alias ("jagodičevje") shares the prefix. Products of an unknown or non-produce kind still match literally.
       if (term.requiredCategory && e.headType && PRODUCE_STEMS[e.headType] && e.headType !== term.stem && !term.alt.includes(e.headType)) return { value: 0, fuzzy: false };
       let best = 0;
-      if (term.category && e.categories.has(term.category)) {
+      const intent = term.categories && term.categories.length > 0 ? term.categories : null;
+      if (intent ? intent.some((c) => e.categories.has(c)) : term.category && e.categories.has(term.category)) {
         best = CATEGORY_WEIGHT + ([term.stem, ...term.alt].some((c) => e.nameStems.has(c)) ? CATEGORY_NAME_BONUS : 0);
+        if (intent) return { value: best, fuzzy: false };
       }
-      const cands = [term.stem, ...term.alt];
-      for (const c of cands) {
-        const w = e.weights.get(c);
-        if (w !== undefined && w > best) best = w;
+      // A broad intent word ("sladkega", "slanega") names a kind of product. Its literal stem in a name (sladka
+      // smetana, slani krekerji outside the category) is only weak evidence and never outranks a category member.
+      if (intent) {
+        const lit = literalMatch(term, e);
+        return { value: Math.min(lit.value, INTENT_LITERAL_CAP), fuzzy: lit.fuzzy };
       }
-      if (best >= FIELD_WEIGHTS.name) return { value: best, fuzzy: false };
-      for (const c of cands) {
-        // Expansions (synonyms / occasions) prefix-match only when long enough: "cvet" (cvetje) must not hit "cvetaca".
-        if (c.length < (c === term.stem ? 3 : 5)) continue;
-        for (const t of e.stems) {
-          // Brand names are proper names: "pivo" must not prefix-match the brand Pivka.
-          if (e.brandStems.has(t)) continue;
-          // A short category stem ("piv") is covered by its category; prefixing "pivska malica" is noise.
-          const shortCategoryStem = !!term.category && c === term.stem && c.length <= 3;
-          if (!shortCategoryStem && t.length > c.length && t.startsWith(c)) best = Math.max(best, e.weights.get(t)! * PREFIX);
-          else if (t.length >= 4 && c.length > t.length && c.startsWith(t)) best = Math.max(best, e.weights.get(t)! * REVERSE_PREFIX);
-        }
-      }
-      if (best > 0 || term.noFuzzy) return { value: best, fuzzy: false };
-      for (const c of cands) {
-        if (c.length < 4 || /^\d/.test(c)) continue;
-        const max = c.length >= 7 ? 2 : 1;
-        for (const t of e.stems) {
-          // Guard: a typo keeps the first letter ("jgurt" → jogurt), so "mleko" never becomes "kleko"-like noise.
-          if (t.length < 3 || /^\d/.test(t) || e.brandStems.has(t) || t[0] !== c[0]) continue;
-          if (editDistance(c, t, max) <= max) best = Math.max(best, e.weights.get(t)! * FUZZY);
-        }
-      }
-      return { value: best, fuzzy: best > 0 };
+      return literalMatch(term, e, best);
     }
   }
+}
+
+/** Name / field / prefix / fuzzy match of a word term, starting from an already found value. */
+function literalMatch(term: Extract<QueryTerm, { kind: "word" }>, e: IndexEntry, start = 0): { value: number; fuzzy: boolean } {
+  let best = start;
+  const cands = [term.stem, ...term.alt];
+  for (const c of cands) {
+    const w = e.weights.get(c);
+    if (w !== undefined && w > best) best = w;
+  }
+  if (best >= FIELD_WEIGHTS.name) return { value: best, fuzzy: false };
+  for (const c of cands) {
+    // Expansions (synonyms / occasions) prefix-match only when long enough: "cvet" (cvetje) must not hit "cvetaca".
+    if (c.length < (c === term.stem ? 3 : 5)) continue;
+    for (const t of e.stems) {
+      // Brand names are proper names: "pivo" must not prefix-match the brand Pivka.
+      if (e.brandStems.has(t)) continue;
+      // A short category stem ("piv") is covered by its category; prefixing "pivska malica" is noise.
+      const shortCategoryStem = !!term.category && c === term.stem && c.length <= 3;
+      if (!shortCategoryStem && t.length > c.length && t.startsWith(c)) best = Math.max(best, e.weights.get(t)! * PREFIX);
+      else if (t.length >= 4 && c.length > t.length && c.startsWith(t)) best = Math.max(best, e.weights.get(t)! * REVERSE_PREFIX);
+    }
+  }
+  if (best > 0 || term.noFuzzy) return { value: best, fuzzy: false };
+  for (const c of cands) {
+    if (c.length < 4 || /^\d/.test(c)) continue;
+    const max = c.length >= 7 ? 2 : 1;
+    for (const t of e.stems) {
+      // Guard: a typo keeps the first letter ("jgurt" → jogurt), so "mleko" never becomes "kleko"-like noise.
+      if (t.length < 3 || /^\d/.test(t) || e.brandStems.has(t) || t[0] !== c[0]) continue;
+      if (editDistance(c, t, max) <= max) best = Math.max(best, e.weights.get(t)! * FUZZY);
+    }
+  }
+  return { value: best, fuzzy: best > 0 };
 }
 
 export type RankOptions = {
@@ -211,7 +229,11 @@ export type RankOptions = {
 
 const isAttributeTerm = (t: QueryTerm) => t.kind !== "word" || !!t.variant;
 
-type Scored = SearchHit & { strength: number; realWord: boolean; missingVariants: number; extraVariants: number };
+type Scored = SearchHit & { strength: number; realWord: boolean; missingVariants: number; extraVariants: number; weight: number };
+
+const isModifier = (t: QueryTerm) => t.kind === "word" && !!t.modifier;
+/** How much a term counts toward coverage and the sort key: purpose modifiers count half. */
+const termWeight = (t: QueryTerm) => (isModifier(t) ? 0.5 : 1);
 
 export function rankProducts(products: readonly Product[], query: ParsedQuery, options: RankOptions = {}): SearchHit[] {
   const terms = query.terms;
@@ -222,6 +244,9 @@ export function rankProducts(products: readonly Product[], query: ParsedQuery, o
     .map((t) => t.text)
     .join(" ");
   const minMatched = options.minMatched ?? 1;
+  const totalWeight = terms.reduce((n, t) => n + termWeight(t), 0);
+  // A query of modifiers only ("za otroke") keeps them as the product words.
+  const allModifiers = terms.every(isModifier);
   const hits: Scored[] = [];
 
   for (const e of getIndex(products)) {
@@ -236,11 +261,14 @@ export function rankProducts(products: readonly Product[], query: ParsedQuery, o
     const matched: string[] = [];
     const fuzzy: string[] = [];
     const unmatched: string[] = [];
+    let weight = 0;
     for (const t of terms) {
       const r = matchTerm(t, e);
+      const mod = isModifier(t) && !allModifiers;
       if (r.value > 0) {
-        raw += r.value;
-        if (t.kind === "word" && !r.fuzzy) {
+        raw += mod ? r.value * MODIFIER_FACTOR : r.value;
+        weight += mod ? 0.5 : 1;
+        if (t.kind === "word" && !r.fuzzy && !mod) {
           // Bonuses reward the word itself (or its spelling variants), never an occasion's expansion: "piknik" must
           // not lift an electric grill just because "žar" is printed in its name.
           const cands = t.occasion ? [t.stem] : [t.stem, ...t.alt];
@@ -249,7 +277,7 @@ export function rankProducts(products: readonly Product[], query: ParsedQuery, o
         }
         matched.push(t.text);
         if (r.fuzzy) fuzzy.push(t.text);
-        if (t.kind === "word") {
+        if (t.kind === "word" && !mod) {
           wordMatched = true;
           strength = Math.max(strength, r.value);
           if (!r.fuzzy) realWord = true;
@@ -259,15 +287,15 @@ export function rankProducts(products: readonly Product[], query: ParsedQuery, o
         if (t.kind === "word" && t.variant) missingVariants++;
       }
     }
-    if (matched.length < minMatched || (hasWord && !wordMatched)) continue;
+    if (matched.length < minMatched || (hasWord && !wordMatched && !allModifiers)) continue;
     if (phrase.includes(" ") && e.phraseText.includes(` ${phrase} `)) raw += PHRASE_BONUS;
     if (query.brand && e.brand === query.brand) raw += BRAND_BONUS;
-    const coverage = matched.length / terms.length;
+    const coverage = weight / totalWeight;
     const score = Math.round(raw * (0.4 + 0.6 * coverage) * 1000) / 1000;
     const asks = terms.filter(isAttributeTerm).map((t) => t.text);
     const missingAttributes = asks.filter((a) => unmatched.includes(a));
     const variantMatch: VariantMatch = missingAttributes.length === 0 ? "exact" : missingAttributes.length < asks.length ? "partial" : "none";
-    hits.push({ product: e.product, score, matched, fuzzy, unmatched, exact: unmatched.length === 0, variantMatch, missingAttributes, strength, realWord, missingVariants, extraVariants });
+    hits.push({ product: e.product, score, matched, fuzzy, unmatched, exact: unmatched.length === 0, variantMatch, missingAttributes, strength, realWord, missingVariants, extraVariants, weight });
   }
 
   let kept = hits;
@@ -278,7 +306,7 @@ export function rankProducts(products: readonly Product[], query: ParsedQuery, o
     kept = kept.filter((h) => h.score >= top * RELATIVE_FLOOR);
   }
 
-  const key = (h: Scored) => h.matched.length - h.fuzzy.length * 0.5 - h.missingVariants * VARIANT_PENALTY;
+  const key = (h: Scored) => h.weight - h.fuzzy.length * 0.5 - h.missingVariants * VARIANT_PENALTY;
   return kept
     .sort(
       (a, b) =>

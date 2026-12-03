@@ -66,6 +66,8 @@ export const STOPWORDS = new Set([
   // request framing ("ideje za kosilo", "predlogi za večerjo", "kaj priporočaš")
   "ideja", "ideje", "idejo", "idej", "predlog", "predlogi", "predloge", "predlagaj", "nasvet", "priporoci", "priporocis",
   "priporocate", "priporocilo", "nekaj", "kaksnega", "kaksno", "neki", "nekej",
+  // colloquial / dialect fillers ("kej za cuka", "tud čips", "mau pivca", "en sokec")
+  "kej", "kva", "tud", "tut", "mau", "en", "ena", "eno", "enga", "eden", "enkrat", "se", "spet",
 ]);
 
 /** Folded word → equivalent folded words (both directions listed explicitly). */
@@ -96,7 +98,56 @@ export const SYNONYMS: Record<string, string[]> = {
   svece: ["sveca", "svecka", "svecke", "nagrobna", "nagrobne"],
   sveca: ["svece", "svecka", "svecke"],
   cvetje: ["cvetlice", "krizantema", "sopek"],
+  // colloquial / dialect words for product kinds (keys are folded words or stems; diminutives are handled by
+  // diminutiveBases, so "kužek" / "kužka" reach "kuz" and "pivce" reaches "piv" without a list entry)
+  cuk: ["pes", "pse", "psi", "pasja", "pasje"],
+  kuz: ["pes", "pse", "psi", "pasja", "pasje"],
+  kuza: ["pes", "pse", "psi", "pasja", "pasje"],
+  pesjan: ["pes", "pse", "psi", "pasja", "pasje"],
+  pesek: ["pes", "pse", "psi", "pasja", "pasje"],
+  psicek: ["pes", "pse", "psi", "pasja", "pasje"],
+  muc: ["macka", "macke", "macja", "macje"],
+  mucka: ["macka", "macke", "macja", "macje"],
+  mackon: ["macka", "macke", "macja", "macje"],
+  macek: ["macka", "macke", "macja", "macje"],
+  kofe: ["kava"],
+  kafe: ["kava"],
+  kafa: ["kava"],
+  kafi: ["kava"],
+  // "pašta" (folded "pasta") is the colloquial word for pasta; "zobna pasta" still matches literally
+  pasta: ["testenine"],
+  pasto: ["testenine"],
+  paradajz: ["paradiznik"],
+  paradajzi: ["paradiznik"],
+  cunje: ["krpa", "krpe"],
+  cunja: ["krpa", "krpe"],
+  cunjo: ["krpa", "krpe"],
+  krpe: ["krpa"],
+  krpo: ["krpa"],
+  zmehcalec: ["mehcalec"],
+  zmehcalca: ["mehcalec"],
+  toaletc: ["toaletni"],
+  sekret: ["toaletni"],
 };
+
+/**
+ * Diminutive / hypocoristic bases of a stem ("kuzek" → "kuz", "sokec" → "sok", "pivc" → "piv", "jajck" → "jajc",
+ * "sunkic" → "sunk", "krompircek" → "krompir"). Bases are at least 3 letters. Candidates only: a base that names no
+ * product simply matches nothing.
+ */
+export function diminutiveBases(s: string): string[] {
+  const out: string[] = [];
+  for (const suf of ["cek", "ek", "ec", "ic", "ck", "k", "c"]) {
+    if (s.length - suf.length >= 3 && s.endsWith(suf)) out.push(s.slice(0, -suf.length));
+  }
+  return [...new Set(out)].filter((b) => b !== s);
+}
+
+/** Idioms (folded, whole-word) rewritten before tokenising: "kaj za pod zob" asks for snacks, not toothpaste. */
+export const IDIOMS: [RegExp, string][] = [
+  [/\bza pod zob\b/g, " prigrizki "],
+  [/\bpod zob\b/g, " prigrizki "],
+];
 
 /**
  * Occasion / meal words → the product words they stand for. Keyed by folded word or its stem; the original word
@@ -159,6 +210,31 @@ export const CATEGORY_WORDS: Record<string, string> = {
   malic: "malica",
   piti: "pijace",
   pitje: "pijace",
+  sladkari: "sladkarije",
+  slan: "grickalke",
+  otrok: "otroci",
+  otroc: "otroci",
+  otrosk: "otroci",
+};
+
+/**
+ * Broad intent words (taste / audience / snack buckets) → every category slug they stand for. A term with these
+ * matches all of them as a category word, and its literal name matches are capped (INTENT_LITERAL_CAP in the
+ * ranker), so "sladkega" lists sweets, not "sladka smetana" or "sladkor".
+ */
+export const INTENT_CATEGORIES: Record<string, string[]> = {
+  sladk: ["sladko", "sladkarije", "slascice"],
+  sladkari: ["sladkarije", "sladko", "slascice"],
+  sladkarij: ["sladkarije", "sladko", "slascice"],
+  slascic: ["slascice", "sladko", "sladkarije"],
+  slan: ["grickalke", "prigrizki"],
+  grickalk: ["grickalke", "prigrizki"],
+  prigrizk: ["prigrizki", "grickalke"],
+  otrok: ["otroci", "otroska-hrana"],
+  otroc: ["otroci", "otroska-hrana"],
+  otrosk: ["otroci", "otroska-hrana"],
+  pijac: ["pijace"],
+  cistil: ["cistila"],
 };
 
 /**

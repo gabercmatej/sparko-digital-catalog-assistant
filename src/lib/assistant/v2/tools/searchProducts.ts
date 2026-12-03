@@ -300,7 +300,7 @@ const kindCount = (s: string) => {
 export function isBroad(q: ParsedQuery): boolean {
   const words = q.terms.filter((t) => t.kind === "word");
   if (words.length === 0 || words.length !== q.terms.length || q.brand !== null) return false;
-  return words.every((t) => t.kind === "word" && (!!t.occasion || (t.category !== null && kindCount(t.stem) < 3)));
+  return words.every((t) => t.kind === "word" && (!!t.occasion || (t.category !== null && Math.max(...[t.stem, ...t.alt].map(kindCount)) < 3)));
 }
 
 /** Kind of product for diversity: the head-noun lemma (knowledge layer), else the first name word. */
