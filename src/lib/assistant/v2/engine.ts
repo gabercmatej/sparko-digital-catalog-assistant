@@ -811,7 +811,13 @@ function requiredCards(fu: FollowUp, pre: Prefetch | null, outcome: Orchestrator
   const has = (id: string) => outcome.shown.some((s) => s.productId === id);
   const resolveAll = (ids: string[]) => ids.map((id) => ledger.resolve(id)).filter((x): x is Shown => !!x && ledger.displayable(x.productId, x.offerId));
   let add: Shown[] = [];
+  const showsNone = (ids: string[]) => !ids.some(has);
   if (pre?.basket?.length) add = resolveAll(pre.basket.map((l) => l.productId).filter((id) => !has(id)));
+  // A deterministic lookup of this turn already holds the answer's products (bigger pack, closest-to-cheaper, "pokaži
+  // še" with nothing new, compare): when the live answer shows none of them, their cards are attached.
+  else if (pre?.composed?.shown.length && showsNone(pre.composed.shown.map((s) => s.productId))) add = resolveAll(pre.composed.shown.map((s) => s.productId));
+  // "Cenejše" found cheaper products: the answer must show at least those (within the ceiling of the display policy).
+  else if (fu.cheaper && !pre?.noneCheaper && pre?.result.ok && pre.result.productIds.length && showsNone(pre.result.productIds)) add = resolveAll(pre.result.productIds).slice(0, PAGE_SIZE);
   else if (fu.more && !outcome.blocks.some((b) => b.type === "products") && pre?.result.ok) add = resolveAll(pre.result.productIds).slice(0, PAGE_SIZE);
   const seen = new Set<string>();
   add = add.filter((x) => (seen.has(x.productId) ? false : (seen.add(x.productId), true)));
@@ -951,7 +957,9 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       // price on TODAY's offer (text and cards alike; the state's ceiling is the fallback when that is unknown).
       if (fu.more) ledger.setDisplayPolicy({ excludeProductIds: [...working.referents.shown.map((r) => r.productId), ...(working.constraints.excludeProductIds ?? [])] });
       if (pre?.hideIds?.length) ledger.setDisplayPolicy({ excludeProductIds: pre.hideIds });
+      if (pre?.hideIds && pre.composed?.shown.length) fu.hints.push("Večja pakiranja so že najdena v predhodnem iskanju: predstavi prav te izdelke (s cenami iz rezultata), ne išči znova manjših.");
       if (pre?.noneCheaper) fu.hints.push("Cenejše možnosti od izbranega izdelka ni: to jasno povej in pokaži najbližje možnosti iz rezultata (niso cenejše).");
+      else if (fu.cheaper && pre?.result.ok && pre.result.productIds.length) fu.hints.push("Cenejše možnosti so že najdene v predhodnem iskanju: predstavi jih (s cenami iz rezultata). Ne trdi, da cenejših ni, in ne zoži iskanja.");
       if (fu.cheaper) {
         const anchorToday = todayOffer(fu.cheaper.anchor.productId, asOf);
         const ceiling = (anchorToday ? packCentsOf(anchorToday.offerId) : null) ?? fu.cheaper.ceilingCents;
@@ -1124,7 +1132,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       usage.ms = clock() - startedAt;
       const cost = costUsd(usage);
       log(
-        `[chat-v2] turn=${input.turnId} mode=${mode}${fallbackReason ? `/${fallbackReason}` : ""} model=${model} in=${usage.inputTokens} out=${usage.outputTokens} cacheR=${usage.cacheReadTokens} cacheW=${usage.cacheWriteTokens} iter=${usage.iterations} tools=${usage.toolCalls} ms=${usage.ms} cost=$${cost.toFixed(5)}${put === "conflict" ? " state=conflict" : ""}${outcome?.trace.violations.length ? ` violations=${outcome.trace.violations.length} [${outcome.trace.violations.slice(0, 4).join(" | ")}]` : ""}`,
+        `[chat-v2] turn=${input.turnId} mode=${mode}${fallbackReason ? `/${fallbackReason}` : ""} model=${model} in=${usage.inputTokens} out=${usage.outputTokens} cacheR=${usage.cacheReadTokens} cacheW=${usage.cacheWriteTokens} iter=${usage.iterations} tools=${usage.toolCalls} ms=${usage.ms} cost=$${cost.toFixed(5)}${put === "conflict" ? " state=conflict" : ""}${outcome?.trace.violations.length ? ` violations=${outcome.trace.violations.length} [${outcome.trace.violations.slice(0, 4).join(" | ")}]` : ""}${outcome ? ` stops=${outcome.trace.stopReasons.join(",")}${outcome.trace.repaired ? " repaired" : ""}${outcome.trace.dropped.length ? ` dropped=${outcome.trace.dropped.length} [${outcome.trace.dropped.slice(0, 3).map((d) => d.slice(0, 120)).join(" | ")}]` : ""}` : ""}`,
       );
       const archived = ledger.archive;
       yield { type: "done", mode, ...(notice ? { notice } : {}), contextProductIds, usage, ...(archived ? { catalogMode: "archive" as const, archive: archived } : {}) };

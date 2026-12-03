@@ -246,6 +246,26 @@ describe("runOrchestrator", () => {
     expect(outcome.trace.violations.some((v) => v.startsWith("repair"))).toBe(true);
   });
 
+  it("falls back to rejected when the repair releases nothing (max_tokens before any sentence)", async () => {
+    const f = fakeClient([
+      { blocks: [text("Stane 1,11 €.")], stop_reason: "end_turn" },
+      { blocks: [], stop_reason: "max_tokens" },
+    ]);
+    const { outcome, text: out } = await drive(f.client);
+    expect(outcome.trace.repaired).toBe(true);
+    expect(outcome.trace.stopReasons).toContain("repair:max_tokens");
+    expect(outcome.status).toBe("fallback");
+    expect(outcome.reason).toBe("rejected");
+    expect(out).toBe("");
+  });
+
+  it("falls back to unavailable when the model ends its turn with no text and no cards", async () => {
+    const f = fakeClient([{ blocks: [], stop_reason: "end_turn" }]);
+    const { outcome } = await drive(f.client);
+    expect(outcome.status).toBe("fallback");
+    expect(outcome.reason).toBe("unavailable");
+  });
+
   it("falls back to timeout when the deadline has already passed", async () => {
     const f = fakeClient([{ blocks: [text("Živjo.")], stop_reason: "end_turn" }]);
     const t0 = 1_000_000;

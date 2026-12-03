@@ -219,3 +219,41 @@ describe("engine follow-ups (fake model, local catalog)", () => {
     expect(r.done.contextProductIds).toContain(SKUTA);
   });
 });
+
+// ---------------------------------------------------------------- deterministic cards the live answer must keep
+
+describe("required cards from the turn's deterministic lookup (V4)", () => {
+  const SEGAFREDO = "segafredo-kava-v-zrnu-1kg-4426";
+  const BIG_JOGURT = ["navadni-jogurt-mu-pet-1kg-4426", "sadni-jogurt-mu-tekoci-pet-1kg-4426", "jogurt-mu-athentikos-vedro-1kg-4426"];
+
+  it("'večje pakiranje': a live answer without cards still gets the larger packs, never the small one", async () => {
+    const s = rememberQuery(recordShown(emptyState(), [ref(OKI)], 1), "jogurt", PAGE_SIZE);
+    const store = await storeWith({ ...s, referents: { ...s.referents, focusProductId: OKI } });
+    const r = await runTurn(store, "Ne, mislil sem večje pakiranje", "Tu so večja pakiranja jogurta.");
+    expect(r.done.mode).toBe("live");
+    expect(r.shownOffers.some((o) => BIG_JOGURT.map(offerOf).includes(o))).toBe(true);
+    expect(r.shownOffers).not.toContain(offerOf(OKI));
+    expect(r.context).toContain("Večja pakiranja so že najdena");
+  });
+
+  it("'a je kaj cenejšega': cheaper products found by the lookup get cards even when the model shows none", async () => {
+    const s = rememberQuery(recordShown(emptyState(), [ref(SEGAFREDO)], 1), "segafredo kava v zrnu", PAGE_SIZE);
+    const store = await storeWith({ ...s, referents: { ...s.referents, focusProductId: SEGAFREDO } });
+    const r = await runTurn(store, "a je kaj cenejsega", "Poglej te možnosti.");
+    expect(r.done.mode).toBe("live");
+    expect(r.shownOffers.length).toBeGreaterThan(0);
+    expect(r.shownOffers).not.toContain(offerOf(SEGAFREDO));
+    const ceiling = currentPackCents(offerOf(SEGAFREDO))!;
+    for (const o of r.shownOffers) expect(currentPackCents(o)!).toBeLessThan(ceiling);
+    expect(r.context).toContain("Cenejše možnosti so že najdene");
+  });
+
+  it("an empty live answer degrades to the composed answer of the lookup", async () => {
+    const s = rememberQuery(recordShown(emptyState(), [ref(OKI)], 1), "jogurt", PAGE_SIZE);
+    const store = await storeWith({ ...s, referents: { ...s.referents, focusProductId: OKI } });
+    const r = await runTurn(store, "Ne, mislil sem večje pakiranje", "");
+    expect(r.done.mode).toBe("fallback");
+    expect(r.text).toMatch(/pakiranja za »/);
+    expect(r.shownOffers.some((o) => BIG_JOGURT.map(offerOf).includes(o))).toBe(true);
+  });
+});

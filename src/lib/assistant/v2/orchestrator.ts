@@ -370,6 +370,8 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
     return true;
   }
 
+  const hasAnswer = (): boolean => !!released().trim() || gates.some((g) => g.blocks.length > 0);
+
   try {
     let gate = new StreamGate(ledger);
     gates.push(gate);
@@ -381,7 +383,8 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
       if (r.violation) {
         trace.violations.push(...r.violation.violations.map((v) => `${v.raw} (${v.reason})`));
         const ok = yield* repair(r.violation);
-        return ok ? outcome("live") : outcome("fallback", "rejected");
+        // A repair that released nothing (e.g. stopped at max_tokens) is not an answer.
+        return ok && hasAnswer() ? outcome("live") : outcome("fallback", "rejected");
       }
       const msg = r.message!;
       const stop = msg.stop_reason ?? "end_turn";
@@ -409,7 +412,7 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
         continue;
       }
 
-      if (stop !== "tool_use") return outcome("live"); // end_turn / stop_sequence
+      if (stop !== "tool_use") return hasAnswer() ? outcome("live") : outcome("fallback", "unavailable"); // end_turn / stop_sequence
 
       // ---- tool calls
       const uses = msg.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
