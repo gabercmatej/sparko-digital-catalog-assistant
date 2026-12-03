@@ -84,7 +84,8 @@ describe("product knowledge invariants", () => {
 
   it("committed JSON is up to date with a rebuild", () => {
     const rebuilt = serializeKnowledge(buildKnowledge(cat, his, src));
-    const onDisk = fs.readFileSync(path.join(process.cwd(), "src", "data", "product-knowledge.json"), "utf8");
+    // Line endings only: a checkout with core.autocrlf=true writes CRLF; the content must match byte for byte otherwise.
+    const onDisk = fs.readFileSync(path.join(process.cwd(), "src", "data", "product-knowledge.json"), "utf8").replace(/\r\n/g, "\n");
     expect(onDisk).toBe(rebuilt);
   });
 });
