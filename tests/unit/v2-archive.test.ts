@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ArchiveWindow, EngineEvent } from "@/lib/assistant/v2/contracts";
 import type { PublicationMeta } from "@/lib/catalog/repository";
-import { archiveNoticeText, archiveWindowFor, composeDetails, createV2Engine, withArchiveNotice } from "@/lib/assistant/v2/engine";
+import { archiveComposed, archiveNoticeText, archiveWindowFor, composeDetails, createV2Engine, withArchiveNotice } from "@/lib/assistant/v2/engine";
 import { ARCHIVE_UNAVAILABLE_TEXT, buildFallback } from "@/lib/assistant/v2/fallback";
 import { TurnLedger } from "@/lib/assistant/v2/ledger";
 import { archiveInput, toolResultContent, toolStatus } from "@/lib/assistant/v2/orchestrator";
@@ -299,5 +299,53 @@ describe("engine on 2026-12-03 (archive, offline)", () => {
     }
     expect(done?.catalogMode ?? "current").toBe("current");
     expect(done?.archive ?? null).toBeNull();
+  });
+});
+
+describe("archiveComposed (composed answers in archive mode)", () => {
+  const c = (text: string) => ({ text, blocks: [] as MessageBlock[], shown: [] });
+  const noCurrent = (text: string) => {
+    for (const s of text.split(/\n|(?<=[.!?])\s+/)) expect(archiveCurrentness(s), s).toBeNull();
+  };
+  it("recipe: ingredients lead and budget sentence are archive / past tense", () => {
+    const out = archiveComposed(c("Predlagam recept »Rižota« (za 2 osebi).\nSestavine v akciji:\n- Riž: 1 × 1,19 € = 1,19 €\nSkupaj: 1,19 €. To je v okviru proračuna 10,00 €."));
+    expect(out.text).toContain("Sestavine (cene iz arhivskega kataloga):");
+    expect(out.text).toContain("To je bilo v okviru proračuna 10,00 €.");
+    expect(out.text).toContain("- Riž: 1 × 1,19 € = 1,19 €");
+    noCurrent(out.text);
+  });
+  it("over budget recipe: past tense", () => {
+    const out = archiveComposed(c("Za proračun 5,00 € žal nisem našel recepta s sestavinami v akciji. Najcenejši ustrezen recept je »Golaž«, ki stane skupaj 8,10 €."));
+    expect(out.text).toContain("iz arhivskega kataloga");
+    expect(out.text).toContain("ki je stal skupaj 8,10 €");
+  });
+  it("basket: unpriced and misses lines never say 'trenutno'", () => {
+    const out = archiveComposed(c("- 2x Mleko (1,19 €) = 2,38 €\nSkupaj: 2,38 €.\nZa Kruh trenutno ni veljavne ponudbe.\nZa »sir« nisem našel izdelka v akciji."));
+    expect(out.text).toContain("Za Kruh v arhivskem katalogu ni bilo ponudbe.");
+    expect(out.text).toContain("Za »sir« nisem našel izdelka v arhivskem katalogu.");
+    expect(out.text).not.toMatch(/trenutno/i);
+  });
+  it("empty basket and cheaper / more leads", () => {
+    expect(archiveComposed(c("Teh izdelkov trenutno ne najdem v akciji.")).text).toBe("Teh izdelkov ne najdem v arhivskem katalogu.");
+    expect(archiveComposed(c("Cenejše možnosti od Mleko trenutno ni v akciji.")).text).toBe("Cenejše možnosti od Mleko v arhivskem katalogu ni bilo.");
+    expect(archiveComposed(c("Cenejše možnosti od Mleko trenutno ni v akciji; najbližje po ceni so:\n- Jogurt")).text).toBe("Cenejše možnosti od Mleko v arhivskem katalogu ni bilo; najbližje po ceni so bile:\n- Jogurt");
+    expect(archiveComposed(c("Drugih ponudb za »kava« trenutno ni – vse, kar sem našel, sem ti že pokazal.")).text).not.toMatch(/trenutno/);
+  });
+  it("compare, ingredient and bigger pack leads", () => {
+    const cmp = archiveComposed(c("Primerjava:\n- A: 1,19 € (1,19 €/l)\n- B: 2,00 € (1,00 €/l)\nNa liter je cenejši B (1,00 €/l)."));
+    expect(cmp.text.split("\n")[0]).toBe("Primerjava (cene iz arhivskega kataloga):");
+    expect(cmp.text).toContain("Na liter je bil cenejši B");
+    expect(archiveComposed(c("V akciji je:\n- Piščanec")).text).toBe("V arhivskem katalogu je bilo v akciji:\n- Piščanec");
+    expect(archiveComposed(c("Večja pakiranja za »kava«, ki so v akciji:")).text).toBe("Večja pakiranja za »kava«, ki so bila v akciji v arhivskem katalogu:");
+  });
+  it("drops any remaining sentence that presents an offer as current; keeps cards", () => {
+    const blocks: MessageBlock[] = [{ type: "products", offerIds: [KAVA], layout: "card" }];
+    const out = archiveComposed({ text: "Kava je danes v akciji po 7,19 €. Lepo pakiranje.", blocks, shown: [] });
+    expect(out.text).toBe("Lepo pakiranje.");
+    expect(out.blocks).toEqual(blocks);
+    expect(archiveComposed(c("Zdaj je v akciji kava za 7,19 €.")).text).toBe(ARCHIVE_UNAVAILABLE_TEXT);
+  });
+  it("text without currentness is unchanged", () => {
+    expect(archiveComposed(c("Ponudba za Kava je veljala do 3. novembra 2026.")).text).toBe("Ponudba za Kava je veljala do 3. novembra 2026.");
   });
 });

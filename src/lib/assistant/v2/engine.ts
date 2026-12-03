@@ -14,8 +14,8 @@ import { ljubljanaDate, offerWindow } from "@/lib/promoCalendar";
 import { DEFAULT_BUDGET, costUsd, resolveEffort, resolveModel, type V2Budget, type V2Effort } from "./config";
 import type { ArchiveWindow, ChatEngine, EngineEvent, EngineTurnInput, EngineUsage, SessionState, SessionStore, ToolContext, ToolDefinition, ToolName, ToolResult } from "./contracts";
 import { autoProductsBlock, pricedMentions } from "./blocks";
-import { factProvenance } from "./validator";
-import { buildFallback, expiredText, longDate, nextCatalogText, type Composed, type FallbackReason, type Shown } from "./fallback";
+import { archiveCurrentness, factProvenance } from "./validator";
+import { ARCHIVE_UNAVAILABLE_TEXT, buildFallback, expiredText, longDate, nextCatalogText, type Composed, type FallbackReason, type Shown } from "./fallback";
 import type { BasketData } from "./tools/priceBasket";
 import type { CompareData } from "./tools/compareProducts";
 import type { RecipeDto, RecipesData } from "./tools/findRecipes";
@@ -313,6 +313,44 @@ export function composeDetails(
   }
   if (expired) return { text: expiredText(data.name, expired.valid_to, next), blocks: [], shown: [ref] };
   return { text: `Za ${data.name} trenutno ni veljavne ponudbe. ${nextCatalogText(next)}`.trim(), blocks: [], shown: [ref] };
+}
+
+/**
+ * Archive mode: the composed answers (recipe, ingredient, basket, compare, bigger pack, cheaper, "pokaži še") were
+ * written for current offers. Their leads are rewritten so archived prices never read as today's ("Sestavine v
+ * akciji:" → "Sestavine (cene iz arhivskega kataloga):"). Ordered: longer phrases first.
+ */
+const ARCHIVE_REWRITES: [RegExp, string][] = [
+  [/Cenejše možnosti od (.+?) trenutno ni v akciji; najbližje po ceni so:/g, "Cenejše možnosti od $1 v arhivskem katalogu ni bilo; najbližje po ceni so bile:"],
+  [/Cenejše možnosti od (.+?) trenutno ni v akciji\./g, "Cenejše možnosti od $1 v arhivskem katalogu ni bilo."],
+  [/Drugih ponudb za (»[^«]*«) trenutno ni/g, "Drugih ponudb za $1 v arhivskem katalogu ni"],
+  [/trenutno ni veljavne ponudbe\./g, "v arhivskem katalogu ni bilo ponudbe."],
+  [/Teh izdelkov trenutno ne najdem v akciji\./g, "Teh izdelkov ne najdem v arhivskem katalogu."],
+  [/nisem našel izdelka v akciji\./g, "nisem našel izdelka v arhivskem katalogu."],
+  [/nisem našel recepta s sestavinami v akciji\./g, "nisem našel recepta s sestavinami iz arhivskega kataloga."],
+  [/, ki stane skupaj /g, ", ki je stal skupaj "],
+  [/To je v okviru proračuna/g, "To je bilo v okviru proračuna"],
+  [/^Sestavine v akciji:$/gm, "Sestavine (cene iz arhivskega kataloga):"],
+  [/^V akciji je:$/gm, "V arhivskem katalogu je bilo v akciji:"],
+  [/, ki so v akciji:$/gm, ", ki so bila v akciji v arhivskem katalogu:"],
+  [/^Primerjava:$/gm, "Primerjava (cene iz arhivskega kataloga):"],
+  [/ je cenejši /g, " je bil cenejši "],
+  [/ zato je bolj pošteno primerjati/g, " zato je bilo bolj pošteno primerjati"],
+];
+
+/**
+ * A composed answer in archive mode: past / archive wording, and any sentence still presenting an offer as current
+ * (validator archiveCurrentness) is dropped. Text left empty falls back to the honest archive line.
+ */
+export function archiveComposed(c: Composed): Composed {
+  let text = c.text;
+  for (const [re, to] of ARCHIVE_REWRITES) text = text.replace(re, to);
+  const kept = text
+    .split("\n")
+    .map((line) => (line.match(/[^.!?]+[.!?:]*\s*/g) ?? [line]).filter((s) => archiveCurrentness(s.trim()) === null).join("").trimEnd())
+    .filter((line) => line.length > 0);
+  text = kept.join("\n").trim();
+  return { ...c, text: text || ARCHIVE_UNAVAILABLE_TEXT };
 }
 
 // ---------------------------------------------------------------- naming a product kind ("2x sveže mleko")
@@ -926,7 +964,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
         prefetch: pre?.result ?? null,
         expiredOnly: pre?.expiredOnly ?? false,
         nextCatalog: next,
-        composed: pre?.composed ?? null,
+        composed: pre?.composed ? (ledger.archive ? archiveComposed(pre.composed) : pre.composed) : null,
         archive: !!ledger.archive,
         followUp: {
           unresolvedReferent: fu.unresolvedReferent,
