@@ -28,6 +28,9 @@ import {
 } from "./common";
 import { s } from "./schema";
 
+/** Diet filter values of the strict schema: a diet or "none" (no array / union type needed). */
+export const DIET_OR_NONE = [...DIETS, "none"] as const;
+
 /** Result order: relevance (default), pack price, unit price (per kg / l; unknown last) or discount percent. */
 export const SEARCH_SORTS = ["relevance", "price", "unit_price", "discount"] as const;
 export type SearchSort = (typeof SEARCH_SORTS)[number];
@@ -44,8 +47,24 @@ export const bannerFilter = z
 const zod = z.strictObject({
   query: z.string().trim().min(1).max(200),
   max_price_cents: z.int().min(0).max(1_000_000).nullish().transform((v) => (v ? v : null)),
-  diet: z.array(z.enum(DIETS)).max(4).nullish().transform((v) => (v?.length ? v : null)),
-  exclude_terms: z.array(z.string().trim().min(1).max(40)).max(10).nullish().transform((v) => (v?.length ? v : null)),
+  // Strict schema: one diet enum ("none" = no filter) and a comma-separated string; arrays stay accepted (prefetch,
+  // older callers). Fewer array-typed properties keep the strict-tool grammar within the API's size limit.
+  diet: z
+    .union([z.array(z.enum(DIET_OR_NONE)).max(4), z.enum(DIET_OR_NONE)])
+    .nullish()
+    .transform((v) => {
+      const list = (v === null || v === undefined ? [] : Array.isArray(v) ? v : [v]).filter((d): d is Diet => d !== "none");
+      return list.length ? [...new Set(list)] : null;
+    }),
+  exclude_terms: z
+    .union([z.array(z.string().trim().max(40)).max(10), z.string().max(400)])
+    .nullish()
+    .transform((v, ctx) => {
+      const list = (v === null || v === undefined ? [] : Array.isArray(v) ? v : v.split(/[,;]/)).map((w) => w.trim()).filter(Boolean);
+      if (list.length > 10) ctx.addIssue({ code: "custom", message: "exclude_terms: at most 10 words" });
+      if (list.some((w) => w.length > 40)) ctx.addIssue({ code: "custom", message: "exclude_terms: words up to 40 chars" });
+      return list.length ? list : null;
+    }),
   banner: bannerFilter,
   include_expired: z.boolean().nullish().transform((v) => v ?? false),
   sort: z.enum(SEARCH_SORTS).nullish().transform((v) => v ?? "relevance"),
@@ -56,11 +75,10 @@ const zod = z.strictObject({
 const inputSchema = s.object({
   query: s.string("Product words as the user said them, Slovenian (e.g. 'Coca Cola Zero', 'mleko 3,5 %', 'cenejše od skute'). 1-200 chars."),
   max_price_cents: s.int("Maximum pack price in euro cents (0-1000000). 0 = no budget (a budget in the query, 'do 5 €', still applies)."),
-  diet: s.array(s.enumOf(DIETS, "Dietary filter."), "Dietary filters (food only, by printed markers). [] = none."),
-  exclude_terms: s.array(s.string("Word to exclude."), "Up to 10 words; products whose name contains any are dropped. [] = none."),
+  diet: s.enumOf(DIET_OR_NONE, "Dietary filter (food only, by printed markers). 'none' = no filter."),
+  exclude_terms: s.string("Comma-separated words to exclude, up to 10 (e.g. 'arašidi, oreščki'); products whose name contains any are dropped. '' = none."),
   banner: s.enumOf(BANNER_FILTER, "Store format filter; 'all' = every store format."),
   include_expired: s.bool("True to also return expired offers (marked status=expired). Normally false."),
-  sort: s.enumOf(SEARCH_SORTS, "Order: 'relevance' (normally), 'price' (pack price, cheapest first), 'unit_price' (price per kg / l, cheapest first; unknown last) or 'discount' (largest % first)."),
   limit: s.int("Results per page, 1-20 (normally 8)."),
   offset: s.int("Results to skip, 0-200 (normally 0)."),
 });
@@ -306,7 +324,7 @@ export function diversify<T extends { view: OfferView }>(rows: readonly T[]): T[
 export const searchProductsSpec = {
   name: "search_products" as const,
   description:
-    "Search catalog products by free text (Slovenian). Returns ranked products with their current offer, per-term match report (matched/unmatched), dropped_terms and applied_filters. Understands '3,5 %' as an attribute, 'do 5 €' as a budget and 'cenejše od X' as a cheaper-than intent. Weak or unrelated matches are dropped: when nothing is relevant, results is empty and dropped_terms says which words found nothing — say so instead of suggesting unrelated items. limit 1-20, offset 0-200, max_price_cents 0-1000000 (0 = no budget), exclude_terms up to 10. Expired offers only with include_expired; in archive mode (no catalog valid today) results come from the latest expired catalogs with status=expired. Each result has match.variant_match (exact|partial|none) and match.missing_attributes: a result missing an asked attribute (zero, bio, 3,5 %, 1 l) is NOT that variant. sort: relevance | price | unit_price | discount. Broad queries (sadje, nekaj sladkega) are diversified: one product per kind first.",
+    "Search catalog products by free text (Slovenian). Returns ranked products with their current offer, per-term match report (matched/unmatched), dropped_terms and applied_filters. Understands '3,5 %' as an attribute, 'do 5 €' as a budget and 'cenejše od X' as a cheaper-than intent. Weak or unrelated matches are dropped: when nothing is relevant, results is empty and dropped_terms says which words found nothing — say so instead of suggesting unrelated items. limit 1-20, offset 0-200, max_price_cents 0-1000000 (0 = no budget), exclude_terms up to 10 words. Expired offers only with include_expired; in archive mode (no catalog valid today) results come from the latest expired catalogs with status=expired. Each result has match.variant_match (exact|partial|none) and match.missing_attributes: a result missing an asked attribute (zero, bio, 3,5 %, 1 l) is NOT that variant. 'najcenejši …' in the query orders by comparable price (per kg / l), cheapest first. diet is one filter or 'none'; exclude_terms is a comma-separated string. Broad queries (sadje, nekaj sladkega) are diversified: one product per kind first.",
   inputSchema,
   zod,
   run,

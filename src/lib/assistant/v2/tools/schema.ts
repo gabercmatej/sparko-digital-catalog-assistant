@@ -77,3 +77,21 @@ export function countUnions(schema: unknown): number {
 export function registryUnionCount(tools: readonly { inputSchema: unknown }[]): number {
   return tools.reduce((a, t) => a + countUnions(t.inputSchema), 0);
 }
+
+/**
+ * Rough, offline proxy for the size of the grammar the API compiles from strict tool schemas (all strict tools of a
+ * request share one size limit; over it the request fails with 400 "compiled grammar is too large"). Measured
+ * against the live API: each scalar / enum property costs about 1 unit (enum length barely matters), an array
+ * property about 3, a union about 2 more. Used by a regression test so catalog schemas do not grow unnoticed.
+ */
+export function grammarWeight(schema: unknown): number {
+  if (!schema || typeof schema !== "object") return 0;
+  const node = schema as Record<string, unknown>;
+  let w = 0;
+  if (Array.isArray(node.type) && node.type.length > 1) w += 2;
+  if (Array.isArray(node.anyOf)) w += 2 + node.anyOf.reduce((a: number, b) => a + grammarWeight(b), 0);
+  const isObject = node.type === "object" || (Array.isArray(node.type) && node.type.includes("object"));
+  if (isObject) for (const p of Object.values((node.properties ?? {}) as Record<string, unknown>)) w += 1 + grammarWeight(p);
+  if (node.items) w += 2 + grammarWeight(node.items);
+  return w;
+}

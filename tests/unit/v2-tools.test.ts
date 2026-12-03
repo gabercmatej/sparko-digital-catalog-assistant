@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ToolContext, ToolErr, ToolOk, ToolResult } from "@/lib/assistant/v2/contracts";
 import { CATALOG_TOOLS, createCatalogTools, getTool } from "@/lib/assistant/v2/tools";
-import { countUnions, registryUnionCount, s, STRICT_UNION_BUDGET, strictSchemaProblems } from "@/lib/assistant/v2/tools/schema";
+import { countUnions, grammarWeight, registryUnionCount, s, STRICT_UNION_BUDGET, strictSchemaProblems } from "@/lib/assistant/v2/tools/schema";
 import { getCatalogRepository, JsonCatalogRepository } from "@/lib/catalog/repository";
 import type { Catalog, Offer, Placement, Product } from "@/lib/types";
 
@@ -124,6 +124,15 @@ describe("V2 tools: schemas", () => {
     expect(registryUnionCount(CATALOG_TOOLS)).toBe(0);
   });
 
+  it("strict grammar: catalog schemas stay within the measured weight budget (API 400 'compiled grammar is too large')", () => {
+    // All strict tools of a request share one compiled-grammar size limit. Base b266e90 weighed 36 and left about one
+    // integer property of room next to a strict update_session (measured live); never grow past it.
+    const total = CATALOG_TOOLS.reduce((a, t) => a + grammarWeight(t.inputSchema), 0);
+    expect(total).toBeLessThanOrEqual(34);
+    expect(grammarWeight(s.object({ a: s.int("x"), b: s.enumOf(["x", "y"], "x") }))).toBe(2);
+    expect(grammarWeight(s.object({ a: s.array(s.string("x"), "x") }))).toBe(3);
+  });
+
   it("nullableEnum emits anyOf; type array + enum is flagged", () => {
     const ne = s.nullableEnum(["a", "b"], "x");
     expect(ne).toMatchObject({ anyOf: [{ type: "string", enum: ["a", "b"] }, { type: "null" }] });
@@ -191,15 +200,21 @@ describe("V2 tools: validity (fixture)", () => {
     expect(e.archive).toBeUndefined();
   });
 
-  it("archive mode: get_active_offers is empty with reason, latest archive and date facts", async () => {
-    const r = okRes(await call(tools, "get_active_offers", {}, ctx("2026-12-01")));
+  it("archive mode: get_active_offers lists the latest archived offers (expired) with reason, window and date facts", async () => {
+    const r = okRes(await call(tools, "get_active_offers", { limit: 30 }, ctx("2026-12-01")));
     expect(r.catalogMode).toBe("archive");
     // spar: "next" supersedes "a" (starts after a ended); interspar: "b".
     expect(r.archive).toEqual({ validFrom: "2026-11-01", validTo: "2026-11-17", catalogIds: ["b", "next"] });
-    expect(r.data).toMatchObject({ results: [], total: 0, reason: "no_current_catalog", next_catalog: null, scope: "current" });
+    expect(r.data).toMatchObject({ total: 3, reason: "no_current_catalog", next_catalog: null, scope: "latest_archive" });
+    expect(r.data.results.map((x: AnyData) => x.offer.offer_id).sort()).toEqual(["o-future", "o-restr", "o-x-b"]);
+    expect(r.data.results.every((x: AnyData) => x.offer.status === "expired")).toBe(true);
     expect(r.data.latest_archive).toEqual({ valid_from: "2026-11-01", valid_to: "2026-11-17", catalog_ids: ["b", "next"] });
     expect(r.facts).toContainEqual({ kind: "date", ref: "latest_archive", iso: "2026-11-17", label: "valid_to" });
-    expect(r.offerIds).toEqual([]);
+    // An explicit scope "current" keeps the empty answer: nothing is valid today.
+    const cur = okRes(await call(tools, "get_active_offers", { scope: "current" }, ctx("2026-12-01")));
+    expect(cur.data).toMatchObject({ results: [], total: 0, reason: "no_current_catalog", scope: "current" });
+    expect(cur.data.latest_archive).toEqual({ valid_from: "2026-11-01", valid_to: "2026-11-17", catalog_ids: ["b", "next"] });
+    expect(cur.offerIds).toEqual([]);
   });
 
   it("scope latest_archive lists the archived offers marked expired (any mode)", async () => {
@@ -207,7 +222,7 @@ describe("V2 tools: validity (fixture)", () => {
     const ids = r.data.results.map((x: AnyData) => x.offer.offer_id).sort();
     expect(ids).toEqual(["o-future", "o-restr", "o-x-b"]);
     expect(r.data.results.every((x: AnyData) => x.offer.status === "expired")).toBe(true);
-    expect(r.data.reason).toBeNull();
+    expect(r.data.reason).toBe("no_current_catalog");
     // current mode, latest archive requested: nothing expired yet -> no_archive
     const pre = okRes(await call(tools, "get_active_offers", { scope: "latest_archive" }, ctx("2026-10-20")));
     expect(pre.data).toMatchObject({ results: [], reason: "no_archive", latest_archive: null });
@@ -308,6 +323,19 @@ describe("V2 tools: real catalog (asOf 2026-10-30)", () => {
     expect(a.total).toBe(b.total);
     expect(a.applied_filters.max_price_cents).toBeNull();
     expect(a.applied_filters.banner).toBeNull();
+    // Strict form: one diet or "none", exclude_terms as a comma-separated string ("" = none); arrays stay accepted.
+    const d = okRes(await call(tools, "search_products", { query: "mleko", diet: "none", exclude_terms: "" }, c)).data;
+    expect(d.total).toBe(b.total);
+    expect(d.applied_filters.diet).toEqual([]);
+    const e1 = okRes(await call(tools, "search_products", { query: "mleko", exclude_terms: "čokoladno, kozje" }, c)).data;
+    const e2 = okRes(await call(tools, "search_products", { query: "mleko", exclude_terms: ["čokoladno", "kozje"] }, c)).data;
+    expect(e1.applied_filters.exclude_terms).toEqual(["čokoladno", "kozje"]);
+    expect(e1.total).toBe(e2.total);
+    const v1 = okRes(await call(tools, "search_products", { query: "mleko", diet: "lactose_free" }, c)).data;
+    const v2 = okRes(await call(tools, "search_products", { query: "mleko", diet: ["lactose_free"] }, c)).data;
+    expect(v1.applied_filters.diet.map((x: AnyData) => x.diet)).toEqual(["lactose_free"]);
+    expect(v1.total).toBe(v2.total);
+    expect(errRes(await call(tools, "search_products", { query: "mleko", exclude_terms: "a,b,c,d,e,f,g,h,i,j,k" }, c)).code).toBe("invalid_input");
     const o1 = okRes(await call(tools, "get_active_offers", { category: "", banner: "all" }, c)).data;
     const o2 = okRes(await call(tools, "get_active_offers", {}, c)).data;
     expect(o1.total).toBe(o2.total);
@@ -409,7 +437,9 @@ describe("V2 tools: real catalog (asOf 2026-10-30)", () => {
       validTo: "2026-11-10",
       catalogIds: ["despar-koper-1626", "interspar-1526", "mega-spar-0826", "spar-4426", "spar-online-4426"],
     });
-    expect(r.data).toMatchObject({ results: [], reason: "no_current_catalog" });
+    expect(r.data).toMatchObject({ reason: "no_current_catalog", scope: "latest_archive" });
+    expect(r.data.results.length).toBeGreaterThan(0);
+    expect(r.data.results.every((x: AnyData) => x.offer.status === "expired" && r.archive!.catalogIds.includes(x.offer.catalog_id))).toBe(true);
     const m = okRes(await call(tools, "search_products", { query: "mleko" }, ctx("2026-12-03")));
     expect(m.catalogMode).toBe("archive");
     expect(m.data.results.length).toBeGreaterThan(0);

@@ -13,7 +13,9 @@ const zod = z.strictObject({
   category: z.string().trim().max(60).nullish().transform((v) => (v ? v : null)),
   banner: bannerFilter,
   sort: z.enum(SORTS).nullish().transform((v) => v ?? "relevance"),
-  scope: z.enum(SCOPES).nullish().transform((v) => v ?? "current"),
+  // Not in the strict schema (grammar size): missing = auto, i.e. current offers, or in archive mode the latest
+  // archived offers. An explicit "current" keeps the empty no_current_catalog answer in archive mode.
+  scope: z.enum(SCOPES).nullish().transform((v) => v ?? "auto"),
   include_restricted: z.boolean().nullish().transform((v) => v ?? true),
   limit: z.int().min(1).max(30).nullish().transform((v) => v ?? 10),
   offset: z.int().min(0).max(500).nullish().transform((v) => v ?? 0),
@@ -25,10 +27,6 @@ const inputSchema = s.object({
   sort: s.enumOf(
     SORTS,
     "discount = highest discount % first ('najbolj znižano'); savings = largest saving in euros per pack first; price = lowest comparable (unit) price first; relevance = catalog order (usual).",
-  ),
-  scope: s.enumOf(
-    SCOPES,
-    "current = offers valid today (usual); latest_archive = offers of the most recent, already expired catalogs (status expired; use when the result says reason no_current_catalog and the user wants to see them).",
   ),
   include_restricted: s.bool("False drops offers restricted to some stores / channels. Normally true."),
   limit: s.int("1-30 (normally 10)."),
@@ -44,8 +42,9 @@ export type ActiveOffersData = {
   /** 1-based rank of each result in the sorted list = offset + index + 1. */
   results: (ProductDto & { rank: number; offer: OfferDto; savings_cents: number | null })[];
   /**
-   * Why results is empty although the catalog has offers: no_current_catalog = nothing is valid today (archive
-   * mode); no_archive = scope latest_archive but no catalog has expired yet. null otherwise.
+   * no_current_catalog = nothing is valid today (archive mode): results are the latest archived offers (status
+   * expired), or empty when scope "current" was asked explicitly; no_archive = scope latest_archive but no catalog
+   * has expired yet (results empty). null otherwise.
    */
   reason: "no_current_catalog" | "no_archive" | null;
   /** Window of the latest expired catalogs (archive mode, or scope latest_archive), else null. */
@@ -102,13 +101,14 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
   const mode = await resolveCatalogMode(repo, ctx.asOf);
   const next = (await upcomingHint(repo, ctx.asOf)).next_catalog;
   const filters = { category, banner: input.banner, includeRestricted: input.include_restricted };
-  const base = { category, sort: input.sort, scope: input.scope, offset: input.offset, next_catalog: next };
+  const scope: (typeof SCOPES)[number] = input.scope === "auto" ? (mode.archive ? "latest_archive" : "current") : input.scope;
+  const base = { category, sort: input.sort, scope, offset: input.offset, next_catalog: next };
   const window = (w: { validFrom: string; validTo: string; catalogIds: string[] } | null) =>
     w ? { valid_from: w.validFrom, valid_to: w.validTo, catalog_ids: [...w.catalogIds] } : null;
 
   let views: OfferView[];
   let latest: ActiveOffersData["latest_archive"] = null;
-  if (input.scope === "latest_archive") {
+  if (scope === "latest_archive") {
     latest = window(mode.archive ?? latestExpiredWindow(await repo.listPublications(), ctx.asOf));
     if (!latest) {
       const data: ActiveOffersData = { ...base, total: 0, results: [], reason: "no_archive", latest_archive: null };
@@ -145,7 +145,9 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     if (saving !== null) facts.push({ kind: "total", ref: `savings:${v.offer.id}`, cents: saving, label: "savings" });
     results.push({ ...productDto(v.product), rank: input.offset + i + 1, offer: dto, savings_cents: saving });
   }
-  const data: ActiveOffersData = { ...base, total: sorted.length, results, reason: null, latest_archive: latest };
+  const reason: ActiveOffersData["reason"] = mode.archive ? "no_current_catalog" : null;
+  if (mode.archive && next) facts.push({ kind: "date", ref: next.catalog_id, iso: next.valid_from, label: "valid_from" }, { kind: "date", ref: next.catalog_id, iso: next.valid_to, label: "valid_to" });
+  const data: ActiveOffersData = { ...base, total: sorted.length, results, reason, latest_archive: latest };
   return ok(
     ctx,
     page.map((v) => v.catalog.id),
@@ -159,7 +161,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
 export const activeOffersSpec = {
   name: "get_active_offers" as const,
   description:
-    "List offers valid on the current date, optionally by category and store format, deduplicated by product identity, ranked (rank 1 = first). sort: discount ('najbolj znižano') | savings | price | relevance. limit 1-30, offset 0-500. When no catalog is valid today the list is empty with reason no_current_catalog, latest_archive (the most recent expired catalogs) and next_catalog; scope latest_archive lists those expired offers (status expired — never present them as current). Unknown category → invalid_input with the category list; before the first catalog → unavailable with the next catalog.",
+    "List offers valid on the current date, optionally by category and store format, deduplicated by product identity, ranked (rank 1 = first). sort: discount ('najbolj znižano') | savings | price | relevance. limit 1-30, offset 0-500. When no catalog is valid today (reason no_current_catalog) the list holds the offers of the most recent, already expired catalogs (status expired, window in latest_archive; say they are from the last catalog and no longer valid — never present them as current) plus next_catalog when known. Unknown category → invalid_input with the category list; before the first catalog → unavailable with the next catalog.",
   inputSchema,
   zod,
   run,
