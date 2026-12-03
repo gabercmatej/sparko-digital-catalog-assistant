@@ -7,7 +7,7 @@ import { getOffer, getProduct, getRecipe } from "@/lib/catalog";
 import { foldWords, nameTokens, wordMatches } from "./blocks";
 import type { TurnLedger } from "./ledger";
 
-export type ClaimKind = "money" | "percent" | "date" | "quantity" | "count" | "page" | "catalog";
+export type ClaimKind = "money" | "percent" | "date" | "quantity" | "count" | "page" | "catalog" | "currentness";
 /** `index` = position of the claim in the sentence (used to bind a price to the product named next to it). */
 export type Claim = { kind: ClaimKind; raw: string; value: number | string; unit?: string; index?: number };
 export type Violation = Claim & { reason: string };
@@ -130,7 +130,33 @@ export function validateSentence(sentence: string, ledger: TurnLedger): Violatio
         break;
     }
   }
+  if (ledger.catalogMode === "archive") {
+    const w = archiveCurrentness(sentence);
+    if (w) out.push({ kind: "currentness", raw: w, value: w, reason: "arhivska ponudba ne velja več – ne piši, da je trenutna / v akciji zdaj" });
+  }
   return out;
+}
+
+// ---------------------------------------------------------------- archive mode
+
+/** Words that place a claim in the present ("trenutno", "ta teden", "danes", "zdaj", "aktualno"). */
+const CURRENT_RE = /(?<![\p{L}\d])(trenutn\p{L}*|ta\s+teden|ta\s+vikend|danes|dana[sš]nj\p{L}*|zdaj|sedaj|aktualn\p{L}*|ta\s+hip)(?![\p{L}\d])/iu;
+/** Words that make it an offer / price claim. */
+const OFFER_RE = /(?<![\p{L}\d])(akcij\p{L}*|ponudb\p{L}*|ponuja\p{L}*|popust\p{L}*|zni[zž]an\p{L}*|prodaj\p{L}*|stane|stanej\p{L}*|stal\p{L}*|cen[aeiou]?|cenej\p{L}*|velja\p{L}*|na\s+voljo|kupi\p{L}*|dobi[sš]\p{L}*)(?![\p{L}\d])|€|%/iu;
+/** A negation makes it the honest archive statement ("trenutno ni veljavnega kataloga", "cene niso več aktualne"). */
+const NEGATION_RE = /(?<![\p{L}\d])(ni|niso|nima|nimajo|ne\s+velja\p{L}*|nobe\p{L}*|ne\s+obstaja\p{L}*)(?![\p{L}\d])/iu;
+
+/**
+ * Archive mode: every price comes from an expired catalog, so a sentence that presents an offer / price as current
+ * ("trenutno je v akciji", "ta teden stane 1,99 €", "danes dobiš …") is false. Returns the offending word, else null.
+ * A negated sentence is the honest statement and passes.
+ */
+export function archiveCurrentness(sentence: string): string | null {
+  const cur = CURRENT_RE.exec(sentence);
+  if (!cur) return null;
+  if (!OFFER_RE.test(sentence)) return null;
+  if (NEGATION_RE.test(sentence)) return null;
+  return cur[0];
 }
 
 // ---------------------------------------------------------------- price ↔ product binding

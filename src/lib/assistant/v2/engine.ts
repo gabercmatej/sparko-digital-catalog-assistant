@@ -10,9 +10,9 @@ import Anthropic from "@anthropic-ai/sdk";
 import { getCatalogRepository, type CatalogRepository, type PublicationMeta } from "@/lib/catalog/repository";
 import { formatPrice, getOffer, getProduct } from "@/lib/catalog";
 import type { MessageBlock } from "@/lib/types";
-import { ljubljanaDate } from "@/lib/promoCalendar";
+import { ljubljanaDate, offerWindow } from "@/lib/promoCalendar";
 import { DEFAULT_BUDGET, costUsd, resolveEffort, resolveModel, type V2Budget, type V2Effort } from "./config";
-import type { ChatEngine, EngineEvent, EngineTurnInput, EngineUsage, SessionState, SessionStore, ToolContext, ToolDefinition, ToolName, ToolResult } from "./contracts";
+import type { ArchiveWindow, ChatEngine, EngineEvent, EngineTurnInput, EngineUsage, SessionState, SessionStore, ToolContext, ToolDefinition, ToolName, ToolResult } from "./contracts";
 import { autoProductsBlock, pricedMentions } from "./blocks";
 import { factProvenance } from "./validator";
 import { buildFallback, expiredText, longDate, nextCatalogText, type Composed, type FallbackReason, type Shown } from "./fallback";
@@ -105,14 +105,62 @@ export function consumedOffset(offset: number, order: string[], shownIds: string
 }
 
 /** Compact view of a tool result for the per-turn context (the model reads data, not ledger facts). */
-function summarize(p: Prefetch): PrefetchSummary {
+function summarize(p: Prefetch, archive: ArchiveWindow | null = null): PrefetchSummary {
   const r = p.result;
-  if (p.extra?.length) return { ...summarize({ ...p, extra: undefined }), also: p.extra.map((x) => summarize(x)) };
+  if (p.extra?.length) return { ...summarize({ ...p, extra: undefined }, archive), also: p.extra.map((x) => summarize(x, archive)) };
+  const mode = archive ? { catalog_mode: "archive" } : {};
   return {
     tool: p.tool,
     input: p.input,
-    result: r.ok ? { ok: true, ...(p.expiredOnly ? { only_expired_offers: true } : {}), data: r.data } : { ok: false, code: r.code, message: r.message, hint: r.hint ?? null },
+    result: r.ok ? { ok: true, ...mode, ...(p.expiredOnly ? { only_expired_offers: true } : {}), data: r.data } : { ok: false, ...mode, code: r.code, message: r.message, hint: r.hint ?? null },
   };
+}
+
+/**
+ * Archive mode: no listed catalog is valid on asOf. The archive is, per banner, its most recent expired catalog plus
+ * every catalog of that banner overlapping it (a weekly SPAR and the MEGA SPAR issue of the same weeks). Null when
+ * some catalog is valid (current mode) or nothing has expired yet.
+ */
+export function archiveWindowFor(publications: readonly PublicationMeta[], asOf: string): ArchiveWindow | null {
+  const live = publications.filter((p) => !p.historical && p.validFrom && p.validTo);
+  if (!live.length || live.some((p) => p.validFrom <= asOf && asOf <= p.validTo)) return null;
+  const expired = live.filter((p) => p.validTo < asOf);
+  if (!expired.length) return null;
+  const picked: PublicationMeta[] = [];
+  for (const banner of new Set(expired.map((p) => p.banner))) {
+    const own = expired.filter((p) => p.banner === banner);
+    const latest = own.reduce((a, b) => (b.validTo > a.validTo ? b : a));
+    for (const p of own) if (p.validTo >= latest.validFrom && p.validFrom <= latest.validTo) picked.push(p);
+  }
+  return {
+    validFrom: picked.map((p) => p.validFrom).sort()[0],
+    validTo: picked.map((p) => p.validTo).sort().reverse()[0],
+    catalogIds: picked.map((p) => p.id),
+  };
+}
+
+/** "2026-10-28" → "28. 10. 2026". */
+function numericDate(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  return m ? `${Number(m[3])}. ${Number(m[2])}. ${m[1]}` : iso;
+}
+
+/**
+ * The one archive notice of an answer that quotes archived prices or shows archived cards. The dates are those of the
+ * offers the answer used (falling back to the archive window), so "veljal od … do …" is true for what was shown.
+ */
+export function archiveNoticeText(archive: ArchiveWindow, offerIds: readonly string[] = []): string {
+  let from = "";
+  let to = "";
+  for (const id of offerIds) {
+    const o = getOffer(id);
+    const w = o ? offerWindow(o) : null;
+    if (!w) continue;
+    if (!from || w.from < from) from = w.from;
+    if (!to || w.to > to) to = w.to;
+  }
+  if (!from || !to) ({ validFrom: from, validTo: to } = archive);
+  return `Trenutno ni veljavnega kataloga. Cene so iz arhivskega kataloga, ki je veljal od ${numericDate(from)} do ${numericDate(to)} in niso več aktualne.`;
 }
 
 async function runTool(tool: ToolDefinition | undefined, raw: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult<unknown> | null> {
@@ -238,7 +286,13 @@ function composeBasket(data: BasketData, misses: string[]): Composed {
 type OfferRow = { offer_id: string; status: string; price_cents: number; valid_from: string; valid_to: string };
 
 /** get_product_details answer: validity (current, upcoming or expired) for the product in focus; never an expired card. */
-function composeDetails(data: { product_id: string; name: string; offers: OfferRow[] }, focusOfferId: string, validity: boolean, next: { title: string; validFrom: string; validTo: string } | null): Composed {
+export function composeDetails(
+  data: { product_id: string; name: string; offers: OfferRow[] },
+  focusOfferId: string,
+  validity: boolean,
+  next: { title: string; validFrom: string; validTo: string } | null,
+  archive: ArchiveWindow | null = null,
+): Composed {
   const ref = { productId: data.product_id, offerId: focusOfferId };
   const current = data.offers.find((o) => o.status === "current" && o.offer_id === focusOfferId) ?? data.offers.find((o) => o.status === "current");
   if (current) {
@@ -250,6 +304,13 @@ function composeDetails(data: { product_id: string; name: string; offers: OfferR
   const upcoming = data.offers.filter((o) => o.status === "upcoming").sort((a, b) => a.valid_from.localeCompare(b.valid_from))[0];
   if (upcoming) return { text: `Ponudba za ${data.name} še ne velja – velja od ${longDate(upcoming.valid_from)} do ${longDate(upcoming.valid_to)}.`, blocks: [], shown: [ref] };
   const expired = data.offers.find((o) => o.offer_id === focusOfferId) ?? [...data.offers].sort((a, b) => b.valid_to.localeCompare(a.valid_to))[0];
+  if (expired && archive && expired.valid_to >= archive.validFrom) {
+    // Archive mode: the archived offer IS the answer (card allowed), always in the past tense.
+    const text = validity
+      ? `Ponudba za ${data.name} je veljala do ${longDate(expired.valid_to)}.`
+      : `${data.name} je bil v akciji po ${formatPrice(expired.price_cents)}; ponudba je veljala do ${longDate(expired.valid_to)}.`;
+    return { text, blocks: [{ type: "products", offerIds: [expired.offer_id], layout: "card" }], shown: [{ productId: data.product_id, offerId: expired.offer_id }] };
+  }
   if (expired) return { text: expiredText(data.name, expired.valid_to, next), blocks: [], shown: [ref] };
   return { text: `Za ${data.name} trenutno ni veljavne ponudbe. ${nextCatalogText(next)}`.trim(), blocks: [], shown: [ref] };
 }
@@ -396,7 +457,7 @@ export function remapToToday(state: SessionState, asOf: string): SessionState {
 /** The deterministic lookup of the turn (also the basis of the degraded answer). */
 type NextCatalog = { title: string; validFrom: string; validTo: string } | null;
 
-async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: ToolDefinition[], ctx: ToolContext, next: NextCatalog = null): Promise<Prefetch | null> {
+async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: ToolDefinition[], ctx: ToolContext, next: NextCatalog = null, archive: ArchiveWindow | null = null): Promise<Prefetch | null> {
   const byName = (n: string) => tools.find((t) => t.name === n);
   const c = state.constraints;
   const filters = {
@@ -408,10 +469,11 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
   };
   const search = async (query: string, offset: number, limit = PAGE_SIZE, maxPriceCents?: number): Promise<Prefetch | null> => {
     const cap = maxPriceCents && maxPriceCents > 0 ? (filters.max_price_cents > 0 ? Math.min(filters.max_price_cents, maxPriceCents) : maxPriceCents) : filters.max_price_cents;
-    const input: Record<string, unknown> = { query, ...filters, max_price_cents: cap, include_expired: false, limit, offset };
+    // Archive mode: nothing is current, so the archived offers ARE the answer (not an "expired only" fallback).
+    const input: Record<string, unknown> = { query, ...filters, max_price_cents: cap, include_expired: !!archive, limit, offset };
     const result = await runTool(byName("search_products"), input, ctx);
     if (!result) return null;
-    if (!result.ok && result.code === "unavailable") {
+    if (!archive && !result.ok && result.code === "unavailable") {
       const retry = { ...input, include_expired: true };
       const expired = await runTool(byName("search_products"), retry, ctx);
       // Keep the "nothing active" error (with next_catalog) for the model, but show expired items in a fallback.
@@ -655,7 +717,7 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
     // Validity / price of the product in focus: composed from its offers; never an expired card.
     if (result.ok && !fu.action) {
       const d = result.data as { product_id: string; name: string; offers?: OfferRow[] };
-      if (d?.product_id && Array.isArray(d.offers)) out.composed = composeDetails({ product_id: d.product_id, name: d.name, offers: d.offers }, fu.focus.offerId, VALIDITY.test(folded), next);
+      if (d?.product_id && Array.isArray(d.offers)) out.composed = composeDetails({ product_id: d.product_id, name: d.name, offers: d.offers }, fu.focus.offerId, VALIDITY.test(folded), next, archive);
     }
     return out;
   }
@@ -667,7 +729,7 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
   // constraints; any new product word ("vino do 5 €") is a new search (the tool parses the budget from the text).
   const query = fu.noNewQuery && state.referents.lastQuery ? state.referents.lastQuery : text.trim().slice(0, 200);
   const p = await search(query, 0);
-  if (!p || !p.result.ok || p.expiredOnly) return p;
+  if (!p || !p.result.ok || p.expiredOnly || archive) return p;
   // Current hits that do not name everything asked for ("sveže mleko SPAR 3,5" outside its week → other milks), while
   // an expired offer does: the honest answer is that this offer has expired, not a list of something else.
   const words = contentWords(query);
@@ -743,7 +805,10 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
 
   return {
     id: "v2",
-    async *run(input: EngineTurnInput): AsyncGenerator<EngineEvent> {
+    run: (input: EngineTurnInput) => withArchiveNotice(turn(input)),
+  };
+
+  async function* turn(input: EngineTurnInput): AsyncGenerator<EngineEvent> {
       const startedAt = clock();
       const nowDate = input.now ?? new Date(clock());
       const asOf = ljubljanaDate(nowDate);
@@ -805,8 +870,9 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
         Promise.resolve(repo.nextUpcomingPublication(asOf)).catch(() => null),
       ]);
       const preStarted = clock();
+      const archive = archiveWindowFor(publications, asOf);
       const next: NextCatalog = nextCatalog ? { title: nextCatalog.title, validFrom: nextCatalog.validFrom, validTo: nextCatalog.validTo } : null;
-      const pre = refusal ? null : await withDeadline(prefetch(input.text, fu, working, preTools, toolCtx, next), budget.prefetchMs);
+      const pre = refusal ? null : await withDeadline(prefetch(input.text, fu, working, preTools, toolCtx, next, archive), budget.prefetchMs);
       preClosed = true;
       const preCallsDone = preCalls;
       // The prefetch is a real tool call: report it like the model's own (evals: tool correctness; UI: activity).
@@ -816,6 +882,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       // Earlier user turns are never read: a number the user typed then is not a fact (what they set lives in state).
       const ledger = new TurnLedger(asOf);
       ledgerRef = ledger;
+      if (archive) ledger.setArchive(archive);
       ledger.addUserText(input.text);
       ledger.addState(working);
       if (pre?.result.ok) ledger.addResult(pre.result);
@@ -860,6 +927,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
         expiredOnly: pre?.expiredOnly ?? false,
         nextCatalog: next,
         composed: pre?.composed ?? null,
+        archive: !!ledger.archive,
         followUp: {
           unresolvedReferent: fu.unresolvedReferent,
           action:
@@ -896,8 +964,9 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
           nextCatalog,
           state: working,
           hints: fu.hints,
-          prefetch: pre ? summarize(pre) : null,
+          prefetch: pre ? summarize(pre, ledger.archive) : null,
           spPlus: input.spPlus,
+          archive: ledger.archive,
         });
         const gen = runOrchestrator({
           client,
@@ -1019,7 +1088,41 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       log(
         `[chat-v2] turn=${input.turnId} mode=${mode}${fallbackReason ? `/${fallbackReason}` : ""} model=${model} in=${usage.inputTokens} out=${usage.outputTokens} cacheR=${usage.cacheReadTokens} cacheW=${usage.cacheWriteTokens} iter=${usage.iterations} tools=${usage.toolCalls} ms=${usage.ms} cost=$${cost.toFixed(5)}${put === "conflict" ? " state=conflict" : ""}${outcome?.trace.violations.length ? ` violations=${outcome.trace.violations.length} [${outcome.trace.violations.slice(0, 4).join(" | ")}]` : ""}`,
       );
-      yield { type: "done", mode, ...(notice ? { notice } : {}), contextProductIds, usage };
-    },
-  };
+      const archived = ledger.archive;
+      yield { type: "done", mode, ...(notice ? { notice } : {}), contextProductIds, usage, ...(archived ? { catalogMode: "archive" as const, archive: archived } : {}) };
+  }
+}
+
+/** A price in prose ("3,49 €", "€ 3,49", "-20 %"). */
+const PRICE_IN_TEXT = /\d\s*€|€\s*\d|\d\s*%/;
+
+/**
+ * Archive mode: an answer that quotes archived prices or shows product / recipe / offer cards ends with exactly one
+ * deterministic notice paragraph (before `done`). Answers without prices or cards (greetings, refusals, "ni v
+ * katalogu") get none.
+ */
+export async function* withArchiveNotice(events: AsyncIterable<EngineEvent>): AsyncGenerator<EngineEvent> {
+  let priced = false;
+  let text = "";
+  const offerIds: string[] = [];
+  for await (const ev of events) {
+    if (ev.type === "text_delta") {
+      text += ev.text;
+      if (PRICE_IN_TEXT.test(ev.text)) priced = true;
+    } else if (ev.type === "block") {
+      const b = ev.block;
+      if (b.type === "products") {
+        priced = true;
+        offerIds.push(...b.offerIds);
+      } else if (b.type === "recipe") priced = true;
+      else if (b.type === "discount_timeline") {
+        priced = true;
+        offerIds.push(...b.currentOfferIds);
+      }
+    } else if (ev.type === "done" && ev.catalogMode === "archive" && ev.archive && (priced || PRICE_IN_TEXT.test(text))) {
+      const notice = archiveNoticeText(ev.archive, offerIds);
+      if (!text.includes(notice)) yield { type: "text_delta", text: `${text && !/\n\s*$/.test(text) ? "\n\n" : ""}${notice}` };
+    }
+    yield ev;
+  }
 }

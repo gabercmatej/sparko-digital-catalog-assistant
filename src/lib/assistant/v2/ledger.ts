@@ -8,7 +8,7 @@
 import { formatDate, formatPrice, getOffer, getOffersForProduct, getProduct, productsWithIdentity } from "@/lib/catalog";
 import { packPrice, unitPrice } from "@/lib/pricing";
 import { offerWindow } from "@/lib/promoCalendar";
-import type { LedgerFact, SessionState } from "./contracts";
+import type { ArchiveWindow, CatalogMode, LedgerFact, SessionState } from "./contracts";
 
 export type QtyUnit = "g" | "ml" | "kos";
 
@@ -79,13 +79,16 @@ export class TurnLedger {
   /** Products that may not be shown as cards this turn (already shown / not cheaper than the reference). */
   private hiddenProducts = new Set<string>();
   private maxPackCents: number | null = null;
+  /** Archive mode: no catalog is valid on asOf; answers draw on these (expired) catalogs. null = current mode. */
+  private archiveWindow: ArchiveWindow | null = null;
 
   constructor(readonly asOf: string) {
     this.addFacts([{ kind: "date", ref: "asOf", iso: asOf, label: "as_of" }]);
   }
 
   /** Record one tool (or prefetch) result. */
-  addResult(r: { facts: LedgerFact[]; productIds: string[]; offerIds: string[] }): void {
+  addResult(r: { facts: LedgerFact[]; productIds: string[]; offerIds: string[]; catalogMode?: CatalogMode; archive?: ArchiveWindow }): void {
+    if (r.catalogMode === "archive" && r.archive) this.setArchive(r.archive);
     this.addFacts(r.facts);
     for (const offerId of r.offerIds) {
       const o = getOffer(offerId);
@@ -145,7 +148,8 @@ export class TurnLedger {
     const known = getOffer(offerId);
     if (!known || known.productId !== productId) return null;
     // An offer from an earlier turn may have expired since: its price is no longer a fact, today's offer's is.
-    const today = offerValidOn(offerId, this.asOf) ? { productId, offerId } : todayOffer(productId, this.asOf);
+    // In archive mode (no catalog valid today) an offer of the archived catalogs keeps its (archived) price.
+    const today = offerValidOn(offerId, this.asOf) || this.inArchive(offerId) ? { productId, offerId } : todayOffer(productId, this.asOf);
     if (!today) return null;
     ({ productId, offerId } = today);
     const o = getOffer(offerId);
@@ -174,8 +178,8 @@ export class TurnLedger {
   displayable(productId: string, offerId: string): boolean {
     if (this.hiddenProducts.has(productId)) return false;
     if (getOffer(offerId)?.productId !== productId) return false;
-    // Expired (or not yet started) offers never get a card.
-    if (!offerValidOn(offerId, this.asOf)) return false;
+    // Expired (or not yet started) offers never get a card, except archived ones in archive mode (with the notice).
+    if (!this.usable(offerId)) return false;
     if (this.maxPackCents === null) return true;
     // Unknown pack price = not provably cheaper.
     const cents = packCentsOf(offerId);
@@ -189,9 +193,50 @@ export class TurnLedger {
    */
   cheaperThanCeiling(productId: string): boolean {
     if (this.maxPackCents === null || this.hiddenProducts.has(productId)) return true;
-    const offers = (this.productOffers.get(productId) ?? []).filter((id) => offerValidOn(id, this.asOf));
+    const offers = (this.productOffers.get(productId) ?? []).filter((id) => this.usable(id));
     const cents = offers.map(packCentsOf).filter((c): c is number => c !== null);
     return cents.length > 0 && Math.min(...cents) < this.maxPackCents;
+  }
+
+  /**
+   * Enter archive mode (idempotent; windows merge: earliest start, latest end, union of catalogs). Called by the engine
+   * when no catalog is valid on asOf, and by addResult for a tool envelope that says catalogMode "archive".
+   */
+  setArchive(w: ArchiveWindow): void {
+    if (!w || typeof w.validFrom !== "string" || typeof w.validTo !== "string") return;
+    const ids = Array.isArray(w.catalogIds) ? w.catalogIds.filter((x) => typeof x === "string") : [];
+    const a = this.archiveWindow;
+    this.archiveWindow = a
+      ? {
+          validFrom: w.validFrom < a.validFrom ? w.validFrom : a.validFrom,
+          validTo: w.validTo > a.validTo ? w.validTo : a.validTo,
+          catalogIds: [...new Set([...a.catalogIds, ...ids])],
+        }
+      : { validFrom: w.validFrom, validTo: w.validTo, catalogIds: [...new Set(ids)] };
+    for (const d of [this.archiveWindow.validFrom, this.archiveWindow.validTo]) this.dates.add(d);
+  }
+
+  get catalogMode(): CatalogMode {
+    return this.archiveWindow ? "archive" : "current";
+  }
+
+  get archive(): ArchiveWindow | null {
+    return this.archiveWindow ? { ...this.archiveWindow, catalogIds: [...this.archiveWindow.catalogIds] } : null;
+  }
+
+  /** Archive mode only: is this an offer of the archived catalogs (already ended, not in the future)? */
+  inArchive(offerId: string): boolean {
+    const a = this.archiveWindow;
+    if (!a) return false;
+    const o = getOffer(offerId);
+    const w = o ? offerWindow(o) : null;
+    if (!o || !w || w.to >= this.asOf) return false;
+    return a.catalogIds.includes(o.catalogId) || (w.to >= a.validFrom && w.from <= a.validTo);
+  }
+
+  /** An offer whose price may be presented this turn: valid today, or (archive mode) from the archived catalogs. */
+  usable(offerId: string): boolean {
+    return offerValidOn(offerId, this.asOf) || this.inArchive(offerId);
   }
 
   /** The pack-price ceiling of a »cenejše« turn (null = none). */
