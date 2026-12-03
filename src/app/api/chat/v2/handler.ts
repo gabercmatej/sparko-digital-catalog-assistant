@@ -3,12 +3,13 @@
  * (a route file may only export Next's route fields).
  *
  * Gate order: mode (404 when CHAT_V2_MODE resolves to "off") → session (401) → per-account eligibility
- * (resolveChatEngine; 404 when the account is not eligible) → burst (429) → 32 KB body (413) → daily live quota
+ * (resolveChatEngine; 404 when the account is not eligible) → burst per account (429) → 32 KB body (413) → daily live quota
  * (per user + global; over quota: deterministic fallback, no model call) → SSE stream of browser events (an explicit
  * per-type field allowlist in browserEvents.ts: no `done.usage`, no `tool` events).
  * The eligibility check runs on every request from the server-side session only; no query, header or body field
  * can grant access. Errors never expose internals; logs contain categories and usage only.
  */
+import { createHash } from "node:crypto";
 import type { SpPlusSetting } from "@/lib/types";
 import { resolveChatEngine, type V2AccessAccount } from "@/lib/assistant/v2/access";
 import { isV2Enabled } from "@/lib/assistant/v2/config";
@@ -29,14 +30,23 @@ export type V2Deps = {
   rejectUnauthenticated: () => Promise<Response | null>;
   /** The signed-in account from the server-side session (default: getSession().account). */
   account: () => Promise<V2Account | null>;
-  burst: (ipHash: string) => { allowed: true } | { allowed: false; retryAfterSec: number };
+  /** Burst check for one key (F-7: the V2 key is per account, see burstKey). */
+  burst: (key: string) => { allowed: true } | { allowed: false; retryAfterSec: number };
   /** Daily live-turn caps for this account (default: checkV2Quota — per user + global, fail closed). */
   liveQuota: (userId: string) => Promise<{ allowed: boolean }>;
-  ipHash: (headers: Headers) => string;
   engine: (opts: Pick<V2EngineOptions, "client" | "offlineReason">) => ChatEngine;
 };
 
 export type V2Account = V2AccessAccount & { id: string };
+
+/**
+ * F-7: the V2 burst bucket is keyed on the signed-in account (auth has passed), not on the first x-forwarded-for value,
+ * so neither a rotated/forged header nor a shared NAT address moves a user to another bucket. The account id is hashed
+ * and namespaced ("v2a:"), so it never collides with the V1 per-IP buckets of the shared limiter.
+ */
+export function burstKey(accountId: string): string {
+  return "v2a:" + createHash("sha256").update(`sparko-v2-burst:${accountId}`).digest("hex").slice(0, 32);
+}
 
 const notFound = () => new Response("Not Found", { status: 404, headers: NO_STORE });
 
@@ -89,8 +99,7 @@ export async function handleV2(request: Request, deps: V2Deps): Promise<Response
   if (!account?.id) return json(401, "Za dostop se prijavite.", "unauthorized");
   if (resolveChatEngine(account, env) !== "v2") return notFound();
 
-  const ipHash = deps.ipHash(request.headers);
-  const burst = deps.burst(ipHash);
+  const burst = deps.burst(burstKey(account.id));
   if (!burst.allowed) {
     return json(429, "Prejel sem preveč vprašanj naenkrat. Počakaj nekaj sekund in poskusi znova.", "rate_limited", { "Retry-After": String(burst.retryAfterSec) });
   }
@@ -189,7 +198,6 @@ export async function defaultDeps(): Promise<V2Deps> {
     },
     burst: (h) => rl.burstLimiter.check(h),
     liveQuota: (userId) => quota.checkV2Quota(userId, { env: process.env }),
-    ipHash: (headers) => rl.hashIp(rl.clientIp(headers)),
     engine: (opts) => createV2Engine({ ...opts, sessionStore }),
   };
 }

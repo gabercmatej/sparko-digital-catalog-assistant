@@ -85,7 +85,6 @@ describe("handleV2 browser stream", () => {
     account: async () => ({ id: "acc-1", username: "Ana", role: "admin" }),
     burst: () => ({ allowed: true }),
     liveQuota: async () => ({ allowed: true }),
-    ipHash: () => "h",
     engine,
   });
   const request = (text: string) =>
