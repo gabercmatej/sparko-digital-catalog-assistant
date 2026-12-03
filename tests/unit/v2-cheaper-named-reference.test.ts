@@ -70,6 +70,23 @@ describe("named cheaper reference", () => {
     expect(validateSentence(`${getProduct(nivea[0])!.name} je izhodišče primerjave.`, l)).toEqual([]);
   });
 
+  it("keeps the ceiling when find_alternatives also hides the reference by id", async () => {
+    const r = await search("gel za prhanje");
+    if (!r.ok) return;
+    const ref = cheaperReference("nekaj cenejšega od nivea gela za prhanje")!;
+    const nivea = r.productIds.find((id) => matchesNamedReference(getProduct(id)?.name ?? "", ref))!;
+    const l = new TurnLedger(ASOF);
+    l.addResult(r);
+    l.setDisplayPolicy({ hideNamed: ref });
+    const before = l.ceilingCents();
+    l.setDisplayPolicy({ excludeProductIds: [nivea] });
+    expect(l.ceilingCents()).toBe(before);
+    for (const o of r.offerIds) {
+      const off = getOffer(o)!;
+      if (l.displayable(off.productId, o)) expect(off.priceCents).toBeLessThan(before!);
+    }
+  });
+
   it("without a policy nothing changes", async () => {
     const r = await search("gel za prhanje");
     if (!r.ok) return;

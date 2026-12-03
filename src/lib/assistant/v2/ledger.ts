@@ -219,7 +219,9 @@ export class TurnLedger {
    */
   private ceiling(): number | null {
     if (this.maxPackCents !== null || !this.namedReference) return this.maxPackCents;
-    const refs = [...this.productOffers.keys()].filter((id) => this.hidden(id) && !this.hiddenProducts.has(id));
+    // By name, not by "hidden": find_alternatives also hides its reference by id, and that is the same product.
+    const ref = this.namedReference;
+    const refs = [...this.productOffers.keys()].filter((id) => matchesNamedReference(getProduct(id)?.name ?? "", ref));
     if (refs.length !== 1) return null;
     const cents = (this.productOffers.get(refs[0]) ?? []).filter((id) => this.usable(id)).map(packCentsOf).filter((c): c is number => c !== null);
     return cents.length ? Math.min(...cents) : null;
