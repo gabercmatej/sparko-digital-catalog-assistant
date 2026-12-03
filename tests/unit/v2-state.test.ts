@@ -4,6 +4,7 @@ import type { EngineEvent, SessionState } from "@/lib/assistant/v2/contracts";
 import { createV2Engine } from "@/lib/assistant/v2/engine";
 import { InMemorySessionStore } from "@/lib/assistant/v2/sessionStore";
 import {
+  applyFollowUp,
   contentWords,
   emptyState,
   interpretFollowUp,
@@ -127,6 +128,53 @@ describe("interpretFollowUp", () => {
     expect(fu.unresolvedReferent).toBe(true);
     expect(fu.focus).toBeUndefined();
     expect(interpretFollowUp("dodaj tistega drugega", shownState()).unresolvedReferent).toBe(false);
+  });
+});
+
+describe("topic scope of constraints and focus", () => {
+  // "vino do 5 €", then wines were shown and one is in focus.
+  function wineTopic(): SessionState {
+    const s = rememberQuery(recordShown(emptyState(), [{ productId: WINE, offerId: WINE_OFFER }], 1), "vino", 0);
+    return { ...s, constraints: { budgetCents: 500, preferLargerPack: true, excludeProductIds: ["x"], diet: ["vegan"], excludeTerms: ["arasidov"], banner: "spar" } };
+  }
+
+  it("a message about another product starts a new topic: the price cap, pack preference and focus go, diet/exclusions/banner stay", () => {
+    const fu = interpretFollowUp("Kaj pa kava?", wineTopic());
+    expect(fu.newTopic).toBe(true);
+    const next = applyFollowUp(wineTopic(), fu);
+    expect(next.constraints).toEqual({ diet: ["vegan"], excludeTerms: ["arasidov"], banner: "spar" });
+    expect(next.referents.focusProductId).toBeUndefined();
+    // The shown list stays: "tisti prvi" can still mean the wine.
+    expect(next.referents.shown.map((r) => r.productId)).toEqual([WINE]);
+  });
+
+  it("a new topic with its own budget keeps only the new budget", () => {
+    const next = applyFollowUp(wineTopic(), interpretFollowUp("pa kava do 8 €", wineTopic()));
+    expect(next.constraints.budgetCents).toBe(800);
+    expect(next.constraints.preferLargerPack).toBeUndefined();
+  });
+
+  it("the same topic, a refinement or a reference keeps everything", () => {
+    for (const text of ["rdeče vino?", "Refošk ali kaj drugega?", "do 7 €", "naj bo brez laktoze", "tisti prvi", "pokaži še druge", "Enako, ampak ceneje", "koliko stanejo 3 takšni?"]) {
+      const fu = interpretFollowUp(text, wineTopic());
+      expect(fu.newTopic, text).toBeFalsy();
+      const next = applyFollowUp(wineTopic(), fu);
+      expect(next.constraints.preferLargerPack, text).toBe(true);
+      expect(next.referents.focusProductId, text).toBe(WINE);
+    }
+  });
+
+  it("the first question of a conversation is not a topic change", () => {
+    expect(interpretFollowUp("Kaj je v akciji za vino?", emptyState()).newTopic).toBeFalsy();
+  });
+
+  it("'cheaper' naming another product does not anchor on the old focus", () => {
+    const fu = interpretFollowUp("kaj cenejšega od kave?", wineTopic());
+    expect(fu.cheaper).toBeUndefined();
+    expect(fu.focus).toBeUndefined();
+    expect(fu.newTopic).toBe(true);
+    // Generic words are not product words: the focus stays the anchor.
+    expect(interpretFollowUp("je kakšna cenejša možnost?", wineTopic()).cheaper?.anchor.productId).toBe(WINE);
   });
 });
 

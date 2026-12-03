@@ -164,6 +164,14 @@ describe("V2 round 4: expired offers get no card", () => {
     expect(t.text).toMatch(/velja do \d+\. \w+ 2026/);
     expect(t.offerIds).toEqual(["offer-sveze-mleko-spar-3-5-pet-1l-4426"]);
   });
+
+  it("validity of another product is a new topic, not a question about the shown one", async () => {
+    const say = chat(OCT30);
+    await say("sveže mleko SPAR");
+    const t = await say("do kdaj velja akcija za pivo?");
+    expect(t.offerIds).not.toContain("offer-sveze-mleko-spar-3-5-pet-1l-4426");
+    expect(t.text).not.toMatch(/mleko/i);
+  });
 });
 
 describe("V2 round 4: 'more' never repeats", () => {

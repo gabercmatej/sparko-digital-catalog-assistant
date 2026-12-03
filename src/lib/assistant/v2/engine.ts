@@ -886,10 +886,11 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       const stored = await store.get(input.userId, input.conversationId).catch(() => null);
       const expectedV = stored ? normalizeState(stored).v : null;
       const base = remapToToday(normalizeState(stored ?? emptyState()), asOf);
-      const fu =interpretFollowUp(input.text, base);
+      const fu = interpretFollowUp(input.text, base);
       const refusal = refusalFor(input.text);
       // "Do kdaj velja ta akcija?" → the product the conversation is about (named one, else the latest shown).
-      if (!refusal && !fu.focus && !fu.basket && !fu.more && VALIDITY.test(foldText(input.text)) && base.referents.shown.length) {
+      // "Do kdaj velja akcija za kavo?" while wines are shown is a new topic, not a question about the wine.
+      if (!refusal && !fu.focus && !fu.basket && !fu.more && !fu.newTopic && VALIDITY.test(foldText(input.text)) && base.referents.shown.length) {
         const words = contentWords(input.text).filter((w) => !VALIDITY_WORDS.test(w));
         const shownRefs = base.referents.shown;
         const named = words.length ? shownRefs.find((r) => words.some((q) => nameWords(getProduct(r.productId)?.name ?? "").some((n) => wordScore(q, n) > 0))) : undefined;

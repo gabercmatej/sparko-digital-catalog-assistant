@@ -95,7 +95,17 @@ export type FollowUp = {
   noNewQuery: boolean;
   /** The message points at an earlier product ("tisti prvi") that is not in the shown list. */
   unresolvedReferent: boolean;
+  /**
+   * The message is about other products than the conversation so far ("vino do 5 €" → "kaj pa kava?"): the
+   * topic's price cap, pack preference, excluded products and focus are dropped (diet, exclusions, banner stay).
+   */
+  newTopic?: boolean;
 };
+
+/** Constraints that belong to one topic; diet, excluded ingredients and the store describe the user and persist. */
+const TOPIC_CONSTRAINTS = ["budgetCents", "servings", "preferLargerPack", "excludeProductIds"] as const;
+/** Question words that do not name products ("do kdaj velja akcija?" is not a new topic). */
+const NOT_A_TOPIC = /^(kdaj|velj|akcij|ponudb|popust|trgovin|danes|jutri|teden|tedn|vikend|odprt|kje|zakaj|kako|lahko|imate|imas|imajo|ima|kaj)/;
 
 /** Lowercase + strip Slovenian diacritics (users often type "pokazi se druge"). */
 export function fold(text: string): string {
@@ -153,7 +163,7 @@ const FILLER = new Set(
     "enako enak enaka isto podobno podobnega druge drugih ostale ostalih naslednje naslednjo stran zadetke moznosti vecje manjse pakiranje " +
     "koliko stane stanejo stal stala stalo stali skupaj skupno skupni znese znesek placam taksen taksna taksno taksni taksne taksnih takih " +
     "teh tej bom bos bomo dodaj dodam kupi kupim vzemi vzamem rabim potrebujem ena eno dva dve tri stiri pet sest sedem osem devet deset " +
-    "kos kosa kosov komad komada kom"
+    "kos kosa kosov komad komada kom moznost izbira izbiro alternativa alternativo alternative kaksna kaksne kaksnega kaksni kaksnih"
   ).split(/\s+/),
 );
 
@@ -259,6 +269,14 @@ export function interpretFollowUp(text: string, state: SessionState): FollowUp {
   const f = fold(text);
   const out: FollowUp = { kinds: [], constraints: {}, hints: [], noNewQuery: contentWords(text).length === 0, unresolvedReferent: false };
   const shown = state.referents.shown;
+  // Product words that relate to nothing in the conversation (not the last query, not a shown product's name).
+  const topicWords = contentWords(text).filter((w) => !NOT_A_TOPIC.test(w));
+  const lastQuery = state.referents.lastQuery;
+  const offTopic =
+    topicWords.length > 0 &&
+    (!!lastQuery || shown.length > 0) &&
+    !(lastQuery && nameMatches(lastQuery, topicWords)) &&
+    !shown.some((r) => nameMatches(getProduct(r.productId)?.name ?? "", topicWords));
 
   // Ordinal referent ("tisti prvi", "drugega", "zadnji"); "še druge" / "druge izdelke" mean "others", not "second".
   if (shown.length) {
@@ -297,7 +315,8 @@ export function interpretFollowUp(text: string, state: SessionState): FollowUp {
     const words = contentWords(text);
     const named = words.length ? shown.find((r) => nameMatches(getProduct(r.productId)?.name ?? "", words)) : undefined;
     const focused = state.referents.focusProductId ? shown.find((r) => r.productId === state.referents.focusProductId) : undefined;
-    const anchor = out.focus ?? named ?? focused ?? (words.length === 0 || SAME.test(f) ? shown[0] : undefined);
+    // "Kaj cenejšega od kave?" while wines are shown: the anchor is the named product, not the old focus.
+    const anchor = out.focus ?? named ?? (offTopic ? undefined : (focused ?? (words.length === 0 || SAME.test(f) ? shown[0] : undefined)));
     if (anchor) {
       out.focus ??= anchor;
       const ceilingCents = currentPackCents(anchor.offerId);
@@ -307,6 +326,8 @@ export function interpretFollowUp(text: string, state: SessionState): FollowUp {
         `Uporabnik želi cenejšo alternativo izdelku ${name} (productId ${anchor.productId}${ceilingCents !== null ? `, cena ${formatPrice(ceilingCents)}` : ""}). ` +
           "Pokaži samo izdelke s ceno NIŽJO od te; če cenejšega ni, to iskreno povej. Ne govori o prihodnjih akcijah.",
       );
+    } else if (offTopic) {
+      out.hints.push("Uporabnik želi cenejšo možnost izdelka, ki ga imenuje v sporočilu (ne prej prikazanih); poišči ga s search_products in find_alternatives.");
     } else {
       out.hints.push("Uporabnik želi cenejšo možnost od prej prikazanih; uporabi find_alternatives ali search_products.");
     }
@@ -382,12 +403,19 @@ export function interpretFollowUp(text: string, state: SessionState): FollowUp {
     out.unresolvedReferent = true;
   }
 
+  if (offTopic && !out.focus && !out.more && !out.basket && !REFERENT.test(f)) out.newTopic = true;
   return out;
 }
 
 /** Apply the deterministic follow-up to the state (version unchanged; the engine bumps v on commit). */
 export function applyFollowUp(state: SessionState, fu: FollowUp): SessionState {
-  const next: SessionState = { ...state, constraints: { ...state.constraints, ...fu.constraints }, referents: { ...state.referents } };
+  const kept = { ...state.constraints };
+  const referents = { ...state.referents };
+  if (fu.newTopic) {
+    for (const k of TOPIC_CONSTRAINTS) delete kept[k];
+    delete referents.focusProductId;
+  }
+  const next: SessionState = { ...state, constraints: { ...kept, ...fu.constraints }, referents };
   if (fu.focus) next.referents.focusProductId = fu.focus.productId;
   if (fu.more) next.referents.lastOffset = fu.more.offset;
   return next;
