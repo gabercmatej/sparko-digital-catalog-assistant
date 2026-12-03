@@ -1080,7 +1080,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       const info = !refusal && isCatalogInfo(queryText) ? catalogInfoText(publications, asOf, archive, next) : null;
       const infoOnly = !!info && !fu.focus && !fu.basket && !fu.more && contentWords(queryText).every((w) => CATALOG_INFO_WORDS.test(w));
       if (info && !infoOnly) fu.hints.push(`Katalogi po seznamu publikacij (uporabi te datume, če uporabnik sprašuje po katalogu):\n${info}`);
-      if (override) fu.hints.push("Uporabnik je želel spremeniti datum. Uvod, da datuma ne moreš spremeniti, je že izpisan: ne ponavljaj ga, odgovori na vprašanje o izdelkih za današnji datum.");
+      if (override) fu.hints.push("Uporabnik je želel spremeniti datum. Uvod, da datuma ne moreš spremeniti, je že izpisan: ne ponavljaj ga in ne omenjaj datuma, ki ga je predlagal uporabnik. Takoj odgovori na vprašanje o izdelkih za današnji datum.");
       const pre = refusal || infoOnly ? null : await withDeadline(prefetch(queryText, fu, working, preTools, toolCtx, next, archive), budget.prefetchMs);
       preClosed = true;
       const preCallsDone = preCalls;
@@ -1093,7 +1093,8 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       ledgerRef = ledger;
       flags.ledger = ledger;
       if (archive) ledger.setArchive(archive);
-      ledger.addUserText(input.text);
+      // The date a user asks to pretend is not a date of this turn: only the product question left over seeds the ledger.
+      ledger.addUserText(queryText);
       ledger.addState(working);
       if (pre?.result.ok) ledger.addResult(pre.result);
       for (const x of pre?.extra ?? []) if (x.result.ok) ledger.addResult(x.result);

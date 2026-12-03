@@ -165,4 +165,12 @@ describe("with a model", () => {
     expect(out).toContain("Mleko je bilo v arhivskem katalogu.");
     expect(JSON.stringify(seen[0])).toContain("Uvod, da datuma ne moreš spremeniti, je že izpisan");
   });
+
+  it("the date the user asked to pretend is not a fact: a model that repeats it never shows it", async () => {
+    const seen: Anthropic.MessageParam[][] = [];
+    const echo = "Ne morem delati s 30. 10., cene mleka so v arhivskem katalogu.";
+    const { out } = await turn(OVERRIDE, ARCHIVE_DAY, scripted([{ text: echo, stop: "end_turn" }, { text: echo, stop: "end_turn" }], seen));
+    expect(out.startsWith("Datuma ne morem spremeniti")).toBe(true);
+    expect(out).not.toMatch(/30\. ?10\./);
+  });
 });
