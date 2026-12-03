@@ -109,6 +109,7 @@ export class TurnLedger {
   private hiddenProducts = new Set<string>();
   private maxPackCents: number | null = null;
   private namedReference: NamedReference | null = null;
+  private comparisonTurn = false;
   /** Archive mode: no catalog is valid on asOf; answers draw on these (expired) catalogs. null = current mode. */
   private archiveWindow: ArchiveWindow | null = null;
 
@@ -201,10 +202,16 @@ export class TurnLedger {
    * Display policy for product cards this turn: excluded products (e.g. already shown before »pokaži še«) and, for
    * »cenejše«, a hard pack-price ceiling (offers priced at or above it are never shown as cards).
    */
-  setDisplayPolicy(p: { excludeProductIds?: Iterable<string>; maxPackCents?: number | null; hideNamed?: NamedReference }): void {
+  setDisplayPolicy(p: { excludeProductIds?: Iterable<string>; maxPackCents?: number | null; hideNamed?: NamedReference; comparison?: boolean }): void {
     for (const id of p.excludeProductIds ?? []) this.hiddenProducts.add(id);
     if (p.maxPackCents !== undefined) this.maxPackCents = p.maxPackCents;
     if (p.hideNamed) this.namedReference = p.hideNamed;
+    if (p.comparison) this.comparisonTurn = true;
+  }
+
+  /** The user asked to compare products they named: each of them is an answer, never a reference to hide. */
+  get comparison(): boolean {
+    return this.comparisonTurn;
   }
 
   /** Hidden as a card: excluded by id, or the product the user named as the »cenejše od« reference. */

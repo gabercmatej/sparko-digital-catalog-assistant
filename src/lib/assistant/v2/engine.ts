@@ -534,17 +534,22 @@ function amountOf(productId: string): { amount: number; dim: string } | null {
   return null;
 }
 
-const COMPARE = /\bprimerj\w*|\b(kaj|kateri|katera|katero|kje)\s+je\s+(ceneje|cenejs\w*|ugodnejs\w*|boljs\w*|bolj\s+ugod\w*)|\s(vs\.?|proti)\s/;
-const COMPARE_STRIP = /\b(primerj\w*|prosim|mi|med|sabo|seboj|cene|ceno)\b|\b(kaj|kateri|katera|katero|kje)\s+je\s+(ceneje|cenejs\w*|ugodnejs\w*|boljs\w*|bolj\s+ugod\w*)\b|[?!.:;]/g;
+// "kateri je ceneje" and "kateri sir je ceneje" (one kind word between: it applies to every compared product).
+const WHICH_CHEAPER = /\b(kaj|kateri|katera|katero|kje)(?:\s+([a-z]+))?\s+je\s+(ceneje|cenejs\w*|ugodnejs\w*|boljs\w*|bolj\s+ugod\w*)\b/;
+const COMPARE = new RegExp(String.raw`\bprimerj\w*|${WHICH_CHEAPER.source}|\s(vs\.?|proti)\s`);
+const COMPARE_STRIP = new RegExp(String.raw`\b(primerj\w*|prosim|mi|med|sabo|seboj|cene|ceno)\b|${WHICH_CHEAPER.source}|\bna\s+(kg|kilogram\w*|l|liter\w*|enoto)\b|[?!.:;]`, "g");
 
 /** "primerjaj piščančji file in piščanec natur" → ["piscancji file", "piscanec natur"]; null when not a comparison. */
 export function compareParts(folded: string): string[] | null {
   if (!COMPARE.test(folded)) return null;
+  const kindWord = folded.match(WHICH_CHEAPER)?.[2];
+  const kind = kindWord && contentWords(kindWord).length ? kindWord : null;
   const rest = folded.replace(COMPARE_STRIP, " ");
   const parts = rest
     .split(/\s*,\s*|\s+(?:ali|in|vs\.?|proti|z|s)\s+/)
     .map((x) => x.replace(/\s+/g, " ").trim())
-    .filter((x) => contentWords(x).length > 0);
+    .filter((x) => contentWords(x).length > 0)
+    .map((x) => (kind && !x.split(" ").some((w) => w.startsWith(kind.slice(0, Math.max(3, kind.length - 2)))) ? `${kind} ${x}` : x));
   return parts.length >= 2 && parts.length <= 6 ? parts : null;
 }
 
@@ -1096,6 +1101,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       // The date a user asks to pretend is not a date of this turn: only the product question left over seeds the ledger.
       ledger.addUserText(queryText);
       ledger.addState(working);
+      if (compareParts(foldText(queryText))) ledger.setDisplayPolicy({ comparison: true });
       for (const x of pre ? [pre, ...(pre.extra ?? [])] : []) {
         if (!x.result.ok) continue;
         ledger.addResult(x.result);

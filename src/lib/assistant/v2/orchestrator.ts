@@ -114,7 +114,8 @@ export function basketLines(data: unknown): { productId: string; packs: number }
  * answer: it stays a known product (its price may be quoted to explain the comparison) but never becomes a card.
  */
 export function hideAlternativesReference(tool: string, result: ToolResult<unknown>, ledger: TurnLedger): void {
-  if (tool !== "find_alternatives" || !result.ok) return;
+  // In a comparison the reference is one of the products the user asked to compare: it is an answer.
+  if (tool !== "find_alternatives" || !result.ok || ledger.comparison) return;
   const ref = (result.data as { reference?: { product_id?: unknown } } | null)?.reference?.product_id;
   if (typeof ref === "string" && ref) ledger.setDisplayPolicy({ excludeProductIds: [ref] });
 }
