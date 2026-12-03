@@ -4,8 +4,8 @@
  * fetch is stubbed; no network, no model.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { archiveMarkerOf, readProbe, retryMessageV2, sendMessageV2 } from "@/components/chat/v2/chatV2";
-import { __resetForTests, getConversation, getState } from "@/lib/store/store";
+import { applyStoreActions, archiveMarkerOf, readProbe, retryMessageV2, sendMessageV2, turnProductIds } from "@/components/chat/v2/chatV2";
+import { __resetForTests, getConversation, getState, saveProduct } from "@/lib/store/store";
 import type { Message } from "@/lib/types";
 
 const sse = (...events: unknown[]) =>
@@ -157,5 +157,50 @@ describe("archive marker from done", () => {
     expect(archiveMarkerOf(base)).toBeNull();
     expect(archiveMarkerOf({ ...base, catalogMode: "ARCHIVE" } as Message)).toBeNull();
     expect(archiveMarkerOf({ ...base, catalogMode: "archive", archive: { validFrom: "<b>", validTo: 3 } } as unknown as Message)).toEqual({ catalogMode: "archive", archive: undefined });
+  });
+});
+
+describe("save / remove directives are gated to this turn (F-9)", () => {
+  const SHOWN = "sopek-nageljnov-4426"; // offer-sopek-nageljnov-4426 in the products block
+  const CONTEXT = "vino-refosk-vinakoper-4426"; // only in contextProductIds
+  const OTHER = "nagrobni-aranzma-4426"; // neither shown nor discussed this turn
+  const saved = () => getState().saved.map((i) => i.productId).sort();
+
+  it("turnProductIds = products of the displayed blocks + context ids", () => {
+    const ids = turnProductIds([{ type: "products", offerIds: ["offer-sopek-nageljnov-4426", "no-such-offer"] } as never], [CONTEXT, 7]);
+    expect([...ids].sort()).toEqual([CONTEXT, SHOWN].sort());
+  });
+
+  it("a streamed save for a product not shown or discussed this turn does not touch Moj katalog", async () => {
+    fetchMock.mockResolvedValueOnce(
+      sse(
+        { type: "text_delta", text: "Shranim." },
+        { type: "block", block: { type: "products", offerIds: ["offer-sopek-nageljnov-4426"] } },
+        { type: "action", action: { type: "save", productId: OTHER } },
+        { type: "action", action: { type: "save", productId: SHOWN } },
+        { type: "action", action: { type: "save", productId: CONTEXT } },
+        { type: "done", mode: "live", contextProductIds: [CONTEXT] },
+      ),
+    );
+    sendMessageV2("Shrani");
+    const cid = getState().activeConversationId!;
+    await settle(cid);
+    expect(saved()).toEqual([CONTEXT, SHOWN].sort());
+    expect(assistant(cid).text).toContain("ni bil dodan v Moj katalog");
+  });
+
+  it("remove applies only to a product that is actually saved", () => {
+    saveProduct(SHOWN, { toast: false });
+    const lines = applyStoreActions(
+      [
+        { type: "remove", productId: OTHER },
+        { type: "remove", productId: SHOWN },
+      ],
+      new Set(),
+    );
+    expect(saved()).toEqual([]);
+    expect(lines).toHaveLength(2);
+    // An unsaved id gives the existing "not removed" line and no store change.
+    expect(lines[0]).not.toBe(lines[1]);
   });
 });

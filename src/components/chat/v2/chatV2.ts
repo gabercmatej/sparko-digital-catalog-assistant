@@ -27,8 +27,40 @@ import {
   statusToFailure,
   type ChatFailure,
 } from "@/lib/chat/messages";
-import { appendMessage, createConversation, forkConversation, getConversation, getState, newId, removeProduct, saveProduct, updateMessage } from "@/lib/store/store";
+import { getOffer } from "@/lib/catalog";
+import { appendMessage, createConversation, forkConversation, getConversation, getState, isSaved, newId, removeProduct, saveProduct, updateMessage } from "@/lib/store/store";
 import type { ChatAction, Message, MessageBlock } from "@/lib/types";
+
+/**
+ * F-9: products this turn actually showed or discussed: the products of its displayed blocks plus its context ids.
+ * A save directive is applied only for one of these; anything else gets the existing "not added" line.
+ */
+export function turnProductIds(blocks: MessageBlock[], contextProductIds: unknown): Set<string> {
+  const ids = new Set<string>();
+  const addOffer = (offerId: unknown) => {
+    const pid = typeof offerId === "string" ? getOffer(offerId)?.productId : undefined;
+    if (pid) ids.add(pid);
+  };
+  for (const b of blocks) {
+    if (b.type === "products") b.offerIds.forEach(addOffer);
+    else if (b.type === "discount_timeline") b.currentOfferIds.forEach(addOffer);
+  }
+  if (Array.isArray(contextProductIds)) for (const x of contextProductIds) if (typeof x === "string") ids.add(x);
+  return ids;
+}
+
+/**
+ * Apply the save / remove directives of one finished turn (F-9). Save: only a product of this turn (turnProductIds).
+ * Remove: only a product that is actually saved. Returns the result lines appended to the answer (unchanged wording).
+ */
+export function applyStoreActions(acts: ChatAction[], turnIds: Set<string>): string[] {
+  const lines: string[] = [];
+  for (const a of acts) {
+    if (a.type === "save") lines.push(saveResultLine(a.productId, turnIds.has(a.productId) ? saveProduct(a.productId) : "unknown"));
+    else if (a.type === "remove") lines.push(removeResultLine(a.productId, isSaved(a.productId) && removeProduct(a.productId)));
+  }
+  return lines;
+}
 
 /** No event for this long → the turn is treated as timed out (the server's own budget is shorter). */
 const IDLE_TIMEOUT_MS = 30_000;
@@ -219,11 +251,7 @@ async function requestV1Into(conversationId: string, placeholderId: string, user
     }
     const blocks = sanitizeBlocks(json.message.blocks);
     const actions = sanitizeActions(json.actions);
-    const lines: string[] = [];
-    for (const a of actions) {
-      if (a.type === "save") lines.push(saveResultLine(a.productId, saveProduct(a.productId)));
-      else if (a.type === "remove") lines.push(removeResultLine(a.productId, removeProduct(a.productId)));
-    }
+    const lines = applyStoreActions(actions, turnProductIds(blocks, json.message.contextProductIds));
     updateMessage(conversationId, placeholderId, {
       status: "ok",
       text: [json.message.text.trim(), ...lines].filter(Boolean).join("\n\n"),
@@ -298,11 +326,7 @@ async function requestV2(conversationId: string, placeholderId: string, userMess
     } else if (e.type === "done") {
       finished = true;
       const acts = sanitizeActions(actions);
-      const lines: string[] = [];
-      for (const a of acts) {
-        if (a.type === "save") lines.push(saveResultLine(a.productId, saveProduct(a.productId)));
-        else if (a.type === "remove") lines.push(removeResultLine(a.productId, removeProduct(a.productId)));
-      }
+      const lines = applyStoreActions(acts, turnProductIds(sanitizeBlocks(blocks), e.contextProductIds));
       const full = [answer.trim(), ...lines].filter(Boolean).join("\n\n");
       updateMessage(conversationId, placeholderId, {
         status: "ok",
