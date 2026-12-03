@@ -13,7 +13,7 @@ import {
   err,
   matchesDiet,
   matchesExclusion,
-  noActiveOffersError,
+  noOffersAtAllError,
   offerDto,
   offerFacts,
   ok,
@@ -95,7 +95,11 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
   const parsed = parseQuery(input.query, { brands: lexicon(products) });
   const hits = rankProducts(products, parsed);
 
-  if (!input.include_expired && (await repo.activeOffers(ctx.asOf)).length === 0) return noActiveOffersError(ctx, repo);
+  // Before the first catalog nothing can be shown; in archive mode the latest expired catalogs answer (status expired).
+  if (!input.include_expired) {
+    const none = await noOffersAtAllError(ctx, repo);
+    if (none) return none;
+  }
   // Nothing relevant enough (see the ranker's relevance floor) is an honest, empty ok result: every term lands in
   // dropped_terms as no_match rather than padding the list with unrelated products.
 

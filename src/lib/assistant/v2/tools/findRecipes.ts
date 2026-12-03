@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { LedgerFact, ToolContext } from "@/lib/assistant/v2/contracts";
 import { recipes as catalogRecipes } from "@/lib/catalog";
-import type { CatalogRepository, OfferView } from "@/lib/catalog/repository";
+import { archiveCatalogIds, type CatalogRepository, type OfferView } from "@/lib/catalog/repository";
 import { basketTotals, linePrice } from "@/lib/pricing";
 import { fold } from "@/lib/search/normalize";
 import type { Recipe } from "@/lib/types";
@@ -102,7 +102,11 @@ async function currentView(repo: CatalogRepository, offerId: string, asOf: strin
   const offer = await repo.getOffer(offerId);
   if (!offer) return null;
   const views = await repo.getOffersForProduct(offer.productId, asOf);
-  return views.find((v) => v.offer.id === offerId && v.status === "current") ?? null;
+  const current = views.find((v) => v.offer.id === offerId && v.status === "current");
+  if (current) return current;
+  // Archive mode: an ingredient offer of the latest expired catalogs prices the recipe (marked status expired).
+  const archived = new Set(await archiveCatalogIds(repo, asOf));
+  return views.find((v) => v.offer.id === offerId && v.status === "expired" && archived.has(v.catalog.id)) ?? null;
 }
 
 async function priceRecipe(repo: CatalogRepository, r: Recipe, asOf: string): Promise<{ dto: Omit<RecipeDto, "within_budget">; views: OfferView[] } | null> {

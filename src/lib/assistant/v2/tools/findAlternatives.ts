@@ -1,10 +1,10 @@
 import { z } from "zod";
 import type { LedgerFact, ToolContext } from "@/lib/assistant/v2/contracts";
-import { dedupeByIdentity, type CatalogRepository, type OfferView } from "@/lib/catalog/repository";
+import { archiveOffers, dedupeByIdentity, recentFirst, resolveCatalogMode, type CatalogRepository, type OfferView } from "@/lib/catalog/repository";
 import { packPrice, unitPrice } from "@/lib/pricing";
 import { fold, stem, STOPWORDS, wordTokens } from "@/lib/search/normalize";
 import type { Product } from "@/lib/types";
-import { DIET_BASIS, defineTool, err, matchesDiet, noActiveOffersError, offerDto, offerFacts, ok, productDto, type OfferDto, type ProductDto } from "./common";
+import { DIET_BASIS, defineTool, err, matchesDiet, noOffersAtAllError, offerDto, offerFacts, ok, productDto, type OfferDto, type ProductDto } from "./common";
 import { s } from "./schema";
 import { BANNER_FILTER, bannerFilter } from "./searchProducts";
 
@@ -58,11 +58,13 @@ function priceOn(v: OfferView, per: "kg" | "l" | "pack"): number | null {
 async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogRepository) {
   const ref = await repo.getProduct(input.product_id);
   if (!ref) return err(ctx, "not_found", `Unknown product_id "${input.product_id}".`);
-  if ((await repo.activeOffers(ctx.asOf)).length === 0) return noActiveOffersError(ctx, repo);
+  const none = await noOffersAtAllError(ctx, repo);
+  if (none) return none;
+  const mode = await resolveCatalogMode(repo, ctx.asOf);
 
   // Reference offer: current if any, else the latest expired one (marked), so "cheaper than" still works after expiry.
   const refViews = (await repo.getOffersForProduct(ref.id, ctx.asOf)).filter((v) => v.status !== "upcoming");
-  const refView = refViews.find((v) => v.status === "current") ?? [...refViews].sort((a, b) => (a.window.to < b.window.to ? 1 : -1))[0] ?? null;
+  const refView = refViews.find((v) => v.status === "current") ?? [...refViews].sort(recentFirst)[0] ?? null;
   const refUnit = refView ? unitPrice(refView.offer, refView.product) : null;
   const basis: "kg" | "l" | "pack" = refUnit ? refUnit.per : "pack";
   const refPrice = refView ? priceOn(refView, basis) : null;
@@ -73,7 +75,9 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
   const refStems = nameStems(ref);
   const refCats = new Set(ref.categories);
   const refHasSpecific = ref.categories.some((c) => !BROAD_CATEGORIES.has(c));
-  const candidates = dedupeByIdentity(await repo.activeOffers(ctx.asOf, { banner: input.banner }))
+  // Archive mode: candidates come from the latest expired catalogs (status expired), never mixed with current ones.
+  const pool = mode.archive ? await archiveOffers(repo, ctx.asOf, { banner: input.banner }) : await repo.activeOffers(ctx.asOf, { banner: input.banner });
+  const candidates = dedupeByIdentity(pool)
     .filter((v) => v.product.identityKey !== ref.identityKey && v.product.categories.some((c) => refCats.has(c)))
     .filter((v) => input.mode !== "lactose_free" || matchesDiet(v.product, "lactose_free"));
 

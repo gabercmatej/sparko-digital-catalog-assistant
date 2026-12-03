@@ -183,12 +183,51 @@ describe("V2 tools: validity (fixture)", () => {
     expect(next).toContain("o-future");
   });
 
-  it("no active offers -> unavailable with next_catalog hint", async () => {
+  it("before the first catalog: unavailable with next_catalog hint, catalogMode current", async () => {
     const e = errRes(await call(tools, "get_active_offers", {}, ctx("2026-10-20")));
     expect(e.code).toBe("unavailable");
     expect((e.hint as AnyData).next_catalog.catalog_id).toBe("a");
-    const none = errRes(await call(tools, "get_active_offers", {}, ctx("2026-12-01")));
-    expect((none.hint as AnyData).next_catalog).toBeNull();
+    expect(e.catalogMode).toBe("current");
+    expect(e.archive).toBeUndefined();
+  });
+
+  it("archive mode: get_active_offers is empty with reason, latest archive and date facts", async () => {
+    const r = okRes(await call(tools, "get_active_offers", {}, ctx("2026-12-01")));
+    expect(r.catalogMode).toBe("archive");
+    // spar: "next" supersedes "a" (starts after a ended); interspar: "b".
+    expect(r.archive).toEqual({ validFrom: "2026-11-01", validTo: "2026-11-17", catalogIds: ["b", "next"] });
+    expect(r.data).toMatchObject({ results: [], total: 0, reason: "no_current_catalog", next_catalog: null, scope: "current" });
+    expect(r.data.latest_archive).toEqual({ valid_from: "2026-11-01", valid_to: "2026-11-17", catalog_ids: ["b", "next"] });
+    expect(r.facts).toContainEqual({ kind: "date", ref: "latest_archive", iso: "2026-11-17", label: "valid_to" });
+    expect(r.offerIds).toEqual([]);
+  });
+
+  it("scope latest_archive lists the archived offers marked expired (any mode)", async () => {
+    const r = okRes(await call(tools, "get_active_offers", { scope: "latest_archive", limit: 30 }, ctx("2026-12-01")));
+    const ids = r.data.results.map((x: AnyData) => x.offer.offer_id).sort();
+    expect(ids).toEqual(["o-future", "o-restr", "o-x-b"]);
+    expect(r.data.results.every((x: AnyData) => x.offer.status === "expired")).toBe(true);
+    expect(r.data.reason).toBeNull();
+    // current mode, latest archive requested: nothing expired yet -> no_archive
+    const pre = okRes(await call(tools, "get_active_offers", { scope: "latest_archive" }, ctx("2026-10-20")));
+    expect(pre.data).toMatchObject({ results: [], reason: "no_archive", latest_archive: null });
+    // current mode with an archive: "a" and "b" ended, "next" is current
+    const mid = okRes(await call(tools, "get_active_offers", { scope: "latest_archive", limit: 30 }, ctx("2026-11-12")));
+    expect(mid.catalogMode).toBe("current");
+    expect(mid.data.latest_archive.catalog_ids).toEqual(["a", "b"]);
+    expect(mid.data.results.every((x: AnyData) => x.offer.status === "expired")).toBe(true);
+  });
+
+  it("archive mode: search, details and alternatives answer from the archive, marked expired", async () => {
+    const s1 = okRes(await call(tools, "search_products", { query: "future" }, ctx("2026-12-01")));
+    expect(s1.catalogMode).toBe("archive");
+    expect(s1.data.results[0].offer).toMatchObject({ offer_id: "o-future", status: "expired", valid_to: "2026-11-17" });
+    const d = okRes(await call(tools, "get_product_details", { product_id: "future" }, ctx("2026-12-01")));
+    expect(d.data.offers.map((o: AnyData) => [o.offer_id, o.status])).toEqual([["o-future", "expired"]]);
+    // "a" is superseded by "next": its offers are not part of the archive answer.
+    const old = errRes(await call(tools, "get_product_details", { product_id: "page-rule" }, ctx("2026-12-01")));
+    expect(old.code).toBe("unavailable");
+    expect(old.catalogMode).toBe("archive");
   });
 
   it("restricted offers are flagged and droppable", async () => {
@@ -362,10 +401,37 @@ describe("V2 tools: real catalog (asOf 2026-10-30)", () => {
     expect(d.cheapest_by_pack).toMatchObject({ product_id: MILK, cents: 119 });
   });
 
-  it("asOf 2026-12-01: nothing active -> unavailable with hint", async () => {
-    const e = errRes(await call(tools, "get_active_offers", {}, ctx("2026-12-01")));
-    expect(e.code).toBe("unavailable");
-    expect(e.hint).toHaveProperty("next_catalog");
-    expect(errRes(await call(tools, "search_products", { query: "mleko" }, ctx("2026-12-01"))).code).toBe("unavailable");
+  it("asOf 2026-12-03 (after every catalog): archive mode over the latest edition per store format", async () => {
+    const r = okRes(await call(tools, "get_active_offers", {}, ctx("2026-12-03")));
+    expect(r.catalogMode).toBe("archive");
+    expect(r.archive).toEqual({
+      validFrom: "2026-10-21",
+      validTo: "2026-11-10",
+      catalogIds: ["despar-koper-1626", "interspar-1526", "mega-spar-0826", "spar-4426", "spar-online-4426"],
+    });
+    expect(r.data).toMatchObject({ results: [], reason: "no_current_catalog" });
+    const m = okRes(await call(tools, "search_products", { query: "mleko" }, ctx("2026-12-03")));
+    expect(m.catalogMode).toBe("archive");
+    expect(m.data.results.length).toBeGreaterThan(0);
+    expect(m.data.results.every((x: AnyData) => x.offer.status === "expired" && r.archive!.catalogIds.includes(x.offer.catalog_id))).toBe(true);
+    const a = okRes(await call(tools, "get_active_offers", { scope: "latest_archive", sort: "discount", limit: 30 }, ctx("2026-12-03")));
+    expect(a.data.total).toBeGreaterThan(100);
+    const pct = a.data.results.map((x: AnyData) => x.offer.discount_percent ?? -1);
+    expect(pct).toEqual([...pct].sort((x: number, y: number) => y - x));
+    expect(a.data.results.map((x: AnyData) => x.rank)).toEqual(a.data.results.map((_: AnyData, i: number) => i + 1));
+  });
+
+  it("asOf 2026-10-30: current mode, ranked discount list with savings facts", async () => {
+    const r = okRes(await call(tools, "get_active_offers", { sort: "discount", limit: 10 }, ctx("2026-10-30")));
+    expect(r.catalogMode).toBe("current");
+    expect(r.archive).toBeUndefined();
+    expect(r.data.reason).toBeNull();
+    const pct = r.data.results.map((x: AnyData) => x.offer.discount_percent ?? -1);
+    expect(pct).toEqual([...pct].sort((x: number, y: number) => y - x));
+    for (const x of r.data.results) {
+      if (x.savings_cents !== null) expect(r.facts).toContainEqual({ kind: "total", ref: `savings:${x.offer.offer_id}`, cents: x.savings_cents, label: "savings" });
+    }
+    const again = okRes(await call(tools, "get_active_offers", { sort: "discount", limit: 10 }, ctx("2026-10-30")));
+    expect(again.data.results.map((x: AnyData) => x.offer.offer_id)).toEqual(r.data.results.map((x: AnyData) => x.offer.offer_id));
   });
 });
