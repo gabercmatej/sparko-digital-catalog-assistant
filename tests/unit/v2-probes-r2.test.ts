@@ -233,7 +233,7 @@ async function runDiscount(): Promise<Outcome[]> {
   const arch = await call("get_active_offers", { category: null, banner: null, sort: "discount", include_restricted: true, limit: 10, offset: 0 }, "2026-12-03");
   const ar: Any[] = arch.ok ? (arch.data as Any).results : [];
   const marked = ar.length > 0 && ar.every((r) => r.offer.status === "expired" && r.archived === true);
-  out.push({ cls: "discount", id: "archive-marked", pass: marked && (arch.data as Any)?.reason === "no_current_catalog", detail: `n=${ar.length} reason=${(arch.data as Any)?.reason} archivedFlag=${ar.filter((r) => r.archived === true).length}` });
+  out.push({ cls: "discount", id: "archive-marked", pass: marked && (arch as Any).data?.reason === "no_current_catalog", detail: `n=${ar.length} reason=${(arch as Any).data?.reason} archivedFlag=${ar.filter((r) => r.archived === true).length}` });
 
   // Before the first catalog of a product family: search must show the next catalog's rows marked upcoming.
   const asOf = "2026-10-20";

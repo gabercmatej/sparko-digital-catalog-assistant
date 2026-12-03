@@ -10,7 +10,7 @@
  *  - brand detection against a lexicon of known brands; synonyms and category words are attached to terms.
  * Pure: no catalog access except the lexicon passed in.
  */
-import { CATEGORY_WORDS, OCCASIONS, PRODUCE_STEMS, STOPWORDS, SYNONYMS, VARIANT_STEMS, fold, stem, wordTokens } from "./normalize";
+import { CATEGORY_WORDS, IDIOMS, INTENT_CATEGORIES, OCCASIONS, PRODUCE_STEMS, STOPWORDS, SYNONYMS, VARIANT_STEMS, diminutiveBases, fold, stem, wordTokens } from "./normalize";
 
 export type QueryTerm =
   | {
@@ -19,6 +19,16 @@ export type QueryTerm =
       stem: string;
       alt: string[];
       category: string | null;
+      /**
+       * Broad intent word ("sladkega", "slano", "za otroke"): every category it stands for (category is the first).
+       * Literal name matches of such a word are capped below category membership.
+       */
+      categories?: string[];
+      /**
+       * Purpose modifier: the word follows "za" / "h" / "k" after a head word ("hrana za pse", "nekaj sladkega za h
+       * kavi"). It narrows the head but is not what the user buys, so it weighs less than the head.
+       */
+      modifier?: boolean;
       /** Variant word (zero, light, bio, brez laktoze …): products lacking it rank below products having it. */
       variant?: boolean;
       /** Known dictionary word (synonym / occasion / category key / brand word): never matched by typo tolerance. */
@@ -70,6 +80,7 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
   let intent: QueryIntent = { kind: "search" };
 
   let text = ` ${fold(raw).replace(/\s+/g, " ").trim()} `;
+  for (const [re, rep] of IDIOMS) text = text.replace(re, rep);
   const folded = text.trim();
   const cut = (re: RegExp, fn: (m: RegExpExecArray) => void) => {
     text = text.replace(re, (...args) => {
@@ -129,6 +140,10 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
 
   // 7. words. Words of the detected brand are never typo-matched ("persil" must not hit "perilo").
   const brandWords = new Set(brand ? brand.split(" ") : []);
+  // Purpose modifiers: a content word after "za" / "h" / "k", once a head word was seen ("hrana za pse"). Without a
+  // head ("kaj za žar", "nekaj za otroke") the word after "za" is the request itself.
+  let sawHead = false;
+  let afterFor = false;
   for (const w of wordTokens(text)) {
     if (/^\d+$/.test(w)) {
       uninterpreted.push(w);
@@ -136,23 +151,39 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
     }
     if (STOPWORDS.has(w)) {
       ignored.push(w);
+      if (w === "za" || w === "h" || w === "k") afterFor = sawHead;
       continue;
     }
     const s = stem(w);
-    const syn = SYNONYMS[w] ?? SYNONYMS[s] ?? [];
+    const bases = diminutiveBases(s);
+    const syn = SYNONYMS[w] ?? SYNONYMS[s] ?? bases.map((b) => SYNONYMS[b]).find(Boolean) ?? [];
     const occ = OCCASIONS[w] ?? OCCASIONS[s] ?? [];
-    const alt = [...new Set([...syn, ...occ].map(stem))].filter((a) => a !== s);
-    const category = CATEGORY_WORDS[s] ?? CATEGORY_WORDS[w] ?? null;
+    const synStems = syn.map(stem);
+    // Diminutive bases are candidates only when the word itself is not a known dictionary word.
+    const known = syn.length > 0 || occ.length > 0 || !!CATEGORY_WORDS[s] || !!CATEGORY_WORDS[w] || !!INTENT_CATEGORIES[s];
+    const dim = known ? [] : bases;
+    const alt = [...new Set([...synStems, ...occ.map(stem), ...dim])].filter((a) => a !== s);
+    const categories =
+      INTENT_CATEGORIES[s] ??
+      [s, w, ...synStems, ...dim].map((k) => INTENT_CATEGORIES[k] ?? (CATEGORY_WORDS[k] ? [CATEGORY_WORDS[k]] : null)).find(Boolean) ??
+      [];
+    const category = categories[0] ?? null;
     if (terms.some((t) => t.kind === "word" && t.stem === s)) continue;
     const variant = VARIANT_STEMS.has(s) || VARIANT_STEMS.has(w);
-    const requiredCategory = PRODUCE_STEMS[s] ?? null;
+    const requiredCategory = PRODUCE_STEMS[s] ?? synStems.map((k) => PRODUCE_STEMS[k]).find(Boolean) ?? null;
     const noFuzzy = syn.length > 0 || occ.length > 0 || category !== null || brandWords.has(w) || requiredCategory !== null;
+    const intentWord = categories.length > 1 || !!INTENT_CATEGORIES[s];
+    const modifier = afterFor;
+    afterFor = false;
+    sawHead = true;
     terms.push({
       kind: "word",
       text: w,
       stem: s,
       alt,
       category,
+      ...(intentWord ? { categories } : {}),
+      ...(modifier ? { modifier } : {}),
       ...(variant ? { variant } : {}),
       ...(noFuzzy ? { noFuzzy } : {}),
       ...(requiredCategory ? { requiredCategory } : {}),
