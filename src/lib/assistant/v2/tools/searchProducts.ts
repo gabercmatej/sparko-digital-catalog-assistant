@@ -25,6 +25,7 @@ import {
   type Diet,
   type OfferDto,
   type ProductDto,
+  type UpcomingHint,
 } from "./common";
 import { s } from "./schema";
 
@@ -67,6 +68,8 @@ const zod = z.strictObject({
     }),
   banner: bannerFilter,
   include_expired: z.boolean().nullish().transform((v) => v ?? false),
+  // Not in the strict schema (grammar size): opt-in for callers that render status=upcoming rows without a card.
+  include_upcoming: z.boolean().nullish().transform((v) => v ?? false),
   sort: z.enum(SEARCH_SORTS).nullish().transform((v) => v ?? "relevance"),
   limit: z.int().min(1).max(20).nullish().transform((v) => v ?? 8),
   offset: z.int().min(0).max(200).nullish().transform((v) => v ?? 0),
@@ -122,7 +125,20 @@ export type SearchData = {
    * cheapest first within a group; skipped = rows with no unit price (listed last). Say which basis you compare.
    */
   unit_sort?: { groups: { per: "kg" | "l" | "kos"; count: number }[]; skipped: number };
+  /**
+   * "only_upcoming" (input include_upcoming only): no matching product has an offer valid today, the rows are offers of a coming catalog
+   * (offer.status upcoming, from offer.valid_from; next_catalog = the earliest). Say when they start.
+   */
+  reason?: "only_upcoming";
+  next_catalog?: UpcomingHint["next_catalog"];
 };
+
+/** Earliest upcoming offer of a product (status upcoming), or null. */
+async function pickUpcoming(repo: CatalogRepository, productId: string, asOf: string): Promise<OfferView | null> {
+  const views = (await repo.getOffersForProduct(productId, asOf)).filter((v) => v.status === "upcoming");
+  views.sort((a, b) => (a.window.from < b.window.from ? -1 : a.window.from > b.window.from ? 1 : a.offer.id < b.offer.id ? -1 : 1));
+  return views[0] ?? null;
+}
 
 const lexiconCache = new WeakMap<readonly Product[], string[]>();
 function lexicon(products: readonly Product[]): string[] {
@@ -150,7 +166,6 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
   const budget = input.max_price_cents ?? parsed.budgetCents;
   const budgetSource = input.max_price_cents !== null ? "input" : parsed.budgetCents !== null ? "query" : null;
   const excluded = { by_budget: 0, by_diet: 0, by_exclusion: 0, by_banner: 0, no_current_offer: 0 };
-  const kept: { hit: SearchHit; view: OfferView }[] = [];
 
   // A variant word the user asked for ("zero", "light", "bio", "brez laktoze") is not optional: a product without it is
   // a different product (Coca-Cola Original is not Coca-Cola Zero). Such hits are dropped, and when nothing is left
@@ -158,9 +173,12 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
   const variantTerms = parsed.terms.filter((t) => t.kind === "word" && t.variant).map((t) => t.text);
   const variantMissed = (hit: SearchHit) => variantTerms.some((v) => hit.unmatched.includes(v));
 
+  const collect = async (pick: (productId: string) => Promise<OfferView | null>) => {
+  const kept: { hit: SearchHit; view: OfferView }[] = [];
+  for (const k of Object.keys(excluded) as (keyof typeof excluded)[]) excluded[k] = 0;
   for (const hit of hits) {
     if (variantMissed(hit)) continue;
-    const view = await pickOffer(repo, hit.product.id, ctx.asOf, input.include_expired);
+    const view = await pick(hit.product.id);
     if (!view) {
       excluded.no_current_offer++;
       continue;
@@ -185,6 +203,21 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
       }
     }
     kept.push({ hit, view });
+  }
+  return kept;
+  };
+  let kept = await collect((id) => pickOffer(repo, id, ctx.asOf, input.include_expired));
+
+  // Nothing matching is on offer today, but the next catalog has it: show those rows, marked status=upcoming (with
+  // their valid_from), never as current. Only when no current row matched at all.
+  let onlyUpcoming = false;
+  if (input.include_upcoming && kept.length === 0 && excluded.no_current_offer > 0) {
+    const current = { ...excluded };
+    const up = await collect((id) => pickUpcoming(repo, id, ctx.asOf));
+    if (up.length > 0) {
+      kept = up;
+      onlyUpcoming = true;
+    } else Object.assign(excluded, current);
   }
 
   if (hits.length > 0 && kept.length === 0 && excluded.no_current_offer === hits.length) {
@@ -259,6 +292,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     },
     excluded,
     ...(unitSort ? { unit_sort: unitSort } : {}),
+    ...(onlyUpcoming ? { reason: "only_upcoming" as const, next_catalog: (await upcomingHint(repo, ctx.asOf)).next_catalog } : {}),
   };
   return ok(
     ctx,
