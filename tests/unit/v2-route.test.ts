@@ -5,6 +5,8 @@ import { parseSse } from "@/lib/assistant/v2/stream";
 import { handleV2, MAX_BODY_BYTES, parseBody, probeV2, type V2Deps } from "@/app/api/chat/v2/handler";
 
 const ON = { CHAT_V2_ENABLED: "1", NODE_ENV: "development" };
+const REVIEWER = { id: "acc-1", username: "Ana", role: "reviewer" as const };
+const ADMIN = { id: "acc-admin", username: "sparko", role: "admin" as const };
 
 type EngineCall = { opts: Pick<V2EngineOptions, "client" | "offlineReason">; inputs: EngineTurnInput[] };
 
@@ -34,7 +36,7 @@ function deps(over: Partial<V2Deps> = {}, events = EVENTS, throwAfter?: number):
   const d: V2Deps = {
     env: ON,
     rejectUnauthenticated: async () => null,
-    userId: async () => "acc-1",
+    account: async () => REVIEWER,
     burst: () => ({ allowed: true }),
     liveQuota: async () => ({ allowed: true }),
     ipHash: () => "iphash",
@@ -103,7 +105,7 @@ describe("handleV2 gates", () => {
   });
 
   it("401s when there is no account behind the session", async () => {
-    const { deps: d } = deps({ userId: async () => null });
+    const { deps: d } = deps({ account: async () => null });
     expect((await handleV2(req(), d)).status).toBe(401);
   });
 
@@ -170,11 +172,66 @@ describe("parseBody", () => {
 });
 
 describe("probeV2", () => {
-  it("is 404 when off, the auth response when signed out, otherwise enabled", async () => {
-    expect((await probeV2({ env: {}, rejectUnauthenticated: async () => null })).status).toBe(404);
-    expect((await probeV2({ env: ON, rejectUnauthenticated: async () => new Response(null, { status: 401 }) })).status).toBe(401);
-    const ok = await probeV2({ env: ON, rejectUnauthenticated: async () => null });
+  const signedIn = { rejectUnauthenticated: async () => null, account: async () => REVIEWER };
+  it("is 404 when off, the auth response when signed out, otherwise the engine for this account", async () => {
+    expect((await probeV2({ env: {}, ...signedIn })).status).toBe(404);
+    expect((await probeV2({ env: ON, ...signedIn, rejectUnauthenticated: async () => new Response(null, { status: 401 }) })).status).toBe(401);
+    expect((await probeV2({ env: ON, ...signedIn, account: async () => null })).status).toBe(401);
+    const ok = await probeV2({ env: ON, ...signedIn });
     expect(ok.status).toBe(200);
-    expect(await ok.json()).toEqual({ enabled: true });
+    expect(ok.headers.get("cache-control")).toBe("no-store");
+    expect(await ok.json()).toEqual({ engine: "v2", enabled: true });
+  });
+
+  it("applies CHAT_V2_MODE per account (same rule as POST)", async () => {
+    const internal = { NODE_ENV: "production", CHAT_V2_MODE: "internal", CHAT_V2_INTERNAL: "tester" };
+    const reviewer = await probeV2({ env: internal, ...signedIn });
+    expect(await reviewer.json()).toEqual({ engine: "v1", enabled: false });
+    const admin = await probeV2({ env: internal, ...signedIn, account: async () => ADMIN });
+    expect(await admin.json()).toEqual({ engine: "v2", enabled: true });
+    const listed = await probeV2({ env: internal, ...signedIn, account: async () => ({ id: "t", username: "Tešter", role: "reviewer" }) });
+    expect(await listed.json()).toEqual({ engine: "v2", enabled: true });
+  });
+});
+
+describe("handleV2 per-account access", () => {
+  const PROD = { NODE_ENV: "production" };
+  it("production without CHAT_V2_MODE is off even with the old dev flag", async () => {
+    const reject = vi.fn(async () => null);
+    const { deps: d, call } = deps({ env: { ...PROD, CHAT_V2_ENABLED: "1" }, rejectUnauthenticated: reject, account: async () => ADMIN });
+    expect((await handleV2(req(), d)).status).toBe(404);
+    expect(reject).not.toHaveBeenCalled();
+    expect(call.inputs).toEqual([]);
+  });
+
+  it("404s an ineligible account before burst, body parsing, quota or engine", async () => {
+    const burst = vi.fn(() => ({ allowed: true as const }));
+    const quota = vi.fn(async () => ({ allowed: true }));
+    const { deps: d, call } = deps({ env: { ...PROD, CHAT_V2_MODE: "internal" }, burst, liveQuota: quota });
+    const res = await handleV2(req(), d);
+    expect(res.status).toBe(404);
+    expect(burst).not.toHaveBeenCalled();
+    expect(quota).not.toHaveBeenCalled();
+    expect(call.inputs).toEqual([]);
+  });
+
+  it("client-sent hints cannot grant access", async () => {
+    const env = { ...PROD, CHAT_V2_MODE: "allowlist", CHAT_V2_ALLOWLIST: "someone-else" };
+    const { deps: d, call } = deps({ env });
+    const sneaky = req({ ...BODY, engine: "v2", chat: "v2", role: "admin" }, { "x-chat-engine": "v2", cookie: "sparko:chat-engine=v2" });
+    expect((await handleV2(sneaky, d)).status).toBe(404);
+    expect(call.inputs).toEqual([]);
+  });
+
+  it("allowlisted and all-mode accounts stream; quota is checked per account id", async () => {
+    for (const env of [{ ...PROD, CHAT_V2_MODE: "allowlist", CHAT_V2_ALLOWLIST: "ana" }, { ...PROD, CHAT_V2_MODE: "all" }]) {
+      const quota = vi.fn(async () => ({ allowed: true }));
+      const { deps: d, call } = deps({ env, liveQuota: quota });
+      const res = await handleV2(req(), d);
+      expect(res.status).toBe(200);
+      await res.text();
+      expect(quota).toHaveBeenCalledWith("acc-1");
+      expect(call.inputs[0]?.userId).toBe("acc-1");
+    }
   });
 });

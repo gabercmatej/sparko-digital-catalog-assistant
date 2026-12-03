@@ -2,6 +2,7 @@
 import { useRouter } from "next/navigation";
 import { getProduct, leafletHref } from "@/lib/catalog";
 import { asChatMessage, displayText } from "@/lib/chat/messages";
+import { archiveMarkerOf } from "./v2/chatV2";
 import { requestHighlight } from "@/lib/store/store";
 import type { Message, MessageBlock } from "@/lib/types";
 import { Icon } from "../ui/Icon";
@@ -64,6 +65,8 @@ export function MessageItem({
   }
 
   const bubbleBlocks = (m.blocks ?? []).filter(isBubbleBlock);
+  // V2 answers drawn from expired catalogs (done.catalogMode === "archive") carry this marker.
+  const archive = archiveMarkerOf(message);
   const grouped = bubbleBlocks.length > 0;
   const leafletProducts = (m.actions ?? []).filter((a) => a.type === "open_leaflet" && getProduct(a.productId)).map((a) => a.productId);
 
@@ -84,7 +87,7 @@ export function MessageItem({
           {m.text && <p className={styles.bubbleText}>{displayText(m.text)}</p>}
           {bubbleBlocks.map((b, i) =>
             b.type === "products" ? (
-              <ProductsBlock key={i} offerIds={b.offerIds} reasons={b.reasons} layout={b.layout} />
+              <ProductsBlock key={i} offerIds={b.offerIds} reasons={b.reasons} layout={b.layout} archive={archive ? (archive.archive ?? true) : undefined} />
             ) : (
               <DiscountTimeline key={i} currentOfferIds={b.currentOfferIds} upcomingPromoIds={b.upcomingPromoIds} forecastProductIds={b.forecastProductIds} />
             ),

@@ -1,12 +1,15 @@
 /**
- * C5 — POST /api/chat/v2 (dev-only). Kept outside route.ts so tests can inject the gates and the engine
+ * C5 — POST /api/chat/v2. Kept outside route.ts so tests can inject the gates and the engine
  * (a route file may only export Next's route fields).
  *
- * Gate order: flag (404 unless CHAT_V2_ENABLED=1 and NODE_ENV !== "production") → session (401) → burst (429) →
- * 32 KB body (413) → live quota (over quota: deterministic fallback, no model call) → SSE stream of EngineEvents.
- * Errors never expose internals; logs contain categories and usage only.
+ * Gate order: mode (404 when CHAT_V2_MODE resolves to "off") → session (401) → per-account eligibility
+ * (resolveChatEngine; 404 when the account is not eligible) → burst (429) → 32 KB body (413) → daily live quota
+ * (per user + global; over quota: deterministic fallback, no model call) → SSE stream of EngineEvents.
+ * The eligibility check runs on every request from the server-side session only; no query, header or body field
+ * can grant access. Errors never expose internals; logs contain categories and usage only.
  */
 import type { SpPlusSetting } from "@/lib/types";
+import { resolveChatEngine, type V2AccessAccount } from "@/lib/assistant/v2/access";
 import { isV2Enabled } from "@/lib/assistant/v2/config";
 import type { ChatEngine, EngineEvent } from "@/lib/assistant/v2/contracts";
 import { createV2Engine, type V2EngineOptions } from "@/lib/assistant/v2/engine";
@@ -23,13 +26,18 @@ export type V2Deps = {
   env?: Record<string, string | undefined>;
   /** 401 response or null (default: rejectUnauthenticated). */
   rejectUnauthenticated: () => Promise<Response | null>;
-  /** Account id of the signed-in user (default: getSession().account.id). */
-  userId: () => Promise<string | null>;
+  /** The signed-in account from the server-side session (default: getSession().account). */
+  account: () => Promise<V2Account | null>;
   burst: (ipHash: string) => { allowed: true } | { allowed: false; retryAfterSec: number };
-  liveQuota: (ipHash: string) => Promise<{ allowed: boolean }>;
+  /** Daily live-turn caps for this account (default: checkV2Quota — per user + global, fail closed). */
+  liveQuota: (userId: string) => Promise<{ allowed: boolean }>;
   ipHash: (headers: Headers) => string;
   engine: (opts: Pick<V2EngineOptions, "client" | "offlineReason">) => ChatEngine;
 };
+
+export type V2Account = V2AccessAccount & { id: string };
+
+const notFound = () => new Response("Not Found", { status: 404, headers: NO_STORE });
 
 type Body = {
   conversationId: string;
@@ -70,10 +78,15 @@ export function parseBody(raw: unknown): Body | null {
 }
 
 export async function handleV2(request: Request, deps: V2Deps): Promise<Response> {
-  if (!isV2Enabled(deps.env ?? process.env)) return new Response("Not Found", { status: 404, headers: NO_STORE });
+  const env = deps.env ?? process.env;
+  if (!isV2Enabled(env)) return notFound();
 
   const unauthorized = await deps.rejectUnauthenticated();
   if (unauthorized) return unauthorized;
+
+  const account = await deps.account();
+  if (!account?.id) return json(401, "Za dostop se prijavite.", "unauthorized");
+  if (resolveChatEngine(account, env) !== "v2") return notFound();
 
   const ipHash = deps.ipHash(request.headers);
   const burst = deps.burst(ipHash);
@@ -93,10 +106,8 @@ export async function handleV2(request: Request, deps: V2Deps): Promise<Response
   }
   if (!body) return json(400, "Sporočila nisem razumel. Poskusi znova.", "bad_request");
 
-  const userId = await deps.userId();
-  if (!userId) return json(401, "Za dostop se prijavite.", "unauthorized");
-
-  const quota = await deps.liveQuota(ipHash).catch(() => ({ allowed: false }));
+  const userId = account.id;
+  const quota = await deps.liveQuota(userId).catch(() => ({ allowed: false }));
   const engine = deps.engine(quota.allowed ? {} : { client: null, offlineReason: "quota" });
   const input = { userId, ...body };
 
@@ -128,23 +139,39 @@ export async function handleV2(request: Request, deps: V2Deps): Promise<Response
   });
 }
 
-/** GET flag probe: 404 when disabled, 401 when signed out, otherwise `{ enabled: true }`. */
-export async function probeV2(deps: Pick<V2Deps, "env" | "rejectUnauthenticated">): Promise<Response> {
-  if (!isV2Enabled(deps.env ?? process.env)) return new Response("Not Found", { status: 404, headers: NO_STORE });
+/**
+ * GET engine probe, same rule as POST: 404 when CHAT_V2_MODE is off, the auth response when signed out, otherwise
+ * `{ engine: "v2" | "v1", enabled }` for the signed-in account. The client uses V2 only on `engine: "v2"`.
+ */
+export async function probeV2(deps: Pick<V2Deps, "env" | "rejectUnauthenticated" | "account">): Promise<Response> {
+  const env = deps.env ?? process.env;
+  if (!isV2Enabled(env)) return notFound();
   const unauthorized = await deps.rejectUnauthenticated();
   if (unauthorized) return unauthorized;
-  return Response.json({ enabled: true }, { headers: NO_STORE });
+  const account = await deps.account();
+  if (!account?.id) return json(401, "Za dostop se prijavite.", "unauthorized");
+  const engine = resolveChatEngine(account, env);
+  return Response.json({ engine, enabled: engine === "v2" }, { headers: NO_STORE });
 }
 
 /** Production wiring (lazy imports keep the auth/ratelimit modules out of unit tests that inject deps). */
 export async function defaultDeps(): Promise<V2Deps> {
-  const [{ rejectUnauthenticated, getSession }, rl] = await Promise.all([import("@/lib/auth/server"), import("@/lib/assistant/ratelimit")]);
+  const [{ rejectUnauthenticated, getSession }, rl, quota, stores] = await Promise.all([
+    import("@/lib/auth/server"),
+    import("@/lib/assistant/ratelimit"),
+    import("@/lib/assistant/v2/sessionStoreQuota"),
+    import("@/lib/assistant/v2/sessionStoreUpstash"),
+  ]);
+  const sessionStore = stores.selectSessionStore(process.env);
   return {
     rejectUnauthenticated,
-    userId: async () => (await getSession())?.account.id ?? null,
+    account: async () => {
+      const a = (await getSession())?.account;
+      return a ? { id: a.id, username: a.username, role: a.role } : null;
+    },
     burst: (h) => rl.burstLimiter.check(h),
-    liveQuota: (h) => rl.checkLiveQuota(h),
+    liveQuota: (userId) => quota.checkV2Quota(userId, { env: process.env }),
     ipHash: (headers) => rl.hashIp(rl.clientIp(headers)),
-    engine: (opts) => createV2Engine(opts),
+    engine: (opts) => createV2Engine({ ...opts, sessionStore }),
   };
 }

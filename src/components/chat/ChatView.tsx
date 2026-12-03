@@ -17,7 +17,7 @@ const NEAR_BOTTOM_PX = 120;
 export function ChatView() {
   const chat = useChat();
   const { hydrated, conversation, isDemo, pending, showProduct } = chat;
-  // Dev-only Chat V2 switch (see ./v2/chatV2.ts); always false in production builds.
+  // Server-decided Chat V2 engine (GET /api/chat/v2, see ./v2/chatV2.ts); V1 unless the probe says "v2".
   const v2 = useChatV2Enabled();
   const send = v2 ? sendMessageV2 : chat.send;
   // V2 keeps streaming after the placeholder turns "ok"; stay busy until the stream ends (no visual change).

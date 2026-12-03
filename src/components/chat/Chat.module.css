@@ -101,6 +101,12 @@
   font-size: var(--text-xs);
   color: var(--c-ink-3);
 }
+/* V2 archive-mode answers: one quiet line above the product cards (no other visual change). */
+.archiveNote {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--c-ink-3);
+}
 .text {
   background: var(--c-bubble-bot);
   color: var(--c-ink);

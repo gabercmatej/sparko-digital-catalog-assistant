@@ -18,7 +18,18 @@ const MAX_CARDS = 3;
 const MAX_ROWS = 8;
 
 /** Renders a `products` block: featured cards, or compact rows that expand into their actions. */
-export function ProductsBlock({ offerIds, reasons, layout = "card" }: { offerIds: string[]; reasons?: Record<string, string>; layout?: "card" | "list" }) {
+export function ProductsBlock({
+  offerIds,
+  reasons,
+  layout = "card",
+  archive,
+}: {
+  offerIds: string[];
+  reasons?: Record<string, string>;
+  layout?: "card" | "list";
+  /** Set when the answer came from expired catalogs (V2 archive mode): one quiet caption above the products. */
+  archive?: true | { validFrom: string; validTo: string };
+}) {
   const items = offerIds
     .map((offerId) => {
       const offer = getOffer(offerId);
@@ -32,7 +43,12 @@ export function ProductsBlock({ offerIds, reasons, layout = "card" }: { offerIds
   const rows = layout === "card" ? items.slice(MAX_CARDS, MAX_CARDS + MAX_ROWS) : items.slice(0, MAX_ROWS);
 
   return (
-    <div className={styles.products}>
+    <div className={styles.products} data-archive={archive ? "" : undefined}>
+      {archive && (
+        <p className={styles.archiveNote} data-archive-marker>
+          {archive === true ? "Arhiv: ponudba iz poteklega kataloga" : `Arhiv: ponudba iz kataloga, ki je veljal ${formatPeriod(archive.validFrom, archive.validTo)}`}
+        </p>
+      )}
       {cards.map(({ offer, product }) => (
         <ProductCard key={offer.id} productId={product.id} offerId={offer.id} variant="chat" />
       ))}

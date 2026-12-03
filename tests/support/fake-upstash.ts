@@ -5,6 +5,7 @@
  * real HTTP server (E2E). Never used by application code.
  */
 import { createServer, type Server } from "node:http";
+import { CAS_SCRIPT } from "../../src/lib/assistant/v2/sessionStoreUpstash";
 
 type Value = { type: "string"; v: string } | { type: "hash"; v: Map<string, string> } | { type: "set"; v: Set<string> } | { type: "list"; v: string[] };
 type Entry = { value: Value; expiresAt: number | null };
@@ -89,6 +90,26 @@ export class FakeRedis {
         const e = this.live(a[0]);
         if (!e) return 0;
         e.expiresAt = this.now() + Number(a[1]) * 1000;
+        return 1;
+      }
+      case "EVAL": {
+        // Only the chat-v2 session CAS script (src/lib/assistant/v2/sessionStoreUpstash.ts) is supported.
+        const [script, numKeys, key, expected, json, ttl] = a;
+        if (script !== CAS_SCRIPT || numKeys !== "1") throw new Error("ERR unsupported script");
+        const cur = this.get(key, "string")?.v ?? null;
+        if (expected === "") {
+          if (cur !== null) return 0;
+        } else {
+          if (cur === null) return 0;
+          let v: unknown;
+          try {
+            v = (JSON.parse(cur) as { v?: unknown }).v;
+          } catch {
+            return 0;
+          }
+          if (Number(v) !== Number(expected)) return 0;
+        }
+        this.data.set(key, { value: { type: "string", v: json }, expiresAt: this.now() + Number(ttl) * 1000 });
         return 1;
       }
       case "TTL":

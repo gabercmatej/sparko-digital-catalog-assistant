@@ -1,7 +1,8 @@
 /**
- * Chat V2 configuration: the dev-only switch, model / effort selection, loop budgets and pricing.
+ * Chat V2 configuration: the route switch (CHAT_V2_MODE, see ./access.ts), model / effort selection, loop budgets and pricing.
  * Pure (reads only the env object it is given), safe to import from tests.
  */
+import { resolveV2Mode } from "./access";
 import type { EngineUsage } from "./contracts";
 
 export const V2_DEFAULT_MODEL = "claude-haiku-5-5";
@@ -12,11 +13,11 @@ const EFFORTS: readonly V2Effort[] = ["low", "medium", "high", "xhigh", "max"];
 type Env = Record<string, string | undefined>;
 
 /**
- * V2 is reachable only when CHAT_V2_ENABLED=1 AND NODE_ENV !== "production". Vercel preview and production builds
- * both run with NODE_ENV=production, so reviewers never see V2.
+ * True when the /api/chat/v2 route exists at all (CHAT_V2_MODE is not "off"; see ./access.ts). Whether a given
+ * account may use it is decided per request by resolveChatEngine.
  */
 export function isV2Enabled(env: Env = process.env): boolean {
-  return env.CHAT_V2_ENABLED === "1" && env.NODE_ENV !== "production";
+  return resolveV2Mode(env) !== "off";
 }
 
 export function resolveModel(env: Env = process.env): string {

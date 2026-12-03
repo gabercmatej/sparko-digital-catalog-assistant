@@ -1,7 +1,7 @@
 /**
- * /api/chat/v2 — SPARko Chat V2 (dev-only, 404 unless CHAT_V2_ENABLED=1 and NODE_ENV !== "production").
- * POST streams EngineEvents as SSE (see ./handler.ts). GET is the client's flag probe (200 only when enabled and
- * signed in), so the dev-only switch in src/components/chat/v2 can never turn on where the route does not exist.
+ * /api/chat/v2 — SPARko Chat V2. 404 when CHAT_V2_MODE is off, or (per request) when the signed-in account is not eligible.
+ * POST streams EngineEvents as SSE (see ./handler.ts). GET is the client's engine probe ({ engine: "v2" | "v1" }, same
+ * rule as POST), so the client can never pick V2 for an account the server would refuse.
  */
 import { isV2Enabled } from "@/lib/assistant/v2/config";
 import { defaultDeps, handleV2, probeV2 } from "./handler";
@@ -11,7 +11,7 @@ export const runtime = "nodejs";
 const notFound = () => new Response("Not Found", { status: 404, headers: { "Cache-Control": "no-store" } });
 
 export async function POST(request: Request): Promise<Response> {
-  // Checked before anything else is loaded: in production this route does not exist.
+  // Checked before anything else is loaded: with CHAT_V2_MODE off this route does not exist.
   if (!isV2Enabled(process.env)) return notFound();
   return handleV2(request, await defaultDeps());
 }

@@ -1,57 +1,73 @@
 "use client";
 /**
- * C5 — the dev-only V2 chat switch (no visual change). V2 is used only when ALL hold:
- *  1. a development build (`process.env.NODE_ENV !== "production"` is inlined, so production bundles drop this path);
- *  2. the browser opted in with `?chat=v2` (persisted in localStorage; `?chat=v1` switches back);
- *  3. GET /api/chat/v2 answers 200 (CHAT_V2_ENABLED=1, signed in). The server re-checks every request anyway.
- * Otherwise the V1 functions from src/lib/chat/useChat.ts are used unchanged.
+ * Chat V2 client switch (no visual change). The SERVER decides the engine: GET /api/chat/v2 answers
+ * `{ engine: "v2" | "v1" }` for the signed-in account (CHAT_V2_MODE, see src/lib/assistant/v2/access.ts), or 404 when
+ * V2 is off. V2 is used only on `engine === "v2"`; anything else (404, 401, network, malformed) means V1. Nothing the
+ * browser stores or sends can select V2: the POST re-checks the same rule and answers 404 to an ineligible account.
+ *
+ * V1 (src/lib/chat/useChat.ts and /api/chat) is untouched. When V2 fails BEFORE its first text token (404/5xx,
+ * network, idle timeout, a pre-token server error) the turn is re-run on V1 /api/chat into the same placeholder.
+ * Rate-limit / bad-request answers are shown as-is (re-running them on V1 would double the user's allowance).
  *
  * Messages are written through the same store functions as V1, so rendering, history and persistence are identical.
  * The V2 answer streams: the placeholder stays "pending" (typing dots) until the first validated sentence arrives.
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { getDemoConversation, isDemoId } from "@/lib/demo-conversations";
-import { buildRequest, failureText, MAX_INPUT_CHARS, removeResultLine, sanitizeActions, sanitizeBlocks, saveResultLine, statusToFailure, type ChatFailure } from "@/lib/chat/messages";
+import {
+  buildRequest,
+  failureText,
+  isChatResponse,
+  MAX_INPUT_CHARS,
+  REQUEST_TIMEOUT_MS,
+  removeResultLine,
+  sanitizeActions,
+  sanitizeBlocks,
+  saveResultLine,
+  statusToFailure,
+  type ChatFailure,
+} from "@/lib/chat/messages";
 import { appendMessage, createConversation, forkConversation, getConversation, getState, newId, removeProduct, saveProduct, updateMessage } from "@/lib/store/store";
 import type { ChatAction, Message, MessageBlock } from "@/lib/types";
 
-const STORAGE_KEY = "sparko:chat-engine";
 /** No event for this long → the turn is treated as timed out (the server's own budget is shorter). */
 const IDLE_TIMEOUT_MS = 30_000;
 
-// ---------------------------------------------------------------- flag
+// ---------------------------------------------------------------- engine probe
 
+export type ProbeAnswer = { engine: "v2" | "v1" };
+
+/** Interpret the probe response: V2 only for a 200 JSON `{ engine: "v2" }`. */
+export async function readProbe(res: Pick<Response, "ok" | "json">): Promise<boolean> {
+  if (!res.ok) return false;
+  try {
+    const body = (await res.json()) as Partial<ProbeAnswer> | null;
+    return !!body && body.engine === "v2";
+  } catch {
+    return false;
+  }
+}
+
+// Concurrent mounts (Home composer + Chat) share one in-flight probe; every new mount asks again, so a different
+// account (new sign-in) or a changed server mode is picked up on the next page, never from a stale cache.
 let probe: Promise<boolean> | null = null;
 
-function optedIn(): boolean {
-  if (process.env.NODE_ENV === "production" || typeof window === "undefined") return false;
-  try {
-    const q = new URLSearchParams(window.location.search).get("chat");
-    if (q === "v2") window.localStorage.setItem(STORAGE_KEY, "v2");
-    else if (q === "v1") window.localStorage.removeItem(STORAGE_KEY);
-    return window.localStorage.getItem(STORAGE_KEY) === "v2";
-  } catch {
-    return false;
-  }
+function probeServer(): Promise<boolean> {
+  probe ??= fetch("/api/chat/v2", { method: "GET", cache: "no-store", credentials: "same-origin" })
+    .then(readProbe)
+    .catch(() => false)
+    .finally(() => {
+      probe = null;
+    });
+  return probe;
 }
 
-async function probeServer(): Promise<boolean> {
-  try {
-    const res = await fetch("/api/chat/v2", { method: "GET", cache: "no-store" });
-    return res.ok;
-  } catch {
-    return false;
-  }
-}
-
-/** True when this browser should use Chat V2 (dev builds only; false during SSR and the first render). */
+/** True when the server says this account uses Chat V2 (false during SSR, the first render and on any doubt). */
 export function useChatV2Enabled(): boolean {
   const [enabled, setEnabled] = useState(false);
   useEffect(() => {
-    if (process.env.NODE_ENV === "production" || !optedIn()) return;
     let alive = true;
-    probe ??= probeServer();
-    void probe.then((ok) => {
+    void probeServer().then((ok) => {
       if (alive) setEnabled(ok);
     });
     return () => {
@@ -59,6 +75,30 @@ export function useChatV2Enabled(): boolean {
     };
   }, []);
   return enabled;
+}
+
+// ---------------------------------------------------------------- archive marker
+
+/**
+ * Stored on an assistant message when the V2 `done` event says the answer comes from expired (archived) catalogs.
+ * Kept as an extra optional field on the persisted message (no shared type change); read with archiveMarkerOf.
+ */
+export type ArchiveMarker = { catalogMode: "archive"; archive?: { validFrom: string; validTo: string } };
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+export function archiveMarkerOf(message: Message): ArchiveMarker | null {
+  const m = message as Message & { catalogMode?: unknown; archive?: unknown };
+  if (m.catalogMode !== "archive") return null;
+  const a = m.archive as { validFrom?: unknown; validTo?: unknown } | undefined;
+  const ok = !!a && typeof a.validFrom === "string" && typeof a.validTo === "string" && ISO_DAY.test(a.validFrom) && ISO_DAY.test(a.validTo);
+  return { catalogMode: "archive", archive: ok ? { validFrom: a.validFrom as string, validTo: a.validTo as string } : undefined };
+}
+
+/** The message patch for a `done` event: the marker when archived, otherwise explicitly cleared (retries). */
+function markerPatch(e: { catalogMode?: unknown; archive?: unknown }): { catalogMode?: "archive"; archive?: ArchiveMarker["archive"] } {
+  const marker = e.catalogMode === "archive" ? archiveMarkerOf({ catalogMode: "archive", archive: e.archive } as unknown as Message) : null;
+  return marker ? { catalogMode: "archive", archive: marker.archive } : { catalogMode: undefined, archive: undefined };
 }
 
 // ---------------------------------------------------------------- SSE
@@ -69,7 +109,14 @@ type V2Event =
   | { type: "block"; block: MessageBlock }
   | { type: "action"; action: ChatAction }
   | { type: "tool"; name: string; ok: boolean; ms: number }
-  | { type: "done"; mode: "live" | "fallback"; notice?: string; contextProductIds: string[] }
+  | {
+      type: "done";
+      mode: "live" | "fallback";
+      notice?: string;
+      contextProductIds: string[];
+      catalogMode?: "current" | "archive";
+      archive?: { validFrom: string; validTo: string; catalogIds?: string[] };
+    }
   | { type: "error"; code: string; message: string };
 
 /** Same framing as src/lib/assistant/v2/stream.ts (kept local so the server modules stay out of the client bundle). */
@@ -123,6 +170,76 @@ export function useChatV2Streaming(conversationId: string | null | undefined): b
   );
 }
 
+/** Pre-token V2 failures that hand the turn to V1. Rate limits and bad requests are the user's answer, not a V2 fault. */
+function fallsBackToV1(kind: ChatFailure): boolean {
+  return kind !== "rate_limited" && kind !== "bad_request";
+}
+
+/**
+ * The V1 turn, run into the same placeholder (same request body, parsing and store writes as src/lib/chat/useChat.ts,
+ * which stays unchanged). Used only when V2 failed before its first token.
+ */
+async function requestV1Into(conversationId: string, placeholderId: string, userMessageId: string, outer: AbortController) {
+  const conv = getConversation(conversationId);
+  if (!conv) return;
+  const s = getState();
+  const body = buildRequest(conversationId, conv.messages, userMessageId, s.saved.map((i) => i.productId), s.settings.spPlus);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort("timeout"), REQUEST_TIMEOUT_MS);
+  const fail = (kind: ChatFailure, serverText?: string) => {
+    updateMessage(conversationId, placeholderId, { status: "error", text: failureText(kind, serverText), retryOf: userMessageId });
+  };
+  const stop = () => controller.abort("cancelled");
+  outer.signal.addEventListener("abort", stop);
+  try {
+    const res = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    let json: unknown = null;
+    try {
+      json = await res.json();
+    } catch {
+      json = null;
+    }
+    if (!res.ok) {
+      const err = (json ?? {}) as { error?: unknown; code?: string };
+      fail(statusToFailure(res.status, err.code), typeof err.error === "string" ? err.error : undefined);
+      return;
+    }
+    if (!isChatResponse(json)) {
+      fail("invalid_response");
+      return;
+    }
+    const blocks = sanitizeBlocks(json.message.blocks);
+    const actions = sanitizeActions(json.actions);
+    const lines: string[] = [];
+    for (const a of actions) {
+      if (a.type === "save") lines.push(saveResultLine(a.productId, saveProduct(a.productId)));
+      else if (a.type === "remove") lines.push(removeResultLine(a.productId, removeProduct(a.productId)));
+    }
+    updateMessage(conversationId, placeholderId, {
+      status: "ok",
+      text: [json.message.text.trim(), ...lines].filter(Boolean).join("\n\n"),
+      blocks,
+      mode: json.mode,
+      contextProductIds: Array.isArray(json.message.contextProductIds) ? json.message.contextProductIds.filter((x) => typeof x === "string") : [],
+      retryOf: undefined,
+      actions: actions.filter((a) => a.type === "open_leaflet"),
+      modeNotice: typeof json.notice === "string" ? json.notice : undefined,
+      catalogMode: undefined,
+      archive: undefined,
+    } as Partial<Message>);
+  } catch {
+    fail(controller.signal.aborted ? "timeout" : "network");
+  } finally {
+    clearTimeout(timer);
+    outer.signal.removeEventListener("abort", stop);
+  }
+}
+
 async function requestV2(conversationId: string, placeholderId: string, userMessageId: string) {
   const conv = getConversation(conversationId);
   if (!conv) return;
@@ -133,8 +250,10 @@ async function requestV2(conversationId: string, placeholderId: string, userMess
   const history = req.messages.slice(0, last?.role === "user" ? -1 : undefined).map((m) => ({ role: m.role, text: m.text }));
   const body = { conversationId, turnId: newId("t"), text, history, savedProductIds: req.savedProductIds, spPlus: req.spPlus };
 
+  // `turn` stays registered for the whole turn (V2 stream and, if needed, the V1 fallback) so the composer stays busy.
+  const turn = new AbortController();
+  setInFlight(conversationId, turn);
   const controller = new AbortController();
-  setInFlight(conversationId, controller);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const arm = () => {
     clearTimeout(timer);
@@ -146,6 +265,8 @@ async function requestV2(conversationId: string, placeholderId: string, userMess
   const blocks: MessageBlock[] = [];
   const actions: ChatAction[] = [];
   let finished = false;
+  /** Set when V2 failed before any text: the turn is re-run on V1 after the stream is torn down. */
+  let handOff = false;
 
   const fail = (kind: ChatFailure, serverText?: string) => {
     if (answer.trim()) {
@@ -153,10 +274,15 @@ async function requestV2(conversationId: string, placeholderId: string, userMess
       updateMessage(conversationId, placeholderId, { status: "ok", text: `${answer.trim()}\n\n${failureText(kind, serverText)}`, retryOf: undefined } as Partial<Message>);
       return;
     }
+    if (fallsBackToV1(kind)) {
+      handOff = true;
+      return;
+    }
     updateMessage(conversationId, placeholderId, { status: "error", text: failureText(kind, serverText), retryOf: userMessageId });
   };
 
   const apply = (e: V2Event) => {
+    if (finished) return;
     if (e.type === "text_delta") {
       answer += e.text;
       updateMessage(conversationId, placeholderId, { status: "ok", text: answer, blocks: sanitizeBlocks(blocks) });
@@ -183,6 +309,7 @@ async function requestV2(conversationId: string, placeholderId: string, userMess
         retryOf: undefined,
         actions: acts.filter((a) => a.type === "open_leaflet"),
         modeNotice: typeof e.notice === "string" ? e.notice : undefined,
+        ...markerPatch(e),
       } as Partial<Message>);
     } else if (e.type === "error") {
       finished = true;
@@ -205,28 +332,38 @@ async function requestV2(conversationId: string, placeholderId: string, userMess
         err = {};
       }
       fail(statusToFailure(res.status, err.code), typeof err.error === "string" ? err.error : undefined);
-      return;
+    } else {
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        arm();
+        buf += decoder.decode(value, { stream: true });
+        const { events, rest } = parseSseFrames(buf);
+        buf = rest;
+        for (const e of events) apply(e);
+        if (handOff) {
+          void reader.cancel().catch(() => undefined);
+          break;
+        }
+      }
+      if (!handOff) {
+        buf += decoder.decode();
+        if (buf.trim()) for (const e of parseSseFrames(`${buf}\n\n`).events) apply(e);
+        if (!finished) fail("invalid_response");
+      }
     }
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buf = "";
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      arm();
-      buf += decoder.decode(value, { stream: true });
-      const { events, rest } = parseSseFrames(buf);
-      buf = rest;
-      for (const e of events) apply(e);
-    }
-    buf += decoder.decode();
-    if (buf.trim()) for (const e of parseSseFrames(`${buf}\n\n`).events) apply(e);
-    if (!finished) fail("invalid_response");
   } catch {
     if (!finished) fail(controller.signal.aborted ? "timeout" : "network");
   } finally {
     clearTimeout(timer);
-    if (inFlight.get(conversationId) === controller) setInFlight(conversationId, null);
+  }
+  try {
+    if (handOff) await requestV1Into(conversationId, placeholderId, userMessageId, turn);
+  } finally {
+    if (inFlight.get(conversationId) === turn) setInFlight(conversationId, null);
   }
 }
 

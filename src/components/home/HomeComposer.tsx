@@ -17,7 +17,7 @@ import styles from "./HomeComposer.module.css";
 export function HomeComposer() {
   const router = useRouter();
   const { hydrated } = useChat();
-  // Dev-only Chat V2 switch (see ../chat/v2/chatV2.ts); always false in production builds.
+  // Server-decided Chat V2 engine (GET /api/chat/v2, see ../chat/v2/chatV2.ts); V1 unless the probe says "v2".
   const v2 = useChatV2Enabled();
   const [value, setValue] = useState("");
   // Guards the hand-off against a double Enter / tap before the route changes (one submit = one conversation).
