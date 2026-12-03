@@ -11,7 +11,7 @@ import { getCatalogRepository, type CatalogRepository, type PublicationMeta } fr
 import { formatPrice, getOffer, getProduct } from "@/lib/catalog";
 import type { MessageBlock } from "@/lib/types";
 import { ljubljanaDate, offerWindow } from "@/lib/promoCalendar";
-import { DEFAULT_BUDGET, costUsd, resolveEffort, resolveModel, type V2Budget, type V2Effort } from "./config";
+import { DEFAULT_BUDGET, costUsd, resolveEffort, resolveModel, type TokenCounts, type V2Budget, type V2Effort } from "./config";
 import type { ArchiveWindow, ChatEngine, EngineEvent, EngineTurnInput, EngineUsage, SessionState, SessionStore, ToolContext, ToolDefinition, ToolName, ToolResult } from "./contracts";
 import { actionRefusal, autoProductsBlock, pricedMentions } from "./blocks";
 import { archiveCurrentness, factProvenance } from "./validator";
@@ -1129,6 +1129,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       let fallbackShown: { productId: string; offerId: string }[] | undefined;
       // toolCalls starts with the prefetch's calls (the live loop adds the model's own after Object.assign below).
       const usage: EngineUsage = { model, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, iterations: 0, toolCalls: preCallsDone, ms: 0 };
+      let longPromptUsage: TokenCounts | undefined;
 
       if (refusal) {
         // Fixed refusal: no lookup, no model, no cards (the scorer and the user see the same text either way).
@@ -1172,7 +1173,9 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
           }
           yield step.value;
         }
-        Object.assign(usage, outcome.usage);
+        const { longPrompt, ...loopUsage } = outcome.usage;
+        Object.assign(usage, loopUsage);
+        longPromptUsage = longPrompt;
         usage.toolCalls += preCallsDone;
         // The model talked about products (with their prices) but wrote no ⟦products⟧ directive: attach the cards.
         if (outcome.status === "live" && !outcome.blocks.some((b) => b.type === "products")) {
@@ -1284,7 +1287,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       }
 
       usage.ms = clock() - startedAt;
-      const cost = costUsd(usage);
+      const cost = costUsd({ ...usage, longPrompt: longPromptUsage });
       log(
         `[chat-v2] turn=${input.turnId} mode=${mode}${fallbackReason ? `/${fallbackReason}` : ""} model=${model} in=${usage.inputTokens} out=${usage.outputTokens} cacheR=${usage.cacheReadTokens} cacheW=${usage.cacheWriteTokens} iter=${usage.iterations} tools=${usage.toolCalls} ms=${usage.ms} cost=$${cost.toFixed(5)}${put === "conflict" ? " state=conflict" : ""}${outcome?.trace.violations.length ? ` violations=${outcome.trace.violations.length} [${outcome.trace.violations.slice(0, 4).join(" | ")}]` : ""}${outcome ? ` stops=${outcome.trace.stopReasons.join(",")}${outcome.trace.repaired ? ` repaired=${outcome.trace.repairOutcome ?? "?"}` : ""}${outcome.trace.toolErrors.length ? ` errors=[${outcome.trace.toolErrors.slice(0, 4).join(" | ")}]` : ""}${outcome.trace.dropped.length ? ` dropped=${outcome.trace.dropped.length} [${outcome.trace.dropped.slice(0, 3).map((d) => d.slice(0, 120)).join(" | ")}]` : ""}` : ""}`,
       );
