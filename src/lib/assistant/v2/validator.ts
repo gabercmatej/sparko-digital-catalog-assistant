@@ -161,15 +161,15 @@ export function archiveCurrentness(sentence: string): string | null {
 
 // ---------------------------------------------------------------- price ↔ product binding
 
-/** A product named in the sentence: where its name starts (character index). */
-type Mention = { productId: string; index: number };
+/** A product named in the sentence: where its name starts and ends (character indexes), how many name words matched. */
+type Mention = { productId: string; index: number; end: number; hits: number };
 
 /**
  * Products of this turn's ledger (with price facts) named in the sentence: ≥ min(2, name tokens) significant name
  * words within a short window. Same matching as the auto product cards (blocks.ts).
  */
 function productMentions(sentence: string, ledger: TurnLedger): Mention[] {
-  const words = [...sentence.matchAll(/[\p{L}\d]+/gu)].map((m) => ({ w: foldWords(m[0]).join(""), index: m.index ?? 0 }));
+  const words = [...sentence.matchAll(/[\p{L}\d]+/gu)].map((m) => ({ w: foldWords(m[0]).join(""), index: m.index ?? 0, end: (m.index ?? 0) + m[0].length }));
   if (!words.length) return [];
   const out: Mention[] = [];
   for (const productId of ledger.pricedProductIds()) {
@@ -179,9 +179,16 @@ function productMentions(sentence: string, ledger: TurnLedger): Mention[] {
     for (let i = 0; i < words.length; i++) {
       if (!tokens.some((t) => wordMatches(words[i].w, t))) continue;
       const hit = new Set<string>();
-      for (let j = i; j < Math.min(words.length, i + 7); j++) for (const t of tokens) if (wordMatches(words[j].w, t)) hit.add(t);
+      let end = words[i].end;
+      for (let j = i; j < Math.min(words.length, i + 7); j++) {
+        for (const t of tokens) {
+          if (!wordMatches(words[j].w, t)) continue;
+          hit.add(t);
+          end = words[j].end;
+        }
+      }
       if (hit.size >= need) {
-        out.push({ productId, index: words[i].index });
+        out.push({ productId, index: words[i].index, end, hits: hit.size });
         // Skip past this mention so one name is one mention.
         while (i + 1 < words.length && tokens.some((t) => wordMatches(words[i + 1].w, t))) i++;
       }
@@ -194,13 +201,23 @@ function productMentions(sentence: string, ledger: TurnLedger): Mention[] {
  * The products a money claim speaks about: the nearest product name before it (a list line "Mleko …: 1,19 €", "X stane
  * 1,19 €, Y pa 0,99 €"), else the nearest one after it ("Za 1,19 € dobiš mleko …"). Several products named at the same
  * place (ambiguous names) all count.
+ *
+ * Names that share words overlap: in "Prekmurska domača skuta" the words "domača skuta" also name "Domači skutni
+ * štruklji", and in "Sadni jogurt Mu tekoči" the words "jogurt Mu" also name "Navadni jogurt Mu". Of the mentions that
+ * overlap the nearest one, the name matched by the most words is the product meant (ties all count).
  */
 function boundProducts(c: Claim, mentions: Mention[]): string[] {
   const at = c.index ?? 0;
   const before = mentions.filter((m) => m.index < at);
   const pick = before.length ? Math.max(...before.map((m) => m.index)) : Math.min(...mentions.filter((m) => m.index > at).map((m) => m.index));
   if (!Number.isFinite(pick)) return [];
-  return [...new Set(mentions.filter((m) => m.index === pick).map((m) => m.productId))];
+  const nearest = mentions.filter((m) => m.index === pick);
+  const from = Math.min(...nearest.map((m) => m.index));
+  const to = Math.max(...nearest.map((m) => m.end));
+  // Only names that start before the claim can overlap a name before it (a list line binds to its own name).
+  const cluster = mentions.filter((m) => m.index < to && m.end > from && (pick < at ? m.index < at : true));
+  const best = Math.max(...cluster.map((m) => m.hits));
+  return [...new Set(cluster.filter((m) => m.hits === best).map((m) => m.productId))];
 }
 
 function moneyViolation(c: Claim, mentions: Mention[], ledger: TurnLedger): string | null {

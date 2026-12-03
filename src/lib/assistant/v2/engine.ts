@@ -96,6 +96,27 @@ export function filterResult(r: ToolResult<unknown>, keep: (productId: string, o
   };
 }
 
+/**
+ * Rows sold in the same form as the reference first (by weight vs by volume): a cheaper option for coffee beans in
+ * 1 kg is ground or instant coffee, not a 220 ml coffee drink. Stable otherwise; rows of unknown size keep their place
+ * among the same-form ones.
+ */
+export function sameFormFirst(r: ToolResult<unknown>, referenceId: string): ToolResult<unknown> {
+  if (!r.ok) return r;
+  const dim = amountOf(referenceId)?.dim;
+  const data = r.data as ResultData | null;
+  if (!dim || !data || !Array.isArray(data.results)) return r;
+  const other = (id: string | undefined) => {
+    const d = id ? amountOf(id)?.dim : undefined;
+    return d !== undefined && d !== dim ? 1 : 0;
+  };
+  const rows = data.results.map((x, i) => ({ x, i })).sort((a, b) => other(a.x.product_id) - other(b.x.product_id) || a.i - b.i).map((e) => e.x);
+  const rank = new Map(rows.map((x, i) => [x.product_id, i]));
+  const offerRank = new Map(rows.map((x, i) => [x.offer?.offer_id, i]));
+  const by = <T,>(m: Map<T, number>) => (a: T, b: T) => (m.get(a) ?? 1e9) - (m.get(b) ?? 1e9);
+  return { ...r, data: { ...data, results: rows }, productIds: [...r.productIds].sort(by(rank)), offerIds: [...r.offerIds].sort(by(offerRank)) };
+}
+
 /** How far a paged query has been consumed: one past the last product of `order` the answer showed. */
 export function consumedOffset(offset: number, order: string[], shownIds: string[]): number {
   if (!order.length) return offset;
@@ -641,7 +662,7 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
     const rows = (p: Prefetch | null) => (p?.result.ok ? ((p.result.data as ResultData).results?.length ?? 0) : 0);
     const input = { product_id: anchor.productId, mode: "cheaper", banner: c.banner ?? "all", limit: 10 };
     const raw = await runTool(byName("find_alternatives"), input, ctx);
-    const alt: Prefetch | null = raw ? { tool: "find_alternatives", input, result: filterResult(raw, below, PAGE_SIZE), expiredOnly: false } : null;
+    const alt: Prefetch | null = raw ? { tool: "find_alternatives", input, result: filterResult(sameFormFirst(raw, anchor.productId), below, PAGE_SIZE), expiredOnly: false } : null;
     if (ceilingCents === null || ceilingCents <= 1) return alt;
     let capped: Prefetch | null = null;
     const anchorProduct = getProduct(anchor.productId);
@@ -652,7 +673,7 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
     for (const query of [...new Set([state.referents.lastQuery, nameQuery].filter((q): q is string => Boolean(q)))]) {
       const found = await search(query, 0, 20, ceilingCents - 1);
       if (!found || !found.result.ok) continue;
-      capped = { ...found, result: filterResult(found.result, below, PAGE_SIZE) };
+      capped = { ...found, result: filterResult(sameFormFirst(found.result, anchor.productId), below, PAGE_SIZE) };
       if (rows(capped) > 0) break;
     }
     if (rows(capped) > 0) return rows(alt) > 0 ? { ...capped!, extra: [alt!] } : capped;
@@ -662,7 +683,7 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
     if (kindQuery && category && kindQuery !== nameQuery) {
       const found = await search(kindQuery, 0, 20, ceilingCents - 1);
       if (found?.result.ok) {
-        const kind = { ...found, result: filterResult(found.result, (id, o) => below(id, o) && getProduct(id)?.categories[0] === category, PAGE_SIZE) };
+        const kind = { ...found, result: filterResult(sameFormFirst(found.result, anchor.productId), (id, o) => below(id, o) && getProduct(id)?.categories[0] === category, PAGE_SIZE) };
         if (rows(kind) > 0) return kind;
       }
     }

@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import type Anthropic from "@anthropic-ai/sdk";
 import { autoProductsBlock, pricedMentions, resolveDirective } from "@/lib/assistant/v2/blocks";
 import type { EngineEvent, SessionState } from "@/lib/assistant/v2/contracts";
-import { consumedOffset, createV2Engine } from "@/lib/assistant/v2/engine";
+import { consumedOffset, createV2Engine, sameFormFirst } from "@/lib/assistant/v2/engine";
 import { TurnLedger } from "@/lib/assistant/v2/ledger";
 import { basketLines, type ModelClient, type ModelStream } from "@/lib/assistant/v2/orchestrator";
 import { InMemorySessionStore } from "@/lib/assistant/v2/sessionStore";
@@ -246,6 +246,28 @@ describe("required cards from the turn's deterministic lookup (V4)", () => {
     const ceiling = currentPackCents(offerOf(SEGAFREDO))!;
     for (const o of r.shownOffers) expect(currentPackCents(o)!).toBeLessThan(ceiling);
     expect(r.context).toContain("Cenejše možnosti so že najdene");
+  });
+
+  it("sameFormFirst puts rows of another form (volume vs weight) last and keeps the rest in order", () => {
+    const STARBUCKS = "kava-starbucks-220ml-4426";
+    const ids = [STARBUCKS, "unknown-product-x", SEGAFREDO];
+    const r = { ok: true, data: { results: ids.map((id) => ({ product_id: id, offer: { offer_id: offerOf(id) } })) }, productIds: ids, offerIds: ids.map(offerOf), facts: [] } as unknown as Parameters<typeof sameFormFirst>[0];
+    const out = sameFormFirst(r, SEGAFREDO);
+    if (!out.ok) throw new Error("expected an ok result");
+    expect(out.productIds).toEqual(["unknown-product-x", SEGAFREDO, STARBUCKS]);
+    expect(out.offerIds).toEqual(["unknown-product-x", SEGAFREDO, STARBUCKS].map(offerOf));
+    expect((out.data as { results: { product_id: string }[] }).results.map((x) => x.product_id)).toEqual(["unknown-product-x", SEGAFREDO, STARBUCKS]);
+  });
+
+  it("'a je kaj cenejšega' for coffee beans lists same-form coffee before a coffee drink", async () => {
+    const STARBUCKS = "kava-starbucks-220ml-4426";
+    const s = rememberQuery(recordShown(emptyState(), [ref(SEGAFREDO)], 1), "segafredo kava v zrnu", PAGE_SIZE);
+    const store = await storeWith({ ...s, referents: { ...s.referents, focusProductId: SEGAFREDO } });
+    const r = await runTurn(store, "a je kaj cenejsega", "Poglej te možnosti.");
+    expect(r.shownOffers.length).toBeGreaterThan(1);
+    expect(r.shownOffers[0]).not.toBe(offerOf(STARBUCKS));
+    const at = r.shownOffers.indexOf(offerOf(STARBUCKS));
+    if (at >= 0) expect(at).toBe(r.shownOffers.length - 1);
   });
 
   it("an empty live answer degrades to the composed answer of the lookup", async () => {
