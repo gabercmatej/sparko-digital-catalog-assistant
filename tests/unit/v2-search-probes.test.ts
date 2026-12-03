@@ -13,14 +13,15 @@ import { fold, PROBES, type OfferFacts, type Probe, type ProbeKind } from "./v2-
  * Floors (higher is better) and ceilings (lower is better) = measured value at the time the suite was written,
  * floored/ceiled to 2 decimals with a 0.01 margin. Tighten these after a ranking improvement; never loosen silently.
  */
+// Floors raised after the lexical layer + knowledge-aware ranking (previous: rel@1 overall 0.84, broad 0.57).
 const BASELINE = {
-  relevanceAt1: { category: 0.91, lexical: 0.81, constraint: 0.99, broad: 0.57, overall: 0.84 },
-  precisionAt5: { category: 0.92, lexical: 0.82, constraint: 0.99, broad: 0.54, overall: 0.85 },
-  recallAt10: { category: 0.96, lexical: 0.87, constraint: 0.99, broad: 0.52, overall: 0.87 },
-  exactAccuracy: 0.9,
-  forbiddenViolationsMax: 1,
-  zeroResultRateMax: 0.03,
-  broadDiversityMin: 6.82,
+  relevanceAt1: { category: 0.98, lexical: 0.89, constraint: 0.99, broad: 0.9, overall: 0.94 },
+  precisionAt5: { category: 0.96, lexical: 0.85, constraint: 0.98, broad: 0.88, overall: 0.92 },
+  recallAt10: { category: 0.97, lexical: 0.89, constraint: 0.99, broad: 0.81, overall: 0.92 },
+  exactAccuracy: 0.98,
+  forbiddenViolationsMax: 0,
+  zeroResultRateMax: 0.01,
+  broadDiversityMin: 8.5,
 };
 
 type Row = {

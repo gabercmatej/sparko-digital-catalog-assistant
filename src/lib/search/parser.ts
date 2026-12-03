@@ -25,6 +25,8 @@ export type QueryTerm =
       noFuzzy?: boolean;
       /** Produce word ("banane"): only products of this category match it (a banana cake is not bananas). */
       requiredCategory?: string;
+      /** Occasion / meal word ("piknik", "grob"): alt lists what it stands for, not spellings of the word itself. */
+      occasion?: boolean;
     }
   | { kind: "percent"; text: string; value: number }
   | { kind: "size"; text: string; base: number; dim: "mass" | "volume" }
@@ -154,6 +156,7 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
       ...(variant ? { variant } : {}),
       ...(noFuzzy ? { noFuzzy } : {}),
       ...(requiredCategory ? { requiredCategory } : {}),
+      ...(occ.length > 0 ? { occasion: true } : {}),
     });
   }
 

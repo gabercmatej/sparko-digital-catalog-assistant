@@ -435,3 +435,45 @@ describe("V2 tools: real catalog (asOf 2026-10-30)", () => {
     expect(again.data.results.map((x: AnyData) => x.offer.offer_id)).toEqual(r.data.results.map((x: AnyData) => x.offer.offer_id));
   });
 });
+
+describe("V2 tools: search_products ranking upgrades (asOf 2026-10-30)", () => {
+  const tools = createCatalogTools(getCatalogRepository());
+  const c = ctx("2026-10-30");
+  const search = async (raw: object) => okRes(await call(tools, "search_products", raw, c)).data;
+
+  it("each result reports variant_match and missing_attributes", async () => {
+    const d = await search({ query: "mleko 3,5 % 1 l", include_expired: true, limit: 10 });
+    expect(d.results[0].match.variant_match).toBe("exact");
+    expect(d.results[0].match.missing_attributes).toEqual([]);
+    for (const r of d.results) {
+      expect(["exact", "partial", "none"]).toContain(r.match.variant_match);
+      if (r.match.variant_match !== "exact") expect(r.match.missing_attributes.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("sort price / unit_price / discount are deterministic and ordered (unknown last)", async () => {
+    for (const sort of ["price", "unit_price", "discount"] as const) {
+      const a = await search({ query: "čokolada", sort, limit: 10, include_expired: true });
+      const b = await search({ query: "čokolada", sort, limit: 10, include_expired: true });
+      expect(a.sort).toBe(sort);
+      expect(a.results.map((r: AnyData) => r.offer.offer_id)).toEqual(b.results.map((r: AnyData) => r.offer.offer_id));
+    }
+    const p = (await search({ query: "čokolada", sort: "price", limit: 10, include_expired: true })).results.map((r: AnyData) => r.offer.price_cents);
+    expect(p).toEqual([...p].sort((x: number, y: number) => x - y));
+    const d = (await search({ query: "čokolada", sort: "discount", limit: 10, include_expired: true })).results.map((r: AnyData) => r.offer.discount_percent ?? -1);
+    expect(d).toEqual([...d].sort((x: number, y: number) => y - x));
+  });
+
+  it("sort defaults to relevance (null and missing accepted)", async () => {
+    expect((await search({ query: "skuta" })).sort).toBe("relevance");
+    expect((await search({ query: "skuta", sort: null })).sort).toBe("relevance");
+  });
+
+  it("umbrella queries are diversified (sadje: one product per kind first); a product kind (mleko) is not", async () => {
+    const fruit = await search({ query: "sadje", limit: 6, include_expired: true });
+    expect(fruit.diversified).toBe(true);
+    const kinds = fruit.results.map((r: AnyData) => r.name.toLowerCase().split(/\s+/)[0]);
+    expect(new Set(kinds).size).toBe(kinds.length);
+    expect((await search({ query: "mleko", include_expired: true })).diversified).toBe(false);
+  });
+});

@@ -10,8 +10,9 @@
  * RELATIVE_FLOOR × the best score. An empty list is a valid answer.
  * Pure; the per-product index is built once per products array (WeakMap cache).
  */
+import { getKnowledge } from "@/lib/catalog/knowledge";
 import type { Product } from "@/lib/types";
-import { VARIANT_STEMS, editDistance, fold, stem, wordTokens } from "./normalize";
+import { PRODUCE_STEMS, VARIANT_STEMS, editDistance, fold, stem, wordTokens } from "./normalize";
 import type { ParsedQuery, QueryTerm } from "./parser";
 
 const FIELD_WEIGHTS = { name: 3, aliases: 3, brand: 1.5, line: 1.5, descriptor: 1 } as const;
@@ -26,6 +27,16 @@ const PHRASE_BONUS = 2.5;
 const BRAND_BONUS = 2;
 /** Primary-key penalty per variant word the product lacks. */
 const VARIANT_PENALTY = 1;
+/**
+ * Head noun over ingredient (knowledge layer): a word that names only what the product CONTAINS ("Mlinci z jajci",
+ * "Jogurt z jagodami") matches at most like a description word, and a word equal to the product's head-noun lemma
+ * (what the product IS) earns a bonus, so "jajca" ranks eggs above egg noodles and "kisla smetana" ranks sour cream
+ * above sour-cream crisps.
+ */
+const INGREDIENT_CAP = 1;
+const HEAD_TYPE_BONUS = 0.75;
+/** A word printed in the product name ranks above the same word found only in the search aliases. */
+const NAME_HIT_BONUS = 0.3;
 /** A hit needs at least one word match this strong (= exact description word; name prefix / typo also pass). */
 export const MIN_WORD_STRENGTH = 1;
 /** Hits scoring below this share of the best score are dropped. */
@@ -45,7 +56,14 @@ type IndexEntry = {
   brandStems: Set<string>;
   /** Stems of the product name (a category word that is also in the name ranks above a category-only match). */
   nameStems: Set<string>;
+  /** Stems that only name an ingredient / flavour (after "z/s/v/iz/na"), never the product kind (knowledge layer). */
+  ingredientOnly: Set<string>;
+  /** Stem of the head-noun lemma (knowledge subType), or null. */
+  headType: string | null;
 };
+
+/** Attribute / variant agreement of a hit with what the query asked (zero, bio, 3,5 %, 1 l, 6 x). */
+export type VariantMatch = "exact" | "partial" | "none";
 
 export type SearchHit = {
   product: Product;
@@ -55,6 +73,10 @@ export type SearchHit = {
   fuzzy: string[];
   unmatched: string[];
   exact: boolean;
+  /** "exact" = every attribute / variant term of the query matched (also when the query asked none). */
+  variantMatch: VariantMatch;
+  /** Attribute / variant terms of the query this product lacks. */
+  missingAttributes: string[];
 };
 
 const cache = new WeakMap<readonly Product[], IndexEntry[]>();
@@ -98,6 +120,11 @@ function indexProduct(p: Product): IndexEntry {
 
   const stemsOf = (...texts: (string | null)[]) =>
     new Set(texts.flatMap((t) => (t ? wordTokens(fold(t)).map(stem) : [])));
+  const k = getKnowledge(p.id);
+  const headStems = new Set((k?.headTokens ?? []).map(stem));
+  const ingredientOnly = new Set((k?.ingredientTokens ?? []).map(stem).filter((t) => !headStems.has(t)));
+  const headType = k && k.subType !== "unavailable" ? stem(k.subType.value) : null;
+  for (const t of ingredientOnly) if ((weights.get(t) ?? 0) > INGREDIENT_CAP) weights.set(t, INGREDIENT_CAP);
   return {
     product: p,
     weights,
@@ -110,6 +137,8 @@ function indexProduct(p: Product): IndexEntry {
     packCounts,
     phraseText: ` ${[p.name, ...p.aliases].map((s) => wordTokens(fold(s)).join(" ")).join(" | ")} `,
     brand: p.brand ? wordTokens(fold(p.brand)).join(" ") : null,
+    ingredientOnly,
+    headType,
   };
 }
 
@@ -133,6 +162,9 @@ function matchTerm(term: QueryTerm, e: IndexEntry): { value: number; fuzzy: bool
       return { value: e.packCounts.includes(term.count) ? 1 : 0, fuzzy: false };
     case "word": {
       if (term.requiredCategory && !e.categories.has(term.requiredCategory)) return { value: 0, fuzzy: false };
+      // A produce word names the fruit / vegetable itself: raspberries (kind "malina") never answer "jagode", even when
+      // an alias ("jagodičevje") shares the prefix. Products of an unknown or non-produce kind still match literally.
+      if (term.requiredCategory && e.headType && PRODUCE_STEMS[e.headType] && e.headType !== term.stem && !term.alt.includes(e.headType)) return { value: 0, fuzzy: false };
       let best = 0;
       if (term.category && e.categories.has(term.category)) {
         best = CATEGORY_WEIGHT + ([term.stem, ...term.alt].some((c) => e.nameStems.has(c)) ? CATEGORY_NAME_BONUS : 0);
@@ -160,7 +192,8 @@ function matchTerm(term: QueryTerm, e: IndexEntry): { value: number; fuzzy: bool
         if (c.length < 4 || /^\d/.test(c)) continue;
         const max = c.length >= 7 ? 2 : 1;
         for (const t of e.stems) {
-          if (t.length < 3 || /^\d/.test(t) || e.brandStems.has(t)) continue;
+          // Guard: a typo keeps the first letter ("jgurt" → jogurt), so "mleko" never becomes "kleko"-like noise.
+          if (t.length < 3 || /^\d/.test(t) || e.brandStems.has(t) || t[0] !== c[0]) continue;
           if (editDistance(c, t, max) <= max) best = Math.max(best, e.weights.get(t)! * FUZZY);
         }
       }
@@ -175,6 +208,8 @@ export type RankOptions = {
   /** Apply the relevance floor (default true). */
   floor?: boolean;
 };
+
+const isAttributeTerm = (t: QueryTerm) => t.kind !== "word" || !!t.variant;
 
 type Scored = SearchHit & { strength: number; realWord: boolean; missingVariants: number; extraVariants: number };
 
@@ -205,6 +240,13 @@ export function rankProducts(products: readonly Product[], query: ParsedQuery, o
       const r = matchTerm(t, e);
       if (r.value > 0) {
         raw += r.value;
+        if (t.kind === "word" && !r.fuzzy) {
+          // Bonuses reward the word itself (or its spelling variants), never an occasion's expansion: "piknik" must
+          // not lift an electric grill just because "žar" is printed in its name.
+          const cands = t.occasion ? [t.stem] : [t.stem, ...t.alt];
+          if (cands.some((c) => e.nameStems.has(c))) raw += NAME_HIT_BONUS;
+          if (e.headType && cands.includes(e.headType)) raw += HEAD_TYPE_BONUS;
+        }
         matched.push(t.text);
         if (r.fuzzy) fuzzy.push(t.text);
         if (t.kind === "word") {
@@ -222,7 +264,10 @@ export function rankProducts(products: readonly Product[], query: ParsedQuery, o
     if (query.brand && e.brand === query.brand) raw += BRAND_BONUS;
     const coverage = matched.length / terms.length;
     const score = Math.round(raw * (0.4 + 0.6 * coverage) * 1000) / 1000;
-    hits.push({ product: e.product, score, matched, fuzzy, unmatched, exact: unmatched.length === 0, strength, realWord, missingVariants, extraVariants });
+    const asks = terms.filter(isAttributeTerm).map((t) => t.text);
+    const missingAttributes = asks.filter((a) => unmatched.includes(a));
+    const variantMatch: VariantMatch = missingAttributes.length === 0 ? "exact" : missingAttributes.length < asks.length ? "partial" : "none";
+    hits.push({ product: e.product, score, matched, fuzzy, unmatched, exact: unmatched.length === 0, variantMatch, missingAttributes, strength, realWord, missingVariants, extraVariants });
   }
 
   let kept = hits;
@@ -242,7 +287,7 @@ export function rankProducts(products: readonly Product[], query: ParsedQuery, o
       a.product.editorialRank - b.product.editorialRank ||
         (a.product.id < b.product.id ? -1 : 1),
     )
-    .map(({ product, score, matched, fuzzy, unmatched, exact }) => ({ product, score, matched, fuzzy, unmatched, exact }));
+    .map(({ product, score, matched, fuzzy, unmatched, exact, variantMatch, missingAttributes }) => ({ product, score, matched, fuzzy, unmatched, exact, variantMatch, missingAttributes }));
 }
 
 /** Meaningful query terms that none of the given hits matched (they were effectively dropped). */

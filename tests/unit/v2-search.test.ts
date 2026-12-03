@@ -183,6 +183,37 @@ describe("V2 search: real catalog", () => {
     expect(hits[0].product.categories).toContain(category);
   });
 
+  it("'kokakola' (one word, phonetic) finds Coca-Cola via the synonym lexicon", () => {
+    const hits = search("kokakola");
+    expect(hits[0].product.id).toMatch(/cola/);
+    expect(hits.slice(0, 4).every((h) => /cola/.test(h.product.id))).toBe(true);
+  });
+
+  it("request framing words ('ideja', 'predlog', 'nekaj') are filler, not search terms", () => {
+    const q = parseQuery("ideja za nekaj sladkega", { brands });
+    expect(q.terms.map((t) => t.text)).toEqual(["sladkega"]);
+  });
+
+  it("variantMatch: exact when every asked attribute is present, partial with the missing ones listed", () => {
+    const hits = search("mleko 3,5 % 1 l");
+    expect(hits[0].variantMatch).toBe("exact");
+    expect(hits[0].missingAttributes).toEqual([]);
+    const partial = hits.find((h) => h.variantMatch === "partial");
+    expect(partial).toBeDefined();
+    expect(partial!.missingAttributes.length).toBeGreaterThan(0);
+    for (const h of search("skuta")) expect(h.variantMatch).toBe("exact");
+  });
+
+  it("a produce word never matches another fruit through a shared alias prefix (jagode ≠ maline)", () => {
+    for (const h of search("jagode")) expect(fold(h.product.name)).not.toMatch(/malin/);
+  });
+
+  it("head noun beats an ingredient mention: 'čokolada' ranks chocolates above products merely containing chocolate", () => {
+    const top = search("čokolada").slice(0, 5);
+    for (const h of top) expect(fold(h.product.name), h.product.id).toMatch(/cokolad/);
+    expect(top.every((h) => !/kosmic|keks|jogurt|sladoled/.test(fold(h.product.name)))).toBe(true);
+  });
+
   it(`runs under 20 ms per query over ${products.length} products`, () => {
     expect(products.length).toBeGreaterThanOrEqual(700);
     const queries = ["Coca Cola Zero", "Mleko 3,5 %", "Ali bo kaj cenejšega od skute?", "mlkeo", "sir", "pivo", "sadje", "bio skuta", "čokolada do 5 €", "kava v zrnju 1 kg"];

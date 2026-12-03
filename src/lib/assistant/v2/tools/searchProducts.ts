@@ -1,9 +1,11 @@
 import { z } from "zod";
 import type { LedgerFact, ToolContext } from "@/lib/assistant/v2/contracts";
 import { dedupeByIdentity, type CatalogRepository, type OfferView } from "@/lib/catalog/repository";
-import { packPrice } from "@/lib/pricing";
+import { allKnowledge, getKnowledge } from "@/lib/catalog/knowledge";
+import { stem } from "@/lib/search/normalize";
+import { packPrice, unitPrice } from "@/lib/pricing";
 import { brandLexicon, parseQuery, type ParsedQuery } from "@/lib/search/parser";
-import { droppedTerms, rankProducts, type SearchHit } from "@/lib/search/ranker";
+import { droppedTerms, rankProducts, type SearchHit, type VariantMatch } from "@/lib/search/ranker";
 import type { Product, Retailer } from "@/lib/types";
 import {
   DIET_BASIS,
@@ -26,6 +28,10 @@ import {
 } from "./common";
 import { s } from "./schema";
 
+/** Result order: relevance (default), pack price, unit price (per kg / l; unknown last) or discount percent. */
+export const SEARCH_SORTS = ["relevance", "price", "unit_price", "discount"] as const;
+export type SearchSort = (typeof SEARCH_SORTS)[number];
+
 export const BANNERS = ["spar", "interspar", "spar-online", "despar"] as const satisfies readonly Retailer[];
 /** Banner filter values of the tool schemas: a banner or "all" (no union type needed). */
 export const BANNER_FILTER = [...BANNERS, "all"] as const;
@@ -42,6 +48,7 @@ const zod = z.strictObject({
   exclude_terms: z.array(z.string().trim().min(1).max(40)).max(10).nullish().transform((v) => (v?.length ? v : null)),
   banner: bannerFilter,
   include_expired: z.boolean().nullish().transform((v) => v ?? false),
+  sort: z.enum(SEARCH_SORTS).nullish().transform((v) => v ?? "relevance"),
   limit: z.int().min(1).max(20).nullish().transform((v) => v ?? 8),
   offset: z.int().min(0).max(200).nullish().transform((v) => v ?? 0),
 });
@@ -53,17 +60,31 @@ const inputSchema = s.object({
   exclude_terms: s.array(s.string("Word to exclude."), "Up to 10 words; products whose name contains any are dropped. [] = none."),
   banner: s.enumOf(BANNER_FILTER, "Store format filter; 'all' = every store format."),
   include_expired: s.bool("True to also return expired offers (marked status=expired). Normally false."),
+  sort: s.enumOf(SEARCH_SORTS, "Order: 'relevance' (normally), 'price' (pack price, cheapest first), 'unit_price' (price per kg / l, cheapest first; unknown last) or 'discount' (largest % first)."),
   limit: s.int("Results per page, 1-20 (normally 8)."),
   offset: s.int("Results to skip, 0-200 (normally 0)."),
 });
 
 export type SearchResult = ProductDto & {
   offer: OfferDto;
-  match: { score: number; matched: string[]; unmatched: string[]; fuzzy: string[]; exact: boolean };
+  match: {
+    score: number;
+    matched: string[];
+    unmatched: string[];
+    fuzzy: string[];
+    exact: boolean;
+    /** Agreement with the attribute / variant words of the query (zero, bio, 3,5 %, 1 l, 6 x): exact | partial | none. */
+    variant_match: VariantMatch;
+    /** Attribute / variant words of the query this product lacks (say so; never present it as that variant). */
+    missing_attributes: string[];
+  };
 };
 export type SearchData = {
   query: string;
   intent: ParsedQuery["intent"];
+  sort: SearchSort;
+  /** True when a broad query (category / occasion words only) was diversified: one product per kind first. */
+  diversified: boolean;
   results: SearchResult[];
   total: number;
   offset: number;
@@ -152,10 +173,17 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
   const byView = new Map(kept.map((k) => [k.view, k.hit]));
   let rows = dedupeByIdentity(kept.map((k) => k.view)).map((view) => ({ view, hit: byView.get(view)! }));
 
-  if (parsed.intent.kind !== "search") {
+  let diversified = false;
+  if (input.sort !== "relevance") {
+    rows = sortRows(rows, input.sort);
+  } else if (parsed.intent.kind !== "search") {
     // Price intents: among the matching products, cheapest comparable price first (unknown last).
     const key = (v: OfferView) => comparablePrice(v)?.cents ?? Number.MAX_SAFE_INTEGER;
     rows = [...rows].sort((a, b) => b.hit.matched.length - a.hit.matched.length || key(a.view) - key(b.view));
+  } else if (isBroad(parsed)) {
+    const d = diversify(rows);
+    diversified = d.some((r, i) => r !== rows[i]);
+    rows = d;
   }
 
   const page = rows.slice(input.offset, input.offset + input.limit);
@@ -167,7 +195,15 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     results.push({
       ...productDto(hit.product),
       offer: dto,
-      match: { score: hit.score, matched: hit.matched, unmatched: hit.unmatched, fuzzy: hit.fuzzy, exact: hit.exact },
+      match: {
+        score: hit.score,
+        matched: hit.matched,
+        unmatched: hit.unmatched,
+        fuzzy: hit.fuzzy,
+        exact: hit.exact,
+        variant_match: hit.variantMatch,
+        missing_attributes: hit.missingAttributes,
+      },
     });
   }
   facts.push({ kind: "count", ref: "search_total", value: rows.length });
@@ -176,6 +212,8 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
   const data: SearchData = {
     query: input.query,
     intent: parsed.intent,
+    sort: input.sort,
+    diversified,
     results,
     total: rows.length,
     offset: input.offset,
@@ -207,10 +245,68 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
   );
 }
 
+type Row = { view: OfferView; hit: SearchHit };
+
+const tieBreak = (a: Row, b: Row) => b.hit.matched.length - a.hit.matched.length || a.view.product.editorialRank - b.view.product.editorialRank || (a.view.product.id < b.view.product.id ? -1 : a.view.product.id > b.view.product.id ? 1 : 0);
+
+/** Deterministic explicit orders. Products matching more query words stay first only as a tie-break. Unknown values last. */
+export function sortRows(rows: readonly Row[], sort: Exclude<SearchSort, "relevance">): Row[] {
+  const MAX = Number.MAX_SAFE_INTEGER;
+  const key: Record<typeof sort, (r: Row) => number> = {
+    price: (r) => packPrice(r.view.offer, r.view.product)?.cents ?? MAX,
+    unit_price: (r) => unitPrice(r.view.offer, r.view.product)?.cents ?? MAX,
+    discount: (r) => -(r.view.offer.discountPercent ?? -1),
+  };
+  return [...rows].sort((a, b) => key[sort](a) - key[sort](b) || tieBreak(a, b));
+}
+
+let kindCounts: Map<string, number> | null = null;
+/** How many products have this head-noun lemma (stemmed) as their kind. */
+const kindCount = (s: string) => {
+  if (!kindCounts) {
+    kindCounts = new Map();
+    for (const k of Object.values(allKnowledge())) {
+      if (k.subType === "unavailable") continue;
+      const ks = stem(k.subType.value);
+      kindCounts.set(ks, (kindCounts.get(ks) ?? 0) + 1);
+    }
+  }
+  return kindCounts.get(s) ?? 0;
+};
+
+/**
+ * A broad query names only umbrella categories / occasions ("sadje", "nekaj sladkega", "za piknik"): no brand, no
+ * attribute, and no word that is itself a product kind ("mleko", "sir", "kruh" are kinds: the user wants that kind,
+ * not variety around it).
+ */
+export function isBroad(q: ParsedQuery): boolean {
+  const words = q.terms.filter((t) => t.kind === "word");
+  if (words.length === 0 || words.length !== q.terms.length || q.brand !== null) return false;
+  return words.every((t) => t.kind === "word" && (!!t.occasion || (t.category !== null && kindCount(t.stem) < 3)));
+}
+
+/** Kind of product for diversity: the head-noun lemma (knowledge layer), else the first name word. */
+const kindOf = (p: Product) => {
+  const k = getKnowledge(p.id);
+  return k && k.subType !== "unavailable" ? k.subType.value : (p.name.toLowerCase().split(/\s+/)[0] ?? p.id);
+};
+
+/** Stable round-robin over product kinds: the best of each kind first (rank order), then the second of each, … */
+export function diversify<T extends { view: OfferView }>(rows: readonly T[]): T[] {
+  const seen = new Map<string, number>();
+  const tagged = rows.map((r, i) => {
+    const k = kindOf(r.view.product);
+    const round = seen.get(k) ?? 0;
+    seen.set(k, round + 1);
+    return { r, i, round };
+  });
+  return tagged.sort((a, b) => a.round - b.round || a.i - b.i).map((t) => t.r);
+}
+
 export const searchProductsSpec = {
   name: "search_products" as const,
   description:
-    "Search catalog products by free text (Slovenian). Returns ranked products with their current offer, per-term match report (matched/unmatched), dropped_terms and applied_filters. Understands '3,5 %' as an attribute, 'do 5 €' as a budget and 'cenejše od X' as a cheaper-than intent. Weak or unrelated matches are dropped: when nothing is relevant, results is empty and dropped_terms says which words found nothing — say so instead of suggesting unrelated items. limit 1-20, offset 0-200, max_price_cents 0-1000000 (0 = no budget), exclude_terms up to 10. Expired offers only with include_expired.",
+    "Search catalog products by free text (Slovenian). Returns ranked products with their current offer, per-term match report (matched/unmatched), dropped_terms and applied_filters. Understands '3,5 %' as an attribute, 'do 5 €' as a budget and 'cenejše od X' as a cheaper-than intent. Weak or unrelated matches are dropped: when nothing is relevant, results is empty and dropped_terms says which words found nothing — say so instead of suggesting unrelated items. limit 1-20, offset 0-200, max_price_cents 0-1000000 (0 = no budget), exclude_terms up to 10. Expired offers only with include_expired; in archive mode (no catalog valid today) results come from the latest expired catalogs with status=expired. Each result has match.variant_match (exact|partial|none) and match.missing_attributes: a result missing an asked attribute (zero, bio, 3,5 %, 1 l) is NOT that variant. sort: relevance | price | unit_price | discount. Broad queries (sadje, nekaj sladkega) are diversified: one product per kind first.",
   inputSchema,
   zod,
   run,
