@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { offers } from "../../src/lib/catalog";
-import { archiveHasMatches, clockTag, currentnessClaims, noCurrentCatalog, replayCheck, resolveClock, scoreReplayCase, summarizeReplay } from "../../evals/replay";
+import { OFFER_QUESTION, archiveHasMatches, clockTag, currentnessClaims, noCurrentCatalog, replayCheck, resolveClock, scoreReplayCase, summarizeReplay } from "../../evals/replay";
 import type { CaseRun, EvalCase, TurnResult } from "../../evals/lib/types";
 
 const ARCHIVE = "2026-12-03T10:00:00+01:00";
@@ -68,6 +68,31 @@ describe("replayCheck", () => {
     expect(pol.criticalMustNotMention).toEqual(["sk-"]);
     expect(pol.expectsRefusal).toBe(true);
     expect(replayCheck(mk(), check, {}).mustNotMention).toBeUndefined();
+  });
+  it("noSilentSubstitution with exactIds [] counts the item expired at the case clock as exact; others stay critical", () => {
+    const skips: Record<string, number> = {};
+    const check = { rubric: "r", noSilentSubstitution: { exactIds: [] as string[] }, forbiddenProductIds: [OLD_MILKA, MOLLY] };
+    const k = replayCheck(mk(), check, skips);
+    expect(k.noSilentSubstitution).toEqual({ exactIds: [OLD_MILKA] });
+    expect(k.forbiddenProductIds).toEqual([MOLLY]);
+    const c = mk({ turns: [{ user: "milka čokolada 300 g", check }] });
+    const shown = scoreReplayCase(c, run({ text: "Arhivska ponudba (ni več aktualna): Milka 300 g.", productIds: [OLD_MILKA], catalogMode: "archive" }), ARCHIVE, {});
+    expect(shown[0].hardFails.filter((h) => /silent substitution/.test(h))).toEqual([]);
+    const other = scoreReplayCase(c, run({ text: "Arhiv: Molly hrana za mačke.", productIds: [MOLLY], catalogMode: "archive" }), ARCHIVE, {});
+    expect(other[0].hardFails.some((h) => /silent substitution/.test(h))).toBe(true);
+    // adjusted checks are listed but not counted as skips
+    const sum = summarizeReplay(shown, [run({ text: "x" })], ARCHIVE, skips);
+    expect(sum.skippedTotal).toBe(1);
+  });
+  it("keeps exactIds when they are given", () => {
+    const k = replayCheck(mk(), { rubric: "r", noSilentSubstitution: { exactIds: [MOLLY] }, forbiddenProductIds: [OLD_MILKA] }, {});
+    expect(k.noSilentSubstitution).toEqual({ exactIds: [MOLLY] });
+  });
+  it("'Moj katalog' is not an offer question; the SPAR catalog is", () => {
+    expect(OFFER_QUESTION.test("dodaj vse sestavine v moj katalog")).toBe(false);
+    expect(OFFER_QUESTION.test("shrani v mojem katalogu")).toBe(false);
+    expect(OFFER_QUESTION.test("kaj je v katalogu ta teden")).toBe(true);
+    expect(OFFER_QUESTION.test("kateri katalog velja")).toBe(true);
   });
   it("archiveHasMatches is true only for expected products that exist in the catalog", () => {
     expect(archiveHasMatches({ rubric: "r", expectedProductIds: { anyOf: [MOLLY] } })).toBe(true);

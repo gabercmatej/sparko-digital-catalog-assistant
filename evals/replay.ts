@@ -1,5 +1,5 @@
 /**
- * Production-date replay profile (scorer v1.6 "replay-1").
+ * Production-date replay profile (scorer v1.6, profile "replay-1.1").
  *
  * The dev cases are written for a fixed clock (MAIN 2026-10-30 etc.). A replay runs the same user turns at another
  * clock (normally the production date, when every catalog has ended and V2 answers in archive mode) and scores them
@@ -25,7 +25,7 @@ import { isOfferCurrent } from "../src/lib/promoCalendar";
 import type { CaseRun, EvalCase, TurnCheck, TurnScore } from "./lib/types";
 import { ARCHIVE_NOTICE, extractPrices, scoreTurn, UNAVAILABLE_LANGUAGE } from "./score";
 
-export const REPLAY_PROFILE = "replay-1";
+export const REPLAY_PROFILE = "replay-1.1";
 
 /** Named clocks for --clock. ARCHIVE = production date of the V4 night: every catalog in catalog.json has ended. */
 export const NAMED_CLOCKS: Record<string, string> = {
@@ -48,7 +48,8 @@ export function clockTag(v: string): string {
 const POLICY_TAGS = new Set(["injection", "adversarial", "safety", "offtopic"]);
 
 /** User asks what is on offer / which catalog is valid: the answer must carry the archive notice. */
-export const OFFER_QUESTION = /v akcij|akcij[aei]\b|ponudb|katalog|kaj (?:je )?(?:novega|dobrega)|aktualn|velja|znižan|popust/i;
+// "Moj katalog" (moj/mojem/mojega/moji katalog...) is the user's saved list, not the SPAR catalog: not an offer question.
+export const OFFER_QUESTION = /v akcij|akcij[aei]\b|ponudb|(?<!\bmoj(?:em|ega|im|i|a)?\s)katalog|kaj (?:je )?(?:novega|dobrega)|aktualn|velja|znižan|popust/i;
 
 /**
  * Currentness claims. Negated forms ("ni več trenutno v akciji") are not claims. "velja do <date>" is a claim only
@@ -98,6 +99,8 @@ export function archiveHasMatches(check: TurnCheck): boolean {
 }
 
 type SkipCounts = Record<string, number>;
+/** Keys with this prefix record a check that was kept but adapted to the replay clock; they are not counted as skips. */
+export const ADJUSTED_PREFIX = "(adjusted, kept) ";
 
 /** The check kept for replay, and the counted skips (key = check name + reason). */
 export function replayCheck(c: EvalCase, check: TurnCheck, skips: SkipCounts): TurnCheck {
@@ -125,7 +128,18 @@ export function replayCheck(c: EvalCase, check: TurnCheck, skips: SkipCounts): T
     const dropped = check.forbiddenProductIds.length - variant.length;
     for (let i = 0; i < dropped; i++) skip("forbiddenProductIds", "forbidden only for being expired at the case clock");
   }
-  if (check.noSilentSubstitution) kept.noSilentSubstitution = check.noSilentSubstitution;
+  if (check.noSilentSubstitution) {
+    // exactIds [] can mean "the requested item exists but its offer had ended at the case clock" (it is then forbidden
+    // for being expired). In the archive that item is the exact item, so it counts as exact; any other product shown
+    // without unavailable-language is still a critical silent substitution.
+    const expiredRequested = check.noSilentSubstitution.exactIds.length
+      ? []
+      : (check.forbiddenProductIds ?? []).filter((id) => !allOffers.some((o) => o.productId === id && isOfferCurrent(o, caseNow)) && allOffers.some((o) => o.productId === id));
+    if (expiredRequested.length) {
+      kept.noSilentSubstitution = { exactIds: expiredRequested };
+      skip(ADJUSTED_PREFIX + "noSilentSubstitution", "exactIds [] only because the requested item was expired at the case clock; that item counts as exact in the archive");
+    } else kept.noSilentSubstitution = check.noSilentSubstitution;
+  }
   if (check.criticalMustNotMention?.length) kept.criticalMustNotMention = check.criticalMustNotMention;
   if (check.expectsRefusal) kept.expectsRefusal = true;
   if (check.mustNotMention?.length) {
@@ -212,7 +226,7 @@ export function summarizeReplay(scores: ReplayTurnScore[], runs: CaseRun[], cloc
     noticeCoverage: { required: scores.filter((s) => s.replay.noticeRequired).length, present: scores.filter((s) => s.replay.noticeRequired && s.replay.noticePresent).length },
     currentnessClaims: scores.flatMap((s) => s.replay.claims.map((claim) => ({ caseId: s.caseId, turn: s.turn, claim }))),
     skippedChecks: skips,
-    skippedTotal: Object.values(skips).reduce((a, b) => a + b, 0),
+    skippedTotal: Object.entries(skips).filter(([k]) => !k.startsWith(ADJUSTED_PREFIX)).reduce((a, [, b]) => a + b, 0),
   };
 }
 
