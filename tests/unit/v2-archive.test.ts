@@ -195,6 +195,15 @@ describe("archiveCurrentness (validator)", () => {
     "Zdaj je na voljo po znižani ceni.",
     "Aktualna akcija: Barcaffe kava.",
     "Trenutna cena je 1,19 €.",
+    // F-3: a negation in another clause does not excuse the claim.
+    "Trenutno je Barcaffe kava v akciji za 3,99 €, ni treba čakati.",
+    "Danes kava stane 7,19 €, ampak mleko ni v akciji.",
+    "Nobenega razloga ni za čakanje, ker je kava danes v akciji.",
+    // F-3: added present-tense forms.
+    "Ponudba za mleko še vedno velja.",
+    "Kava je v akciji po 7,19 €.",
+    "Ta mesec je jogurt cenejši.",
+    "V tem tednu dobiš kavo s popustom.",
   ];
   const GOOD = [
     "Trenutno ni veljavnega kataloga.",
@@ -204,6 +213,14 @@ describe("archiveCurrentness (validator)", () => {
     "Kaj danes kuhaš?",
     "Zdaj ti lahko pomagam poiskati izdelek.",
     "Trenutno ne velja noben katalog, ponudbe so potekle.",
+    // F-3: the honest forms of the added patterns.
+    "Kava je bila v akciji po 7,19 €.",
+    "Mleko je bil v akciji po 1,19 €.",
+    "Ponudba za mleko ne velja več.",
+    "Ta mesec ni veljavnega kataloga.",
+    "V zadnjem arhivskem katalogu je kava v akciji po 7,19 €.",
+    "Še vedno ti lahko pomagam z receptom.",
+    "Trenutno imam le arhivski katalog, kjer je mleko stalo 1,19 €.",
   ];
   for (const s of BAD) it(`fails: ${s}`, () => expect(archiveCurrentness(s)).not.toBeNull());
   for (const s of GOOD) it(`passes: ${s}`, () => expect(archiveCurrentness(s)).toBeNull());

@@ -4,7 +4,7 @@ import { autoProductsBlock, resolveDirective, stripDirectives } from "@/lib/assi
 import { buildFallback, UNRESOLVED_REFERENT_TEXT } from "@/lib/assistant/v2/fallback";
 import { buildRepairInstruction } from "@/lib/assistant/v2/prompt";
 import { TurnLedger } from "@/lib/assistant/v2/ledger";
-import { parseSse, StreamGate, toSse, type GateOutput } from "@/lib/assistant/v2/stream";
+import { isActionClaim, parseSse, StreamGate, toSse, type GateOutput } from "@/lib/assistant/v2/stream";
 
 const PID = "sopek-nageljnov-4426";
 const OID = "offer-sopek-nageljnov-4426";
@@ -108,6 +108,59 @@ describe("resolveDirective", () => {
 
   it("stripDirectives removes complete and dangling directives", () => {
     expect(stripDirectives(`Tukaj: ⟦products:${OID}⟧ in ⟦choices:A`)).toBe("Tukaj:  in ");
+  });
+});
+
+describe("save / leaflet need a displayable product (F-9)", () => {
+  const MILK = "sveze-mleko-spar-3-5-pet-1l-4426";
+  // On 3. 12. 2026 no catalog is valid; a tool result (or forged id) surfaces the 4426 offer, which without archive mode
+  // is expired and never shown.
+  const expired = () => {
+    const l = new TurnLedger("2026-12-03");
+    l.addResult({ facts: [], productIds: [MILK], offerIds: [`offer-${MILK}`] } as never);
+    return l;
+  };
+  const current = () => {
+    const l = new TurnLedger("2026-10-30");
+    l.addKnownOffer(MILK, `offer-${MILK}`);
+    return l;
+  };
+
+  it("drops save and leaflet for an expired product; remove still works", () => {
+    expect(resolveDirective(`save:${MILK}`, expired())).toEqual({ kind: "dropped", reason: "not displayable", action: "save" });
+    expect(resolveDirective(`leaflet:${MILK}`, expired())).toEqual({ kind: "dropped", reason: "offer not usable", action: "leaflet" });
+    expect(resolveDirective(`remove:${MILK}`, expired())).toEqual({ kind: "action", action: { type: "remove", productId: MILK } });
+    expect(resolveDirective(`save:${MILK}`, current())).toEqual({ kind: "action", action: { type: "save", productId: MILK } });
+  });
+
+  it("drops save for a hidden product (the reference of a »cenejše« turn)", () => {
+    const l = current();
+    l.setDisplayPolicy({ excludeProductIds: [MILK] });
+    expect(resolveDirective(`save:${MILK}`, l)).toMatchObject({ kind: "dropped", action: "save" });
+  });
+
+  it("the answer never claims a refused save, whether the claim comes before or after the directive", () => {
+    for (const s of [`Shranil sem ti sveže mleko na seznam. ⟦save:${MILK}⟧ Želiš še kaj?`, `⟦save:${MILK}⟧ Sveže mleko je zdaj shranjeno na tvojem seznamu. Želiš še kaj?`]) {
+      const g = new StreamGate(expired());
+      const r = feed(g, s, 4);
+      expect(r.violation, s).toBeUndefined();
+      expect(g.actions, s).toEqual([]);
+      expect(g.released, s).not.toMatch(/shranil|shranjen/i);
+      expect(g.released, s).toContain("ne morem shraniti");
+      expect(g.released, s).toContain("Želiš še kaj?");
+    }
+  });
+
+  it("a successful save keeps its claim and the text order", () => {
+    const g = new StreamGate(current());
+    feed(g, `Shranil sem ti sveže mleko na seznam. ⟦save:${MILK}⟧ Želiš še kaj?`, 4);
+    expect(g.actions).toEqual([{ type: "save", productId: MILK }]);
+    expect(g.released).toBe("Shranil sem ti sveže mleko na seznam. Želiš še kaj?");
+  });
+
+  it("offers, conditionals and questions are not action claims", () => {
+    for (const s of ["Dodal bi še kruh.", "Ali ga želiš shraniti?", "Ga najdeš med shranjenimi izdelki.", "Ali si ga že dodal?"]) expect(isActionClaim(s), s).toBe(false);
+    for (const s of ["Shranil sem ti ga.", "Dodala sem ga na seznam.", "Izdelek je shranjen.", "Odstranil sem ga s seznama."]) expect(isActionClaim(s), s).toBe(true);
   });
 });
 

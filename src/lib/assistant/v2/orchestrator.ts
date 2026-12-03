@@ -9,7 +9,7 @@
  */
 import type Anthropic from "@anthropic-ai/sdk";
 import type { ChatAction, MessageBlock } from "@/lib/types";
-import type { V2Budget, V2Effort } from "./config";
+import { isLongPrompt, type TokenCounts, type V2Budget, type V2Effort } from "./config";
 import type { EngineEvent, ToolContext, ToolDefinition, ToolName, ToolResult } from "./contracts";
 import type { FallbackReason } from "./fallback";
 import type { TurnLedger } from "./ledger";
@@ -46,7 +46,16 @@ export type OrchestratorInput = {
   now?: () => number;
 };
 
-export type LoopUsage = { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; iterations: number; toolCalls: number };
+export type LoopUsage = {
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  iterations: number;
+  toolCalls: number;
+  /** The part of the counts above from calls whose prompt was on the long rate card (config isLongPrompt). */
+  longPrompt?: TokenCounts;
+};
 
 /**
  * How the single repair call ended. Only `ok` counts as an answer: a repair that was cut off (`max_tokens`), released
@@ -308,10 +317,23 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
     let textBlocks = 0;
     let violation: GateResult["violation"];
     const account = () => {
-      usage.inputTokens += inputDelta ?? start?.input_tokens ?? 0;
-      usage.cacheReadTokens += cacheReadDelta ?? start?.cache_read_input_tokens ?? 0;
-      usage.cacheWriteTokens += cacheWriteDelta ?? start?.cache_creation_input_tokens ?? 0;
-      usage.outputTokens += out;
+      const c: TokenCounts = {
+        inputTokens: inputDelta ?? start?.input_tokens ?? 0,
+        cacheReadTokens: cacheReadDelta ?? start?.cache_read_input_tokens ?? 0,
+        cacheWriteTokens: cacheWriteDelta ?? start?.cache_creation_input_tokens ?? 0,
+        outputTokens: out,
+      };
+      usage.inputTokens += c.inputTokens;
+      usage.cacheReadTokens += c.cacheReadTokens;
+      usage.cacheWriteTokens += c.cacheWriteTokens;
+      usage.outputTokens += c.outputTokens;
+      if (isLongPrompt(c)) {
+        const l = (usage.longPrompt ??= { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 });
+        l.inputTokens += c.inputTokens;
+        l.cacheReadTokens += c.cacheReadTokens;
+        l.cacheWriteTokens += c.cacheWriteTokens;
+        l.outputTokens += c.outputTokens;
+      }
     };
     try {
       for await (const ev of stream) {

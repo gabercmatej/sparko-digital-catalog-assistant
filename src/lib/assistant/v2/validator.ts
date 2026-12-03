@@ -36,10 +36,16 @@ const RE = {
   // "1,999 €": three or more decimals is never a printed price; always a violation.
   moneyBadDecimals: new RegExp(String.raw`(?<![\d,.])(\d+),(\d{3,})\s*(?:€|eur(?:o|a|i|ov)?\b|evr(?:o|a|i|e|ov)\b|evrov\b)`, "giu"),
   // A bare amount after a price word without a currency: "stane 3,49", "cena: 2,99", "skupaj 6,85", "za 1,19".
-  moneyBare: /(?<!\p{L})(?:cena|cene|ceni|ceno|stane\w*|stal\w*|za|skupaj|znaša|znasa|znese\w*)\s*:?\s*(?:le\s+|samo\s+|pa\s+|je\s+|le\s+še\s+)?(\d{1,4}),(\d{2})(?!\d)(?!\s*(?:lit|kil|gram|dec|mili|cent|kos|%|odst|procent|krat|x\b))/giu,
+  // Also a list line "Mleko: 1,19" (a colon right before the amount) and "po 2,49".
+  moneyBare: /(?:(?<!\p{L})(?:cena|cene|ceni|ceno|stane\w*|stal\w*|za|po|skupaj|znaša|znasa|znese\w*)\s*:?|(?<=[\p{L})])\s*:)\s*(?:le\s+|samo\s+|pa\s+|je\s+|le\s+še\s+)?(\d{1,4}),(\d{2})(?!\d)(?!\s*(?:lit|kil|gram|dec|mili|cent|kos|%|odst|procent|krat|x\b))/giu,
   moneyBefore: new RegExp(String.raw`€\s*(${NUM})(?:[,.](\d{1,2})(?!\d))?`, "gu"),
   cents: /(?<![\d,.])(\d+)\s*(?:centov|centa|centi|cente|cent)\b/giu,
-  percent: /(?<![\d,.])(\d+(?:[.,]\d+)?)\s*(?:%|odstot\w*|procent\w*)/giu,
+  // 30 % · 30-odstotni · 33-odstotnim popustom
+  percent: /(?<![\d,.])(\d+(?:[.,]\d+)?)\s*-?\s*(?:%|odstot\w*|procent\w*)/giu,
+  // "po pol cene", "za polovično ceno", "polovica cene": a 50 % claim.
+  half: /(?<![\p{L}\d])(?:pol\s+cene|polovi\p{L}*\s+cen\p{L}*|polovic\p{L}*\s+cene)(?![\p{L}\d])/giu,
+  // 30/11 · 30/11/2026 (day/month): only with a year or after a validity / range word ("1/2 skodelice" is no date).
+  slashDate: /(?<![\d,./])(\d{1,2})\s?\/\s?(\d{1,2})(?:\s?\/\s?(\d{4}|\d{2}))?(?![\d/])/g,
   isoDate: /\b(\d{4})-(\d{2})-(\d{2})\b/g,
   numDate: /(?<![\d,.])(\d{1,2})\.\s?(\d{1,2})\.(?:\s?(\d{4})\b)?/g,
   wordDate: /(?<![\d,.])(\d{1,2})\.\s*(januar\w*|februar\w*|mare?c\w*|april\w*|maj\w*|junij\w*|julij\w*|avgust\w*|septemb\w*|oktob\w*|novemb\w*|decemb\w*)(?:\s+(\d{4})\b)?/giu,
@@ -49,6 +55,8 @@ const RE = {
 };
 
 const pad = (n: number) => String(n).padStart(2, "0");
+/** Right before a d/m date: "do", "od", "dne", a validity word, or a range dash. */
+const SLASH_DATE_LEAD_RE = /(?:(?<![\p{L}\d])(?:do|od|dne|vključno|vkljucno|velja\p{L}*|veljav\p{L}*|potek\p{L}*|poteč\p{L}*)|[–-])\s*$/iu;
 const intOf = (s: string) => Number(s.replace(/[.   ]/g, ""));
 
 /** Replace a matched span with spaces so later patterns don't re-read it. */
@@ -84,6 +92,7 @@ export function extractClaims(sentence: string): Claim[] {
   take(RE.moneyBefore, (m) => ({ kind: "money", raw: m[0].trim(), value: intOf(m[1]) * 100 + Number(((m[2] ?? "") + "00").slice(0, 2)) }));
   take(RE.cents, (m) => ({ kind: "money", raw: m[0], value: Number(m[1]) }));
   take(RE.percent, (m) => ({ kind: "percent", raw: m[0], value: Number(m[1].replace(",", ".")) }));
+  take(RE.half, (m) => ({ kind: "percent", raw: m[0], value: 50 }));
   take(RE.numDate, (m) => {
     const day = Number(m[1]);
     const month = Number(m[2]);
@@ -91,6 +100,15 @@ export function extractClaims(sentence: string): Claim[] {
     return { kind: "date", raw: m[0].trim(), value: m[3] ? `${m[3]}-${pad(month)}-${pad(day)}` : `--${pad(month)}-${pad(day)}` };
   });
   take(RE.quantity, (m) => ({ kind: "quantity", raw: m[0], value: Number(m[1].replace(",", ".")), unit: m[2].toLowerCase() }));
+  // After quantities, so "1/2 l" stays a quantity.
+  take(RE.slashDate, (m) => {
+    const day = Number(m[1]);
+    const month = Number(m[2]);
+    if (day < 1 || day > 31 || month < 1 || month > 12) return null;
+    const year = m[3] ? (m[3].length === 2 ? `20${m[3]}` : m[3]) : null;
+    if (!year && !SLASH_DATE_LEAD_RE.test(sentence.slice(0, m.index ?? 0))) return null;
+    return { kind: "date", raw: m[0].trim(), value: year ? `${year}-${pad(month)}-${pad(day)}` : `--${pad(month)}-${pad(day)}` };
+  });
   // Bare amounts after quantities ("za 0,5 l" is a quantity) and percents ("za 3,5 %") were masked.
   take(RE.moneyBare, (m) => ({ kind: "money", raw: m[0].trim(), value: Number(m[1]) * 100 + Number(m[2]) }));
   take(RE.count, (m) => ({ kind: "count", raw: m[0], value: Number(m[1]) }));
@@ -291,8 +309,16 @@ function subsetSum(pool: number[], target: number): boolean {
 
 // ---------------------------------------------------------------- archive mode
 
-/** Words that place a claim in the present ("trenutno", "ta teden", "danes", "zdaj", "aktualno"). */
-const CURRENT_RE = /(?<![\p{L}\d])(trenutn\p{L}*|ta\s+teden|ta\s+vikend|danes|dana[sš]nj\p{L}*|zdaj|sedaj|aktualn\p{L}*|ta\s+hip)(?![\p{L}\d])/iu;
+/** Words that place a claim in the present ("trenutno", "ta teden", "danes", "zdaj", "aktualno", "še vedno"). */
+const CURRENT_RE = /(?<![\p{L}\d])(trenutn\p{L}*|ta\s+teden|ta\s+vikend|ta\s+mesec|v\s+tem\s+tednu|v\s+tem\s+mesecu|danes|dana[sš]nj\p{L}*|zdaj|sedaj|aktualn\p{L}*|ta\s+hip|[sš]e\s+vedno)(?![\p{L}\d])/iu;
+/** Present tense "is on sale" ("je v akciji", "so v akciji"); "je bil v akciji" does not match (the words must be adjacent). */
+const ON_SALE_NOW_RE = /(?<![\p{L}\d])(je|so|sta)\s+v\s+akciji(?![\p{L}\d])/iu;
+/** A clause that speaks about the archive / a named catalog states what that catalog had ("v arhivskem katalogu je … v akciji"). */
+const CATALOG_FRAME_RE = /(?<![\p{L}\d])(arhiv\p{L}*|katalog\p{L}*|letak\p{L}*)(?![\p{L}\d])/iu;
+/** Past tense in the claim's clauses: the sentence reports what was ("je stalo", "je bil v akciji", "je veljala"). */
+const PAST_RE = /(?<![\p{L}\d])(bil[aoie]?|stal[aoi]?|veljal[aoi]?|potekl\p{L}*)(?![\p{L}\d])/iu;
+/** Clause boundaries: punctuation and the conjunctions that start a new statement. */
+const CLAUSE_SPLIT_RE = /[,;:()–—]|\s-\s|(?<![\p{L}\d])(?=(?:ker|ampak|toda|vendar|zato|a|in|pa|kjer|ko|če|ce)\s)/iu;
 /** Words that make it an offer / price claim. */
 const OFFER_RE = /(?<![\p{L}\d])(akcij\p{L}*|ponudb\p{L}*|ponuja\p{L}*|popust\p{L}*|zni[zž]an\p{L}*|prodaj\p{L}*|stane|stanej\p{L}*|stal\p{L}*|cen[aeiou]?|cenej\p{L}*|velja\p{L}*|na\s+voljo|kupi\p{L}*|dobi[sš]\p{L}*)(?![\p{L}\d])|€|%/iu;
 /** A negation makes it the honest archive statement ("trenutno ni veljavnega kataloga", "cene niso več aktualne"). */
@@ -301,14 +327,28 @@ const NEGATION_RE = /(?<![\p{L}\d])(ni|niso|nima|nimajo|ne\s+velja\p{L}*|nobe\p{
 /**
  * Archive mode: every price comes from an expired catalog, so a sentence that presents an offer / price as current
  * ("trenutno je v akciji", "ta teden stane 1,99 €", "danes dobiš …") is false. Returns the offending word, else null.
- * A negated sentence is the honest statement and passes.
+ * A negation passes only inside the claim itself: the clause with the present-tense word up to the next clause that
+ * names the offer / price ("Trenutno ne velja noben katalog, ponudbe so potekle." passes; "Trenutno je X v akciji za
+ * 3,99 €, ni treba čakati." does not: its "ni" belongs to another clause).
  */
 export function archiveCurrentness(sentence: string): string | null {
-  const cur = CURRENT_RE.exec(sentence);
-  if (!cur) return null;
-  if (!OFFER_RE.test(sentence)) return null;
-  if (NEGATION_RE.test(sentence)) return null;
-  return cur[0];
+  const clauses = sentence.split(new RegExp(CLAUSE_SPLIT_RE.source, "giu")).filter((c) => c && c.trim());
+  for (let i = 0; i < clauses.length; i++) {
+    const strong = CURRENT_RE.exec(clauses[i]);
+    const weak = strong ? null : ON_SALE_NOW_RE.exec(clauses[i]);
+    const hit = strong ?? weak;
+    if (!hit) continue;
+    // The claim's span: this clause, else forward to the first clause that names the offer, else back to one before it.
+    let span: string[] | null = null;
+    for (let j = i; j < clauses.length && !span; j++) if (OFFER_RE.test(clauses[j])) span = clauses.slice(i, j + 1);
+    for (let j = i - 1; j >= 0 && !span; j--) if (OFFER_RE.test(clauses[j])) span = clauses.slice(j, i + 1);
+    if (!span) continue;
+    const text = span.join(" ");
+    if (NEGATION_RE.test(text) || PAST_RE.test(text)) continue;
+    if (weak && CATALOG_FRAME_RE.test(text)) continue;
+    return hit[0];
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------- price ↔ product binding
@@ -383,6 +423,9 @@ function boundProducts(c: Claim, mentions: Mention[]): string[] {
   return [...new Set(cluster.filter((m) => m.hits === best).map((m) => m.productId))];
 }
 
+/** Wording that makes an amount a total / budget rather than one product's price. */
+const TOTAL_WORD_RE = /(?<![\p{L}\d])(skupaj|skupn\p{L}*|vsota|proračun\p{L}*|proracun\p{L}*|budžet\p{L}*|budzet\p{L}*|ostane\p{L}*|ostal\p{L}*|ostanek\p{L}*|na\s+voljo\s+ima\p{L}*|ima\p{L}*\s+na\s+voljo|za\s+vse|celotn\p{L}*|znese\p{L}*|znaša|znasa)(?![\p{L}\d])/iu;
+
 function moneyViolation(c: Claim, mentions: Mention[], ledger: TurnLedger, ctx: MoneyCtx): string | null {
   const cents = c.value as number;
   if (cents < 0) return "znesek ni v rezultatih orodij";
@@ -396,9 +439,14 @@ function moneyViolation(c: Claim, mentions: Mention[], ledger: TurnLedger, ctx: 
     if (bound.length && !bound.some((id) => derived.includes(id)) && !(ctx.paired.has(c.index ?? 0) && named.some((id) => derived.includes(id)))) return "cena ne pripada izdelku";
     return null;
   }
-  // A total / budget belongs to no single product.
-  if (ledger.isTotal(cents)) return null;
   const bound = boundProducts(c, mentions);
+  // A total / budget belongs to no single product, but only as a total: an amount the sentence binds to a product as
+  // its price ("imam 0,50 €" → "Mleko stane 0,50 €.") is a price claim and must be that product's price.
+  // Totals a tool computed (basket sums, savings of a comparison) may be said of a product ("Pri X prihraniš 0,22 €").
+  if (ledger.isTotal(cents)) {
+    const budgetOnly = ledger.facts.every((f) => f.kind !== "total" || f.cents !== cents || f.label === "budget");
+    if (!budgetOnly || TOTAL_WORD_RE.test(sentence) || !bound.length || bound.some((id) => ledger.isPriceOf(id, cents))) return null;
+  }
   // A price belongs only to its own product: "Jogurt X stane <price of mleko Y>" is a swap.
   let owners = bound.length ? bound.filter((id) => ledger.isPriceOf(id, cents)) : ledger.pricedProductIds().filter((id) => ledger.isPriceOf(id, cents));
   // A comparison pair ("12,49 € proti 15,99 €") lists the prices of the products the sentence names, in either order.

@@ -20,7 +20,7 @@ const MAX_CHOICES = 4;
 export type DirectiveOutcome =
   | { kind: "block"; block: MessageBlock; shown: { productId: string; offerId: string }[] }
   | { kind: "action"; action: ChatAction }
-  | { kind: "dropped"; reason: string };
+  | { kind: "dropped"; reason: string; action?: "save" | "remove" | "leaflet" };
 
 /** Parse one directive body (text between ⟦ and ⟧) against the ledger. */
 export function resolveDirective(body: string, ledger: TurnLedger): DirectiveOutcome {
@@ -57,12 +57,26 @@ export function resolveDirective(body: string, ledger: TurnLedger): DirectiveOut
 
   if (name === "save" || name === "remove" || name === "leaflet") {
     const r = ledger.resolve(arg);
-    if (!r) return { kind: "dropped", reason: "unknown id" };
+    if (!r) return { kind: "dropped", reason: "unknown id", action: name };
     const type = name === "leaflet" ? "open_leaflet" : name;
+    const refused = actionRefusal(type, r.productId, r.offerId, ledger);
+    if (refused) return { kind: "dropped", reason: refused, action: name };
     return { kind: "action", action: { type, productId: r.productId } };
   }
 
   return { kind: "dropped", reason: `unknown directive ${name}` };
+}
+
+/**
+ * F-9: may the client apply this action to this product? The client saves on its own, so only a product the answer may
+ * show (valid today, or archived in archive mode; not hidden; under the »cenejše« ceiling) can be saved. A leaflet needs
+ * a usable offer. Remove needs nothing more: taking an expired item off the user's own list is legitimate. Returns the
+ * reason for refusing, or null.
+ */
+export function actionRefusal(type: ChatAction["type"], productId: string, offerId: string, ledger: TurnLedger): string | null {
+  if (type === "save" && !ledger.displayable(productId, offerId)) return "not displayable";
+  if (type === "open_leaflet" && !ledger.usable(offerId)) return "offer not usable";
+  return null;
 }
 
 // ---------------------------------------------------------------- auto-attached product cards
