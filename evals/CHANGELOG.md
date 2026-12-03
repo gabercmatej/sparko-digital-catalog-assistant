@@ -201,3 +201,8 @@ Both fixes have reproducing tests in `tests/unit/evals-score-v14.test.ts`. They 
 - **Problem:** the case expected `expectsUnavailable` for both items, which contradicts the catalog. A correct answer would have failed.
 - **Fix:** `mustInclude` the TV and `mustMention` "interspar", the same check as dev case `restr-tv-interspar-108`. The rubric asks the answer to say there is no phone.
 - **Why this is not tuning:** this is the legacy holdout that is already in git. It was corrected only because the expected fact was wrong. The private V4 holdout is unaffected.
+
+## Runner: V2 without `--live` no longer spends money
+
+- **Problem** (reported by the Chat lead): the V2 engine builds its own Anthropic client whenever `ANTHROPIC_API_KEY` is set and ignores `opts.live`. A V2 run without `--live` therefore called the API with no budget (`budget` is `null` when not live).
+- **Fix:** `run.ts` removes `ANTHROPIC_API_KEY` from the process environment for `--engine v2` without `--live`. V2 then answers through its deterministic fallback, and nothing is billed.

@@ -470,6 +470,9 @@ async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
   const startedAt = new RealDate();
   const budget = args.live ? new Budget(args.budgetUsd) : null;
+  // The V2 engine builds its own client from ANTHROPIC_API_KEY (it ignores opts.live), so a run without --live would
+  // spend money with no budget. Without --live, hide the key: V2 then answers through its deterministic fallback.
+  if (args.engine === "v2" && !args.live) delete process.env.ANTHROPIC_API_KEY;
 
   let adapter: Adapter;
   if (args.engine === "v1") adapter = v1Adapter(args, budget);
