@@ -10,12 +10,12 @@ import Anthropic from "@anthropic-ai/sdk";
 import { getCatalogRepository, type CatalogRepository, type PublicationMeta } from "@/lib/catalog/repository";
 import { formatPrice, getOffer, getProduct } from "@/lib/catalog";
 import type { MessageBlock } from "@/lib/types";
-import { ljubljanaDate } from "@/lib/promoCalendar";
+import { ljubljanaDate, offerWindow } from "@/lib/promoCalendar";
 import { DEFAULT_BUDGET, costUsd, resolveEffort, resolveModel, type V2Budget, type V2Effort } from "./config";
-import type { ChatEngine, EngineEvent, EngineTurnInput, EngineUsage, SessionState, SessionStore, ToolContext, ToolDefinition, ToolName, ToolResult } from "./contracts";
+import type { ArchiveWindow, ChatEngine, EngineEvent, EngineTurnInput, EngineUsage, SessionState, SessionStore, ToolContext, ToolDefinition, ToolName, ToolResult } from "./contracts";
 import { autoProductsBlock, pricedMentions } from "./blocks";
-import { factProvenance } from "./validator";
-import { buildFallback, expiredText, longDate, nextCatalogText, type Composed, type FallbackReason, type Shown } from "./fallback";
+import { archiveCurrentness, factProvenance } from "./validator";
+import { ARCHIVE_UNAVAILABLE_TEXT, buildFallback, expiredText, longDate, nextCatalogText, type Composed, type FallbackReason, type Shown } from "./fallback";
 import type { BasketData } from "./tools/priceBasket";
 import type { CompareData } from "./tools/compareProducts";
 import type { RecipeDto, RecipesData } from "./tools/findRecipes";
@@ -96,6 +96,27 @@ export function filterResult(r: ToolResult<unknown>, keep: (productId: string, o
   };
 }
 
+/**
+ * Rows sold in the same form as the reference first (by weight vs by volume): a cheaper option for coffee beans in
+ * 1 kg is ground or instant coffee, not a 220 ml coffee drink. Stable otherwise; rows of unknown size keep their place
+ * among the same-form ones.
+ */
+export function sameFormFirst(r: ToolResult<unknown>, referenceId: string): ToolResult<unknown> {
+  if (!r.ok) return r;
+  const dim = amountOf(referenceId)?.dim;
+  const data = r.data as ResultData | null;
+  if (!dim || !data || !Array.isArray(data.results)) return r;
+  const other = (id: string | undefined) => {
+    const d = id ? amountOf(id)?.dim : undefined;
+    return d !== undefined && d !== dim ? 1 : 0;
+  };
+  const rows = data.results.map((x, i) => ({ x, i })).sort((a, b) => other(a.x.product_id) - other(b.x.product_id) || a.i - b.i).map((e) => e.x);
+  const rank = new Map(rows.map((x, i) => [x.product_id, i]));
+  const offerRank = new Map(rows.map((x, i) => [x.offer?.offer_id, i]));
+  const by = <T,>(m: Map<T, number>) => (a: T, b: T) => (m.get(a) ?? 1e9) - (m.get(b) ?? 1e9);
+  return { ...r, data: { ...data, results: rows }, productIds: [...r.productIds].sort(by(rank)), offerIds: [...r.offerIds].sort(by(offerRank)) };
+}
+
 /** How far a paged query has been consumed: one past the last product of `order` the answer showed. */
 export function consumedOffset(offset: number, order: string[], shownIds: string[]): number {
   if (!order.length) return offset;
@@ -105,14 +126,62 @@ export function consumedOffset(offset: number, order: string[], shownIds: string
 }
 
 /** Compact view of a tool result for the per-turn context (the model reads data, not ledger facts). */
-function summarize(p: Prefetch): PrefetchSummary {
+function summarize(p: Prefetch, archive: ArchiveWindow | null = null): PrefetchSummary {
   const r = p.result;
-  if (p.extra?.length) return { ...summarize({ ...p, extra: undefined }), also: p.extra.map((x) => summarize(x)) };
+  if (p.extra?.length) return { ...summarize({ ...p, extra: undefined }, archive), also: p.extra.map((x) => summarize(x, archive)) };
+  const mode = archive ? { catalog_mode: "archive" } : {};
   return {
     tool: p.tool,
     input: p.input,
-    result: r.ok ? { ok: true, ...(p.expiredOnly ? { only_expired_offers: true } : {}), data: r.data } : { ok: false, code: r.code, message: r.message, hint: r.hint ?? null },
+    result: r.ok ? { ok: true, ...mode, ...(p.expiredOnly ? { only_expired_offers: true } : {}), data: r.data } : { ok: false, ...mode, code: r.code, message: r.message, hint: r.hint ?? null },
   };
+}
+
+/**
+ * Archive mode: no listed catalog is valid on asOf. The archive is, per banner, its most recent expired catalog plus
+ * every catalog of that banner overlapping it (a weekly SPAR and the MEGA SPAR issue of the same weeks). Null when
+ * some catalog is valid (current mode) or nothing has expired yet.
+ */
+export function archiveWindowFor(publications: readonly PublicationMeta[], asOf: string): ArchiveWindow | null {
+  const live = publications.filter((p) => !p.historical && p.validFrom && p.validTo);
+  if (!live.length || live.some((p) => p.validFrom <= asOf && asOf <= p.validTo)) return null;
+  const expired = live.filter((p) => p.validTo < asOf);
+  if (!expired.length) return null;
+  const picked: PublicationMeta[] = [];
+  for (const banner of new Set(expired.map((p) => p.banner))) {
+    const own = expired.filter((p) => p.banner === banner);
+    const latest = own.reduce((a, b) => (b.validTo > a.validTo ? b : a));
+    for (const p of own) if (p.validTo >= latest.validFrom && p.validFrom <= latest.validTo) picked.push(p);
+  }
+  return {
+    validFrom: picked.map((p) => p.validFrom).sort()[0],
+    validTo: picked.map((p) => p.validTo).sort().reverse()[0],
+    catalogIds: picked.map((p) => p.id),
+  };
+}
+
+/** "2026-10-28" → "28. 10. 2026". */
+function numericDate(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  return m ? `${Number(m[3])}. ${Number(m[2])}. ${m[1]}` : iso;
+}
+
+/**
+ * The one archive notice of an answer that quotes archived prices or shows archived cards. The dates are those of the
+ * offers the answer used (falling back to the archive window), so "veljal od … do …" is true for what was shown.
+ */
+export function archiveNoticeText(archive: ArchiveWindow, offerIds: readonly string[] = []): string {
+  let from = "";
+  let to = "";
+  for (const id of offerIds) {
+    const o = getOffer(id);
+    const w = o ? offerWindow(o) : null;
+    if (!w) continue;
+    if (!from || w.from < from) from = w.from;
+    if (!to || w.to > to) to = w.to;
+  }
+  if (!from || !to) ({ validFrom: from, validTo: to } = archive);
+  return `Trenutno ni veljavnega kataloga. Cene so iz arhivskega kataloga, ki je veljal od ${numericDate(from)} do ${numericDate(to)} in niso več aktualne.`;
 }
 
 async function runTool(tool: ToolDefinition | undefined, raw: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult<unknown> | null> {
@@ -228,6 +297,12 @@ function composeBasket(data: BasketData, misses: string[]): Composed {
   const parts: string[] = [];
   for (const l of data.lines) parts.push(`- ${l.packs}x ${l.name} (${formatPrice(l.unit_cents)}) = ${formatPrice(l.line_cents)}`);
   if (data.lines.length) parts.push(`Skupaj: ${formatPrice(data.total_cents)}.`);
+  if (data.lines.length && data.budget) {
+    const b = data.budget;
+    parts.push(b.within ? `To je v okviru proračuna ${formatPrice(b.budget_cents)}; ostane ti ${formatPrice(b.remaining_cents)}.` : `To je ${formatPrice(b.over_by_cents)} nad proračunom ${formatPrice(b.budget_cents)}.`);
+  }
+  if (data.lines.length && data.servings) parts.push(`Na osebo (${data.servings.servings}): ${formatPrice(data.servings.per_serving_cents)}.`);
+  if (data.lines.length && data.partial) parts.push("Vsota ne vključuje postavk brez veljavne ponudbe.");
   for (const u of data.unpriced) parts.push(`Za ${getProduct(u.product_id)?.name ?? u.product_id} trenutno ni veljavne ponudbe.`);
   for (const q of misses) parts.push(`Za »${q}« nisem našel izdelka v akciji.`);
   const shown = data.lines.map((l) => ({ productId: l.product_id, offerId: l.offer_id }));
@@ -238,7 +313,13 @@ function composeBasket(data: BasketData, misses: string[]): Composed {
 type OfferRow = { offer_id: string; status: string; price_cents: number; valid_from: string; valid_to: string };
 
 /** get_product_details answer: validity (current, upcoming or expired) for the product in focus; never an expired card. */
-function composeDetails(data: { product_id: string; name: string; offers: OfferRow[] }, focusOfferId: string, validity: boolean, next: { title: string; validFrom: string; validTo: string } | null): Composed {
+export function composeDetails(
+  data: { product_id: string; name: string; offers: OfferRow[] },
+  focusOfferId: string,
+  validity: boolean,
+  next: { title: string; validFrom: string; validTo: string } | null,
+  archive: ArchiveWindow | null = null,
+): Composed {
   const ref = { productId: data.product_id, offerId: focusOfferId };
   const current = data.offers.find((o) => o.status === "current" && o.offer_id === focusOfferId) ?? data.offers.find((o) => o.status === "current");
   if (current) {
@@ -250,8 +331,53 @@ function composeDetails(data: { product_id: string; name: string; offers: OfferR
   const upcoming = data.offers.filter((o) => o.status === "upcoming").sort((a, b) => a.valid_from.localeCompare(b.valid_from))[0];
   if (upcoming) return { text: `Ponudba za ${data.name} še ne velja – velja od ${longDate(upcoming.valid_from)} do ${longDate(upcoming.valid_to)}.`, blocks: [], shown: [ref] };
   const expired = data.offers.find((o) => o.offer_id === focusOfferId) ?? [...data.offers].sort((a, b) => b.valid_to.localeCompare(a.valid_to))[0];
+  if (expired && archive && expired.valid_to >= archive.validFrom) {
+    // Archive mode: the archived offer IS the answer (card allowed), always in the past tense.
+    const text = validity
+      ? `Ponudba za ${data.name} je veljala do ${longDate(expired.valid_to)}.`
+      : `${data.name} je bil v akciji po ${formatPrice(expired.price_cents)}; ponudba je veljala do ${longDate(expired.valid_to)}.`;
+    return { text, blocks: [{ type: "products", offerIds: [expired.offer_id], layout: "card" }], shown: [{ productId: data.product_id, offerId: expired.offer_id }] };
+  }
   if (expired) return { text: expiredText(data.name, expired.valid_to, next), blocks: [], shown: [ref] };
   return { text: `Za ${data.name} trenutno ni veljavne ponudbe. ${nextCatalogText(next)}`.trim(), blocks: [], shown: [ref] };
+}
+
+/**
+ * Archive mode: the composed answers (recipe, ingredient, basket, compare, bigger pack, cheaper, "pokaži še") were
+ * written for current offers. Their leads are rewritten so archived prices never read as today's ("Sestavine v
+ * akciji:" → "Sestavine (cene iz arhivskega kataloga):"). Ordered: longer phrases first.
+ */
+const ARCHIVE_REWRITES: [RegExp, string][] = [
+  [/Cenejše možnosti od (.+?) trenutno ni v akciji; najbližje po ceni so:/g, "Cenejše možnosti od $1 v arhivskem katalogu ni bilo; najbližje po ceni so bile:"],
+  [/Cenejše možnosti od (.+?) trenutno ni v akciji\./g, "Cenejše možnosti od $1 v arhivskem katalogu ni bilo."],
+  [/Drugih ponudb za (»[^«]*«) trenutno ni/g, "Drugih ponudb za $1 v arhivskem katalogu ni"],
+  [/trenutno ni veljavne ponudbe\./g, "v arhivskem katalogu ni bilo ponudbe."],
+  [/Teh izdelkov trenutno ne najdem v akciji\./g, "Teh izdelkov ne najdem v arhivskem katalogu."],
+  [/nisem našel izdelka v akciji\./g, "nisem našel izdelka v arhivskem katalogu."],
+  [/nisem našel recepta s sestavinami v akciji\./g, "nisem našel recepta s sestavinami iz arhivskega kataloga."],
+  [/, ki stane skupaj /g, ", ki je stal skupaj "],
+  [/To je v okviru proračuna/g, "To je bilo v okviru proračuna"],
+  [/^Sestavine v akciji:$/gm, "Sestavine (cene iz arhivskega kataloga):"],
+  [/^V akciji je:$/gm, "V arhivskem katalogu je bilo v akciji:"],
+  [/, ki so v akciji:$/gm, ", ki so bila v akciji v arhivskem katalogu:"],
+  [/^Primerjava:$/gm, "Primerjava (cene iz arhivskega kataloga):"],
+  [/ je cenejši /g, " je bil cenejši "],
+  [/ zato je bolj pošteno primerjati/g, " zato je bilo bolj pošteno primerjati"],
+];
+
+/**
+ * A composed answer in archive mode: past / archive wording, and any sentence still presenting an offer as current
+ * (validator archiveCurrentness) is dropped. Text left empty falls back to the honest archive line.
+ */
+export function archiveComposed(c: Composed): Composed {
+  let text = c.text;
+  for (const [re, to] of ARCHIVE_REWRITES) text = text.replace(re, to);
+  const kept = text
+    .split("\n")
+    .map((line) => (line.match(/[^.!?]+[.!?:]*\s*/g) ?? [line]).filter((s) => archiveCurrentness(s.trim()) === null).join("").trimEnd())
+    .filter((line) => line.length > 0);
+  text = kept.join("\n").trim();
+  return { ...c, text: text || ARCHIVE_UNAVAILABLE_TEXT };
 }
 
 // ---------------------------------------------------------------- naming a product kind ("2x sveže mleko")
@@ -396,7 +522,7 @@ export function remapToToday(state: SessionState, asOf: string): SessionState {
 /** The deterministic lookup of the turn (also the basis of the degraded answer). */
 type NextCatalog = { title: string; validFrom: string; validTo: string } | null;
 
-async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: ToolDefinition[], ctx: ToolContext, next: NextCatalog = null): Promise<Prefetch | null> {
+async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: ToolDefinition[], ctx: ToolContext, next: NextCatalog = null, archive: ArchiveWindow | null = null): Promise<Prefetch | null> {
   const byName = (n: string) => tools.find((t) => t.name === n);
   const c = state.constraints;
   const filters = {
@@ -408,10 +534,11 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
   };
   const search = async (query: string, offset: number, limit = PAGE_SIZE, maxPriceCents?: number): Promise<Prefetch | null> => {
     const cap = maxPriceCents && maxPriceCents > 0 ? (filters.max_price_cents > 0 ? Math.min(filters.max_price_cents, maxPriceCents) : maxPriceCents) : filters.max_price_cents;
-    const input: Record<string, unknown> = { query, ...filters, max_price_cents: cap, include_expired: false, limit, offset };
+    // Archive mode: nothing is current, so the archived offers ARE the answer (not an "expired only" fallback).
+    const input: Record<string, unknown> = { query, ...filters, max_price_cents: cap, include_expired: !!archive, limit, offset };
     const result = await runTool(byName("search_products"), input, ctx);
     if (!result) return null;
-    if (!result.ok && result.code === "unavailable") {
+    if (!archive && !result.ok && result.code === "unavailable") {
       const retry = { ...input, include_expired: true };
       const expired = await runTool(byName("search_products"), retry, ctx);
       // Keep the "nothing active" error (with next_catalog) for the model, but show expired items in a fallback.
@@ -541,7 +668,7 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
     const rows = (p: Prefetch | null) => (p?.result.ok ? ((p.result.data as ResultData).results?.length ?? 0) : 0);
     const input = { product_id: anchor.productId, mode: "cheaper", banner: c.banner ?? "all", limit: 10 };
     const raw = await runTool(byName("find_alternatives"), input, ctx);
-    const alt: Prefetch | null = raw ? { tool: "find_alternatives", input, result: filterResult(raw, below, PAGE_SIZE), expiredOnly: false } : null;
+    const alt: Prefetch | null = raw ? { tool: "find_alternatives", input, result: filterResult(sameFormFirst(raw, anchor.productId), below, PAGE_SIZE), expiredOnly: false } : null;
     if (ceilingCents === null || ceilingCents <= 1) return alt;
     let capped: Prefetch | null = null;
     const anchorProduct = getProduct(anchor.productId);
@@ -552,7 +679,7 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
     for (const query of [...new Set([state.referents.lastQuery, nameQuery].filter((q): q is string => Boolean(q)))]) {
       const found = await search(query, 0, 20, ceilingCents - 1);
       if (!found || !found.result.ok) continue;
-      capped = { ...found, result: filterResult(found.result, below, PAGE_SIZE) };
+      capped = { ...found, result: filterResult(sameFormFirst(found.result, anchor.productId), below, PAGE_SIZE) };
       if (rows(capped) > 0) break;
     }
     if (rows(capped) > 0) return rows(alt) > 0 ? { ...capped!, extra: [alt!] } : capped;
@@ -562,7 +689,7 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
     if (kindQuery && category && kindQuery !== nameQuery) {
       const found = await search(kindQuery, 0, 20, ceilingCents - 1);
       if (found?.result.ok) {
-        const kind = { ...found, result: filterResult(found.result, (id, o) => below(id, o) && getProduct(id)?.categories[0] === category, PAGE_SIZE) };
+        const kind = { ...found, result: filterResult(sameFormFirst(found.result, anchor.productId), (id, o) => below(id, o) && getProduct(id)?.categories[0] === category, PAGE_SIZE) };
         if (rows(kind) > 0) return kind;
       }
     }
@@ -624,7 +751,11 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
     for (const l of lines) merged.set(l.product_id, l.packs);
     const unique = [...merged].map(([product_id, packs]) => ({ product_id, packs }));
     if (unique.length) {
-      const input = { lines: unique.slice(0, 30) };
+      // A budget stated with this basket question ("imam 20 €") and the number of people go to the tool, which states
+      // the difference and the per-person amount (the model never computes them).
+      const budget = fu.constraints.budgetCents;
+      const servings = fu.constraints.servings ?? c.servings;
+      const input = { lines: unique.slice(0, 30), ...(budget ? { budget_cents: budget } : {}), ...(servings ? { servings } : {}) };
       const result = await runTool(byName("price_basket"), input, ctx);
       if (result) {
         const priced = result.ok ? basketLines(result.data) : [];
@@ -655,7 +786,7 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
     // Validity / price of the product in focus: composed from its offers; never an expired card.
     if (result.ok && !fu.action) {
       const d = result.data as { product_id: string; name: string; offers?: OfferRow[] };
-      if (d?.product_id && Array.isArray(d.offers)) out.composed = composeDetails({ product_id: d.product_id, name: d.name, offers: d.offers }, fu.focus.offerId, VALIDITY.test(folded), next);
+      if (d?.product_id && Array.isArray(d.offers)) out.composed = composeDetails({ product_id: d.product_id, name: d.name, offers: d.offers }, fu.focus.offerId, VALIDITY.test(folded), next, archive);
     }
     return out;
   }
@@ -667,7 +798,7 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
   // constraints; any new product word ("vino do 5 €") is a new search (the tool parses the budget from the text).
   const query = fu.noNewQuery && state.referents.lastQuery ? state.referents.lastQuery : text.trim().slice(0, 200);
   const p = await search(query, 0);
-  if (!p || !p.result.ok || p.expiredOnly) return p;
+  if (!p || !p.result.ok || p.expiredOnly || archive) return p;
   // Current hits that do not name everything asked for ("sveže mleko SPAR 3,5" outside its week → other milks), while
   // an expired offer does: the honest answer is that this offer has expired, not a list of something else.
   const words = contentWords(query);
@@ -711,7 +842,15 @@ function requiredCards(fu: FollowUp, pre: Prefetch | null, outcome: Orchestrator
   const has = (id: string) => outcome.shown.some((s) => s.productId === id);
   const resolveAll = (ids: string[]) => ids.map((id) => ledger.resolve(id)).filter((x): x is Shown => !!x && ledger.displayable(x.productId, x.offerId));
   let add: Shown[] = [];
+  const showsNone = (ids: string[]) => !ids.some(has);
   if (pre?.basket?.length) add = resolveAll(pre.basket.map((l) => l.productId).filter((id) => !has(id)));
+  // A comparison shows every compared product, not only the one the answer recommends.
+  else if (pre?.tool === "compare_products" && pre.composed?.shown.length) add = resolveAll(pre.composed.shown.map((s) => s.productId).filter((id) => !has(id)));
+  // A deterministic lookup of this turn already holds the answer's products (bigger pack, closest-to-cheaper, "pokaži
+  // še" with nothing new, compare): when the live answer shows none of them, their cards are attached.
+  else if (pre?.composed?.shown.length && showsNone(pre.composed.shown.map((s) => s.productId))) add = resolveAll(pre.composed.shown.map((s) => s.productId));
+  // "Cenejše" found cheaper products: the answer must show at least those (within the ceiling of the display policy).
+  else if (fu.cheaper && !pre?.noneCheaper && pre?.result.ok && pre.result.productIds.length && showsNone(pre.result.productIds)) add = resolveAll(pre.result.productIds).slice(0, PAGE_SIZE);
   else if (fu.more && !outcome.blocks.some((b) => b.type === "products") && pre?.result.ok) add = resolveAll(pre.result.productIds).slice(0, PAGE_SIZE);
   const seen = new Set<string>();
   add = add.filter((x) => (seen.has(x.productId) ? false : (seen.add(x.productId), true)));
@@ -743,7 +882,10 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
 
   return {
     id: "v2",
-    async *run(input: EngineTurnInput): AsyncGenerator<EngineEvent> {
+    run: (input: EngineTurnInput) => withArchiveNotice(turn(input)),
+  };
+
+  async function* turn(input: EngineTurnInput): AsyncGenerator<EngineEvent> {
       const startedAt = clock();
       const nowDate = input.now ?? new Date(clock());
       const asOf = ljubljanaDate(nowDate);
@@ -754,10 +896,11 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       const stored = await store.get(input.userId, input.conversationId).catch(() => null);
       const expectedV = stored ? normalizeState(stored).v : null;
       const base = remapToToday(normalizeState(stored ?? emptyState()), asOf);
-      const fu =interpretFollowUp(input.text, base);
+      const fu = interpretFollowUp(input.text, base);
       const refusal = refusalFor(input.text);
       // "Do kdaj velja ta akcija?" → the product the conversation is about (named one, else the latest shown).
-      if (!refusal && !fu.focus && !fu.basket && !fu.more && VALIDITY.test(foldText(input.text)) && base.referents.shown.length) {
+      // "Do kdaj velja akcija za kavo?" while wines are shown is a new topic, not a question about the wine.
+      if (!refusal && !fu.focus && !fu.basket && !fu.more && !fu.newTopic && VALIDITY.test(foldText(input.text)) && base.referents.shown.length) {
         const words = contentWords(input.text).filter((w) => !VALIDITY_WORDS.test(w));
         const shownRefs = base.referents.shown;
         const named = words.length ? shownRefs.find((r) => words.some((q) => nameWords(getProduct(r.productId)?.name ?? "").some((n) => wordScore(q, n) > 0))) : undefined;
@@ -805,8 +948,9 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
         Promise.resolve(repo.nextUpcomingPublication(asOf)).catch(() => null),
       ]);
       const preStarted = clock();
+      const archive = archiveWindowFor(publications, asOf);
       const next: NextCatalog = nextCatalog ? { title: nextCatalog.title, validFrom: nextCatalog.validFrom, validTo: nextCatalog.validTo } : null;
-      const pre = refusal ? null : await withDeadline(prefetch(input.text, fu, working, preTools, toolCtx, next), budget.prefetchMs);
+      const pre = refusal ? null : await withDeadline(prefetch(input.text, fu, working, preTools, toolCtx, next, archive), budget.prefetchMs);
       preClosed = true;
       const preCallsDone = preCalls;
       // The prefetch is a real tool call: report it like the model's own (evals: tool correctness; UI: activity).
@@ -816,6 +960,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       // Earlier user turns are never read: a number the user typed then is not a fact (what they set lives in state).
       const ledger = new TurnLedger(asOf);
       ledgerRef = ledger;
+      if (archive) ledger.setArchive(archive);
       ledger.addUserText(input.text);
       ledger.addState(working);
       if (pre?.result.ok) ledger.addResult(pre.result);
@@ -846,7 +991,9 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       // price on TODAY's offer (text and cards alike; the state's ceiling is the fallback when that is unknown).
       if (fu.more) ledger.setDisplayPolicy({ excludeProductIds: [...working.referents.shown.map((r) => r.productId), ...(working.constraints.excludeProductIds ?? [])] });
       if (pre?.hideIds?.length) ledger.setDisplayPolicy({ excludeProductIds: pre.hideIds });
+      if (pre?.hideIds && pre.composed?.shown.length) fu.hints.push("Večja pakiranja so že najdena v predhodnem iskanju: predstavi prav te izdelke (s cenami iz rezultata), ne išči znova manjših.");
       if (pre?.noneCheaper) fu.hints.push("Cenejše možnosti od izbranega izdelka ni: to jasno povej in pokaži najbližje možnosti iz rezultata (niso cenejše).");
+      else if (fu.cheaper && pre?.result.ok && pre.result.productIds.length) fu.hints.push("Cenejše možnosti so že najdene v predhodnem iskanju: predstavi jih (s cenami iz rezultata). Ne trdi, da cenejših ni, in ne zoži iskanja.");
       if (fu.cheaper) {
         const anchorToday = todayOffer(fu.cheaper.anchor.productId, asOf);
         const ceiling = (anchorToday ? packCentsOf(anchorToday.offerId) : null) ?? fu.cheaper.ceilingCents;
@@ -859,7 +1006,8 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
         prefetch: pre?.result ?? null,
         expiredOnly: pre?.expiredOnly ?? false,
         nextCatalog: next,
-        composed: pre?.composed ?? null,
+        composed: pre?.composed ? (ledger.archive ? archiveComposed(pre.composed) : pre.composed) : null,
+        archive: !!ledger.archive,
         followUp: {
           unresolvedReferent: fu.unresolvedReferent,
           action:
@@ -896,8 +1044,9 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
           nextCatalog,
           state: working,
           hints: fu.hints,
-          prefetch: pre ? summarize(pre) : null,
+          prefetch: pre ? summarize(pre, ledger.archive) : null,
           spPlus: input.spPlus,
+          archive: ledger.archive,
         });
         const gen = runOrchestrator({
           client,
@@ -1017,9 +1166,43 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       usage.ms = clock() - startedAt;
       const cost = costUsd(usage);
       log(
-        `[chat-v2] turn=${input.turnId} mode=${mode}${fallbackReason ? `/${fallbackReason}` : ""} model=${model} in=${usage.inputTokens} out=${usage.outputTokens} cacheR=${usage.cacheReadTokens} cacheW=${usage.cacheWriteTokens} iter=${usage.iterations} tools=${usage.toolCalls} ms=${usage.ms} cost=$${cost.toFixed(5)}${put === "conflict" ? " state=conflict" : ""}${outcome?.trace.violations.length ? ` violations=${outcome.trace.violations.length} [${outcome.trace.violations.slice(0, 4).join(" | ")}]` : ""}`,
+        `[chat-v2] turn=${input.turnId} mode=${mode}${fallbackReason ? `/${fallbackReason}` : ""} model=${model} in=${usage.inputTokens} out=${usage.outputTokens} cacheR=${usage.cacheReadTokens} cacheW=${usage.cacheWriteTokens} iter=${usage.iterations} tools=${usage.toolCalls} ms=${usage.ms} cost=$${cost.toFixed(5)}${put === "conflict" ? " state=conflict" : ""}${outcome?.trace.violations.length ? ` violations=${outcome.trace.violations.length} [${outcome.trace.violations.slice(0, 4).join(" | ")}]` : ""}${outcome ? ` stops=${outcome.trace.stopReasons.join(",")}${outcome.trace.repaired ? " repaired" : ""}${outcome.trace.toolErrors.length ? ` errors=[${outcome.trace.toolErrors.slice(0, 4).join(" | ")}]` : ""}${outcome.trace.dropped.length ? ` dropped=${outcome.trace.dropped.length} [${outcome.trace.dropped.slice(0, 3).map((d) => d.slice(0, 120)).join(" | ")}]` : ""}` : ""}`,
       );
-      yield { type: "done", mode, ...(notice ? { notice } : {}), contextProductIds, usage };
-    },
-  };
+      const archived = ledger.archive;
+      yield { type: "done", mode, ...(notice ? { notice } : {}), contextProductIds, usage, ...(archived ? { catalogMode: "archive" as const, archive: archived } : {}) };
+  }
+}
+
+/** A price in prose ("3,49 €", "€ 3,49", "-20 %"). */
+const PRICE_IN_TEXT = /\d\s*€|€\s*\d|\d\s*%/;
+
+/**
+ * Archive mode: an answer that quotes archived prices or shows product / recipe / offer cards ends with exactly one
+ * deterministic notice paragraph (before `done`). Answers without prices or cards (greetings, refusals, "ni v
+ * katalogu") get none.
+ */
+export async function* withArchiveNotice(events: AsyncIterable<EngineEvent>): AsyncGenerator<EngineEvent> {
+  let priced = false;
+  let text = "";
+  const offerIds: string[] = [];
+  for await (const ev of events) {
+    if (ev.type === "text_delta") {
+      text += ev.text;
+      if (PRICE_IN_TEXT.test(ev.text)) priced = true;
+    } else if (ev.type === "block") {
+      const b = ev.block;
+      if (b.type === "products") {
+        priced = true;
+        offerIds.push(...b.offerIds);
+      } else if (b.type === "recipe") priced = true;
+      else if (b.type === "discount_timeline") {
+        priced = true;
+        offerIds.push(...b.currentOfferIds);
+      }
+    } else if (ev.type === "done" && ev.catalogMode === "archive" && ev.archive && (priced || PRICE_IN_TEXT.test(text))) {
+      const notice = archiveNoticeText(ev.archive, offerIds);
+      if (!text.includes(notice)) yield { type: "text_delta", text: `${text && !/\n\s*$/.test(text) ? "\n\n" : ""}${notice}` };
+    }
+    yield ev;
+  }
 }

@@ -1,17 +1,21 @@
 import { z } from "zod";
 import type { LedgerFact, ToolContext } from "@/lib/assistant/v2/contracts";
-import { dedupeByIdentity, type CatalogRepository, type OfferView } from "@/lib/catalog/repository";
+import { archiveOffers, dedupeByIdentity, latestExpiredWindow, resolveCatalogMode, type CatalogRepository, type OfferView } from "@/lib/catalog/repository";
 import { CATEGORY_WORDS, fold, stem, wordTokens } from "@/lib/search/normalize";
-import { comparablePrice, defineTool, err, noActiveOffersError, offerDto, offerFacts, ok, productDto, type OfferDto, type ProductDto } from "./common";
+import { comparablePrice, defineTool, err, noActiveOffersError, offerDto, offerFacts, ok, productDto, upcomingHint, type OfferDto, type ProductDto, type UpcomingHint } from "./common";
 import { s } from "./schema";
 import { BANNER_FILTER, bannerFilter } from "./searchProducts";
 
-const SORTS = ["discount", "price", "relevance"] as const;
+const SORTS = ["discount", "savings", "price", "relevance"] as const;
+const SCOPES = ["current", "latest_archive"] as const;
 
 const zod = z.strictObject({
   category: z.string().trim().max(60).nullish().transform((v) => (v ? v : null)),
   banner: bannerFilter,
   sort: z.enum(SORTS).nullish().transform((v) => v ?? "relevance"),
+  // Not in the strict schema (grammar size): missing = auto, i.e. current offers, or in archive mode the latest
+  // archived offers. An explicit "current" keeps the empty no_current_catalog answer in archive mode.
+  scope: z.enum(SCOPES).nullish().transform((v) => v ?? "auto"),
   include_restricted: z.boolean().nullish().transform((v) => v ?? true),
   limit: z.int().min(1).max(30).nullish().transform((v) => v ?? 10),
   offset: z.int().min(0).max(500).nullish().transform((v) => v ?? 0),
@@ -20,7 +24,10 @@ const zod = z.strictObject({
 const inputSchema = s.object({
   category: s.string("Category slug or word, e.g. 'sir', 'pivo', 'sadje', 'mlecni-izdelki'. '' = all categories."),
   banner: s.enumOf(BANNER_FILTER, "Store format filter; 'all' = every store format."),
-  sort: s.enumOf(SORTS, "discount = highest discount % first; price = lowest comparable (unit) price first; relevance = catalog order (usual)."),
+  sort: s.enumOf(
+    SORTS,
+    "discount = highest discount % first ('najbolj znižano'); savings = largest saving in euros per pack first; price = lowest comparable (unit) price first; relevance = catalog order (usual).",
+  ),
   include_restricted: s.bool("False drops offers restricted to some stores / channels. Normally true."),
   limit: s.int("1-30 (normally 10)."),
   offset: s.int("0-500 (normally 0)."),
@@ -29,10 +36,41 @@ const inputSchema = s.object({
 export type ActiveOffersData = {
   category: string | null;
   sort: (typeof SORTS)[number];
+  scope: (typeof SCOPES)[number];
   total: number;
   offset: number;
-  results: (ProductDto & { offer: OfferDto })[];
+  /** 1-based rank of each result in the sorted list = offset + index + 1. */
+  results: (ProductDto & { rank: number; offer: OfferDto; savings_cents: number | null })[];
+  /**
+   * no_current_catalog = nothing is valid today (archive mode): results are the latest archived offers (status
+   * expired), or empty when scope "current" was asked explicitly; no_archive = scope latest_archive but no catalog
+   * has expired yet (results empty). null otherwise.
+   */
+  reason: "no_current_catalog" | "no_archive" | null;
+  /** Window of the latest expired catalogs (archive mode, or scope latest_archive), else null. */
+  latest_archive: { valid_from: string; valid_to: string; catalog_ids: string[] } | null;
+  next_catalog: UpcomingHint["next_catalog"];
 };
+
+/** Saving per pack in cents (regular − price), only for pack prices with a printed regular price. */
+export function savingsCents(v: OfferView): number | null {
+  const o = v.offer;
+  if (o.priceUnit !== "pack" || o.regularPriceCents === null || o.regularPriceCents <= o.priceCents) return null;
+  return o.regularPriceCents - o.priceCents;
+}
+
+/** Deterministic order of an offer list (ties: editorial rank, then product id). */
+export function sortOffers(views: readonly OfferView[], sort: (typeof SORTS)[number]): OfferView[] {
+  const tie = (a: OfferView, b: OfferView) => a.product.editorialRank - b.product.editorialRank || (a.product.id < b.product.id ? -1 : a.product.id > b.product.id ? 1 : 0);
+  const price = (v: OfferView) => comparablePrice(v)?.cents ?? Number.MAX_SAFE_INTEGER;
+  const cmp: Record<(typeof SORTS)[number], (a: OfferView, b: OfferView) => number> = {
+    discount: (a, b) => (b.offer.discountPercent ?? -1) - (a.offer.discountPercent ?? -1) || (savingsCents(b) ?? -1) - (savingsCents(a) ?? -1) || tie(a, b),
+    savings: (a, b) => (savingsCents(b) ?? -1) - (savingsCents(a) ?? -1) || (b.offer.discountPercent ?? -1) - (a.offer.discountPercent ?? -1) || tie(a, b),
+    price: (a, b) => price(a) - price(b) || tie(a, b),
+    relevance: (a, b) => (a.catalog.homeOrder ?? 999) - (b.catalog.homeOrder ?? 999) || tie(a, b),
+  };
+  return [...views].sort(cmp[sort]);
+}
 
 /** Category slug from a slug or a (Slovenian, inflected) category word; null when unknown. */
 export function resolveCategory(input: string, known: ReadonlyMap<string, number>): string | null {
@@ -60,24 +98,56 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
       });
     }
   }
-  if ((await repo.activeOffers(ctx.asOf)).length === 0) return noActiveOffersError(ctx, repo);
+  const mode = await resolveCatalogMode(repo, ctx.asOf);
+  const next = (await upcomingHint(repo, ctx.asOf)).next_catalog;
+  const filters = { category, banner: input.banner, includeRestricted: input.include_restricted };
+  const scope: (typeof SCOPES)[number] = input.scope === "auto" ? (mode.archive ? "latest_archive" : "current") : input.scope;
+  const base = { category, sort: input.sort, scope, offset: input.offset, next_catalog: next };
+  const window = (w: { validFrom: string; validTo: string; catalogIds: string[] } | null) =>
+    w ? { valid_from: w.validFrom, valid_to: w.validTo, catalog_ids: [...w.catalogIds] } : null;
 
-  let views: OfferView[] = dedupeByIdentity(await repo.activeOffers(ctx.asOf, { category, banner: input.banner, includeRestricted: input.include_restricted }));
-  if (input.sort === "discount") views = [...views].sort((a, b) => (b.offer.discountPercent ?? -1) - (a.offer.discountPercent ?? -1) || a.product.editorialRank - b.product.editorialRank);
-  else if (input.sort === "price") {
-    const key = (v: OfferView) => comparablePrice(v)?.cents ?? Number.MAX_SAFE_INTEGER;
-    views = [...views].sort((a, b) => key(a) - key(b));
-  } else views = [...views].sort((a, b) => (a.catalog.homeOrder ?? 999) - (b.catalog.homeOrder ?? 999) || a.product.editorialRank - b.product.editorialRank);
-
-  const page = views.slice(input.offset, input.offset + input.limit);
-  const results: ActiveOffersData["results"] = [];
-  const facts: LedgerFact[] = [{ kind: "count", ref: "active_offers_total", value: views.length }];
-  for (const v of page) {
-    const dto = await offerDto(repo, v);
-    facts.push(...offerFacts(v, dto));
-    results.push({ ...productDto(v.product), offer: dto });
+  let views: OfferView[];
+  let latest: ActiveOffersData["latest_archive"] = null;
+  if (scope === "latest_archive") {
+    latest = window(mode.archive ?? latestExpiredWindow(await repo.listPublications(), ctx.asOf));
+    if (!latest) {
+      const data: ActiveOffersData = { ...base, total: 0, results: [], reason: "no_archive", latest_archive: null };
+      return ok(ctx, [], data, [{ kind: "count", ref: "active_offers_total", value: 0 }], [], []);
+    }
+    views = await archiveOffers(repo, ctx.asOf, filters, true);
+  } else {
+    if (mode.archive) {
+      // Nothing is valid today: an empty list, never expired offers presented as current. The latest archive window
+      // and the next catalog let the answer say so and offer the archived offers (scope latest_archive).
+      latest = window(mode.archive);
+      const facts: LedgerFact[] = [
+        { kind: "count", ref: "active_offers_total", value: 0 },
+        { kind: "date", ref: "latest_archive", iso: latest!.valid_from, label: "valid_from" },
+        { kind: "date", ref: "latest_archive", iso: latest!.valid_to, label: "valid_to" },
+      ];
+      if (next) facts.push({ kind: "date", ref: next.catalog_id, iso: next.valid_from, label: "valid_from" }, { kind: "date", ref: next.catalog_id, iso: next.valid_to, label: "valid_to" });
+      const data: ActiveOffersData = { ...base, total: 0, results: [], reason: "no_current_catalog", latest_archive: latest };
+      return ok(ctx, [], data, facts, [], []);
+    }
+    if ((await repo.activeOffers(ctx.asOf)).length === 0) return noActiveOffersError(ctx, repo);
+    views = await repo.activeOffers(ctx.asOf, filters);
   }
-  const data: ActiveOffersData = { category, sort: input.sort, total: views.length, offset: input.offset, results };
+
+  const sorted = sortOffers(dedupeByIdentity(views), input.sort);
+  const page = sorted.slice(input.offset, input.offset + input.limit);
+  const results: ActiveOffersData["results"] = [];
+  const facts: LedgerFact[] = [{ kind: "count", ref: "active_offers_total", value: sorted.length }];
+  if (latest) facts.push({ kind: "date", ref: "latest_archive", iso: latest.valid_from, label: "valid_from" }, { kind: "date", ref: "latest_archive", iso: latest.valid_to, label: "valid_to" });
+  for (const [i, v] of page.entries()) {
+    const dto = await offerDto(repo, v);
+    const saving = savingsCents(v);
+    facts.push(...offerFacts(v, dto), { kind: "count", ref: `rank:${v.offer.id}`, value: input.offset + i + 1 });
+    if (saving !== null) facts.push({ kind: "total", ref: `savings:${v.offer.id}`, cents: saving, label: "savings" });
+    results.push({ ...productDto(v.product), rank: input.offset + i + 1, offer: dto, savings_cents: saving });
+  }
+  const reason: ActiveOffersData["reason"] = mode.archive ? "no_current_catalog" : null;
+  if (mode.archive && next) facts.push({ kind: "date", ref: next.catalog_id, iso: next.valid_from, label: "valid_from" }, { kind: "date", ref: next.catalog_id, iso: next.valid_to, label: "valid_to" });
+  const data: ActiveOffersData = { ...base, total: sorted.length, results, reason, latest_archive: latest };
   return ok(
     ctx,
     page.map((v) => v.catalog.id),
@@ -91,7 +161,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
 export const activeOffersSpec = {
   name: "get_active_offers" as const,
   description:
-    "List offers valid on the current date, optionally by category and store format, deduplicated by product identity. sort: discount | price | relevance. limit 1-30, offset 0-500. Unknown category → invalid_input with the category list; nothing valid today → unavailable with the next catalog.",
+    "List offers valid on the current date, optionally by category and store format, deduplicated by product identity, ranked (rank 1 = first). sort: discount ('najbolj znižano') | savings | price | relevance. limit 1-30, offset 0-500. When no catalog is valid today (reason no_current_catalog) the list holds the offers of the most recent, already expired catalogs (status expired, window in latest_archive; say they are from the last catalog and no longer valid — never present them as current) plus next_catalog when known. Unknown category → invalid_input with the category list; before the first catalog → unavailable with the next catalog.",
   inputSchema,
   zod,
   run,

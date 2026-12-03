@@ -96,6 +96,15 @@ describe("V2 round 4: first-turn quantities and totals (price_basket)", () => {
     expect(t.text).toContain("Skupaj: 15,67 €");
   });
 
+  it("a budget stated with the basket question: the tool's difference, never a computed one", async () => {
+    const within = await chat(OCT30)("koliko bi stalo 2x sveže mleko SPAR in 3x navadni jogurt 1 kg, imam do 10 €?");
+    expect(within.tools).toContain("price_basket");
+    expect(within.text).toContain("Skupaj: 6,85 €");
+    expect(within.text).toContain("ostane ti 3,15 €");
+    const over = await chat(OCT30)("koliko bi stalo 2x sveže mleko SPAR in 3x navadni jogurt 1 kg, imam do 5 €?");
+    expect(over.text).toContain("1,85 € nad proračunom 5,00 €");
+  });
+
   it("'5 x jajca, kolk to stane?' and '2 kg mletega mesa'", async () => {
     const eggs = await chat(OCT30)("5 x jajca, kolk to stane?");
     expect(eggs.offerIds).toEqual(["offer-jajca-izpod-kamniskih-planin-jata-emona-18-4426"]);
@@ -163,6 +172,14 @@ describe("V2 round 4: expired offers get no card", () => {
     const t = await say("do kdaj velja ta akcija?");
     expect(t.text).toMatch(/velja do \d+\. \w+ 2026/);
     expect(t.offerIds).toEqual(["offer-sveze-mleko-spar-3-5-pet-1l-4426"]);
+  });
+
+  it("validity of another product is a new topic, not a question about the shown one", async () => {
+    const say = chat(OCT30);
+    await say("sveže mleko SPAR");
+    const t = await say("do kdaj velja akcija za pivo?");
+    expect(t.offerIds).not.toContain("offer-sveze-mleko-spar-3-5-pet-1l-4426");
+    expect(t.text).not.toMatch(/mleko/i);
   });
 });
 

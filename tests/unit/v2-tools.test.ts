@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ToolContext, ToolErr, ToolOk, ToolResult } from "@/lib/assistant/v2/contracts";
 import { CATALOG_TOOLS, createCatalogTools, getTool } from "@/lib/assistant/v2/tools";
-import { countUnions, registryUnionCount, s, STRICT_UNION_BUDGET, strictSchemaProblems } from "@/lib/assistant/v2/tools/schema";
+import { countUnions, grammarWeight, registryUnionCount, s, STRICT_UNION_BUDGET, strictSchemaProblems } from "@/lib/assistant/v2/tools/schema";
 import { getCatalogRepository, JsonCatalogRepository } from "@/lib/catalog/repository";
 import type { Catalog, Offer, Placement, Product } from "@/lib/types";
 
@@ -124,6 +124,15 @@ describe("V2 tools: schemas", () => {
     expect(registryUnionCount(CATALOG_TOOLS)).toBe(0);
   });
 
+  it("strict grammar: catalog schemas stay within the measured weight budget (API 400 'compiled grammar is too large')", () => {
+    // All strict tools of a request share one compiled-grammar size limit. Base b266e90 weighed 36 and left about one
+    // integer property of room next to a strict update_session (measured live); never grow past it.
+    const total = CATALOG_TOOLS.reduce((a, t) => a + grammarWeight(t.inputSchema), 0);
+    expect(total).toBeLessThanOrEqual(34);
+    expect(grammarWeight(s.object({ a: s.int("x"), b: s.enumOf(["x", "y"], "x") }))).toBe(2);
+    expect(grammarWeight(s.object({ a: s.array(s.string("x"), "x") }))).toBe(3);
+  });
+
   it("nullableEnum emits anyOf; type array + enum is flagged", () => {
     const ne = s.nullableEnum(["a", "b"], "x");
     expect(ne).toMatchObject({ anyOf: [{ type: "string", enum: ["a", "b"] }, { type: "null" }] });
@@ -183,12 +192,57 @@ describe("V2 tools: validity (fixture)", () => {
     expect(next).toContain("o-future");
   });
 
-  it("no active offers -> unavailable with next_catalog hint", async () => {
+  it("before the first catalog: unavailable with next_catalog hint, catalogMode current", async () => {
     const e = errRes(await call(tools, "get_active_offers", {}, ctx("2026-10-20")));
     expect(e.code).toBe("unavailable");
     expect((e.hint as AnyData).next_catalog.catalog_id).toBe("a");
-    const none = errRes(await call(tools, "get_active_offers", {}, ctx("2026-12-01")));
-    expect((none.hint as AnyData).next_catalog).toBeNull();
+    expect(e.catalogMode).toBe("current");
+    expect(e.archive).toBeUndefined();
+  });
+
+  it("archive mode: get_active_offers lists the latest archived offers (expired) with reason, window and date facts", async () => {
+    const r = okRes(await call(tools, "get_active_offers", { limit: 30 }, ctx("2026-12-01")));
+    expect(r.catalogMode).toBe("archive");
+    // spar: "next" supersedes "a" (starts after a ended); interspar: "b".
+    expect(r.archive).toEqual({ validFrom: "2026-11-01", validTo: "2026-11-17", catalogIds: ["b", "next"] });
+    expect(r.data).toMatchObject({ total: 3, reason: "no_current_catalog", next_catalog: null, scope: "latest_archive" });
+    expect(r.data.results.map((x: AnyData) => x.offer.offer_id).sort()).toEqual(["o-future", "o-restr", "o-x-b"]);
+    expect(r.data.results.every((x: AnyData) => x.offer.status === "expired")).toBe(true);
+    expect(r.data.latest_archive).toEqual({ valid_from: "2026-11-01", valid_to: "2026-11-17", catalog_ids: ["b", "next"] });
+    expect(r.facts).toContainEqual({ kind: "date", ref: "latest_archive", iso: "2026-11-17", label: "valid_to" });
+    // An explicit scope "current" keeps the empty answer: nothing is valid today.
+    const cur = okRes(await call(tools, "get_active_offers", { scope: "current" }, ctx("2026-12-01")));
+    expect(cur.data).toMatchObject({ results: [], total: 0, reason: "no_current_catalog", scope: "current" });
+    expect(cur.data.latest_archive).toEqual({ valid_from: "2026-11-01", valid_to: "2026-11-17", catalog_ids: ["b", "next"] });
+    expect(cur.offerIds).toEqual([]);
+  });
+
+  it("scope latest_archive lists the archived offers marked expired (any mode)", async () => {
+    const r = okRes(await call(tools, "get_active_offers", { scope: "latest_archive", limit: 30 }, ctx("2026-12-01")));
+    const ids = r.data.results.map((x: AnyData) => x.offer.offer_id).sort();
+    expect(ids).toEqual(["o-future", "o-restr", "o-x-b"]);
+    expect(r.data.results.every((x: AnyData) => x.offer.status === "expired")).toBe(true);
+    expect(r.data.reason).toBe("no_current_catalog");
+    // current mode, latest archive requested: nothing expired yet -> no_archive
+    const pre = okRes(await call(tools, "get_active_offers", { scope: "latest_archive" }, ctx("2026-10-20")));
+    expect(pre.data).toMatchObject({ results: [], reason: "no_archive", latest_archive: null });
+    // current mode with an archive: "a" and "b" ended, "next" is current
+    const mid = okRes(await call(tools, "get_active_offers", { scope: "latest_archive", limit: 30 }, ctx("2026-11-12")));
+    expect(mid.catalogMode).toBe("current");
+    expect(mid.data.latest_archive.catalog_ids).toEqual(["a", "b"]);
+    expect(mid.data.results.every((x: AnyData) => x.offer.status === "expired")).toBe(true);
+  });
+
+  it("archive mode: search, details and alternatives answer from the archive, marked expired", async () => {
+    const s1 = okRes(await call(tools, "search_products", { query: "future" }, ctx("2026-12-01")));
+    expect(s1.catalogMode).toBe("archive");
+    expect(s1.data.results[0].offer).toMatchObject({ offer_id: "o-future", status: "expired", valid_to: "2026-11-17" });
+    const d = okRes(await call(tools, "get_product_details", { product_id: "future" }, ctx("2026-12-01")));
+    expect(d.data.offers.map((o: AnyData) => [o.offer_id, o.status])).toEqual([["o-future", "expired"]]);
+    // "a" is superseded by "next": its offers are not part of the archive answer.
+    const old = errRes(await call(tools, "get_product_details", { product_id: "page-rule" }, ctx("2026-12-01")));
+    expect(old.code).toBe("unavailable");
+    expect(old.catalogMode).toBe("archive");
   });
 
   it("restricted offers are flagged and droppable", async () => {
@@ -269,6 +323,19 @@ describe("V2 tools: real catalog (asOf 2026-10-30)", () => {
     expect(a.total).toBe(b.total);
     expect(a.applied_filters.max_price_cents).toBeNull();
     expect(a.applied_filters.banner).toBeNull();
+    // Strict form: one diet or "none", exclude_terms as a comma-separated string ("" = none); arrays stay accepted.
+    const d = okRes(await call(tools, "search_products", { query: "mleko", diet: "none", exclude_terms: "" }, c)).data;
+    expect(d.total).toBe(b.total);
+    expect(d.applied_filters.diet).toEqual([]);
+    const e1 = okRes(await call(tools, "search_products", { query: "mleko", exclude_terms: "čokoladno, kozje" }, c)).data;
+    const e2 = okRes(await call(tools, "search_products", { query: "mleko", exclude_terms: ["čokoladno", "kozje"] }, c)).data;
+    expect(e1.applied_filters.exclude_terms).toEqual(["čokoladno", "kozje"]);
+    expect(e1.total).toBe(e2.total);
+    const v1 = okRes(await call(tools, "search_products", { query: "mleko", diet: "lactose_free" }, c)).data;
+    const v2 = okRes(await call(tools, "search_products", { query: "mleko", diet: ["lactose_free"] }, c)).data;
+    expect(v1.applied_filters.diet.map((x: AnyData) => x.diet)).toEqual(["lactose_free"]);
+    expect(v1.total).toBe(v2.total);
+    expect(errRes(await call(tools, "search_products", { query: "mleko", exclude_terms: "a,b,c,d,e,f,g,h,i,j,k" }, c)).code).toBe("invalid_input");
     const o1 = okRes(await call(tools, "get_active_offers", { category: "", banner: "all" }, c)).data;
     const o2 = okRes(await call(tools, "get_active_offers", {}, c)).data;
     expect(o1.total).toBe(o2.total);
@@ -362,10 +429,154 @@ describe("V2 tools: real catalog (asOf 2026-10-30)", () => {
     expect(d.cheapest_by_pack).toMatchObject({ product_id: MILK, cents: 119 });
   });
 
-  it("asOf 2026-12-01: nothing active -> unavailable with hint", async () => {
-    const e = errRes(await call(tools, "get_active_offers", {}, ctx("2026-12-01")));
-    expect(e.code).toBe("unavailable");
-    expect(e.hint).toHaveProperty("next_catalog");
-    expect(errRes(await call(tools, "search_products", { query: "mleko" }, ctx("2026-12-01"))).code).toBe("unavailable");
+  it("asOf 2026-12-03 (after every catalog): archive mode over the latest edition per store format", async () => {
+    const r = okRes(await call(tools, "get_active_offers", {}, ctx("2026-12-03")));
+    expect(r.catalogMode).toBe("archive");
+    expect(r.archive).toEqual({
+      validFrom: "2026-10-21",
+      validTo: "2026-11-10",
+      catalogIds: ["despar-koper-1626", "interspar-1526", "mega-spar-0826", "spar-4426", "spar-online-4426"],
+    });
+    expect(r.data).toMatchObject({ reason: "no_current_catalog", scope: "latest_archive" });
+    expect(r.data.results.length).toBeGreaterThan(0);
+    expect(r.data.results.every((x: AnyData) => x.offer.status === "expired" && r.archive!.catalogIds.includes(x.offer.catalog_id))).toBe(true);
+    const m = okRes(await call(tools, "search_products", { query: "mleko" }, ctx("2026-12-03")));
+    expect(m.catalogMode).toBe("archive");
+    expect(m.data.results.length).toBeGreaterThan(0);
+    expect(m.data.results.every((x: AnyData) => x.offer.status === "expired" && r.archive!.catalogIds.includes(x.offer.catalog_id))).toBe(true);
+    const a = okRes(await call(tools, "get_active_offers", { scope: "latest_archive", sort: "discount", limit: 30 }, ctx("2026-12-03")));
+    expect(a.data.total).toBeGreaterThan(100);
+    const pct = a.data.results.map((x: AnyData) => x.offer.discount_percent ?? -1);
+    expect(pct).toEqual([...pct].sort((x: number, y: number) => y - x));
+    expect(a.data.results.map((x: AnyData) => x.rank)).toEqual(a.data.results.map((_: AnyData, i: number) => i + 1));
+  });
+
+  it("asOf 2026-10-30: current mode, ranked discount list with savings facts", async () => {
+    const r = okRes(await call(tools, "get_active_offers", { sort: "discount", limit: 10 }, ctx("2026-10-30")));
+    expect(r.catalogMode).toBe("current");
+    expect(r.archive).toBeUndefined();
+    expect(r.data.reason).toBeNull();
+    const pct = r.data.results.map((x: AnyData) => x.offer.discount_percent ?? -1);
+    expect(pct).toEqual([...pct].sort((x: number, y: number) => y - x));
+    for (const x of r.data.results) {
+      if (x.savings_cents !== null) expect(r.facts).toContainEqual({ kind: "total", ref: `savings:${x.offer.offer_id}`, cents: x.savings_cents, label: "savings" });
+    }
+    const again = okRes(await call(tools, "get_active_offers", { sort: "discount", limit: 10 }, ctx("2026-10-30")));
+    expect(again.data.results.map((x: AnyData) => x.offer.offer_id)).toEqual(r.data.results.map((x: AnyData) => x.offer.offer_id));
+  });
+});
+
+describe("V2 tools: search_products ranking upgrades (asOf 2026-10-30)", () => {
+  const tools = createCatalogTools(getCatalogRepository());
+  const c = ctx("2026-10-30");
+  const search = async (raw: object) => okRes(await call(tools, "search_products", raw, c)).data;
+
+  it("each result reports variant_match and missing_attributes", async () => {
+    const d = await search({ query: "mleko 3,5 % 1 l", include_expired: true, limit: 10 });
+    expect(d.results[0].match.variant_match).toBe("exact");
+    expect(d.results[0].match.missing_attributes).toEqual([]);
+    for (const r of d.results) {
+      expect(["exact", "partial", "none"]).toContain(r.match.variant_match);
+      if (r.match.variant_match !== "exact") expect(r.match.missing_attributes.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("sort price / unit_price / discount are deterministic and ordered (unknown last)", async () => {
+    for (const sort of ["price", "unit_price", "discount"] as const) {
+      const a = await search({ query: "čokolada", sort, limit: 10, include_expired: true });
+      const b = await search({ query: "čokolada", sort, limit: 10, include_expired: true });
+      expect(a.sort).toBe(sort);
+      expect(a.results.map((r: AnyData) => r.offer.offer_id)).toEqual(b.results.map((r: AnyData) => r.offer.offer_id));
+    }
+    const p = (await search({ query: "čokolada", sort: "price", limit: 10, include_expired: true })).results.map((r: AnyData) => r.offer.price_cents);
+    expect(p).toEqual([...p].sort((x: number, y: number) => x - y));
+    const d = (await search({ query: "čokolada", sort: "discount", limit: 10, include_expired: true })).results.map((r: AnyData) => r.offer.discount_percent ?? -1);
+    expect(d).toEqual([...d].sort((x: number, y: number) => y - x));
+  });
+
+  it("sort defaults to relevance (null and missing accepted)", async () => {
+    expect((await search({ query: "skuta" })).sort).toBe("relevance");
+    expect((await search({ query: "skuta", sort: null })).sort).toBe("relevance");
+  });
+
+  it("umbrella queries are diversified (sadje: one product per kind first); a product kind (mleko) is not", async () => {
+    const fruit = await search({ query: "sadje", limit: 6, include_expired: true });
+    expect(fruit.diversified).toBe(true);
+    const kinds = fruit.results.map((r: AnyData) => r.name.toLowerCase().split(/\s+/)[0]);
+    expect(new Set(kinds).size).toBe(kinds.length);
+    expect((await search({ query: "mleko", include_expired: true })).diversified).toBe(false);
+  });
+});
+
+describe("V2 tools: alternatives modes, difference facts, basket budget (asOf 2026-10-30)", () => {
+  const tools = createCatalogTools(getCatalogRepository());
+  const c = ctx("2026-10-30");
+  const MILK = "sveze-mleko-spar-3-5-pet-1l-4426";
+  const COLA = "coca-cola-original-2x15l-4426";
+  const TORTA = "cokoladna-torta-slascice-spar-900g-4426";
+
+  it("find_alternatives larger / smaller: same kind, ratio on the right side of 1, closest pack first", async () => {
+    const big = okRes(await call(tools, "find_alternatives", { product_id: TORTA, mode: "larger", banner: null, limit: 5 }, c)).data;
+    const small = okRes(await call(tools, "find_alternatives", { product_id: TORTA, mode: "smaller", banner: null, limit: 5 }, c)).data;
+    expect(big.results.length).toBeGreaterThan(0);
+    expect(small.results.length).toBeGreaterThan(0);
+    for (const r of big.results) expect(r.size_ratio).toBeGreaterThan(1);
+    for (const r of small.results) expect(r.size_ratio).toBeLessThan(1);
+    for (const r of [...big.results, ...small.results]) {
+      expect(r.similarity.same_kind).toBe(true);
+      expect(r.differences).toContainEqual(expect.objectContaining({ attribute: "pack_total", reference: "900 g" }));
+    }
+    const kinds = big.results.map((r: AnyData) => r.size_ratio);
+    expect(kinds[0]).toBeLessThanOrEqual(kinds[kinds.length - 1]);
+  });
+
+  it("find_alternatives smaller for milk never offers cream (other kind)", async () => {
+    const d = okRes(await call(tools, "find_alternatives", { product_id: MILK, mode: "smaller", banner: null, limit: 10 }, c)).data;
+    for (const r of d.results) expect(r.differences.some((x: AnyData) => x.attribute === "kind")).toBe(false);
+  });
+
+  it("find_alternatives same_line keeps the brand; reference carries facts", async () => {
+    const d = okRes(await call(tools, "find_alternatives", { product_id: TORTA, mode: "same_line", banner: null, limit: 10 }, c)).data;
+    expect(d.reference.facts.brand).toBeTruthy();
+    expect(d.results.length).toBeGreaterThan(0);
+    for (const r of d.results) expect(r.differences.some((x: AnyData) => x.attribute === "brand")).toBe(false);
+  });
+
+  it("find_alternatives diet mode: every result meets the diet, basis names it", async () => {
+    const d = okRes(await call(tools, "find_alternatives", { product_id: MILK, mode: "lactose_free", banner: null, limit: 10 }, c)).data;
+    expect(d.basis).toMatch(/lakto|lactose/i);
+    for (const r of d.results) expect(r.differences.find((x: AnyData) => x.attribute === "diet")?.candidate ?? "").toMatch(/lactose|laktoz/);
+  });
+
+  it("find_alternatives is deterministic", async () => {
+    const a = okRes(await call(tools, "find_alternatives", { product_id: MILK, mode: "similar", banner: null, limit: 10 }, c)).data;
+    const b = okRes(await call(tools, "find_alternatives", { product_id: MILK, mode: "similar", banner: null, limit: 10 }, c)).data;
+    expect(a.results.map((r: AnyData) => r.product_id)).toEqual(b.results.map((r: AnyData) => r.product_id));
+  });
+
+  it("compare_products: per-product facts and differences vs the first product", async () => {
+    const d = okRes(await call(tools, "compare_products", { product_ids: [MILK, COLA] }, c)).data;
+    expect(d.products[0].differences_vs_first).toEqual([]);
+    expect(d.products[0].facts).toMatchObject({ kind: "mleko", fat_percent: 3.5, pack_total: { amount: 1000, unit: "ml" } });
+    const diff = d.products[1].differences_vs_first.map((x: AnyData) => x.attribute);
+    expect(diff).toEqual(expect.arrayContaining(["kind", "brand", "pack_total"]));
+  });
+
+  it("price_basket budget and servings: integer cents, half-up per serving, ledger facts", async () => {
+    const r = okRes(await call(tools, "price_basket", { lines: [{ product_id: MILK, packs: 3 }, { product_id: "ne-obstaja", packs: 1 }], budget_cents: 300, servings: 7 }, c));
+    expect(r.data.total_cents).toBe(357);
+    expect(r.data.budget).toEqual({ budget_cents: 300, within: false, over_by_cents: 57, remaining_cents: 0 });
+    expect(r.data.servings).toEqual({ servings: 7, per_serving_cents: 51, rounding: "half_up_to_cent" });
+    expect(r.data.partial).toBe(true);
+    expect(r.facts).toContainEqual({ kind: "total", ref: "basket", cents: 300, label: "budget" });
+    expect(r.facts).toContainEqual({ kind: "total", ref: "basket_budget", cents: 57, label: "difference" });
+    expect(r.facts).toContainEqual({ kind: "total", ref: "basket_per_serving", cents: 51, label: "total" });
+    const within = okRes(await call(tools, "price_basket", { lines: [{ product_id: MILK, packs: 1 }], budget_cents: 500, servings: 0 }, c)).data;
+    expect(within.budget).toEqual({ budget_cents: 500, within: true, over_by_cents: 0, remaining_cents: 381 });
+    expect(within.servings).toBeNull();
+    expect(within.partial).toBe(false);
+    const none = okRes(await call(tools, "price_basket", { lines: [{ product_id: MILK, packs: 1 }], budget_cents: null }, c)).data;
+    expect(none.budget).toBeNull();
+    errRes(await call(tools, "price_basket", { lines: [{ product_id: MILK, packs: 1 }], servings: -1 }, c));
   });
 });

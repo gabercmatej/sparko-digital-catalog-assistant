@@ -63,6 +63,9 @@ export const STOPWORDS = new Set([
   "trenutno", "ta", "teden", "tedna", "tednu", "vse", "vsi", "vsa", "dober", "dobra", "dobro", "kaj", "neki", "nekaj",
   "obstaja", "obstajajo", "dobim", "dobi", "najdem", "najdi", "pokazi", "povej", "daj", "mal", "zame", "nam", "meni",
   "the", "and", "of", "with", "kos", "kosov",
+  // request framing ("ideje za kosilo", "predlogi za večerjo", "kaj priporočaš")
+  "ideja", "ideje", "idejo", "idej", "predlog", "predlogi", "predloge", "predlagaj", "nasvet", "priporoci", "priporocis",
+  "priporocate", "priporocilo", "nekaj", "kaksnega", "kaksno", "neki", "nekej",
 ]);
 
 /** Folded word → equivalent folded words (both directions listed explicitly). */
@@ -79,6 +82,16 @@ export const SYNONYMS: Record<string, string[]> = {
   ketchup: ["kecap"],
   kecap: ["ketchup"],
   wc: ["toaletni"],
+  // spoken / phonetic spellings of brand words (the brand lexicon still matches the printed spelling)
+  kokakola: ["coca", "cola"],
+  cocacola: ["coca", "cola"],
+  koka: ["coca"],
+  pepsikola: ["pepsi", "cola"],
+  // derivational pairs a suffix stemmer cannot join: "pralni prašek" is a product for "pranje perila"
+  pralni: ["pranje"],
+  pralna: ["pranje"],
+  pralno: ["pranje"],
+  detergent: ["pranje"],
   // product-type words with spelling variants (dictionary words: never typo-matched to something else)
   svece: ["sveca", "svecka", "svecke", "nagrobna", "nagrobne"],
   sveca: ["svece", "svecka", "svecke"],
@@ -139,6 +152,13 @@ export const CATEGORY_WORDS: Record<string, string> = {
   zit: "zita",
   alkohol: "alkoholne-pijace",
   zajtrk: "zajtrk",
+  // broad meal / taste buckets of the catalog taxonomy
+  sladk: "sladko",
+  kosil: "kosilo",
+  vecerj: "vecerja",
+  malic: "malica",
+  piti: "pijace",
+  pitje: "pijace",
 };
 
 /**

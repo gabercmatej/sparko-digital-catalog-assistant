@@ -53,7 +53,12 @@ export type FallbackInput = {
   followUp?: FallbackFollowUp;
   /** Answer composed by the engine from this turn's tool results; used as is. */
   composed?: Composed | null;
+  /** Archive mode: no catalog is valid; results come from expired catalogs and are never called current. */
+  archive?: boolean;
 };
+
+/** Archive mode, a current-only lookup answered unavailable. */
+export const ARCHIVE_UNAVAILABLE_TEXT = "Trenutno ni veljavnega kataloga, zato tega ne morem preveriti s trenutnimi cenami. Lahko pa poiščem izdelek v zadnjem arhivskem katalogu – napiši, kaj iščeš.";
 
 export const UNRESOLVED_REFERENT_TEXT = "Ne vem točno, kateri izdelek misliš. Napiši ime izdelka ali ga izberi med prikazanimi.";
 
@@ -151,7 +156,7 @@ export function buildFallback(input: FallbackInput): FallbackAnswer {
   }
 
   if (!p.ok) {
-    if (p.code === "unavailable") return { text: nothingActiveText(input.asOf, next), blocks: [], contextProductIds: [], notice };
+    if (p.code === "unavailable") return { text: input.archive ? ARCHIVE_UNAVAILABLE_TEXT : nothingActiveText(input.asOf, next), blocks: [], contextProductIds: [], notice };
     if (p.code === "not_found") {
       return { text: "Za to v katalogih nisem našel ustreznega izdelka. Poskusi z drugim izrazom ali bolj splošnim imenom izdelka.", blocks: [], contextProductIds: [], notice };
     }
@@ -162,11 +167,14 @@ export function buildFallback(input: FallbackInput): FallbackAnswer {
   const refOffer = (p.data as { reference?: { offer?: { offer_id?: string } | null } } | null)?.reference?.offer?.offer_id;
   const refProduct = (p.data as { reference?: { product_id?: string } } | null)?.reference?.product_id;
   const offerIds = p.offerIds.filter((o) => o !== refOffer).slice(0, MAX_CARDS);
+  const where = input.archive ? "v arhivskih katalogih" : "v trenutnih katalogih";
   if (!offerIds.length) {
     // search_products answers "nothing relevant" with ok + results: [] and the words that matched nothing.
     const terms = noMatchTerms(p.data);
+    // Archive mode, a general question ("kaj je v akciji"): no product was named, so say why nothing is current.
+    if (input.archive && !terms.length) return { text: ARCHIVE_UNAVAILABLE_TEXT, blocks: [], contextProductIds: [], notice };
     const what = terms.length ? `»${terms.join(" ")}«` : "Tega izdelka";
-    return { text: `${what} ni na voljo v trenutnih katalogih – nisem našel ustrezne ponudbe. Poskusi z drugim izrazom ali bolj splošnim imenom izdelka.`, blocks: [], contextProductIds: [], notice };
+    return { text: `${what} ni na voljo ${where} – nisem našel ustrezne ponudbe. Poskusi z drugim izrazom ali bolj splošnim imenom izdelka.`, blocks: [], contextProductIds: [], notice };
   }
   if (input.expiredOnly) {
     // Expired offers never get a card: say that the offer ended (with its date) and point to the next catalog.
@@ -184,11 +192,13 @@ export function buildFallback(input: FallbackInput): FallbackAnswer {
     const asked = String((p.data as { query?: unknown } | null)?.query ?? "").split(/[^a-zA-ZčšžČŠŽ]+/).filter((w) => w.length >= 3).length;
     const missed = terms.join(" ").split(/\s+/).length;
     if (missed * 2 >= asked) {
-      return { text: `»${terms.join(" ")}« ni na voljo v trenutnih katalogih – nisem našel ponudbe. Poskusi z drugim izrazom ali bolj splošnim imenom izdelka.`, blocks: [], contextProductIds: [], notice };
+      return { text: `»${terms.join(" ")}« ni na voljo ${where} – nisem našel ponudbe. Poskusi z drugim izrazom ali bolj splošnim imenom izdelka.`, blocks: [], contextProductIds: [], notice };
     }
-    parts.push(`Za »${terms.join(" ")}« v trenutnih katalogih nisem našel ponudbe; najbližje, kar je v akciji:`);
-  }
-  else {
+    parts.push(input.archive ? `Za »${terms.join(" ")}« ${where} nisem našel ponudbe; najbližji zadetki:` : `Za »${terms.join(" ")}« ${where} nisem našel ponudbe; najbližje, kar je v akciji:`);
+  } else if (input.archive) {
+    const price = firstPrice(p.data);
+    parts.push(price !== null ? `To sem našel v zadnjem arhivskem katalogu; prvi zadetek je stal ${formatPrice(price)}.` : "To sem našel v zadnjem arhivskem katalogu.");
+  } else {
     const price = firstPrice(p.data);
     parts.push(price !== null ? `To sem našel v katalogih; prvi zadetek stane ${formatPrice(price)}.` : "To sem našel v katalogih.");
   }

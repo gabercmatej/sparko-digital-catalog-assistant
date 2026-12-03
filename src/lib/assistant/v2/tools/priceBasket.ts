@@ -15,6 +15,10 @@ const zod = z.strictObject({
     )
     .min(1)
     .max(30),
+  /** 0 / null / missing = no budget. */
+  budget_cents: z.int().min(0).max(10_000_000).nullish().transform((v) => (v ? v : null)),
+  /** 0 / null / missing = no per-serving split. */
+  servings: z.int().min(0).max(100).nullish().transform((v) => (v ? v : null)),
 });
 
 const inputSchema = s.object({
@@ -25,6 +29,8 @@ const inputSchema = s.object({
     }),
     "1-30 basket lines. Repeated product ids are summed.",
   ),
+  budget_cents: s.int("User budget in euro cents (e.g. 2000 = 20,00 EUR); 0 = no budget."),
+  servings: s.int("Number of servings / people to split the total across, 1-100; 0 = no split."),
 });
 
 export type BasketLine = {
@@ -47,6 +53,22 @@ export type BasketRequirement =
   | { kind: "condition"; offer_id: string; product_id: string; note: string }
   | { kind: "restriction"; offer_id: string; product_id: string; note: string };
 
+export type BasketBudget = {
+  budget_cents: number;
+  /** total_cents <= budget_cents (unpriced lines are NOT included; see unpriced). */
+  within: boolean;
+  /** max(0, total - budget). */
+  over_by_cents: number;
+  /** max(0, budget - total). */
+  remaining_cents: number;
+};
+export type BasketServings = {
+  servings: number;
+  /** total_cents / servings rounded half up to whole cents (stated, so the model never rounds itself). */
+  per_serving_cents: number;
+  rounding: "half_up_to_cent";
+};
+
 export type BasketData = {
   lines: BasketLine[];
   total_cents: number;
@@ -57,6 +79,12 @@ export type BasketData = {
   requires: BasketRequirement[];
   /** Earliest valid_to of the priced lines: the basket price holds through this date. */
   valid_through: string;
+  /** Null when no budget was given. */
+  budget: BasketBudget | null;
+  /** Null when no servings were given. */
+  servings: BasketServings | null;
+  /** True when some lines could not be priced: totals then cover only the priced lines. */
+  partial: boolean;
 };
 
 async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogRepository) {
@@ -124,6 +152,20 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
   facts.push({ kind: "date", ref: "basket", iso: validThrough, label: "valid_to" });
   facts.push({ kind: "count", ref: "basket_unpriced", value: unpriced.length });
 
+  let budget: BasketBudget | null = null;
+  if (input.budget_cents !== null) {
+    const b = input.budget_cents;
+    budget = { budget_cents: b, within: totals.totalCents <= b, over_by_cents: Math.max(0, totals.totalCents - b), remaining_cents: Math.max(0, b - totals.totalCents) };
+    facts.push({ kind: "total", ref: "basket", cents: b, label: "budget" });
+    facts.push({ kind: "total", ref: "basket_budget", cents: budget.within ? budget.remaining_cents : budget.over_by_cents, label: "difference" });
+  }
+  let servings: BasketServings | null = null;
+  if (input.servings !== null) {
+    servings = { servings: input.servings, per_serving_cents: Math.floor((totals.totalCents * 2 + input.servings) / (2 * input.servings)), rounding: "half_up_to_cent" };
+    facts.push({ kind: "count", ref: "basket_servings", value: input.servings });
+    facts.push({ kind: "total", ref: "basket_per_serving", cents: servings.per_serving_cents, label: "total" });
+  }
+
   const data: BasketData = {
     lines,
     total_cents: totals.totalCents,
@@ -132,6 +174,9 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     unpriced,
     requires,
     valid_through: validThrough,
+    budget,
+    servings,
+    partial: unpriced.length > 0,
   };
   return ok(
     ctx,
@@ -146,7 +191,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
 export const priceBasketSpec = {
   name: "price_basket" as const,
   description:
-    "Price a basket of 1-30 lines {product_id, packs 1-99} with the offers valid today. Returns per-line unit/line/regular cents, total_cents, regular_total_cents and savings_cents (null when any regular price is unknown), unpriced lines with reasons, requires (SPAR plus, coupon, conditions, store restrictions) and valid_through (earliest valid_to). unavailable when no line can be priced.",
+    "Price a basket of 1-30 lines {product_id, packs 1-99} with the offers valid today. Returns per-line unit/line/regular cents, total_cents, regular_total_cents and savings_cents (null when any regular price is unknown), unpriced lines with reasons, requires (SPAR plus, coupon, conditions, store restrictions) and valid_through (earliest valid_to). Optional budget_cents (0 = none) returns budget {within, over_by_cents, remaining_cents}; optional servings (0 = none) returns per_serving_cents. partial = some lines unpriced (totals exclude them: say so). unavailable when no line can be priced.",
   inputSchema,
   zod,
   run,

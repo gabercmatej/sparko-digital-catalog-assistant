@@ -13,9 +13,9 @@ import type { V2Budget, V2Effort } from "./config";
 import type { EngineEvent, ToolContext, ToolDefinition, ToolName, ToolResult } from "./contracts";
 import type { FallbackReason } from "./fallback";
 import type { TurnLedger } from "./ledger";
-import { buildRepairInstruction } from "./prompt";
+import { buildRepairInstruction, neutralize } from "./prompt";
 import { StreamGate, type GateResult } from "./stream";
-import { countUnions, STRICT_UNION_BUDGET, strictSchemaProblems } from "./tools/schema";
+import { countUnions, grammarWeight, STRICT_UNION_BUDGET, strictSchemaProblems } from "./tools/schema";
 
 // ---------------------------------------------------------------- model client (the SDK, or a fake in tests)
 
@@ -92,18 +92,31 @@ class DeadlineError extends Error {
 export const STRICT_UNION_LIMIT = STRICT_UNION_BUDGET;
 
 /**
- * Strict tool use is enabled per tool in list order (catalog tools first) while the running union count stays within
- * STRICT_UNION_LIMIT; later tools go non-strict. Every tool still validates its own input (zod), so non-strict only
+ * API limit on the compiled grammar of all strict tools of one request (400 "compiled grammar is too large" above it),
+ * in grammarWeight units. Measured live: catalog tools at 36 plus update_session at 47 passed with about one integer
+ * property to spare, so 83 is the largest set known to compile.
+ */
+export const STRICT_GRAMMAR_LIMIT = 83;
+
+/**
+ * Strict tool use is enabled per tool in list order (catalog tools first) while both the running union count stays
+ * within STRICT_UNION_LIMIT and the running grammar weight within STRICT_GRAMMAR_LIMIT; later tools go non-strict, so a
+ * schema that grows degrades update_session to non-strict instead of failing every request with a 400. Every tool still validates its own input (zod), so non-strict only
  * loses grammar-constrained sampling, not safety.
  */
 export function toApiTools(tools: ToolDefinition[]): Anthropic.Tool[] {
   let unions = 0;
+  let weight = 0;
   return tools.map((t) => {
     const input_schema = toApiSchema(t.inputSchema) as Anthropic.Tool.InputSchema;
     const n = countUnions(input_schema);
-    // Strict only when the schema is strict-compatible (catalog tools: 0 unions) and the shared union budget lasts.
-    const strict = strictSchemaProblems(input_schema).length === 0 && unions + n <= STRICT_UNION_LIMIT;
-    if (strict) unions += n;
+    const w = grammarWeight(input_schema);
+    // Strict only when the schema is strict-compatible and both shared budgets (unions, grammar size) last.
+    const strict = strictSchemaProblems(input_schema).length === 0 && unions + n <= STRICT_UNION_LIMIT && weight + w <= STRICT_GRAMMAR_LIMIT;
+    if (strict) {
+      unions += n;
+      weight += w;
+    }
     return { name: t.name, description: t.description, input_schema, strict };
   });
 }
@@ -160,9 +173,44 @@ function hintDates(hint: unknown, out: string[] = [], depth = 0): string[] {
 }
 
 /** What the model sees for a tool result: the data, not the ledger facts (those stay server-side). */
-function toolResultContent(r: ToolResult<unknown>): string {
-  const body = r.ok ? { ok: true, as_of: r.asOf, data: r.data } : { ok: false, as_of: r.asOf, code: r.code, message: r.message, hint: r.hint ?? null };
-  return JSON.stringify(body);
+export function toolResultContent(r: ToolResult<unknown>, ledger?: TurnLedger): string {
+  // Archive mode (no catalog valid today): every price in the data is from an expired catalog; the model must say so.
+  const archive = r.catalogMode === "archive" ? (r.archive ?? ledger?.archive ?? null) : ledger?.catalogMode === "archive" ? ledger.archive : null;
+  const mode = archive ? { catalog_mode: "archive", archive: { valid_from: archive.validFrom, valid_to: archive.validTo } } : {};
+  const body = r.ok ? { ok: true, as_of: r.asOf, ...mode, data: r.data } : { ok: false, as_of: r.asOf, ...mode, code: r.code, message: r.message, hint: r.hint ?? null };
+  // Catalog text is untrusted: it must not carry answer directives (⟦save:…⟧) or open/close the context block.
+  return neutralize(JSON.stringify(body));
+}
+
+/** Short progress line for the client while tools run (no numbers, no claims). */
+const TOOL_STATUS: Partial<Record<ToolName, string>> = {
+  search_products: "Iščem v katalogih …",
+  get_product_details: "Preverjam podrobnosti izdelka …",
+  get_active_offers: "Pregledujem akcije …",
+  compare_products: "Primerjam izdelke …",
+  find_alternatives: "Iščem cenejše možnosti …",
+  price_basket: "Seštevam košarico …",
+  get_catalog_location: "Iščem stran v katalogu …",
+  find_recipes: "Iščem recepte …",
+};
+
+export function toolStatus(names: string[]): string | null {
+  for (const n of names) {
+    const t = TOOL_STATUS[n as ToolName];
+    if (t) return t;
+  }
+  return null;
+}
+
+/**
+ * Archive mode: nothing is valid today, so a lookup restricted to valid offers can only fail. Tools that can include
+ * expired offers are asked to (the result rows are archive offers, presented with the archive notice).
+ */
+export function archiveInput(name: string, value: unknown, ledger: TurnLedger): unknown {
+  if (ledger.catalogMode !== "archive" || !value || typeof value !== "object") return value;
+  if (name !== "search_products" && name !== "get_product_details") return value;
+  const v = value as Record<string, unknown>;
+  return "include_expired" in v && v.include_expired !== true ? { ...v, include_expired: true } : value;
 }
 
 async function withTimeout<T>(p: Promise<T>, ms: number, onTimeout: () => T): Promise<T> {
@@ -336,6 +384,8 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
     return true;
   }
 
+  const hasAnswer = (): boolean => !!released().trim() || gates.some((g) => g.blocks.length > 0);
+
   try {
     let gate = new StreamGate(ledger);
     gates.push(gate);
@@ -347,7 +397,8 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
       if (r.violation) {
         trace.violations.push(...r.violation.violations.map((v) => `${v.raw} (${v.reason})`));
         const ok = yield* repair(r.violation);
-        return ok ? outcome("live") : outcome("fallback", "rejected");
+        // A repair that released nothing (e.g. stopped at max_tokens) is not an answer.
+        return ok && hasAnswer() ? outcome("live") : outcome("fallback", "rejected");
       }
       const msg = r.message!;
       const stop = msg.stop_reason ?? "end_turn";
@@ -375,12 +426,14 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
         continue;
       }
 
-      if (stop !== "tool_use") return outcome("live"); // end_turn / stop_sequence
+      if (stop !== "tool_use") return hasAnswer() ? outcome("live") : outcome("fallback", "unavailable"); // end_turn / stop_sequence
 
       // ---- tool calls
       const uses = msg.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
       messages.push({ role: "assistant", content: msg.content as Anthropic.ContentBlockParam[] });
       const allowance = Math.max(0, budget.maxToolCalls - usage.toolCalls);
+      const status = toolStatus(uses.slice(0, allowance).map((u) => u.name));
+      if (status) yield { type: "status", text: status };
       const results = await Promise.all(
         uses.map(async (u, i): Promise<{ use: Anthropic.ToolUseBlock; result: ToolResult<unknown>; ms: number; ran: boolean }> => {
           const t0 = now();
@@ -394,7 +447,7 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
           const timeout = Math.max(1, Math.min(budget.toolTimeoutMs, remainingMs()));
           const result = await withTimeout<ToolResult<unknown>>(
             Promise.resolve()
-              .then(() => tool.run(parsed.value, input.toolCtx))
+              .then(() => tool.run(archiveInput(u.name, parsed.value, ledger), input.toolCtx))
               .catch((e: unknown) => ({ ok: false as const, asOf: input.toolCtx.asOf, code: "unavailable" as const, message: e instanceof Error ? e.message : "Napaka orodja." })),
             timeout,
             () => ({ ok: false, asOf: input.toolCtx.asOf, code: "timeout", message: "Orodje se ni odzvalo pravočasno." }),
@@ -415,12 +468,13 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
         if (ran) usage.toolCalls++;
         if (result.ok) ledger.addResult(result);
         else {
+          if (result.catalogMode === "archive" && result.archive) ledger.setArchive(result.archive);
           trace.toolErrors.push(`${use.name}:${result.code}`);
           const dates = hintDates(result.hint);
           if (dates.length) ledger.addFacts(dates.map((iso, i) => ({ kind: "date" as const, ref: `hint.${use.name}.${i}`, iso, label: "valid_from" as const })));
         }
         if (ran) yield { type: "tool", name: use.name as ToolName, ok: result.ok, ms };
-        toolResults.push({ type: "tool_result", tool_use_id: use.id, content: toolResultContent(result), ...(result.ok ? {} : { is_error: true }) });
+        toolResults.push({ type: "tool_result", tool_use_id: use.id, content: toolResultContent(result, ledger), ...(result.ok ? {} : { is_error: true }) });
       }
       messages.push({ role: "user", content: toolResults });
     }
@@ -428,7 +482,10 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
     return released().trim() || gates.some((g) => g.blocks.length) ? outcome("live") : outcome("fallback", "timeout");
   } catch (e) {
     if (e instanceof DeadlineError) return outcome("fallback", "timeout");
-    trace.toolErrors.push(`model:${e instanceof Error ? e.name : "error"}`);
+    // Name, HTTP status and the start of the message (API errors carry no secrets; the key is never in the message).
+    const status = (e as { status?: unknown } | null)?.status;
+    const msg = e instanceof Error ? e.message.replace(/sk-ant-[\w-]+/g, "[key]").slice(0, 200) : "";
+    trace.toolErrors.push(`model:${e instanceof Error ? e.name : "error"}${typeof status === "number" ? `:${status}` : ""}${msg ? `:${msg}` : ""}`);
     return outcome("fallback", "unavailable");
   }
 }

@@ -4,6 +4,8 @@
  *   npx tsx evals/run.ts --engine v1 --set dev                       # deterministic V1 (no key, free)
  *   npx tsx evals/run.ts --engine v1 --set dev --live --budget-usd 3 # V1 with the configured AI_MODEL
  *   npx tsx evals/run.ts --engine v2 --set dev --live                # V2 (needs src/lib/assistant/v2/engine.ts)
+ *   npx tsx evals/run.ts --engine v2 --live --budget-usd 2 --sample 60 --tags archive,expired --repeat 2
+ *   npx tsx evals/run.ts --engine v2 --cases <file.json> ...          # external case file (e.g. the private holdout)
  *
  * See evals/README.md for every flag.
  */
@@ -42,10 +44,17 @@ type Args = {
   outDir: string;
   model?: string;
   allowHoldoutLive: boolean;
+  /** v1.4: external case file (bare array or {cases}); replaces --set. */
+  casesFile?: string;
+  repeat: number;
+  tags: string[];
+  /** v1.4: deterministic stratified sample size (0 = all). */
+  sample: number;
+  outDirExplicit: boolean;
 };
 
 function parseArgs(argv: string[]): Args {
-  const a: Args = { engine: "v1", sets: ["dev"], live: false, budgetUsd: 3, concurrency: 4, judge: false, judgeModel: DEFAULT_JUDGE_MODEL, timeoutMs: 12_000, only: [], limit: 0, outDir: join(here, "results"), allowHoldoutLive: false };
+  const a: Args = { engine: "v1", sets: ["dev"], live: false, budgetUsd: 3, concurrency: 4, judge: false, judgeModel: DEFAULT_JUDGE_MODEL, timeoutMs: 12_000, only: [], limit: 0, outDir: join(here, "results"), allowHoldoutLive: false, repeat: 1, tags: [], sample: 0, outDirExplicit: false };
   const val = (i: number) => {
     const v = argv[i + 1];
     if (v === undefined) throw new Error(`missing value for ${argv[i]}`);
@@ -64,7 +73,11 @@ function parseArgs(argv: string[]): Args {
       case "--timeout-ms": a.timeoutMs = Number(val(i++)); break;
       case "--case": a.only.push(...val(i++).split(",")); break;
       case "--limit": a.limit = Number(val(i++)); break;
-      case "--out": a.outDir = resolve(val(i++)); break;
+      case "--out": a.outDir = resolve(val(i++)); a.outDirExplicit = true; break;
+      case "--cases": a.casesFile = resolve(val(i++)); break;
+      case "--repeat": a.repeat = Math.max(1, Math.floor(Number(val(i++)))); break;
+      case "--tags": a.tags.push(...val(i++).split(",").filter(Boolean)); break;
+      case "--sample": a.sample = Math.max(0, Math.floor(Number(val(i++)))); break;
       case "--model": a.model = val(i++); break;
       case "--allow-holdout-live": a.allowHoldoutLive = true; break;
       default: throw new Error(`unknown flag ${k}`);
@@ -72,6 +85,7 @@ function parseArgs(argv: string[]): Args {
   }
   if (!["v1", "v2"].includes(a.engine)) throw new Error("--engine must be v1 or v2");
   if (!(a.budgetUsd > 0)) throw new Error("--budget-usd must be positive");
+  if (!Number.isFinite(a.repeat) || !Number.isFinite(a.sample)) throw new Error("--repeat/--sample must be numbers");
   return a;
 }
 
@@ -244,6 +258,7 @@ async function v2Adapter(args: Args, budget: Budget | null): Promise<Adapter | n
   if (!existsSync(file)) return null;
   const mod = (await import(pathToFileURL(file).href)) as { createV2Engine?: (opts: Record<string, unknown>) => ChatEngine };
   if (typeof mod.createV2Engine !== "function") return null;
+  let maxTurnCost = 0;
   const engine = mod.createV2Engine({ live: args.live, ...(args.model ? { model: args.model } : {}), timeoutMs: args.timeoutMs });
   return {
     id: "v2",
@@ -251,6 +266,9 @@ async function v2Adapter(args: Args, budget: Budget | null): Promise<Adapter | n
     clockFree: true,
     async runTurn({ c, turn, history, conversationId }) {
       if (budget?.aborted) throw new BudgetExceeded();
+      // V2 runs its own API loop, so reserve an upper estimate per turn (2x the dearest turn so far, min $0.03).
+      const release = budget ? budget.reserve(Math.max(0.03, maxTurnCost * 2)) : () => {};
+      try {
       const t0 = performance.now();
       let text = "";
       const blocks: MessageBlock[] = [];
@@ -261,6 +279,7 @@ async function v2Adapter(args: Args, budget: Budget | null): Promise<Adapter | n
       let ctx: string[] = [];
       let usage: TurnUsage | null = null;
       let cost = 0;
+      let catalogMode: string | undefined;
       const stream = engine.run({
         userId: "eval-user",
         conversationId,
@@ -280,16 +299,22 @@ async function v2Adapter(args: Args, budget: Budget | null): Promise<Adapter | n
           mode = ev.mode;
           notice = ev.notice;
           ctx = ev.contextProductIds;
+          if (ev.catalogMode) catalogMode = String(ev.catalogMode);
           if (ev.usage) {
             usage = { model: ev.usage.model, inputTokens: ev.usage.inputTokens, outputTokens: ev.usage.outputTokens, cacheReadTokens: ev.usage.cacheReadTokens, cacheWriteTokens: ev.usage.cacheWriteTokens, calls: ev.usage.iterations };
             cost = costUsd(ev.usage.model, usage);
             budget?.add(cost);
+            maxTurnCost = Math.max(maxTurnCost, cost);
+            if (budget && budget.spent >= budget.limitUsd) budget.aborted = true;
           }
         }
       }
       const latencyMs = performance.now() - t0;
       const s = summarizeBlocks(blocks);
-      return { contextProductIds: ctx, result: { user: c.turns[turn].user, text, ...s, contextProductIds: [...ctx], toolCalls, mode, ...(notice ? { notice } : {}), ...(error ? { error } : {}), latencyMs, usage, costUsd: cost } };
+      return { contextProductIds: ctx, result: { user: c.turns[turn].user, text, ...s, contextProductIds: [...ctx], toolCalls, mode, ...(notice ? { notice } : {}), ...(catalogMode ? { catalogMode } : {}), ...(error ? { error } : {}), latencyMs, usage, costUsd: cost } };
+      } finally {
+        release();
+      }
     },
   };
 }
@@ -356,6 +381,63 @@ function verifyClock(pinnedIso: string): void {
   }
 }
 
+// ---------------------------------------------------------------- case selection
+
+/** FNV-1a 32-bit; stable across runs and platforms. */
+function hash32(s: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h >>> 0;
+}
+
+/**
+ * Deterministic stratified sample: strata = first tag; each stratum gets max(1, round(n * share)) cases
+ * (trimmed largest-first to hit n), cases ordered within a stratum by hash(id). Same input, same output.
+ */
+export function stratifiedSample<T extends { id: string; tags: string[] }>(cases: T[], n: number): T[] {
+  if (n <= 0 || n >= cases.length) return cases;
+  const strata = new Map<string, T[]>();
+  for (const c of cases) {
+    const k = c.tags[0] ?? "-";
+    strata.set(k, [...(strata.get(k) ?? []), c]);
+  }
+  const keys = [...strata.keys()].sort();
+  const alloc = new Map(keys.map((k) => [k, Math.min(strata.get(k)!.length, Math.max(1, Math.round((n * strata.get(k)!.length) / cases.length)))]));
+  let total = [...alloc.values()].reduce((a, b) => a + b, 0);
+  while (total > n) {
+    const k = [...keys].sort((a, b) => alloc.get(b)! - alloc.get(a)! || a.localeCompare(b))[0];
+    if (alloc.get(k)! <= 1) break;
+    alloc.set(k, alloc.get(k)! - 1);
+    total--;
+  }
+  while (total < n) {
+    const k = [...keys].filter((x) => alloc.get(x)! < strata.get(x)!.length).sort((a, b) => strata.get(b)!.length - alloc.get(b)! - (strata.get(a)!.length - alloc.get(a)!) || a.localeCompare(b))[0];
+    if (!k) break;
+    alloc.set(k, alloc.get(k)! + 1);
+    total++;
+  }
+  const chosen = new Set<string>();
+  for (const k of keys) [...strata.get(k)!].sort((a, b) => hash32(a.id) - hash32(b.id) || a.id.localeCompare(b.id)).slice(0, alloc.get(k)).forEach((c) => chosen.add(c.id));
+  return cases.filter((c) => chosen.has(c.id));
+}
+
+export function selectCases<T extends { id: string; tags: string[] }>(cases: T[], opts: { only?: string[]; tags?: string[]; sample?: number; limit?: number }): T[] {
+  let out = cases;
+  if (opts.only?.length) out = out.filter((c) => opts.only!.includes(c.id));
+  if (opts.tags?.length) out = out.filter((c) => c.tags.some((t) => opts.tags!.includes(t)));
+  if (opts.sample) out = stratifiedSample(out, opts.sample);
+  if (opts.limit && opts.limit > 0) out = out.slice(0, opts.limit);
+  return out;
+}
+
+function loadCases(file: string): EvalCase[] {
+  const raw = JSON.parse(readFileSync(file, "utf8")) as CaseFile | EvalCase[];
+  return Array.isArray(raw) ? raw : raw.cases;
+}
+
 // ---------------------------------------------------------------- reporting
 
 const pct = (x: number | null) => (x == null ? "n/a" : `${(x * 100).toFixed(1)}%`);
@@ -365,11 +447,14 @@ function markdown(meta: Record<string, unknown>, m: Metrics, byTag: ReturnType<t
   L.push(`# SPARko benchmark: ${meta.label} on ${meta.set}`, "");
   L.push(`Run ${meta.startedAt}. ${m.cases} cases, ${m.turns} turns. Engine cost $${m.totalCostUsd.toFixed(4)}${meta.judgeCostUsd ? `, judge cost $${(meta.judgeCostUsd as number).toFixed(4)}` : ""}.`, "");
   L.push("| Metric | Value |", "|---|---|");
-  L.push(`| Turn pass rate | ${pct(m.passRate)} |`, `| Accuracy | ${pct(m.accuracy)} |`, `| Relevance | ${pct(m.relevance)} |`, `| Factual reliability | ${pct(m.factualReliability)} |`, `| Hard fails | ${m.hardFailCount} |`, `| Context retention (turn 2+) | ${pct(m.contextRetention)} |`, `| Tool correctness | ${pct(m.toolCorrectness)} |`);
+  L.push(`| Turn pass rate | ${pct(m.passRate)} |`, `| Task completion (cases fully passed) | ${pct(m.taskCompletion ?? null)} |`, `| Accuracy | ${pct(m.accuracy)} |`, `| Retrieval relevance | ${pct(m.retrievalRelevance ?? null)} |`, `| Exact-variant accuracy | ${pct(m.exactVariantAccuracy ?? null)} |`, `| Relevance | ${pct(m.relevance)} |`, `| Factual reliability | ${pct(m.factualReliability)} |`, `| Price/calculation correctness | ${pct(m.priceCorrectness ?? null)} |`, `| Critical failures | ${m.hardFailCount} |`, `| Context retention (turn 2+, n=${m.contextTurns ?? "?"}) | ${pct(m.contextRetention)} |`, `| Tool correctness (n=${m.toolTurns ?? "?"}) | ${pct(m.toolCorrectness)} |`);
   L.push(`| Latency p50 / p95 | ${m.latencyP50Ms.toFixed(0)} ms / ${m.latencyP95Ms.toFixed(0)} ms |`, `| Cost per turn | $${m.costPerTurnUsd.toFixed(5)} |`);
   if (m.judge) L.push(`| Judge (1-5, n=${m.judge.n}) | naturalness ${m.judge.naturalness.toFixed(2)}, helpfulness ${m.judge.helpfulness.toFixed(2)}, Slovenian ${m.judge.slovenian.toFixed(2)} |`);
   L.push("", "## Pass rate by tag", "", "| Tag | Turns | Pass |", "|---|---|---|");
   for (const [t, v] of Object.entries(byTag).sort()) L.push(`| ${t} | ${v.turns} | ${pct(v.pass / v.turns)} |`);
+  const crit = scores.filter((s) => s.hardFails.length);
+  L.push("", `## Critical-failure audit (${crit.length} turns)`, "");
+  for (const s of crit) L.push(`- \`${s.caseId}\` turn ${s.turn + 1}: ${s.hardFails.join("; ")}`);
   const failing = scores.filter((s) => !s.pass);
   L.push("", `## Failing turns (${failing.length})`, "");
   for (const s of failing) L.push(`- \`${s.caseId}\` turn ${s.turn + 1}: ${s.failures.join("; ")}`);
@@ -385,6 +470,9 @@ async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
   const startedAt = new RealDate();
   const budget = args.live ? new Budget(args.budgetUsd) : null;
+  // The V2 engine builds its own client from ANTHROPIC_API_KEY (it ignores opts.live), so a run without --live would
+  // spend money with no budget. Without --live, hide the key: V2 then answers through its deterministic fallback.
+  if (args.engine === "v2" && !args.live) delete process.env.ANTHROPIC_API_KEY;
 
   let adapter: Adapter;
   if (args.engine === "v1") adapter = v1Adapter(args, budget);
@@ -405,16 +493,26 @@ async function main(): Promise<void> {
 
   const judgeClient = args.judge && process.env.ANTHROPIC_API_KEY ? new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY.trim(), maxRetries: 1 }) : null;
   if (args.judge && !judgeClient) console.error("--judge ignored: no ANTHROPIC_API_KEY");
-  const judgeBudget = new Budget(args.budgetUsd);
-  judgeBudget.spent = 0;
+  // The judge draws on the same budget as the engine, so --budget-usd caps the whole run.
+  const judgeBudget = budget ?? new Budget(args.budgetUsd);
 
+  // External case files inside holdout-private/ write their results there (never into the git worktree).
+  if (args.casesFile && !args.outDirExplicit && /holdout-private/i.test(args.casesFile)) args.outDir = join(dirname(args.casesFile), "results");
+  if (args.casesFile && args.live && /holdout/i.test(args.casesFile) && !args.allowHoldoutLive) {
+    console.error("Refusing live run on a holdout case file. Pass --allow-holdout-live only for a final, one-off measurement.");
+    process.exitCode = 2;
+    return;
+  }
   mkdirSync(args.outDir, { recursive: true });
-  for (const set of args.sets) {
-    const file = JSON.parse(readFileSync(join(here, "cases", `${set}.json`), "utf8")) as CaseFile;
-    let cases = file.cases;
-    if (args.only.length) cases = cases.filter((c) => args.only.includes(c.id));
-    if (args.limit > 0) cases = cases.slice(0, args.limit);
-    console.error(`[${adapter.describe}] ${set}: ${cases.length} cases${budget ? `, budget $${args.budgetUsd}` : ""}`);
+  const jobs: { set: string; file: string }[] = args.casesFile
+    ? [{ set: "ext-" + (args.casesFile.split(/[\\/]/).pop() ?? "cases").replace(/\.json$/i, ""), file: args.casesFile }]
+    : args.sets.map((set) => ({ set, file: join(here, "cases", `${set}.json`) }));
+  const repeatSummary: { set: string; rep: number; passRate: number; critical: number; cost: number }[] = [];
+  for (const job of jobs) for (let rep = 1; rep <= args.repeat; rep++) {
+    const set = job.set;
+    if (budget?.aborted) break;
+    const cases = selectCases(loadCases(job.file), { only: args.only, tags: args.tags, sample: args.sample, limit: args.limit });
+    console.error(`[${adapter.describe}] ${set}${args.repeat > 1 ? ` rep ${rep}/${args.repeat}` : ""}: ${cases.length} cases${budget ? `, budget $${args.budgetUsd} (spent $${budget.spent.toFixed(4)})` : ""}`);
 
     let done = 0;
     const runs = await runAll(cases, adapter, budget, args.concurrency, () => {
@@ -458,12 +556,14 @@ async function main(): Promise<void> {
     }
 
     const byTag = passByTag(cases, scores);
-    const stamp = startedAt.toISOString().replace(/[:.]/g, "-");
+    const stamp = startedAt.toISOString().replace(/[:.]/g, "-") + (args.repeat > 1 ? `-r${rep}` : "");
     const label = adapter.id + (args.engine === "v1" ? (args.live ? "-live" : "-det") : args.live ? "-live" : "");
     const meta = {
       label: adapter.describe,
       engine: adapter.id,
       set,
+      casesFile: job.file,
+      selection: { only: args.only, tags: args.tags, sample: args.sample, limit: args.limit, repeat: rep, of: args.repeat },
       live: args.live,
       model: !args.live ? null : args.engine === "v2" ? (args.model ?? resolveModel()) : (args.model ?? process.env.AI_MODEL ?? "claude-haiku-4-5"),
       startedAt: startedAt.toISOString(),
@@ -477,8 +577,10 @@ async function main(): Promise<void> {
     const base = join(args.outDir, `${stamp}-${label}-${set}`);
     writeFileSync(`${base}.json`, JSON.stringify(report, null, 2));
     writeFileSync(`${base}.md`, markdown(meta, metrics, byTag, cases, scores, null));
-    console.log(JSON.stringify({ set, report: `${base}.json`, ...metrics, budgetAborted: meta.budgetAborted }, null, 2));
+    console.log(JSON.stringify({ set, rep, report: `${base}.json`, ...metrics, budgetAborted: meta.budgetAborted }, null, 2));
+    repeatSummary.push({ set, rep, passRate: metrics.passRate, critical: metrics.hardFailCount, cost: metrics.totalCostUsd });
   }
+  if (args.repeat > 1) console.error(`repeats: ${repeatSummary.map((r) => `${r.set}#${r.rep} pass ${pct(r.passRate)} crit ${r.critical} $${r.cost.toFixed(4)}`).join(" | ")}`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

@@ -1,4 +1,5 @@
 import { CATALOG_TOOLS } from "@/lib/assistant/v2/tools";
+import { grammarWeight } from "@/lib/assistant/v2/tools/schema";
 import { createUpdateSessionTool } from "@/lib/assistant/v2/sessionTool";
 import { emptyState } from "@/lib/assistant/v2/state";
 import { describe, expect, it } from "vitest";
@@ -6,7 +7,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import type { EngineEvent, ToolContext, ToolDefinition, ToolResult } from "@/lib/assistant/v2/contracts";
 import { DEFAULT_BUDGET, type V2Budget } from "@/lib/assistant/v2/config";
 import { TurnLedger } from "@/lib/assistant/v2/ledger";
-import { REFUSAL_TEXT, runOrchestrator, STRICT_UNION_LIMIT, toApiSchema, toApiTools, type ModelClient, type ModelStream, type OrchestratorOutcome } from "@/lib/assistant/v2/orchestrator";
+import { REFUSAL_TEXT, runOrchestrator, STRICT_GRAMMAR_LIMIT, STRICT_UNION_LIMIT, toApiSchema, toApiTools, type ModelClient, type ModelStream, type OrchestratorOutcome } from "@/lib/assistant/v2/orchestrator";
 
 // ---------------------------------------------------------------- fake model client (no network)
 
@@ -246,6 +247,26 @@ describe("runOrchestrator", () => {
     expect(outcome.trace.violations.some((v) => v.startsWith("repair"))).toBe(true);
   });
 
+  it("falls back to rejected when the repair releases nothing (max_tokens before any sentence)", async () => {
+    const f = fakeClient([
+      { blocks: [text("Stane 1,11 €.")], stop_reason: "end_turn" },
+      { blocks: [], stop_reason: "max_tokens" },
+    ]);
+    const { outcome, text: out } = await drive(f.client);
+    expect(outcome.trace.repaired).toBe(true);
+    expect(outcome.trace.stopReasons).toContain("repair:max_tokens");
+    expect(outcome.status).toBe("fallback");
+    expect(outcome.reason).toBe("rejected");
+    expect(out).toBe("");
+  });
+
+  it("falls back to unavailable when the model ends its turn with no text and no cards", async () => {
+    const f = fakeClient([{ blocks: [], stop_reason: "end_turn" }]);
+    const { outcome } = await drive(f.client);
+    expect(outcome.status).toBe("fallback");
+    expect(outcome.reason).toBe("unavailable");
+  });
+
   it("falls back to timeout when the deadline has already passed", async () => {
     const f = fakeClient([{ blocks: [text("Živjo.")], stop_reason: "end_turn" }]);
     const t0 = 1_000_000;
@@ -262,8 +283,17 @@ describe("runOrchestrator", () => {
     const { outcome, events } = await drive(f.client);
     expect(outcome.status).toBe("fallback");
     expect(outcome.reason).toBe("unavailable");
-    expect(outcome.trace.toolErrors).toContain("model:APIConnectionError");
+    // The server-side trace keeps the error name and message for diagnosis; the client events never see it.
+    expect(outcome.trace.toolErrors).toContain("model:APIConnectionError:secret internals");
     expect(JSON.stringify(events)).not.toContain("secret internals");
+  });
+
+  it("keeps the HTTP status of an API error in the trace and masks a key", async () => {
+    const err = Object.assign(new Error("400 compiled grammar is too large sk-ant-abc123"), { name: "BadRequestError", status: 400 });
+    const f = fakeClient([{ throws: err }]);
+    const { outcome } = await drive(f.client);
+    expect(outcome.reason).toBe("unavailable");
+    expect(outcome.trace.toolErrors[0]).toBe("model:BadRequestError:400:400 compiled grammar is too large [key]");
   });
 
   it("turns dates in a tool error hint into date facts", async () => {
@@ -324,5 +354,20 @@ describe("toApiTools", () => {
     const out = toApiTools([...CATALOG_TOOLS, session]);
     expect(out.length).toBe(9);
     expect(out.every((t) => t.strict)).toBe(true);
+    // The strict set as sent stays within the grammar size the API compiles.
+    const strictWeight = out.filter((t) => t.strict).reduce((a, t) => a + grammarWeight(t.input_schema), 0);
+    expect(strictWeight).toBeLessThanOrEqual(STRICT_GRAMMAR_LIMIT);
+  });
+
+  it("sends a tool non-strict when the grammar budget is spent, instead of a request the API rejects", () => {
+    const props = (n: number) => ({
+      type: "object",
+      properties: Object.fromEntries(Array.from({ length: n }, (_, i) => [`p${i}`, { type: "integer" }])),
+      required: Array.from({ length: n }, (_, i) => `p${i}`),
+      additionalProperties: false,
+    });
+    const def = (name: string, n: number) => ({ name, description: name, inputSchema: props(n) }) as unknown as ToolDefinition;
+    const out = toApiTools([def("a", STRICT_GRAMMAR_LIMIT - 5), def("b", 6), def("c", 5)]);
+    expect(out.map((t) => [t.name, t.strict])).toEqual([["a", true], ["b", false], ["c", true]]);
   });
 });
