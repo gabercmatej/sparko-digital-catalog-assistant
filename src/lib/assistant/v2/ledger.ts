@@ -9,6 +9,7 @@ import { formatDate, formatPrice, getOffer, getOffersForProduct, getProduct, pro
 import { packPrice, unitPrice } from "@/lib/pricing";
 import { offerWindow } from "@/lib/promoCalendar";
 import type { ArchiveWindow, CatalogMode, LedgerFact, SessionState } from "./contracts";
+import { matchesNamedReference, type NamedReference } from "./state";
 
 export type QtyUnit = "g" | "ml" | "kos";
 
@@ -107,6 +108,7 @@ export class TurnLedger {
   /** Products that may not be shown as cards this turn (already shown / not cheaper than the reference). */
   private hiddenProducts = new Set<string>();
   private maxPackCents: number | null = null;
+  private namedReference: NamedReference | null = null;
   /** Archive mode: no catalog is valid on asOf; answers draw on these (expired) catalogs. null = current mode. */
   private archiveWindow: ArchiveWindow | null = null;
 
@@ -199,21 +201,41 @@ export class TurnLedger {
    * Display policy for product cards this turn: excluded products (e.g. already shown before »pokaži še«) and, for
    * »cenejše«, a hard pack-price ceiling (offers priced at or above it are never shown as cards).
    */
-  setDisplayPolicy(p: { excludeProductIds?: Iterable<string>; maxPackCents?: number | null }): void {
+  setDisplayPolicy(p: { excludeProductIds?: Iterable<string>; maxPackCents?: number | null; hideNamed?: NamedReference }): void {
     for (const id of p.excludeProductIds ?? []) this.hiddenProducts.add(id);
     if (p.maxPackCents !== undefined) this.maxPackCents = p.maxPackCents;
+    if (p.hideNamed) this.namedReference = p.hideNamed;
+  }
+
+  /** Hidden as a card: excluded by id, or the product the user named as the »cenejše od« reference. */
+  private hidden(productId: string): boolean {
+    if (this.hiddenProducts.has(productId)) return true;
+    return !!this.namedReference && matchesNamedReference(getProduct(productId)?.name ?? "", this.namedReference);
+  }
+
+  /**
+   * The »cenejše« ceiling: the anchor's price, or, when the reference was only named, the price of the one reference
+   * product the tools surfaced (none or several = no ceiling: which one the user means is not known).
+   */
+  private ceiling(): number | null {
+    if (this.maxPackCents !== null || !this.namedReference) return this.maxPackCents;
+    const refs = [...this.productOffers.keys()].filter((id) => this.hidden(id) && !this.hiddenProducts.has(id));
+    if (refs.length !== 1) return null;
+    const cents = (this.productOffers.get(refs[0]) ?? []).filter((id) => this.usable(id)).map(packCentsOf).filter((c): c is number => c !== null);
+    return cents.length ? Math.min(...cents) : null;
   }
 
   /** May this product / offer be shown as a card under the display policy? */
   displayable(productId: string, offerId: string): boolean {
-    if (this.hiddenProducts.has(productId)) return false;
+    if (this.hidden(productId)) return false;
     if (getOffer(offerId)?.productId !== productId) return false;
     // Expired (or not yet started) offers never get a card, except archived ones in archive mode (with the notice).
     if (!this.usable(offerId)) return false;
-    if (this.maxPackCents === null) return true;
+    const ceiling = this.ceiling();
+    if (ceiling === null) return true;
     // Unknown pack price = not provably cheaper.
     const cents = packCentsOf(offerId);
-    return cents !== null && cents < this.maxPackCents;
+    return cents !== null && cents < ceiling;
   }
 
   /**
@@ -222,10 +244,11 @@ export class TurnLedger {
    * naming the reference's own price is how the answer explains the comparison.
    */
   cheaperThanCeiling(productId: string): boolean {
-    if (this.maxPackCents === null || this.hiddenProducts.has(productId)) return true;
+    const ceiling = this.ceiling();
+    if (ceiling === null || this.hidden(productId)) return true;
     const offers = (this.productOffers.get(productId) ?? []).filter((id) => this.usable(id));
     const cents = offers.map(packCentsOf).filter((c): c is number => c !== null);
-    return cents.length > 0 && Math.min(...cents) < this.maxPackCents;
+    return cents.length > 0 && Math.min(...cents) < ceiling;
   }
 
   /**
@@ -271,7 +294,7 @@ export class TurnLedger {
 
   /** The pack-price ceiling of a »cenejše« turn (null = none). */
   ceilingCents(): number | null {
-    return this.maxPackCents;
+    return this.ceiling();
   }
 
   /** The pack quantity of a product the tools surfaced ("500 g") is a fact too. */

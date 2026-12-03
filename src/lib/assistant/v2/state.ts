@@ -7,6 +7,7 @@
  *  - renderStateForPrompt: compact Slovenian summary for the per-turn context.
  */
 import { formatPrice, getOffer, getProduct } from "@/lib/catalog";
+import { allKnowledge, valueOf } from "@/lib/catalog/knowledge";
 import { packPrice } from "@/lib/pricing";
 import type { Referent, SessionState } from "./contracts";
 
@@ -85,6 +86,11 @@ export type FollowUp = {
   more?: { query: string; offset: number };
   /** "Cenejše" against a known product: its current pack price is a hard ceiling (results must be strictly below). */
   cheaper?: { anchor: Referent; ceilingCents: number | null };
+  /**
+   * "Cenejše od <brand product>" with no shown product to anchor on: the reference the user named (brand words + the
+   * other words of the phrase). The engine keeps it out of the cards; it may still be named to explain the comparison.
+   */
+  cheaperThan?: NamedReference;
   /** Quantity / total question: price these lines with price_basket and quote only its totals. */
   basket?: BasketFollowUp;
   /** Short Slovenian notes for the model's per-turn context. */
@@ -179,10 +185,55 @@ export function contentWords(text: string): string[] {
 }
 
 /** Does a product name contain one of the message's content words (Slovene inflection: compare stems)? */
-function nameMatches(name: string, words: string[]): boolean {
+export function nameMatches(name: string, words: string[]): boolean {
   const nameWords = fold(name).split(/[^a-z]+/).filter((w) => w.length >= 3);
   const stem = (w: string) => w.slice(0, Math.max(3, w.length - 2));
   return words.some((w) => nameWords.some((n) => w.startsWith(stem(n)) || n.startsWith(stem(w))));
+}
+
+/** A product the user names by brand ("od Tuborga", "od nivea gela za prhanje"): brand words + the other words. */
+export type NamedReference = { brand: string[]; other: string[] };
+
+// Words of multi-word brand names that are not brands on their own ("Pekarna Pečjak", "SPAR Vital").
+const GENERIC_BRAND_WORDS = new Set(
+  "pekarna kmetija vinska klet tovarna olja skupina slascice natur vital premium veggie home spar despar interspar".split(" "),
+);
+let brandWordCache: Set<string> | null = null;
+function brandWords(): Set<string> {
+  if (brandWordCache) return brandWordCache;
+  const out = new Set<string>();
+  for (const k of Object.values(allKnowledge())) {
+    const b = valueOf(k.brand);
+    if (!b) continue;
+    for (const w of fold(b).split(/[^a-z]+/)) if (w.length >= 4 && !GENERIC_BRAND_WORDS.has(w)) out.add(w);
+  }
+  return (brandWordCache = out);
+}
+
+/**
+ * "Cenejše od X": X when it names a brand. Only a brand makes X one product line; "cenejše od gela za prhanje" names a
+ * kind, and hiding every shower gel would hide the answer.
+ */
+export function cheaperReference(text: string): NamedReference | null {
+  const f = fold(text);
+  const m = new RegExp(`${CHEAPER.source}[^,.;!?]*?\\bod\\s+([^,.;!?]+)`).exec(f);
+  if (!m) return null;
+  const words = contentWords(m[m.length - 1]);
+  const brands = brandWords();
+  // The user's word is the brand or an inflection of it ("tuborga", "nivee"); a brand that merely starts like a common
+  // word ("pivo" / Pivovarna) is not.
+  const isBrand = (w: string) =>
+    [...brands].some((b) => w.startsWith(b) || (b.length >= 5 && w.startsWith(b.slice(0, -1)) && w.length <= b.length + 2));
+  const brand = words.filter(isBrand);
+  if (!brand.length) return null;
+  return { brand, other: words.filter((w) => !brand.includes(w)) };
+}
+
+/** Is this product the named reference? Every brand word matches, and at least half of the other words do. */
+export function matchesNamedReference(name: string, ref: NamedReference): boolean {
+  if (!ref.brand.length || !ref.brand.every((w) => nameMatches(name, [w]))) return false;
+  const hits = ref.other.filter((w) => nameMatches(name, [w])).length;
+  return hits >= Math.ceil(ref.other.length / 2);
 }
 
 /** Current pack price of an offer (weight-priced offers: of the stated pack), null when unknown. */
@@ -338,7 +389,9 @@ export function interpretFollowUp(text: string, state: SessionState): FollowUp {
         `Uporabnik želi cenejšo alternativo izdelku ${name} (productId ${anchor.productId}${ceilingCents !== null ? `, cena ${formatPrice(ceilingCents)}` : ""}). ` +
           "Pokaži samo izdelke s ceno NIŽJO od te; če cenejšega ni, to iskreno povej. Ne govori o prihodnjih akcijah.",
       );
-    } else if (offTopic) {
+    } else if (offTopic || (shown.length === 0 && words.length > 0)) {
+      const ref = cheaperReference(text);
+      if (ref) out.cheaperThan = ref;
       out.hints.push("Uporabnik želi cenejšo možnost izdelka, ki ga imenuje v sporočilu (ne prej prikazanih); poišči ga s search_products in find_alternatives.");
     } else {
       out.hints.push("Uporabnik želi cenejšo možnost od prej prikazanih; uporabi find_alternatives ali search_products.");

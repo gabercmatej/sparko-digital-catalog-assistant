@@ -1140,6 +1140,10 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
         const anchorToday = todayOffer(fu.cheaper.anchor.productId, asOf);
         const ceiling = (anchorToday ? packCentsOf(anchorToday.offerId) : null) ?? fu.cheaper.ceilingCents;
         ledger.setDisplayPolicy({ excludeProductIds: [fu.cheaper.anchor.productId, ...(anchorToday ? [anchorToday.productId] : [])], maxPackCents: pre?.noneCheaper ? null : ceiling });
+      } else if (fu.cheaperThan) {
+        // "Cenejše od Tuborga" with nothing shown yet: whichever tool finds Tuborg, it is never a card, and when exactly
+        // one Tuborg product is found its price is the ceiling.
+        ledger.setDisplayPolicy({ hideNamed: fu.cheaperThan });
       }
 
       const fallbackInput = (reason: FallbackReason) => ({
