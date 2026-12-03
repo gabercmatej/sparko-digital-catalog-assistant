@@ -349,3 +349,7 @@ The profile keeps:
 - earlier-turn context checks: expectsReferent and noRepeatOfShown.
 
 Every other check is skipped and counted in `replay.skippedChecks` with its reason. This is not weakening: the dev score at each case's own clock keeps every assertion. `rescore.ts` refuses replay files. Tests: `tests/unit/evals-replay.test.ts`.
+
+## Diagnostics v1.7.1: `repaired=ok` log format
+
+`feat/v4-chat-intel` logs the repair outcome as `repaired=ok` or `repaired=violation` instead of a bare ` repaired`. The v1.6 parser counted neither, so the interim run reported "repaired 0" although 13 turns were repaired. `parseEngineLogLine` now accepts `repaired=ok`; `answerSource` also re-reads the stored raw line, so `rescore.ts` gives the right count for stored files. `repaired=violation` (repair failed, turn went to fallback) stays `repaired: false`. No pass/fail check changed. Tests in `tests/unit/evals-diag.test.ts`.

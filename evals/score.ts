@@ -728,6 +728,8 @@ export function aggregate(cases: EvalCase[], runs: CaseRun[], scores: TurnScore[
   };
 }
 
+const REPAIRED_OK = /\sstops=\S*\srepaired=ok(\s|$)/;
+
 /** v1.6: live vs deterministic-fallback vs empty answers, and passes that are really fallbacks. */
 export function answerSource(cases: EvalCase[], runs: CaseRun[], scores: TurnScore[]): NonNullable<Metrics["answerSource"]> {
   const byId = new Map(runs.map((r) => [r.caseId, r]));
@@ -746,7 +748,8 @@ export function answerSource(cases: EvalCase[], runs: CaseRun[], scores: TurnSco
       if (isFallback && passOf.get(`${c.id}#${i}`)) out.fallbackPasses++;
       if (t.diag) {
         out.withDiag++;
-        if (t.diag.repaired) out.repaired++;
+        // v1.7: re-read the raw line too, so stored results from the `repaired=ok` log format count (rescore-safe)
+        if (t.diag.repaired || REPAIRED_OK.test(t.diag.raw ?? "")) out.repaired++;
         if (t.diag.fallbackReason) out.fallbackReasons[t.diag.fallbackReason] = (out.fallbackReasons[t.diag.fallbackReason] ?? 0) + 1;
         const first = t.diag.stopReasons.find((s) => !s.startsWith("repair:"));
         if (first) out.stopReasonCounts[first] = (out.stopReasonCounts[first] ?? 0) + 1;
@@ -774,7 +777,8 @@ export function parseEngineLogLine(line: string): { turnId: string; diag: TurnDi
     diag: {
       source: "log",
       stopReasons: stops && stops[1] ? stops[1].split(",").filter(Boolean) : [],
-      repaired: /^\sstops=\S*\srepaired(\s|$)/.test(tail),
+      // b266e90 logs a bare ` repaired`; feat/v4-chat-intel logs `repaired=ok` or `repaired=violation` (repair failed)
+      repaired: /^\sstops=\S*\srepaired(=ok)?(\s|$)/.test(tail),
       ...(fallbackReason ? { fallbackReason } : {}),
       violations: viol ? Number(viol[1]) : 0,
       raw: line,

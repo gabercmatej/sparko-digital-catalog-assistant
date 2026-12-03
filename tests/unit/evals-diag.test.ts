@@ -35,6 +35,17 @@ describe("parseEngineLogLine", () => {
     const p = parseEngineLogLine("[chat-v2] turn=t-1 mode=fallback/rejected model=m in=1 out=1 cacheR=0 cacheW=0 iter=1 tools=0 ms=5 cost=$0 violations=2 [a, b] stops=end_turn");
     expect(p?.diag).toMatchObject({ fallbackReason: "rejected", repaired: false, violations: 2, stopReasons: ["end_turn"] });
   });
+  it("reads the chat-intel format repaired=ok / repaired=violation", () => {
+    const ok = parseEngineLogLine("[chat-v2] turn=t-2 mode=live model=m in=1 out=1 cacheR=0 cacheW=0 iter=1 tools=1 ms=5 cost=$0 violations=1 [6,99 € (cena ne pripada izdelku)] stops=repair:end_turn repaired=ok");
+    expect(ok?.diag.repaired).toBe(true);
+    const bad = parseEngineLogLine("[chat-v2] turn=t-3 mode=fallback/rejected model=m in=1 out=7 cacheR=0 cacheW=0 iter=1 tools=1 ms=5 cost=$0 violations=2 [x | repair x] stops=repair:aborted repaired=violation");
+    expect(bad?.diag).toMatchObject({ repaired: false, fallbackReason: "rejected", stopReasons: ["repair:aborted"] });
+  });
+  it("answerSource counts repaired=ok from the stored raw line (older stored diag said false)", () => {
+    const raw = "[chat-v2] turn=t-2 mode=live model=m stops=repair:end_turn repaired=ok";
+    const r: CaseRun = { caseId: "a", now: "x", turns: [tr({ text: "ok", diag: { source: "log", stopReasons: ["repair:end_turn"], repaired: false, violations: 1, raw } })] };
+    expect(answerSource([kase("a")], [r], []).repaired).toBe(1);
+  });
   it("ignores other lines", () => {
     expect(parseEngineLogLine("something else")).toBeNull();
   });
