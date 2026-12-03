@@ -166,6 +166,13 @@ describe("V2 search: real catalog", () => {
     expect(search("skuat").some((h) => h.product.id.includes("skuta"))).toBe(true);
   });
 
+  it("a purpose word matches by category: 'krpe za čiščenje' leads with a cloth, not an alias-only mop set", () => {
+    // Eval long-dom-170: the old ranker needed every word in the text, so only the mop set (named "za čiščenje") came back.
+    const hits = search("krpe za čiščenje");
+    expect(fold(hits[0].product.name)).toContain("krpa");
+    expect(hits.some((h) => h.product.id === "vileda-krpa-actifibre-4426")).toBe(true);
+  });
+
   it("multi-word queries prefer products matching all words", () => {
     const hits = search("bio skuta");
     expect(hits[0].product.id).toBe("bio-skuta-kocjancic-500g-4426");
