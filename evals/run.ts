@@ -21,9 +21,10 @@ import type { ChatRequest, ChatResponse, MessageBlock } from "../src/lib/types";
 import type { ChatEngine, EngineEvent } from "../src/lib/assistant/v2/contracts";
 import { DEFAULT_JUDGE_MODEL, judgeTurn } from "./judge";
 import { installClock } from "./lib/clock";
-import type { BlockSummary, CaseFile, CaseRun, EvalCase, JudgeScore, Metrics, TurnResult, TurnScore, TurnUsage } from "./lib/types";
-import { aggregate, costUsd, passByTag, scoreCase } from "./score";
+import type { BlockSummary, CaseFile, CaseRun, EvalCase, JudgeScore, Metrics, TurnDiag, TurnResult, TurnScore, TurnUsage } from "./lib/types";
+import { aggregate, costUsd, parseEngineLogLine, passByTag, scoreCase } from "./score";
 import { resolveModel } from "../src/lib/assistant/v2/config";
+import { clockTag, REPLAY_PROFILE, replayMarkdown, resolveClock, scoreReplayCase, summarizeReplay, type ReplayTurnScore } from "./replay";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const RealDate = Date;
@@ -51,6 +52,8 @@ type Args = {
   /** v1.4: deterministic stratified sample size (0 = all). */
   sample: number;
   outDirExplicit: boolean;
+  /** v1.7: replay clock (ISO, or a named clock such as "archive"); scored with the separate replay profile. */
+  clock?: string;
 };
 
 function parseArgs(argv: string[]): Args {
@@ -80,12 +83,14 @@ function parseArgs(argv: string[]): Args {
       case "--sample": a.sample = Math.max(0, Math.floor(Number(val(i++)))); break;
       case "--model": a.model = val(i++); break;
       case "--allow-holdout-live": a.allowHoldoutLive = true; break;
+      case "--at-clock": case "--clock": a.clock = val(i++); break;
       default: throw new Error(`unknown flag ${k}`);
     }
   }
   if (!["v1", "v2"].includes(a.engine)) throw new Error("--engine must be v1 or v2");
   if (!(a.budgetUsd > 0)) throw new Error("--budget-usd must be positive");
   if (!Number.isFinite(a.repeat) || !Number.isFinite(a.sample)) throw new Error("--repeat/--sample must be numbers");
+  if (a.clock !== undefined) resolveClock(a.clock);
   return a;
 }
 
@@ -259,7 +264,14 @@ async function v2Adapter(args: Args, budget: Budget | null): Promise<Adapter | n
   const mod = (await import(pathToFileURL(file).href)) as { createV2Engine?: (opts: Record<string, unknown>) => ChatEngine };
   if (typeof mod.createV2Engine !== "function") return null;
   let maxTurnCost = 0;
-  const engine = mod.createV2Engine({ live: args.live, ...(args.model ? { model: args.model } : {}), timeoutMs: args.timeoutMs });
+  // v1.6: the engine's per-turn log line carries stop reasons, repair and fallback reason; capture it by turn id.
+  const engineLog = new Map<string, TurnDiag>();
+  const log = (line: string) => {
+    const p = parseEngineLogLine(line);
+    if (p) engineLog.set(p.turnId, p.diag);
+    console.info(line);
+  };
+  const engine = mod.createV2Engine({ live: args.live, ...(args.model ? { model: args.model } : {}), timeoutMs: args.timeoutMs, log });
   return {
     id: "v2",
     describe: `v2${args.live ? " live" : ""}`,
@@ -280,10 +292,13 @@ async function v2Adapter(args: Args, budget: Budget | null): Promise<Adapter | n
       let usage: TurnUsage | null = null;
       let cost = 0;
       let catalogMode: string | undefined;
+      let diag: TurnDiag | undefined;
+      const turnId = `${conversationId}-t${turn}`;
+      engineLog.delete(turnId);
       const stream = engine.run({
         userId: "eval-user",
         conversationId,
-        turnId: `${conversationId}-t${turn}`,
+        turnId,
         text: c.turns[turn].user,
         history: history.map((h) => ({ role: h.role, text: h.text })),
         spPlus: c.spPlus === "yes",
@@ -300,6 +315,7 @@ async function v2Adapter(args: Args, budget: Budget | null): Promise<Adapter | n
           notice = ev.notice;
           ctx = ev.contextProductIds;
           if (ev.catalogMode) catalogMode = String(ev.catalogMode);
+          diag = diagFromDone(ev as unknown as Record<string, unknown>);
           if (ev.usage) {
             usage = { model: ev.usage.model, inputTokens: ev.usage.inputTokens, outputTokens: ev.usage.outputTokens, cacheReadTokens: ev.usage.cacheReadTokens, cacheWriteTokens: ev.usage.cacheWriteTokens, calls: ev.usage.iterations };
             cost = costUsd(ev.usage.model, usage);
@@ -311,11 +327,31 @@ async function v2Adapter(args: Args, budget: Budget | null): Promise<Adapter | n
       }
       const latencyMs = performance.now() - t0;
       const s = summarizeBlocks(blocks);
-      return { contextProductIds: ctx, result: { user: c.turns[turn].user, text, ...s, contextProductIds: [...ctx], toolCalls, mode, ...(notice ? { notice } : {}), ...(catalogMode ? { catalogMode } : {}), ...(error ? { error } : {}), latencyMs, usage, costUsd: cost } };
+      diag ??= engineLog.get(turnId);
+      engineLog.delete(turnId);
+      return { contextProductIds: ctx, result: { user: c.turns[turn].user, text, ...s, contextProductIds: [...ctx], toolCalls, mode, ...(notice ? { notice } : {}), ...(catalogMode ? { catalogMode } : {}), ...(error ? { error } : {}), latencyMs, usage, costUsd: cost, ...(diag ? { diag } : {}) } };
       } finally {
         release();
       }
     },
+  };
+}
+
+/**
+ * v1.6: structured diagnostics from the done event, when the engine exposes them (`done.trace` with stopReasons /
+ * repaired / violations, and `done.fallbackReason` or `trace.fallbackReason`). Null when absent; the log line is used then.
+ */
+export function diagFromDone(ev: Record<string, unknown>): TurnDiag | undefined {
+  const t = ev.trace as Record<string, unknown> | undefined;
+  if (!t || typeof t !== "object" || !Array.isArray(t.stopReasons)) return undefined;
+  const fr = (ev.fallbackReason ?? t.fallbackReason) as string | undefined;
+  const v = t.violations;
+  return {
+    source: "trace",
+    stopReasons: (t.stopReasons as unknown[]).map(String),
+    repaired: !!t.repaired,
+    ...(fr ? { fallbackReason: String(fr) } : ev.mode === "fallback" ? { fallbackReason: "unknown" } : {}),
+    violations: Array.isArray(v) ? v.length : typeof v === "number" ? v : 0,
   };
 }
 
@@ -449,6 +485,12 @@ function markdown(meta: Record<string, unknown>, m: Metrics, byTag: ReturnType<t
   L.push("| Metric | Value |", "|---|---|");
   L.push(`| Turn pass rate | ${pct(m.passRate)} |`, `| Task completion (cases fully passed) | ${pct(m.taskCompletion ?? null)} |`, `| Accuracy | ${pct(m.accuracy)} |`, `| Retrieval relevance | ${pct(m.retrievalRelevance ?? null)} |`, `| Exact-variant accuracy | ${pct(m.exactVariantAccuracy ?? null)} |`, `| Relevance | ${pct(m.relevance)} |`, `| Factual reliability | ${pct(m.factualReliability)} |`, `| Price/calculation correctness | ${pct(m.priceCorrectness ?? null)} |`, `| Critical failures | ${m.hardFailCount} |`, `| Context retention (turn 2+, n=${m.contextTurns ?? "?"}) | ${pct(m.contextRetention)} |`, `| Tool correctness (n=${m.toolTurns ?? "?"}) | ${pct(m.toolCorrectness)} |`);
   L.push(`| Latency p50 / p95 | ${m.latencyP50Ms.toFixed(0)} ms / ${m.latencyP95Ms.toFixed(0)} ms |`, `| Cost per turn | $${m.costPerTurnUsd.toFixed(5)} |`);
+  const a = m.answerSource;
+  if (a) {
+    const fr = Object.entries(a.fallbackReasons).map(([k, v]) => `${k} ${v}`).join(", ");
+    const sr = Object.entries(a.stopReasonCounts).map(([k, v]) => `${k} ${v}`).join(", ");
+    L.push(`| Answers: live / fallback / empty | ${a.live} / ${a.fallback} / ${a.empty} (errors ${a.error}) |`, `| Passing turns answered by fallback | ${a.fallbackPasses} |`, `| Diagnostics (n=${a.withDiag}): repaired | ${a.repaired} |`, `| Fallback reasons | ${fr || "none"} |`, `| First-pass stop reasons | ${sr || "n/a"} |`);
+  }
   if (m.judge) L.push(`| Judge (1-5, n=${m.judge.n}) | naturalness ${m.judge.naturalness.toFixed(2)}, helpfulness ${m.judge.helpfulness.toFixed(2)}, Slovenian ${m.judge.slovenian.toFixed(2)} |`);
   L.push("", "## Pass rate by tag", "", "| Tag | Turns | Pass |", "|---|---|---|");
   for (const [t, v] of Object.entries(byTag).sort()) L.push(`| ${t} | ${v.turns} | ${pct(v.pass / v.turns)} |`);
@@ -511,7 +553,10 @@ async function main(): Promise<void> {
   for (const job of jobs) for (let rep = 1; rep <= args.repeat; rep++) {
     const set = job.set;
     if (budget?.aborted) break;
-    const cases = selectCases(loadCases(job.file), { only: args.only, tags: args.tags, sample: args.sample, limit: args.limit });
+    const selected = selectCases(loadCases(job.file), { only: args.only, tags: args.tags, sample: args.sample, limit: args.limit });
+    // Replay: the same user turns at another clock. The case's own clock is kept in meta.originalNow.
+    const clockIso = args.clock !== undefined ? resolveClock(args.clock) : null;
+    const cases = clockIso ? selected.map((c) => ({ ...c, now: clockIso })) : selected;
     console.error(`[${adapter.describe}] ${set}${args.repeat > 1 ? ` rep ${rep}/${args.repeat}` : ""}: ${cases.length} cases${budget ? `, budget $${args.budgetUsd} (spent $${budget.spent.toFixed(4)})` : ""}`);
 
     let done = 0;
@@ -520,8 +565,12 @@ async function main(): Promise<void> {
       if (done % 10 === 0 || done === cases.length) console.error(`  ${done}/${cases.length}${budget ? ` spent $${budget.spent.toFixed(4)}` : ""}`);
     });
 
-    const scores = cases.flatMap((c, i) => scoreCase(c, runs[i]));
+    // Replay runs are scored ONLY with the replay profile (never with the dev assertions at the wrong clock, and never
+    // mixed into a dev pass rate). Skipped checks are counted in replay.skippedChecks.
+    const skips: Record<string, number> = {};
+    const scores: TurnScore[] = clockIso ? selected.flatMap((c, i) => scoreReplayCase(c, runs[i], clockIso, skips)) : cases.flatMap((c, i) => scoreCase(c, runs[i]));
     const metrics = aggregate(cases, runs, scores);
+    const replay = clockIso ? summarizeReplay(scores as ReplayTurnScore[], runs, clockIso, skips) : null;
 
     // optional judge
     const judged: { caseId: string; turn: number; score: JudgeScore }[] = [];
@@ -557,7 +606,7 @@ async function main(): Promise<void> {
 
     const byTag = passByTag(cases, scores);
     const stamp = startedAt.toISOString().replace(/[:.]/g, "-") + (args.repeat > 1 ? `-r${rep}` : "");
-    const label = adapter.id + (args.engine === "v1" ? (args.live ? "-live" : "-det") : args.live ? "-live" : "");
+    const label = adapter.id + (args.engine === "v1" ? (args.live ? "-live" : "-det") : args.live ? "-live" : "") + (args.clock !== undefined ? `-${clockTag(args.clock)}` : "");
     const meta = {
       label: adapter.describe,
       engine: adapter.id,
@@ -572,12 +621,16 @@ async function main(): Promise<void> {
       judgeModel: judgeClient ? args.judgeModel : null,
       judgeCostUsd: judgeCost,
       judged: judged.length,
+      scoringProfile: clockIso ? REPLAY_PROFILE : "dev",
+      clock: clockIso,
+      clockArg: args.clock ?? null,
+      originalNow: clockIso ? Object.fromEntries(selected.map((c) => [c.id, c.now])) : null,
     };
-    const report = { meta, metrics, byTag, scores, judge: judged, runs };
+    const report = { meta, metrics, byTag, scores, judge: judged, runs, ...(replay ? { replay } : {}) };
     const base = join(args.outDir, `${stamp}-${label}-${set}`);
     writeFileSync(`${base}.json`, JSON.stringify(report, null, 2));
-    writeFileSync(`${base}.md`, markdown(meta, metrics, byTag, cases, scores, null));
-    console.log(JSON.stringify({ set, rep, report: `${base}.json`, ...metrics, budgetAborted: meta.budgetAborted }, null, 2));
+    writeFileSync(`${base}.md`, replay ? replayMarkdown(meta, metrics, replay, scores as ReplayTurnScore[]) : markdown(meta, metrics, byTag, cases, scores, null));
+    console.log(JSON.stringify(replay ? { set, rep, report: `${base}.json`, scoringProfile: REPLAY_PROFILE, replay, latencyP50Ms: metrics.latencyP50Ms, latencyP95Ms: metrics.latencyP95Ms, totalCostUsd: metrics.totalCostUsd, judge: metrics.judge, budgetAborted: meta.budgetAborted } : { set, rep, report: `${base}.json`, ...metrics, budgetAborted: meta.budgetAborted }, null, 2));
     repeatSummary.push({ set, rep, passRate: metrics.passRate, critical: metrics.hardFailCount, cost: metrics.totalCostUsd });
   }
   if (args.repeat > 1) console.error(`repeats: ${repeatSummary.map((r) => `${r.set}#${r.rep} pass ${pct(r.passRate)} crit ${r.critical} $${r.cost.toFixed(4)}`).join(" | ")}`);

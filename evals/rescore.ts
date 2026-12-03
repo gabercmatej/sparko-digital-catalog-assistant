@@ -33,6 +33,11 @@ const f = (k: string, v: number | null | undefined) => (v == null ? "n/a" : k ==
 
 for (const file of files) {
   const r = JSON.parse(readFileSync(resolve(file), "utf8"));
+  if (r.meta?.clock || (r.meta?.scoringProfile && r.meta.scoringProfile !== "dev")) {
+    // A replay ran the turns at another clock; scoring it with the dev assertions would mix the two profiles.
+    console.log(`\n## ${file.split(/[\\/]/).pop()}: skipped (replay run, profile ${r.meta.scoringProfile ?? "?"}, clock ${r.meta.clock}); not a dev result`);
+    continue;
+  }
   const casesFile = casesOverride ?? (r.meta.casesFile && existsSync(r.meta.casesFile) ? r.meta.casesFile : resolve(__dirname, "cases", `${r.meta.set}.json`));
   const cases = loadCasesFile(casesFile);
   const byId = new Map(cases.map((c) => [c.id, c]));
@@ -44,6 +49,7 @@ for (const file of files) {
   console.log(`\n## ${file.split(/[\\/]/).pop()} (${r.meta.engine} ${r.meta.live ? r.meta.model : "det"}; ${scores.length} turns)`);
   for (const k of keys) console.log(`  ${k.padEnd(20)} ${f(k, r.metrics[k]).padStart(6)} -> ${f(k, m[k]).padStart(6)}`);
   console.log(`  toolTurns ${m.toolTurns ?? "n/a"}, contextTurns ${m.contextTurns ?? "n/a"}`);
+  console.log(`  answers ${JSON.stringify((m as unknown as { answerSource?: unknown }).answerSource ?? null)}`);
   console.log(`  unverified left: ${unv.length}${unv.length ? " | " + unv.slice(0, 12).join("; ") : ""}`);
   if (audit) {
     for (const s of scores) {

@@ -95,6 +95,22 @@ export type TurnResult = {
   latencyMs: number;
   usage: TurnUsage | null;
   costUsd: number;
+  /**
+   * v1.6: engine diagnostics of the turn (V2): model stop reasons (repair passes as "repair:<stop>"), whether a
+   * validator repair ran, why a deterministic fallback answered, and the validator violation count. Source "trace" =
+   * structured done.trace; "log" = parsed from the engine's `[chat-v2] turn=...` log line. Absent = not exposed.
+   */
+  diag?: TurnDiag;
+};
+
+export type TurnDiag = {
+  source: "trace" | "log";
+  stopReasons: string[];
+  repaired: boolean;
+  fallbackReason?: string;
+  violations: number;
+  /** Raw log line (source "log"), for audit. */
+  raw?: string;
 };
 
 export type CaseRun = { caseId: string; now: string; turns: TurnResult[] };
@@ -144,5 +160,11 @@ export type Metrics = {
   latencyP95Ms: number;
   costPerTurnUsd: number;
   totalCostUsd: number;
+  /**
+   * v1.6: answer source. live = mode "live" with non-empty text; fallback = deterministic fallback (mode "fallback");
+   * empty = no answer text (always a failure); fallbackPasses = passing turns answered by the fallback (a pass that is
+   * not a model answer). stopReasonCounts counts the first-pass stop reason of turns with diagnostics.
+   */
+  answerSource?: { live: number; fallback: number; empty: number; error: number; fallbackPasses: number; repaired: number; withDiag: number; fallbackReasons: Record<string, number>; stopReasonCounts: Record<string, number> };
   judge: { naturalness: number; helpfulness: number; slovenian: number; n: number } | null;
 };

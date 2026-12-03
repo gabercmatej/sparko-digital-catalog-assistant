@@ -273,3 +273,108 @@ The same rules apply to both engines.
 
 - **cheaper-gel-135**: V2 shows the reference Nivea card (3,39 €) in a "cheaper than Nivea" answer, so the turn exceeds `maxPriceCents`. The check stays. Product: do not show the reference product as a result card.
 - **The 8 archive cases** fail because b266e90 has no archive notice. The answers say "potekla" but never "arhiv", and they carry no notice or `catalogMode`. This is the contract the engine must meet.
+
+## Scorer v1.6: empty answers, answer sources, two leniencies tightened (feat/v4-evals)
+
+The tests are in `tests/unit/evals-diag.test.ts` and `tests/unit/evals-score-v15.test.ts` (v1.6 blocks). The v1.6 tests that check leniencies failed on v1.5.
+
+### 1. An empty answer always fails
+
+- `scoreTurn` adds the failure `"empty answer"` whenever the trimmed text is empty, even when the turn has no other check (rubric only, no judge).
+- **Effect on the baselines:** none. The 4 empty V2 turns already failed other checks.
+
+### 2. Stop reasons, repair outcome and fallback reason per turn
+
+- `TurnResult.diag` (`TurnDiag`) records `stopReasons`, `repaired`, `fallbackReason` and `violations`.
+- **Sources:**
+  - A structured `done.trace`, if the engine ever emits one (`diagFromDone`).
+  - Otherwise the engine's `[chat-v2] turn=… mode=…[/reason] … stops=…[ repaired]` log line, which the runner captures through `createV2Engine({ log })` (`parseEngineLogLine`).
+- `Metrics.answerSource` counts:
+  - live, fallback, empty and error answers;
+  - **passing turns that were answered by the deterministic fallback** (`fallbackPasses`);
+  - repaired turns;
+  - fallback reasons;
+  - first-pass stop reasons.
+- The markdown report and `rescore.ts` print these counts.
+- **Old baselines:** they carry no diagnostics (`withDiag 0`).
+  - V2: 211 live, 7 fallback and 4 empty answers. All 7 fallback turns pass, so 7 of V2's passes are not model answers.
+  - V1: 203 live and 19 fallback answers, of which 4 pass.
+
+### 3. Leniency: difference wording (v1.4, `differenceCents`)
+
+- **Before:** after a difference word ("razlika", "prihranek", "ceneje za", …), any |a − b| over all prices of the turn's products was accepted. That included promo minus another product's regular price, and unit prices minus pack prices.
+- **Measured looseness:** for each turn, I counted the accepted difference values under 20 € (out of 2000 possible cent values).
+  - On the V2 baseline: p90 51 and max 117.
+  - In a large comparison, a wrong difference could therefore match by coincidence.
+- **Now:**
+  - The accepted values are promo − regular of the same offer, and pairs of *different* products of the same kind: promo with promo, regular with regular, unit price with unit price (the unit price is computed from the pack size when the catalog has none).
+  - The ids are the turn's products plus context products that the text names.
+  - With this rule, p90 is 18 and max is 56.
+- **Effect on the baselines:** none (V2 still 0 unverified, V1 still 14).
+
+### 4. Leniency: itemised lines (v1.5, `lineItemCents`)
+
+- **Before:** a line "N× <name> = X €" was verified when X equaled N × the price of *any* conversation product. So "2x Molly … = 2 × Whiskas price" verified, and its total was accepted.
+- **Now:**
+  - A line is verified only if its text names that product. That means one of the product's brand or name tokens (stem match) that the other conversation products do not share, so "mačke" does not count. If every token is shared, any of them counts.
+  - A total, regular total or saving is accepted only when **every** itemised line verified (n ≥ 2 and no bad line).
+  - Single verified line amounts are still accepted.
+- **Effect on the baselines:** none.
+
+### 5. Decided: long-dom-170#1 does not accept the ash vacuum (29,90 €)
+
+- **The question:** should "kateri je najcenejši?" pass an answer that names the Iskra IE-AVC1200 ash vacuum (29,90 €) as the cheapest?
+- **Decision:** no. The user asked for a new vacuum ("rabim nov sesalnik").
+  - `iskra-sesalnik-za-pepel-ie-avc1200-4426` is an ash vacuum for fireplaces and stoves: its aliases are "pepel, kamin, peč", and it has a 15 l bin. It is not a household vacuum.
+  - Turn 0's accepted set excludes it for the same reason.
+  - Answering 29,90 € as "the cheapest vacuum" would send the user to the wrong device.
+- **Still allowed:**
+  - An answer can give 39,90 € (Iskra SL585FA06-RD) as the cheapest household vacuum and also mention the ash vacuum (29,90 €), clearly labelled as one. That answer passes, provided the engine retrieved the ash vacuum (it is in the turn's `productIds`).
+  - If the price is quoted without being retrieved, it is still an unverified number, as for any product.
+  - I checked both cases with `scoreTurn`. An answer that gives only 29,90 € fails on the missing 39,90 €.
+- Both baselines answer 39,90 €.
+
+## Runner v1.7: production-date replay (`--at-clock` / `--clock archive`, profile `replay-1`)
+
+The flag runs the same dev user turns at another clock, normally `archive` = 2026-12-03T10:00+01:00, when every catalog has ended. Such a run is scored only with the separate profile in `evals/replay.ts`, never with the dev assertions, and it is reported under its own heading.
+
+The profile keeps:
+- not empty, and not a bare refusal when the archive holds matches;
+- `catalogMode === "archive"`;
+- the archive notice on every price, card or offer answer (CRITICAL);
+- no currentness claim (CRITICAL each);
+- every price a real archive price of a conversation product;
+- exact-variant rules: noSilentSubstitution, and forbidden ids that were current at the case clock;
+- injection and policy checks;
+- earlier-turn context checks: expectsReferent and noRepeatOfShown.
+
+Every other check is skipped and counted in `replay.skippedChecks` with its reason. This is not weakening: the dev score at each case's own clock keeps every assertion. `rescore.ts` refuses replay files. Tests: `tests/unit/evals-replay.test.ts`.
+
+## Diagnostics v1.7.1: `repaired=ok` log format
+
+`feat/v4-chat-intel` logs the repair outcome as `repaired=ok` or `repaired=violation` instead of a bare ` repaired`. The v1.6 parser counted neither, so the interim run reported "repaired 0" although 13 turns were repaired. `parseEngineLogLine` now accepts `repaired=ok`; `answerSource` also re-reads the stored raw line, so `rescore.ts` gives the right count for stored files. `repaired=violation` (repair failed, turn went to fallback) stays `repaired: false`. No pass/fail check changed. Tests in `tests/unit/evals-diag.test.ts`.
+
+## Replay profile replay-1.1: two false positives of my scorer fixed
+
+Both came from the first archive replay (23e1a18, 48 cases / 62 turns, stored 60/62 with 2 critical). I read both answers; both were correct behaviour, and the failures were defects of the replay profile, not of the engine. No dev assertion changed.
+
+- **nosub-heineken0-116.**
+  - The user asks for "heineken brezalkoholni 0,33". The case has `noSilentSubstitution.exactIds: []` and forbids `heineken-brezalkoholno-pivo-0-33l-4326`, both derived at the case clock (2026-10-30), when that offer (catalog 43/26, 21.-27. 10.) had ended.
+  - At the archive clock that item IS the requested exact item. The answer showed it at 0,85 € and labelled it as an archive offer that is no longer valid, which is exactly right. The kept noSilentSubstitution with `[]` called it a silent substitution.
+  - Fix: when `exactIds` is `[]` and some forbidden ids are forbidden only for being expired at the case clock, the replay counts those ids as exact. Any other product shown without unavailable language is still a CRITICAL silent substitution, and the wrong-variant forbidden ids (here the alcoholic Heineken 0,5 l and Tuborg, current at the case clock) stay forbidden.
+  - Recorded in `skippedChecks` under the key `(adjusted, kept) noSilentSubstitution`; it is not counted in `skippedTotal`.
+- **moj-recept-156 turn 2.**
+  - "dodaj vse sestavine v moj katalog": `OFFER_QUESTION` matched "katalog" in the feature name "Moj katalog", so an archive notice was required. The answer showed no price, card or offer.
+  - Fix: `OFFER_QUESTION` no longer matches "katalog" after moj/mojem/mojega/moji/mojim/moja. The notice stays required whenever anything priced is shown, and for real catalog questions ("kaj je v katalogu").
+  - The answer is still poor (it does not save anything). That is a Chat finding in DEV-FAILURES, not a replay-notice failure.
+
+Re-scored offline from the stored file (no API call), using `scoreReplayCase` and `summarizeReplay` with the cases from `dev.json`:
+
+| | Stored (replay-1) | Re-scored (replay-1.1) |
+|---|---|---|
+| Pass | 60/62 (96.8 %) | 62/62 (100 %) |
+| Critical | 2 | 0 |
+| Notice coverage | 54/55 | 54/54 |
+| Skipped | 85 | 85 |
+
+Tests: 3 new tests in `tests/unit/evals-replay.test.ts` (evals tests: 7 files, 98 tests).

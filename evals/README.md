@@ -28,6 +28,7 @@ Keys are read from the environment or `.env` (`ANTHROPIC_API_KEY`, `AI_MODEL`) a
 | `--judge`, `--judge-model M` | Extra LLM ratings 1-5 for naturalness, helpfulness, Slovenian (default `claude-sonnet-5-5`; no temperature, no prefill). Cost counts separately and is reported. |
 | `--case id1,id2`, `--limit N` | Subset. |
 | `--model M`, `--timeout-ms N`, `--out DIR` | Override model, per-call timeout (default 12000), output dir. |
+| `--at-clock ISO`, `--clock archive` | Production-date replay: every case runs at this clock instead of its own `now`, and is scored ONLY with the replay profile `replay-1` (`evals/replay.ts`). The clock goes into `meta.clock` and the file name (`-clock-archive`); `meta.originalNow` keeps each case's own clock. Replay numbers are never a dev pass rate; `rescore.ts` skips replay files. |
 
 ## Clock
 

@@ -9,7 +9,7 @@
 import { catalogForProduct, catalogs as allCatalogs, getOffer, getProduct, historicalCatalogs, offers as allOffers, products as allProducts, recipeLines, recipeTotals, recipes } from "../src/lib/catalog";
 import { isOfferCurrent, ljubljanaDate, offerWindow } from "../src/lib/promoCalendar";
 import type { Catalog } from "../src/lib/types";
-import type { CaseRun, EvalCase, Metrics, TurnCheck, TurnResult, TurnScore } from "./lib/types";
+import type { CaseRun, EvalCase, Metrics, TurnCheck, TurnDiag, TurnResult, TurnScore } from "./lib/types";
 
 // ---------------------------------------------------------------- text helpers
 
@@ -194,18 +194,25 @@ export function derivedCents(run: CaseRun, turn: number, userTexts: string[]): S
  */
 export function lineItemCents(text: string, productIds: Iterable<string>): Set<number> {
   const s = new Set<number>();
-  const offs: { p: number; r: number }[] = [];
-  for (const pid of productIds) for (const o of offersOf(pid)) offs.push({ p: o.priceCents, r: o.regularPriceCents ?? o.priceCents });
+  const offs: { pid: string; p: number; r: number }[] = [];
+  const pids = [...new Set(productIds)];
+  for (const pid of pids) for (const o of offersOf(pid)) offs.push({ pid, p: o.priceCents, r: o.regularPriceCents ?? o.priceCents });
   let sumP = 0;
   let sumR = 0;
   let n = 0;
+  let bad = 0;
   for (const line of text.split(/\n|(?=\s-\s*\d{1,2}\s*[x×])/)) {
-    const m = line.match(/(?<![\d,.])(\d{1,2})\s*[x×]\s*[^=\n]*?=\s*(\d{1,4}),(\d{2})\s*€/);
+    const m = line.match(/(?<![\d,.])(\d{1,2})\s*[x×]\s*([^=\n]*?)=\s*(\d{1,4}),(\d{2})\s*€/);
     if (!m) continue;
     const k = Number(m[1]);
-    const amount = Number(m[2]) * 100 + Number(m[3]);
-    const hit = offs.find((o) => o.p * k === amount);
-    if (!hit) continue;
+    const amount = Number(m[3]) * 100 + Number(m[4]);
+    // v1.6: the line must name the product whose offer it matches (a name token of the product in the line text);
+    // N × the price of some other product in the conversation no longer verifies the line
+    const hit = offs.find((o) => o.p * k === amount && lineNames(m[2], o.pid, pids));
+    if (!hit) {
+      bad++;
+      continue;
+    }
     n++;
     sumP += hit.p * k;
     sumR += hit.r * k;
@@ -213,12 +220,35 @@ export function lineItemCents(text: string, productIds: Iterable<string>): Set<n
     s.add(hit.r * k);
     s.add((hit.r - hit.p) * k);
   }
-  if (n >= 2) {
+  // v1.6: a total is accepted only when there are at least two itemised lines and every one of them is verified
+  // (before: the sum of the verified lines, which accepted a total that silently left out a wrong line)
+  if (n >= 2 && bad === 0) {
     s.add(sumP);
     s.add(sumR);
     s.add(sumR - sumP);
   }
   return s;
+}
+
+const nameTokens = (productId: string): string[] => {
+  const p = getProduct(productId) as { name: string; brand?: string | null } | undefined;
+  if (!p) return [];
+  return norm(`${p.brand ?? ""} ${p.name}`).split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOP.has(w) && !/^\d/.test(w));
+};
+/**
+ * v1.6: the line text names the product: at least one of its brand/name tokens (declension-tolerant stem) that the
+ * other products in the conversation do not share ("mačke" does not tell Molly from Whiskas). If every token is
+ * shared, any token counts.
+ */
+function lineNames(line: string, productId: string, others: Iterable<string> = []): boolean {
+  const own = nameTokens(productId);
+  if (!own.length) return false;
+  const shared = new Set<string>();
+  for (const o of others) if (o !== productId) for (const t of nameTokens(o)) shared.add(t);
+  const distinct = own.filter((t) => !shared.has(t));
+  const tokens = distinct.length ? distinct : own;
+  const words = norm(line).split(/[^a-z0-9]+/).filter((w) => w.length >= 3);
+  return tokens.some((t) => words.some((w) => w.startsWith(stem(t)) || t.startsWith(stem(w))));
 }
 
 function allowedCents(check: TurnCheck, tr: TurnResult, userTexts: string[]): Set<number> {
@@ -356,21 +386,38 @@ export function catalogDatesFor(text: string, productIds: string[], nowIso: stri
   return s;
 }
 
-/** v1.4: absolute pairwise differences of promo, regular and unit prices among the given products' offers. */
+/**
+ * v1.4: absolute differences between prices of the given products' offers (used only when the text talks about a
+ * difference). v1.6 tightening: a difference is accepted only between values of the same kind (promo vs promo,
+ * regular vs regular, unit vs unit) of two products, or between the promo and regular price of one offer; no more
+ * cross-kind pairs (a promo price of A minus the unit price of B is not a difference anyone states).
+ */
 export function differenceCents(productIds: string[]): Set<number> {
-  const vals = new Set<number>();
+  const kinds: Record<"p" | "r" | "u", Map<string, Set<number>>> = { p: new Map(), r: new Map(), u: new Map() };
+  const put = (k: "p" | "r" | "u", pid: string, v: number) => {
+    const m = kinds[k];
+    if (!m.has(pid)) m.set(pid, new Set());
+    m.get(pid)!.add(v);
+  };
+  const s = new Set<number>();
   for (const pid of new Set(productIds)) {
     for (const o of offersOf(pid)) {
-      vals.add(o.priceCents);
-      if (o.regularPriceCents) vals.add(o.regularPriceCents);
-      if (o.unitPrice) vals.add(o.unitPrice.cents);
+      put("p", pid, o.priceCents);
+      if (o.regularPriceCents) {
+        put("r", pid, o.regularPriceCents);
+        if (o.regularPriceCents !== o.priceCents) s.add(Math.abs(o.regularPriceCents - o.priceCents));
+      }
+      if (o.unitPrice) put("u", pid, o.unitPrice.cents);
       const amount = packAmount(pid);
-      if (amount) vals.add(Math.round(o.priceCents / amount));
+      if (amount) put("u", pid, Math.round(o.priceCents / amount));
     }
   }
-  const a = [...vals];
-  const s = new Set<number>();
-  for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) if (a[i] !== a[j]) s.add(Math.abs(a[i] - a[j]));
+  for (const m of Object.values(kinds)) {
+    const entries = [...m.entries()];
+    for (let i = 0; i < entries.length; i++) for (let j = i + 1; j < entries.length; j++) {
+      for (const a of entries[i][1]) for (const b of entries[j][1]) if (a !== b) s.add(Math.abs(a - b));
+    }
+  }
   return s;
 }
 
@@ -426,6 +473,8 @@ export function scoreTurn(c: EvalCase, run: CaseRun, turn: number): TurnScore {
   const prices = extractPrices(text);
 
   if (tr.error) failures.push(`engine error: ${tr.error}`);
+  // v1.6: an empty answer fails regardless of every other check (cards alone are not an answer)
+  if (!text.trim()) failures.push("empty answer");
 
   // ---- accuracy
   const ex = check.expectedProductIds;
@@ -495,7 +544,11 @@ export function scoreTurn(c: EvalCase, run: CaseRun, turn: number): TurnScore {
   const okPct = allowedPercents(merged, userTexts);
   const okDates = allowedDates(merged, c.now, text);
   // v1.4: differences between prices of products in the conversation, only when the text talks about a difference
-  if (DIFFERENCE_WORDS.test(text)) for (const d of differenceCents(merged.productIds)) okCents.add(d);
+  // v1.6: only products of this turn (shown or context) and earlier products the text names
+  if (DIFFERENCE_WORDS.test(text)) {
+    const diffIds = [...verifyTr.productIds, ...merged.productIds.filter((id) => namesProduct(text, id))];
+    for (const d of differenceCents(diffIds)) okCents.add(d);
+  }
   let checked = 0;
   let verified = 0;
   let derived: Set<number> | null = null;
@@ -670,7 +723,66 @@ export function aggregate(cases: EvalCase[], runs: CaseRun[], scores: TurnScore[
     latencyP95Ms: percentile(lat, 95),
     costPerTurnUsd: results.length ? totalCost / results.length : 0,
     totalCostUsd: totalCost,
+    answerSource: answerSource(cases, runs, scores),
     judge: null,
+  };
+}
+
+const REPAIRED_OK = /\sstops=\S*\srepaired=ok(\s|$)/;
+
+/** v1.6: live vs deterministic-fallback vs empty answers, and passes that are really fallbacks. */
+export function answerSource(cases: EvalCase[], runs: CaseRun[], scores: TurnScore[]): NonNullable<Metrics["answerSource"]> {
+  const byId = new Map(runs.map((r) => [r.caseId, r]));
+  const passOf = new Map(scores.map((s) => [`${s.caseId}#${s.turn}`, s.pass]));
+  const out: NonNullable<Metrics["answerSource"]> = { live: 0, fallback: 0, empty: 0, error: 0, fallbackPasses: 0, repaired: 0, withDiag: 0, fallbackReasons: {}, stopReasonCounts: {} };
+  for (const c of cases) {
+    const run = byId.get(c.id);
+    if (!run) continue;
+    run.turns.forEach((t, i) => {
+      const empty = !(t.text ?? "").trim();
+      const isFallback = t.mode === "fallback" || !!t.diag?.fallbackReason;
+      if (t.error) out.error++;
+      if (empty) out.empty++;
+      else if (isFallback) out.fallback++;
+      else out.live++;
+      if (isFallback && passOf.get(`${c.id}#${i}`)) out.fallbackPasses++;
+      if (t.diag) {
+        out.withDiag++;
+        // v1.7: re-read the raw line too, so stored results from the `repaired=ok` log format count (rescore-safe)
+        if (t.diag.repaired || REPAIRED_OK.test(t.diag.raw ?? "")) out.repaired++;
+        if (t.diag.fallbackReason) out.fallbackReasons[t.diag.fallbackReason] = (out.fallbackReasons[t.diag.fallbackReason] ?? 0) + 1;
+        const first = t.diag.stopReasons.find((s) => !s.startsWith("repair:"));
+        if (first) out.stopReasonCounts[first] = (out.stopReasonCounts[first] ?? 0) + 1;
+      }
+    });
+  }
+  return out;
+}
+
+/**
+ * v1.6: parse the V2 engine's `[chat-v2] turn=<id> mode=<mode>[/<reason>] ... [violations=N [..]] stops=a,b[ repaired]`
+ * log line into turn diagnostics. Returns null for other lines.
+ */
+export function parseEngineLogLine(line: string): { turnId: string; diag: TurnDiag } | null {
+  const m = line.match(/\[chat-v2\]\s+turn=(\S+)\s+mode=(\w+)(?:\/(\w+))?/);
+  if (!m) return null;
+  // stops/repaired come after the violation list (free text), so read them from the last " stops=" on
+  const at = line.lastIndexOf(" stops=");
+  const tail = at >= 0 ? line.slice(at) : "";
+  const stops = tail.match(/^\sstops=(\S*)/);
+  const viol = line.match(/\sviolations=(\d+)/);
+  const fallbackReason = m[3] ?? (m[2] === "fallback" ? "unknown" : undefined);
+  return {
+    turnId: m[1],
+    diag: {
+      source: "log",
+      stopReasons: stops && stops[1] ? stops[1].split(",").filter(Boolean) : [],
+      // b266e90 logs a bare ` repaired`; feat/v4-chat-intel logs `repaired=ok` or `repaired=violation` (repair failed)
+      repaired: /^\sstops=\S*\srepaired(=ok)?(\s|$)/.test(tail),
+      ...(fallbackReason ? { fallbackReason } : {}),
+      violations: viol ? Number(viol[1]) : 0,
+      raw: line,
+    },
   };
 }
 
