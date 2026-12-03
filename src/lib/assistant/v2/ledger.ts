@@ -406,6 +406,8 @@ export class TurnLedger {
   hasQuantity(amount: number, unit: string): boolean {
     const q = toBaseQuantity(amount, unit);
     if (!q) return true; // unknown unit → not a checked claim
+    // "3 kosov" is a number of packs, not a pack size: a known count, or one the turn's amounts derive.
+    if (q.unit === "kos" && (this.hasCount(amount) || this.derivesPacks(amount))) return true;
     // Reference units of unit prices ("na 1 kg", "100 g") are allowed.
     if ((amount === 1 || amount === 100) && q.unit !== "kos") return true;
     if (this.quantities.some((x) => x.unit === q.unit && near(x.amount, q.amount, 0.001))) return true;
@@ -413,7 +415,31 @@ export class TurnLedger {
   }
 
   hasCount(n: number): boolean {
-    return this.counts.has(n) || n <= 1;
+    return this.counts.has(n) || n <= 1 || n === this.offerCatalogCount();
+  }
+
+  /** Distinct catalogs among the offers the tools surfaced ("v 2 katalogih"). */
+  private offerCatalogCount(): number {
+    const ids = new Set<string>();
+    for (const offerId of this.offerProduct.keys()) {
+      const c = getOffer(offerId)?.catalogId;
+      if (c) ids.add(c);
+    }
+    return ids.size;
+  }
+
+  /**
+   * A pack count the turn's own amounts give: as many packs as a total / budget buys ("za 10 € dobiš 3 kose"), or
+   * the multiplier of a quoted line total (3 × 2,49 € = 7,47 €). Integer only, at most 99.
+   */
+  private derivesPacks(n: number): boolean {
+    if (!Number.isInteger(n) || n < 2 || n > 99) return false;
+    for (const price of this.money) {
+      if (price <= 0) continue;
+      for (const total of this.totals) if (Math.floor(total / price) === n) return true;
+      if (this.money.has(price * n) || this.quoted.has(price * n)) return true;
+    }
+    return false;
   }
 
   hasCatalogCode(code: string): boolean {

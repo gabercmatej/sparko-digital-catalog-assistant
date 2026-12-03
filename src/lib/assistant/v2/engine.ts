@@ -1106,6 +1106,12 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
           { kind: "date", ref: `pub.${p.id}.to`, iso: p.validTo, label: "valid_to" },
         ]);
       }
+      // How many catalogs there are, and how many are valid today, are facts of the publication list ("v 6 katalogih").
+      const listed = publications.filter((p) => !p.historical && p.validFrom && p.validTo);
+      ledger.addFacts([
+        { kind: "count", ref: "pub.count", value: listed.length },
+        { kind: "count", ref: "pub.valid", value: listed.filter((p) => p.validFrom <= asOf && asOf <= p.validTo).length },
+      ]);
       if (nextCatalog) {
         ledger.addFacts([
           { kind: "date", ref: "next.from", iso: nextCatalog.validFrom, label: "valid_from" },
