@@ -260,6 +260,69 @@ describe("runOrchestrator", () => {
     expect(out).toBe("");
   });
 
+  it("discards a repair cut off by max_tokens: nothing of it is released and the turn falls back", async () => {
+    const f = fakeClient([
+      { blocks: [toolUse("a")], stop_reason: "tool_use" },
+      { blocks: [text("Našel sem sopek. Stane 2,49 €.")], stop_reason: "end_turn" },
+      { blocks: [text("Sopek nageljnov stane 3,99 €. Na voljo je v")], stop_reason: "max_tokens" },
+    ]);
+    const { outcome, text: out } = await drive(f.client);
+    expect(outcome.trace.repaired).toBe(true);
+    expect(outcome.trace.repairOutcome).toBe("max_tokens");
+    expect(outcome.trace.stopReasons).toContain("repair:max_tokens");
+    expect(outcome.status).toBe("fallback");
+    expect(outcome.reason).toBe("rejected");
+    // only the clean pre-violation prefix was released; the cut-off repair never reached the user
+    expect(out).toBe("Našel sem sopek. ");
+    expect(out).not.toContain("3,99");
+    expect(outcome.trace.violatingSentences[0]).toContain("2,49");
+  });
+
+  it("discards an empty repair (end_turn without text) and falls back", async () => {
+    const f = fakeClient([
+      { blocks: [text("Uvod. Stane 1,11 €.")], stop_reason: "end_turn" },
+      { blocks: [text("   ")], stop_reason: "end_turn" },
+    ]);
+    const { outcome } = await drive(f.client);
+    expect(outcome.trace.repairOutcome).toBe("empty");
+    expect(outcome.status).toBe("fallback");
+    expect(outcome.reason).toBe("rejected");
+  });
+
+  it("discards a refused repair and falls back", async () => {
+    const f = fakeClient([
+      { blocks: [text("Stane 1,11 €.")], stop_reason: "end_turn" },
+      { blocks: [], stop_reason: "refusal" },
+    ]);
+    const { outcome, text: out } = await drive(f.client);
+    expect(outcome.trace.repairOutcome).toBe("refusal");
+    expect(outcome.status).toBe("fallback");
+    expect(out).not.toContain(REFUSAL_TEXT);
+  });
+
+  it("marks a violating repair as violation and records both sentences", async () => {
+    const f = fakeClient([
+      { blocks: [text("Stane 1,11 €.")], stop_reason: "end_turn" },
+      { blocks: [text("Stane 2,22 €.")], stop_reason: "end_turn" },
+    ]);
+    const { outcome } = await drive(f.client);
+    expect(outcome.trace.repairOutcome).toBe("violation");
+    expect(outcome.trace.violatingSentences).toHaveLength(2);
+    expect(outcome.trace.violatingSentences[1]).toMatch(/^repair: /);
+  });
+
+  it("records ok for a clean repair and the model's tool inputs in order", async () => {
+    const f = fakeClient([
+      { blocks: [toolUse("a", { query: "nageljni" })], stop_reason: "tool_use" },
+      { blocks: [text("Stane 2,49 €.")], stop_reason: "end_turn" },
+      { blocks: [text("Sopek stane 3,99 €.")], stop_reason: "end_turn" },
+    ]);
+    const { outcome } = await drive(f.client);
+    expect(outcome.status).toBe("live");
+    expect(outcome.trace.repairOutcome).toBe("ok");
+    expect(outcome.trace.toolInputs).toEqual([{ name: "search_products", input: { query: "nageljni" }, ok: true }]);
+  });
+
   it("falls back to unavailable when the model ends its turn with no text and no cards", async () => {
     const f = fakeClient([{ blocks: [], stop_reason: "end_turn" }]);
     const { outcome } = await drive(f.client);
