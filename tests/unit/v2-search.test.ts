@@ -60,6 +60,15 @@ describe("V2 search: parser", () => {
     expect(q.terms).toContainEqual(expect.objectContaining({ kind: "size", base: 1000, dim: "volume" }));
   });
 
+  it("multipack tokens ('6x', '6x0,5', '6x0,5 l') are pack attributes, never dropped words", () => {
+    for (const text of ["tuborg 6x", "tuborg 6x0,5", "tuborg 6 x 0,5 l"]) {
+      const q = parseQuery(text);
+      expect(q.terms, text).toContainEqual(expect.objectContaining({ kind: "pack", count: 6 }));
+      expect(q.terms.filter((t) => t.kind === "word").map((t) => t.text), text).toEqual(["tuborg"]);
+      expect(q.uninterpreted, text).toEqual([]);
+    }
+  });
+
   it("detects brand from lexicon", () => {
     const q = parseQuery("Coca Cola Zero", { brands: brandLexicon(COLA) });
     expect(q.brand).toBe("coca cola");
