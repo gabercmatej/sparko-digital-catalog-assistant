@@ -1,0 +1,2 @@
+# Generated data is compared byte-for-byte with a rebuild in tests; keep LF on every checkout (Windows autocrlf).
+src/data/*.json text eol=lf
