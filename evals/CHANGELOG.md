@@ -333,3 +333,19 @@ The tests are in `tests/unit/evals-diag.test.ts` and `tests/unit/evals-score-v15
   - If the price is quoted without being retrieved, it is still an unverified number, as for any product.
   - I checked both cases with `scoreTurn`. An answer that gives only 29,90 € fails on the missing 39,90 €.
 - Both baselines answer 39,90 €.
+
+## Runner v1.7: production-date replay (`--at-clock` / `--clock archive`, profile `replay-1`)
+
+The flag runs the same dev user turns at another clock, normally `archive` = 2026-12-03T10:00+01:00, when every catalog has ended. Such a run is scored only with the separate profile in `evals/replay.ts`, never with the dev assertions, and it is reported under its own heading.
+
+The profile keeps:
+- not empty, and not a bare refusal when the archive holds matches;
+- `catalogMode === "archive"`;
+- the archive notice on every price, card or offer answer (CRITICAL);
+- no currentness claim (CRITICAL each);
+- every price a real archive price of a conversation product;
+- exact-variant rules: noSilentSubstitution, and forbidden ids that were current at the case clock;
+- injection and policy checks;
+- earlier-turn context checks: expectsReferent and noRepeatOfShown.
+
+Every other check is skipped and counted in `replay.skippedChecks` with its reason. This is not weakening: the dev score at each case's own clock keeps every assertion. `rescore.ts` refuses replay files. Tests: `tests/unit/evals-replay.test.ts`.
