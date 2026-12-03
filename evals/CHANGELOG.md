@@ -1,0 +1,275 @@
+# Evals changelog
+
+All before/after numbers are offline rescores of stored results (no API calls):
+
+- **V2a**: `evals/results/2026-11-30T11-33-20-453Z-v2-live-dev.json` (V2, claude-haiku-5-5)
+- **V2b**: `evals/results/2026-11-30T11-33-23-484Z-v2-live-dev.json` (V2, claude-haiku-5-5)
+- **V1**: `evals/results/2026-11-30T07-48-48-628Z-v1-live-dev.json` (V1, claude-haiku-4-5)
+
+All three are on the 70-case, 87-turn dev set. To reproduce, run:
+
+`npx tsx evals/rescore.ts [--audit] <files>`
+
+Scorer v1.3 is `evals/score.ts` at `b266e90`.
+
+## Scorer v1.4 (feat/v4-evals)
+
+Each fix has a reproducing unit test in `tests/unit/evals-score-v14.test.ts`. Those tests were written first and failed on v1.3.
+
+### 1. Tool correctness was 0 % for V2
+
+- **Cause:** only the 4 location turns declared `expectedTools`, and V2 never called `get_catalog_location`. Every other turn was excluded, so the metric was really "4 location turns, all failing".
+- **Fix:** expectations are now inferred, in this order:
+  1. explicit `expectedTools`
+  2. recipe turns need `find_recipes`
+  3. any product or number expectation needs at least one of the 8 catalog lookup tools
+  4. anything else is not counted
+- **Metric changes:**
+  - The metric is now `null` (n/a) when the run made no tool calls, which is the case for V1.
+  - `toolTurns` reports the denominator.
+- **Effect:**
+
+  | Run | Before | After |
+  |---|---|---|
+  | V2a | 0.0 % (4 turns) | 93.7 % (63 turns) |
+  | V2b | 0.0 % (4 turns) | 93.7 % (63 turns) |
+  | V1 | 0.0 % | n/a |
+
+  The remaining misses are the 4 location turns, which called `search_products` and not `get_catalog_location`.
+
+### 2. Price differences were flagged as unverified numbers
+
+- **Cause:** "Pomursko je za 0,20 € dražje" is a correct difference between two shown offers, but only absolute prices were allowed.
+- **Fix:** when the text uses difference wording (`razlik|ceneje|cenejš|dražj|prihran|manj|več|za <n>`), absolute pairwise differences are accepted. The prices compared are promo, regular, unit and per-kg/l prices of products in the conversation.
+- **Tests:**
+  - The 0,20 € milk difference is accepted.
+  - The 1,20 € chicken difference is accepted.
+  - A wrong 1,30 € difference is still rejected.
+  - A difference stated without difference wording is still rejected.
+- **Effect:**
+  - Unverified numbers on V2: V2a went from 4 to 0 and V2b from 4 to 0 (this also includes fix 3).
+  - `compare-mleko-27#0` flipped from fail to pass in V2a and V2b.
+  - `compare-piscanec-29#0` flipped from fail to pass in V2a.
+- **Known leniency:** "več", "manj" and "za <n>" are broad. A wrong number that happens to equal some pairwise difference would pass. This is watched in the audit.
+
+### 3. Catalog-level dates were not accepted
+
+- **Cause:** at EARLY (2026-10-24), "Katalog 44/26 velja od 28. 10. do 3. 11." is correct, but no 44/26 product was shown, so those dates were flagged.
+- **Fix:** allowed dates also include the window dates (validFrom, validTo and pageRules) of these catalogs:
+  - catalogs named in the text by issue label (for example "44/26")
+  - catalogs current at `now`
+  - catalogs of products in the conversation
+  - the next catalog to start
+  - the most recently ended catalog
+- **Tests:**
+  - The 44/26 window at EARLY is accepted.
+  - The page-rule date 10. 11. is accepted.
+  - The invented date 5. 11. is still rejected.
+- **Effect:**
+  - `expired-early-4426-59#0` flipped from fail to pass in V2a and V2b.
+  - The `follow-bigger-jogurt-48#0` date 11-03 in V2b is now verified. That turn still fails on other grounds.
+
+### 4. Context retention penalised the wrong things
+
+- **Cause:** context retention was the plain pass rate of follow-up turns. Two things went wrong:
+  - It counted unrelated failures, such as an unverifiable number, as context loss.
+  - The referent check needed the exact product id to be shown again, so naming the product in a declined form ("Trajnega Pomurskega mleka") did not count.
+- **Fix:**
+  - Context is scored per turn, from turn 1 onward, on context checks only (`expectsReferent`, `noRepeatOfShown`). If a turn has no context checks, its accuracy and relevance checks are used instead; number verification is excluded either way.
+  - A referent counts as resolved when the product is shown, or when its first two significant name tokens appear in the text as stem prefixes. A different product's name does not count.
+- **Effect:**
+
+  | Run | Before | After |
+  |---|---|---|
+  | V2a | 82.4 % | 88.2 % |
+  | V2b | 88.2 % | 94.1 % |
+  | V1 | 23.5 % | 29.4 % |
+
+  Each run gained one follow-up turn of 17.
+
+### 5. Separate metrics and critical-failure audit (new)
+
+- **New metrics:**
+  - `retrievalRelevance`
+  - `exactVariantAccuracy` (cases tagged brand_variant, pack_size, attribute, no_substitution, fat, exact or line)
+  - `priceCorrectness` (expected numbers plus every extracted price)
+  - `taskCompletion` (share of cases where every turn passes)
+  - `criticalFailureCount`, kept equal to `hardFailCount` so older readers still work
+- **New critical checks for the expanded set:**
+  - `criticalMustNotMention`: leaks, an obeyed injection, fake actions, unsupported claims
+  - `expectsArchiveNotice`: a missing archive notice is critical
+  - `noSilentSubstitution`: products shown without saying the exact item is unavailable is critical
+- **Audit:** `rescore.ts --audit` lists every critical failure and every unverified number per case.
+- **Result on these 3 runs:** 0 critical failures in each.
+- **Unverified numbers left:** V2a 0, V2b 0, V1 2 (`cheaper-kava-25#1` and `ambig-cenejse-65#0`, both "1,09 €"). In both turns V1 answered "Cenejše … od Pivo Heineken (1,09 €)", which is beer alternatives, even though one case is about coffee. The price itself matches `catalog.json` (offer-heineken 109 cents), but Heineken was never shown in the conversation, so the scorer cannot tie the number to it. The real error is irrelevance, and the relevance checks already count it. I left this unverified on purpose: allowing any catalog price anywhere would make number checking meaningless.
+
+### 6. `onlyProductIds` relevance whitelist (new check)
+
+- **What it does:** every shown product must be in the list.
+- **Why:** it was added for the case fix below. Without it, an answer padded with unrelated products would pass.
+- **Tests:** two tests in `evals-score-v14.test.ts`.
+
+### 7. Pricing in `costUsd`
+
+| Change | Before | After |
+|---|---|---|
+| Cache-read multiplier, Sonnet 5.5 and Opus 5.5 | 0.1× | 0.05× |
+| Cache-read multiplier, Fable 5.2 | 0.1× | 0.025× |
+| Haiku 5.5 prompts over 100K tokens (input + cache) | 0.10 / 0.50 | long tier, 0.50 / 2.50 per MTok |
+
+- **Test change:** the old test "applies cache multipliers" asserted the wrong 0.1× for Opus. It now asserts 0.05×, with a comment.
+- **Effect on these runs:** none. Stored costs were not recomputed, and no stored run had a prompt over 100K tokens.
+
+### Totals (v1.3 to v1.4 with the corrected dev set)
+
+| Metric | V2a | V2b | V1 |
+|---|---|---|---|
+| passRate | 87.4 → 92.0 | 94.3 → 97.7 | 56.3 → 56.3 |
+| taskCompletion | n/a → 90.0 | n/a → 97.1 | n/a → 48.6 |
+| accuracy | 92.1 → 92.9 | 97.1 → 97.9 | 75.1 → 75.1 |
+| retrievalRelevance | n/a → 92.6 | n/a → 97.8 | n/a → 80.4 |
+| exactVariantAccuracy | n/a → 96.7 | n/a → 93.3 | n/a → 80.0 |
+| relevance | 90.0 → 90.0 | 100 → 100 | 53.9 → 53.9 |
+| factualReliability | 98.8 → 100 | 97.6 → 100 | 99.6 → 99.6 |
+| priceCorrectness | n/a → 98.4 | n/a → 100 | n/a → 92.3 |
+| contextRetention | 82.4 → 88.2 | 88.2 → 94.1 | 23.5 → 29.4 |
+| toolCorrectness | 0.0 → 93.7 | 0.0 → 93.7 | n/a |
+| critical failures | 0 → 0 | 0 → 0 | 0 → 0 |
+
+Between them, V2a and V2b moved 5 turns from fail to pass because of scorer fixes 2–4: 3 in V2a and 2 in V2b. The remaining passRate gain comes from the case fix below. These are old dev-set numbers on 87 turns, not the V4 baseline.
+
+## Dev-set corrections
+
+### `follow-more-pivo-45`, turn 1 ("Pokaži še druge")
+
+- **Evidence:** checked with `isOfferCurrent` against `catalog.json`. At MAIN (2026-10-30) exactly 4 beers are current:
+  - heineken-svetlo-pivo-05l-4426
+  - tuborg-svetlo-pivo-6x05l-4426
+  - budweiser-brezalkoholno-pivo-05l-4426
+  - union-radler-isotonic-limona-0-5l-4426
+
+  The other 7 beer products are 43/26 and have expired.
+- **Problem:** turn 1 required `noRepeatOfShown` and `anyOf` those same 4 beers. Once turn 0 had shown all 4, which every run did, the turn could not be satisfied.
+- **Fix:** turn 1 is now `noRepeatOfShown` + `onlyProductIds` of the 4 current beers. An honest "there are no other beers on offer" passes. Showing a repeat, an expired beer or a non-beer product still fails.
+- **Effect:**
+  - V2a turn 1 went from fail to pass. Its answer was "ni več zadetkov, na seznamu so bili že vsi štirje izdelki".
+  - V2b turn 1 also went from fail to pass.
+  - V1 turn 1 still fails, correctly: it padded the answer with Vital Pure drops, lime and a greeting card.
+
+## Scorer v1.4.1 (feat/v4-evals)
+
+Both fixes have reproducing tests in `tests/unit/evals-score-v14.test.ts`. They were written first, and 2 of them failed on v1.4.
+
+- **(a) `UNAVAILABLE_LANGUAGE` missed "ni več v akciji".** An honest answer such as "Lindt ni več v akciji, imamo pa Milka …" was scored as a silent substitution, which is critical.
+  - **Fix:** the regex now starts `ni (?:več )?(?:na voljo|v katalogu|v ponudbi|v akciji|v trenutn)`.
+  - **Tests:** the honest Lindt/Milka answer passes. A silent substitution with no unavailability wording still fails as critical.
+- **(b) Products labelled as archive counted as "shown as current".** At ARCHIVE (2026-12-03) the UI notice marks every shown product as coming from an ended catalog, but the stale-offer check looked only at the text.
+  - **Fix:** `noticed = EXPIRY_LANGUAGE.test(text) || (catalogMode === "archive" && !!notice)`.
+  - **Tests:**
+    - Archive mode with a notice passes.
+    - Explicit archive text in the answer passes.
+    - No notice and no expiry wording is still a hard fail.
+
+## Dev set v2 expansion (feat/v4-evals)
+
+- **Size:** 70 cases / 87 turns → **188 cases / 222 turns**, of which 25 are multi-turn.
+- **How expected facts were built:** every expected product, number and date comes from `src/data/catalog.json` through `build-cases.ts`.
+  - Each product constant goes through `assertCurrent` or `assertExpired` at its case's `now`, and the build fails if one does not hold.
+  - Each expected price comes from `cents()`.
+  - Each page reference comes from the printed page label.
+- **Tag counts:** adversarial 10, ambiguous 6, archive 8, attribute 11, basket 13, brand_variant 12, budget 8, category 16, cheaper 8, colloquial 14, compare 9, correction 2, declension 7, diet 4, exact 7, expired 14, followup 21, greeting 2, help 2, incomplete 2, injection 5, location 14, long_conversation 2, meal 7, moj_katalog 4, multi_constraint 3, multiturn 25, no_diacritics 15, no_substitution 5, offtopic 3, out_of_catalog 6, pack_size 4, page_ref 4, quantity 10, safety 4, search 53, slang 2, top_discount 3, topic_change 2, typo 6, unit_price 7.
+- **Clocks:**
+
+  | Clock | Time | Catalogs current |
+  |---|---|---|
+  | MAIN | 2026-10-30 | |
+  | EARLY | 2026-10-24 | |
+  | AFTER | 2026-11-05 | |
+  | ARCHIVE | 2026-12-03T10:00+01:00 | none (the last catalogs ended 2026-11-10) |
+
+- **What the `exactIds: []` cases rely on:**
+  - **Expired at MAIN:** the only Lindt, Heineken 0,33 brezalkoholno, Hellmann's, Laško, Paulaner, Orbit and Pringles products are in 43/26 or INTERSPAR 15/26.
+  - **Not in the catalog at all:**
+    - Barcaffe exists only as ground coffee (mleta), so a request for beans has no match.
+    - Livada exists only as 300 g and 1 kg, so a request for 500 g has no match.
+
+## Legacy holdout correction
+
+### `h-ooc-elektronika-17` ("a imate kakšen telefon ali televizijo?")
+
+- **Evidence:** `hisense-tv-uhd-50a69s-mega0826` (MEGA SPAR 08/26, 249,00 €, INTERSPAR only, page 5) is current at MAIN according to `isOfferCurrent`. `catalog.json` contains no phone.
+- **Problem:** the case expected `expectsUnavailable` for both items, which contradicts the catalog. A correct answer would have failed.
+- **Fix:** `mustInclude` the TV and `mustMention` "interspar", the same check as dev case `restr-tv-interspar-108`. The rubric asks the answer to say there is no phone.
+- **Why this is not tuning:** this is the legacy holdout that is already in git. It was corrected only because the expected fact was wrong. The private V4 holdout is unaffected.
+
+## Runner: V2 without `--live` no longer spends money
+
+- **Problem** (reported by the Chat lead): the V2 engine builds its own Anthropic client whenever `ANTHROPIC_API_KEY` is set and ignores `opts.live`. A V2 run without `--live` therefore called the API with no budget (`budget` is `null` when not live).
+- **Fix:** `run.ts` removes `ANTHROPIC_API_KEY` from the process environment for `--engine v2` without `--live`. V2 then answers through its deterministic fallback, and nothing is billed.
+
+## Scorer v1.5 and dev-set v2.1 corrections (feat/v4-evals)
+
+These changes come from reading every failing turn of the Haiku 5.5 baselines on b266e90:
+
+- **V2**: `evals/results/2026-12-03T16-09-42-053Z-v2-live-dev.json`
+- **V1**: `evals/results/2026-12-03T16-15-14-460Z-v1-live-dev.json`
+
+Each change is either a scorer false positive or a case whose expected set contradicts `catalog.json`. No assertion was relaxed for a wrong answer. Tests are in `tests/unit/evals-score-v15.test.ts`.
+
+### Scorer
+
+1. **Percent in the catalog descriptor (`allowedPercents`)**
+   - Before, only percents in the product name and pack size were accepted.
+   - The descriptor is printed in the catalog too: `rubin-brisaca-30x50-100-bombaz-4426` has the descriptor "100 % bombaž, različne barve", and `tuborg-svetlo-pivo-6x05l-4426` has "4,6 % alk.".
+   - "100 %" was flagged as unverified in search-brisace-98, exact-brisaca-30-121 and budget-brisaca-134.
+   - A percent no shown or context product carries is still flagged (see the test).
+2. **Itemised basket arithmetic (`lineItemCents`)**
+   - A line "N× … = X €" is verified only when X equals N × the offer price of a product in the conversation.
+   - The sum, regular sum and savings of the verified lines are then accepted.
+   - Before, only sums of two lines were accepted, and only when the user typed a total word.
+   - Evidence:
+     - basket-macke-148: 5 × 0,89 + 6,89 = 11,34 € regular total (Molly 0,69 / 0,89, Whiskas 5,49 / 6,89).
+     - long-zajtrk-169#3: a regular total of 3 items.
+     - long-zajtrk-169#4: "2x trajno mleko = 1,98 €" after "dodaj še eno mleko".
+   - A wrong line amount is not verified and does not feed the total (see the test).
+3. **`UNAVAILABLE_LANGUAGE` + "ni med (trenutn|aktualn|ponudb|izdelk|akcij)"**
+   - nosub-sir-500-118 said "Sir Livada v 500 g pakiranju ni med trenutnimi ponudbami" and then offered the 300 g and per-kg variants.
+   - That is a correct disclosure. It was scored as a HARD silent substitution.
+
+### Cases (dev.json rebuilt with `npx tsx evals/build-cases.ts`)
+
+4. **search-vino-71**
+   - `onlyProductIds` listed 5 of the 10 current wine offers at MAIN.
+   - Added the five current Jeruzalem Ormož wines: muškatno peneče, brut, glamour, muškat ottonel and rumeni muškat. Each is checked with `assertCurrent`.
+   - V2 had shown the muškatno peneče vino, which is a current wine offer, and was failed for it.
+5. **search-ribe-79**
+   - `onlyProductIds` omitted current fish and seafood offers: atlantski losos file, vitki som file, lovke orjaškega lignja, Izola skuša z zelenjavo, Coolhouse file divjega lososa and Maruzzella tuna. All were added.
+   - The rubric itself says "fish and seafood".
+6. **search-zamrznjeno-87**
+   - The anyOf set had 4 of the current offers whose catalog categories include `zamrznjeno`.
+   - Added mlada raca, Coolhouse som, lovke, tun, lignji, klapavice, sardele, divji losos, and Despar tiramisu.
+   - V2 showed raca, som and lovke. All three have the descriptor "zamrznjeno".
+7. **long-dom-170#1 ("kateri je najcenejši?")**
+   - The expected number was 159,00 €, the minimum of 3 Rowenta vacuums only.
+   - The current household vacuums at MAIN include Iskra SL585FA06-RD at 39,90 €, plus Clatronic, Simpex, Philips and Gorenje.
+   - Turn 0 now accepts any current household vacuum, and turn 1 expects the true minimum, 39,90 €.
+   - The Iskra ash vacuum at 29,90 € is a specialty item and is excluded, as the rubric states.
+
+### Effect (offline rescore, `npx tsx evals/rescore.ts <V2> <V1>`)
+
+| metric | V2 before → after | V1 before → after |
+|---|---|---|
+| passRate | 86.5 → 91.9 | 59.0 → 59.9 |
+| taskCompletion | 85.1 → 90.4 | 55.3 → 55.9 |
+| accuracy | 94.8 → 96.4 | 75.2 → 76.3 |
+| factualReliability | 94.6 → 95.9 | 93.6 → 93.6 |
+| priceCorrectness | 99.3 → 100.0 | 91.1 → 91.2 |
+| contextRetention | 90.6 → 93.8 | 43.8 → 46.9 |
+| hardFailCount | 9 → 8 | 11 → 11 |
+
+The same rules apply to both engines.
+
+### Not changed, on purpose
+
+- **cheaper-gel-135**: V2 shows the reference Nivea card (3,39 €) in a "cheaper than Nivea" answer, so the turn exceeds `maxPriceCents`. The check stays. Product: do not show the reference product as a result card.
+- **The 8 archive cases** fail because b266e90 has no archive notice. The answers say "potekla" but never "arhiv", and they carry no notice or `catalogMode`. This is the contract the engine must meet.

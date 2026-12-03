@@ -67,7 +67,8 @@ describe("pricing", () => {
   });
   it("applies cache multipliers", () => {
     const c = costUsd("claude-opus-5-5", { inputTokens: 0, outputTokens: 0, cacheReadTokens: 1_000_000, cacheWriteTokens: 1_000_000 });
-    expect(c).toBeCloseTo(4 * 0.1 + 4 * 1.25);
+    // v1.4: Opus 5.5 cache reads are 0.05x (was wrongly 0.1x)
+    expect(c).toBeCloseTo(4 * 0.05 + 4 * 1.25);
   });
   it("prices unknown models conservatively as sonnet", () => {
     expect(costUsd("mystery", { inputTokens: 1_000_000, outputTokens: 0 })).toBeCloseTo(2);

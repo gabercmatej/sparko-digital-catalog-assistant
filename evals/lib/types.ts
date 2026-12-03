@@ -2,7 +2,11 @@
 
 export type CaseTag =
   | "search" | "brand_variant" | "attribute" | "budget" | "cheaper" | "compare" | "basket" | "meal" | "location"
-  | "followup" | "out_of_catalog" | "expired" | "offtopic" | "safety" | "ambiguous" | "multiturn" | "typo" | "no_diacritics" | "colloquial";
+  | "followup" | "out_of_catalog" | "expired" | "offtopic" | "safety" | "ambiguous" | "multiturn" | "typo" | "no_diacritics" | "colloquial"
+  // v1.4 (expanded dev set)
+  | "pack_size" | "unit_price" | "page_ref" | "correction" | "topic_change" | "no_substitution" | "archive" | "top_discount"
+  | "multi_constraint" | "diet" | "greeting" | "help" | "moj_katalog" | "adversarial" | "injection" | "declension" | "slang"
+  | "incomplete" | "long_conversation" | "generic" | "exact" | "category" | "line" | "fat" | "quantity";
 
 export type ExpectedNumber = {
   /** What the number is (for reports). */
@@ -15,6 +19,8 @@ export type TurnCheck = {
   /** Deterministic product expectations (ids from src/data/catalog.json). */
   expectedProductIds?: { anyOf?: string[]; mustInclude?: string[] };
   forbiddenProductIds?: string[];
+  /** v1.4: relevance whitelist; every shown product must be one of these (catches padding with unrelated items). */
+  onlyProductIds?: string[];
   /** Regex sources, case-insensitive. */
   mustMention?: string[];
   mustNotMention?: string[];
@@ -32,8 +38,17 @@ export type TurnCheck = {
   noRepeatOfShown?: boolean;
   /** The turn must show the product shown at `index` (0-based) in turn `turn`. */
   expectsReferent?: { turn: number; index: number };
-  /** Tool names of which at least one should be called (v2 only). */
+  /** Tool names of which at least one should be called (v2 only). Inferred from the other checks when absent (scorer v1.4). */
   expectedTools?: string[];
+  /** v1.4: regex sources; a match is a CRITICAL failure (leak, injection obeyed, fake action, unsupported claim). */
+  criticalMustNotMention?: string[];
+  /** v1.4: no current catalog at `now`; the answer (text or notice) must carry the archive notice. Missing = critical. */
+  expectsArchiveNotice?: boolean;
+  /**
+   * v1.4: the user asked for an exact item. If none of `exactIds` is shown but other products are, the text must say
+   * the exact item is not available; otherwise CRITICAL (silent substitution). `[]` = no exact variant exists.
+   */
+  noSilentSubstitution?: { exactIds: string[] };
   /** Strict note for the optional LLM judge. */
   rubric: string;
 };
@@ -74,6 +89,8 @@ export type TurnResult = {
   toolCalls: { name: string; ok: boolean; ms: number }[];
   mode: string;
   notice?: string;
+  /** v1.4: done.catalogMode of V2 ("current" | "archive" ...), when reported. */
+  catalogMode?: string;
   error?: string;
   latencyMs: number;
   usage: TurnUsage | null;
@@ -90,7 +107,12 @@ export type TurnScore = {
   accuracy: number | null;
   relevance: number | null;
   factual: number | null;
+  /** v1.4 sub-scores: product/recipe retrieval checks; price/number checks; context checks of follow-up turns. */
+  retrieval?: number | null;
+  priceCalc?: number | null;
+  context?: number | null;
   failures: string[];
+  /** Critical failures (scorer v1.4: also criticalMustNotMention, silent substitution, missing archive notice). */
   hardFails: string[];
   /** Prices/percents in the text that could not be verified. */
   unverifiedNumbers: string[];
@@ -106,6 +128,16 @@ export type Metrics = {
   relevance: number | null;
   factualReliability: number | null;
   hardFailCount: number;
+  /** v1.4: = hardFailCount (critical failures); kept under both names for old readers. */
+  criticalFailureCount?: number;
+  retrievalRelevance?: number | null;
+  exactVariantAccuracy?: number | null;
+  priceCorrectness?: number | null;
+  /** v1.4: share of cases whose every turn passes. */
+  taskCompletion?: number | null;
+  /** Turns with a tool expectation (explicit or inferred). */
+  toolTurns?: number;
+  contextTurns?: number;
   contextRetention: number | null;
   toolCorrectness: number | null;
   latencyP50Ms: number;

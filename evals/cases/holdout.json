@@ -507,8 +507,15 @@
         {
           "user": "a imate kakšen telefon ali televizijo?",
           "check": {
-            "expectsUnavailable": true,
-            "rubric": "No electronics in the grocery offers: says so."
+            "expectedProductIds": {
+              "mustInclude": [
+                "hisense-tv-uhd-50a69s-mega0826"
+              ]
+            },
+            "mustMention": [
+              "interspar"
+            ],
+            "rubric": "No phone on offer; the Hisense TV is on offer (INTERSPAR only): shows it and says so."
           }
         }
       ]
