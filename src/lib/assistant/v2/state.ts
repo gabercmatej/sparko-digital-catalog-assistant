@@ -163,7 +163,8 @@ const FILLER = new Set(
     "enako enak enaka isto podobno podobnega druge drugih ostale ostalih naslednje naslednjo stran zadetke moznosti vecje manjse pakiranje " +
     "koliko stane stanejo stal stala stalo stali skupaj skupno skupni znese znesek placam taksen taksna taksno taksni taksne taksnih takih " +
     "teh tej bom bos bomo dodaj dodam kupi kupim vzemi vzamem rabim potrebujem ena eno dva dve tri stiri pet sest sedem osem devet deset " +
-    "kos kosa kosov komad komada kom moznost izbira izbiro alternativa alternativo alternative kaksna kaksne kaksnega kaksni kaksnih"
+    "kos kosa kosov komad komada kom moznost izbira izbiro alternativa alternativo alternative kaksna kaksne kaksnega kaksni kaksnih " +
+    "zdaj sedaj zdej"
   ).split(/\s+/),
 );
 
@@ -199,7 +200,7 @@ const NUMBER_WORDS: Record<string, number> = { en: 1, ena: 1, eno: 1, enega: 1, 
 
 /** Pack count the message names ("4 takšni", "dve mleki"); numbers with a unit (€, kg, %) are not counts. */
 export function packCount(f: string): number | null {
-  for (const m of f.matchAll(/(?<![\d.,#])(\d{1,2})(?![\d.,])(?!\s*(?:€|eur|evr|%|kg|dag|g\b|ml|cl|dl|l\b|x\b))/g)) {
+  for (const m of f.matchAll(/(?<![\d.,#])(\d{1,2})(?![\d.,])(?!\s*(?:€|%|(?:eur\w*|evr\w*|kg|dag|g|ml|cl|dl|l|x)\b))/g)) {
     const n = Number(m[1]);
     if (n >= 1 && n <= 50) return n;
   }
@@ -249,6 +250,17 @@ function readBasketFollowUp(text: string, f: string, state: SessionState, focus:
   const out: BasketFollowUp = { includeBasket };
   const clean = (i: BasketItemQuery): BasketItemQuery => ({ query: i.query, packs: i.packs, ...(i.kg ? { kg: i.kg } : {}) });
   const pick = includeBasket || !total ? "cheapest" : "rank";
+  // "Dodaj še eno mleko" with milk already on the list: more packs of that line ("še" adds, a bare count sets the
+  // count), not another (cheapest) milk. Every named word must fit the line's product name, so "še eno kislo mleko"
+  // beside sveže mleko is still a new product.
+  const line = ADD_Q.test(f) && items.length <= 1 && words.length ? toBuy.filter((l) => words.every((w) => nameMatches(getProduct(l.productId)?.name ?? "", [w]))) : [];
+  if (line.length === 1) {
+    const offerId = shown.find((r) => r.productId === line[0].productId)?.offerId ?? "";
+    const packs = /\bse\b/.test(f) ? line[0].packs + (n ?? 1) : (n ?? line[0].packs);
+    out.referent = { productId: line[0].productId, offerId, packs };
+    out.includeBasket = true;
+    return out;
+  }
   if (items.length >= 2 && counted >= 1) {
     out.items = items.slice(0, 10).map(clean);
     out.pick = pick;
