@@ -8,8 +8,9 @@
  *
  * LEGACY KEY. Before WP0 every account in a browser shared one key, `sparko:v2`. Its owner cannot be known, so it
  * is NEVER assigned to any user and NEVER deleted: on the first hydrate it is QUARANTINED, i.e. copied byte-for-byte
- * to `sparko:v2:legacy` and only then (after the copy is verified) removed from the shared key. If the copy fails
- * (quota, no storage) the legacy key is left exactly as it was. The app never reads either key into a user's state.
+ * to `sparko:v2:legacy`. COPY ONLY: the shared key itself stays exactly as it was, so a rollback to the pre-WP0 build
+ * (RELEASE-RUNBOOK §5) finds its data intact. Removing `sparko:v2` is deferred to a later release. If the copy fails
+ * (quota, no storage) nothing changes. The app never reads either key into a user's state.
  */
 import type { Conversation, SavedItem, SpPlusSetting } from "../types";
 
@@ -54,8 +55,9 @@ export function userStorageKey(scope: string | null | undefined): string | null 
 }
 
 /**
- * Move the shared pre-WP0 payload out of the way without losing it (see LEGACY KEY above).
- * "none": nothing to do; "quarantined": copied and verified, shared key removed; "kept": copy impossible, left as is.
+ * Keep a verified copy of the shared pre-WP0 payload without touching it (see LEGACY KEY above).
+ * "none": nothing to do; "quarantined": copy present and verified (shared key left in place); "kept": no copy made
+ * (write failed, or an earlier, different copy exists), everything left as is.
  */
 export function quarantineLegacy(storage: Storage | null | undefined): "none" | "quarantined" | "kept" {
   if (!storage) return "none";
@@ -67,7 +69,7 @@ export function quarantineLegacy(storage: Storage | null | undefined): "none" | 
     if (existing !== null && existing !== raw) return "kept";
     if (existing === null) storage.setItem(LEGACY_QUARANTINE_KEY, raw);
     if (storage.getItem(LEGACY_QUARANTINE_KEY) !== raw) return "kept";
-    storage.removeItem(LEGACY_STORAGE_KEY);
+    // Copy only: the shared key is NOT removed, so a rollback to the pre-WP0 build still finds it (F-4).
     return "quarantined";
   } catch {
     return "kept";

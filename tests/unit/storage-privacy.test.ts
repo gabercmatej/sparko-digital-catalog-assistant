@@ -296,18 +296,41 @@ describe("legacy shared key sparko:v2", () => {
     settings: {},
   });
 
-  it("is quarantined byte-for-byte, never assigned to the account that signs in", async () => {
+  it("is copied byte-for-byte (copy only), never assigned to the account that signs in", async () => {
     mem.setItem(LEGACY_STORAGE_KEY, legacyPayload);
     const s = await freshStore();
     s.hydrate(A);
     expect(s.getState().conversations).toEqual([]);
     expect(s.getState().saved).toEqual([]);
     expect(mem.getItem(LEGACY_QUARANTINE_KEY)).toBe(legacyPayload);
-    expect(mem.getItem(LEGACY_STORAGE_KEY)).toBeNull();
+    expect(mem.getItem(LEGACY_STORAGE_KEY)).toBe(legacyPayload);
     s.createConversation("nov");
     expect(mem.getItem(LEGACY_QUARANTINE_KEY)).toBe(legacyPayload);
     s.hydrate(B);
     expect(s.getState().conversations).toEqual([]);
+  });
+
+  it("survives the new client intact, so a rollback to the pre-WP0 build finds its data (F-4)", async () => {
+    mem.setItem(LEGACY_STORAGE_KEY, legacyPayload);
+    const s = await freshStore();
+    // The new client runs a full session: hydrate, write, switch account, sign out, hydrate again.
+    s.hydrate(A);
+    s.createConversation("nov");
+    s.hydrate(B);
+    s.signOutStore();
+    s.hydrate(A);
+    expect(quarantineLegacy(mem)).toBe("quarantined");
+    // Rollback: the old build reads the shared key exactly as it left it.
+    expect(mem.getItem(LEGACY_STORAGE_KEY)).toBe(legacyPayload);
+    // The old build keeps writing to it after the rollback; a later re-deploy still never adopts or removes it.
+    const afterRollback = JSON.stringify({ ...JSON.parse(legacyPayload), activeConversationId: "c-legacy" });
+    mem.setItem(LEGACY_STORAGE_KEY, afterRollback);
+    const again = await freshStore();
+    again.hydrate(A);
+    expect(again.getState().conversations.some((c) => c.id === "c-legacy")).toBe(false);
+    expect(again.getState().saved).toEqual([]);
+    expect(mem.getItem(LEGACY_STORAGE_KEY)).toBe(afterRollback);
+    expect(mem.getItem(LEGACY_QUARANTINE_KEY)).toBe(legacyPayload);
   });
 
   it("is kept in place when the copy cannot be written (never destroyed)", () => {
