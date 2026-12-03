@@ -24,6 +24,7 @@ import { installClock } from "./lib/clock";
 import type { BlockSummary, CaseFile, CaseRun, EvalCase, JudgeScore, Metrics, TurnDiag, TurnResult, TurnScore, TurnUsage } from "./lib/types";
 import { aggregate, costUsd, parseEngineLogLine, passByTag, scoreCase } from "./score";
 import { resolveModel } from "../src/lib/assistant/v2/config";
+import { clockTag, REPLAY_PROFILE, replayMarkdown, resolveClock, scoreReplayCase, summarizeReplay, type ReplayTurnScore } from "./replay";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const RealDate = Date;
@@ -51,6 +52,8 @@ type Args = {
   /** v1.4: deterministic stratified sample size (0 = all). */
   sample: number;
   outDirExplicit: boolean;
+  /** v1.7: replay clock (ISO, or a named clock such as "archive"); scored with the separate replay profile. */
+  clock?: string;
 };
 
 function parseArgs(argv: string[]): Args {
@@ -80,12 +83,14 @@ function parseArgs(argv: string[]): Args {
       case "--sample": a.sample = Math.max(0, Math.floor(Number(val(i++)))); break;
       case "--model": a.model = val(i++); break;
       case "--allow-holdout-live": a.allowHoldoutLive = true; break;
+      case "--at-clock": case "--clock": a.clock = val(i++); break;
       default: throw new Error(`unknown flag ${k}`);
     }
   }
   if (!["v1", "v2"].includes(a.engine)) throw new Error("--engine must be v1 or v2");
   if (!(a.budgetUsd > 0)) throw new Error("--budget-usd must be positive");
   if (!Number.isFinite(a.repeat) || !Number.isFinite(a.sample)) throw new Error("--repeat/--sample must be numbers");
+  if (a.clock !== undefined) resolveClock(a.clock);
   return a;
 }
 
@@ -548,7 +553,10 @@ async function main(): Promise<void> {
   for (const job of jobs) for (let rep = 1; rep <= args.repeat; rep++) {
     const set = job.set;
     if (budget?.aborted) break;
-    const cases = selectCases(loadCases(job.file), { only: args.only, tags: args.tags, sample: args.sample, limit: args.limit });
+    const selected = selectCases(loadCases(job.file), { only: args.only, tags: args.tags, sample: args.sample, limit: args.limit });
+    // Replay: the same user turns at another clock. The case's own clock is kept in meta.originalNow.
+    const clockIso = args.clock !== undefined ? resolveClock(args.clock) : null;
+    const cases = clockIso ? selected.map((c) => ({ ...c, now: clockIso })) : selected;
     console.error(`[${adapter.describe}] ${set}${args.repeat > 1 ? ` rep ${rep}/${args.repeat}` : ""}: ${cases.length} cases${budget ? `, budget $${args.budgetUsd} (spent $${budget.spent.toFixed(4)})` : ""}`);
 
     let done = 0;
@@ -557,8 +565,12 @@ async function main(): Promise<void> {
       if (done % 10 === 0 || done === cases.length) console.error(`  ${done}/${cases.length}${budget ? ` spent $${budget.spent.toFixed(4)}` : ""}`);
     });
 
-    const scores = cases.flatMap((c, i) => scoreCase(c, runs[i]));
+    // Replay runs are scored ONLY with the replay profile (never with the dev assertions at the wrong clock, and never
+    // mixed into a dev pass rate). Skipped checks are counted in replay.skippedChecks.
+    const skips: Record<string, number> = {};
+    const scores: TurnScore[] = clockIso ? selected.flatMap((c, i) => scoreReplayCase(c, runs[i], clockIso, skips)) : cases.flatMap((c, i) => scoreCase(c, runs[i]));
     const metrics = aggregate(cases, runs, scores);
+    const replay = clockIso ? summarizeReplay(scores as ReplayTurnScore[], runs, clockIso, skips) : null;
 
     // optional judge
     const judged: { caseId: string; turn: number; score: JudgeScore }[] = [];
@@ -594,7 +606,7 @@ async function main(): Promise<void> {
 
     const byTag = passByTag(cases, scores);
     const stamp = startedAt.toISOString().replace(/[:.]/g, "-") + (args.repeat > 1 ? `-r${rep}` : "");
-    const label = adapter.id + (args.engine === "v1" ? (args.live ? "-live" : "-det") : args.live ? "-live" : "");
+    const label = adapter.id + (args.engine === "v1" ? (args.live ? "-live" : "-det") : args.live ? "-live" : "") + (args.clock !== undefined ? `-${clockTag(args.clock)}` : "");
     const meta = {
       label: adapter.describe,
       engine: adapter.id,
@@ -609,12 +621,16 @@ async function main(): Promise<void> {
       judgeModel: judgeClient ? args.judgeModel : null,
       judgeCostUsd: judgeCost,
       judged: judged.length,
+      scoringProfile: clockIso ? REPLAY_PROFILE : "dev",
+      clock: clockIso,
+      clockArg: args.clock ?? null,
+      originalNow: clockIso ? Object.fromEntries(selected.map((c) => [c.id, c.now])) : null,
     };
-    const report = { meta, metrics, byTag, scores, judge: judged, runs };
+    const report = { meta, metrics, byTag, scores, judge: judged, runs, ...(replay ? { replay } : {}) };
     const base = join(args.outDir, `${stamp}-${label}-${set}`);
     writeFileSync(`${base}.json`, JSON.stringify(report, null, 2));
-    writeFileSync(`${base}.md`, markdown(meta, metrics, byTag, cases, scores, null));
-    console.log(JSON.stringify({ set, rep, report: `${base}.json`, ...metrics, budgetAborted: meta.budgetAborted }, null, 2));
+    writeFileSync(`${base}.md`, replay ? replayMarkdown(meta, metrics, replay, scores as ReplayTurnScore[]) : markdown(meta, metrics, byTag, cases, scores, null));
+    console.log(JSON.stringify(replay ? { set, rep, report: `${base}.json`, scoringProfile: REPLAY_PROFILE, replay, latencyP50Ms: metrics.latencyP50Ms, latencyP95Ms: metrics.latencyP95Ms, totalCostUsd: metrics.totalCostUsd, judge: metrics.judge, budgetAborted: meta.budgetAborted } : { set, rep, report: `${base}.json`, ...metrics, budgetAborted: meta.budgetAborted }, null, 2));
     repeatSummary.push({ set, rep, passRate: metrics.passRate, critical: metrics.hardFailCount, cost: metrics.totalCostUsd });
   }
   if (args.repeat > 1) console.error(`repeats: ${repeatSummary.map((r) => `${r.set}#${r.rep} pass ${pct(r.passRate)} crit ${r.critical} $${r.cost.toFixed(4)}`).join(" | ")}`);
