@@ -59,6 +59,27 @@ export function packCentsOf(offerId: string): number | null {
   return o && p ? (packPrice(o, p)?.cents ?? null) : null;
 }
 
+const USER_MONTHS: [RegExp, number][] = [
+  [/^jan/, 1], [/^feb/, 2], [/^mar/, 3], [/^apr/, 4], [/^maj/, 5], [/^jun/, 6],
+  [/^jul/, 7], [/^avg/, 8], [/^sep/, 9], [/^okt/, 10], [/^nov/, 11], [/^dec/, 12],
+];
+
+/** Dates the user typed ("3. 10. 2026", "1. november", "30.10.", "2026-10-30") as ISO; no year → the year of asOf. */
+export function userDates(text: string, asOf: string): string[] {
+  const out = new Set<string>();
+  const year = asOf.slice(0, 4);
+  const add = (y: string | undefined, m: number, d: number) => {
+    if (m >= 1 && m <= 12 && d >= 1 && d <= 31) out.add(`${y ?? year}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`);
+  };
+  for (const m of text.matchAll(/\b(\d{4})-(\d{2})-(\d{2})\b/g)) add(m[1], Number(m[2]), Number(m[3]));
+  for (const m of text.matchAll(/(?<![\d,.])(\d{1,2})\.\s?(\d{1,2})\.(?:\s?(\d{4})\b)?/g)) add(m[3], Number(m[2]), Number(m[1]));
+  for (const m of text.matchAll(/(?<![\d,.])(\d{1,2})\.?\s*(januar\p{L}*|februar\p{L}*|mare?c\p{L}*|april\p{L}*|maj\p{L}*|junij\p{L}*|julij\p{L}*|avgust\p{L}*|septemb\p{L}*|oktob\p{L}*|novemb\p{L}*|decemb\p{L}*)(?:\s+(\d{4})\b)?/giu)) {
+    const month = USER_MONTHS.find(([re]) => re.test(m[2].toLowerCase()))?.[1];
+    if (month) add(m[3], month, Number(m[1]));
+  }
+  return [...out];
+}
+
 export class TurnLedger {
   readonly facts: LedgerFact[] = [];
   private money = new Set<number>();
@@ -66,6 +87,13 @@ export class TurnLedger {
   private totals = new Set<number>();
   private percents: number[] = [];
   private dates = new Set<string>();
+  /**
+   * Context dates: today (as_of) and dates the user typed this turn. They may be repeated in neutral prose ("danes je
+   * 3. 12.", "za 1. november"), but they never prove an offer's validity (that needs a valid_from / valid_to fact).
+   */
+  private contextDates = new Set<string>();
+  /** Amounts already released in this answer (accepted sentences): the operands of a later sum or difference. */
+  private quoted = new Set<number>();
   private quantities: { amount: number; unit: QtyUnit }[] = [];
   private counts = new Set<number>();
   private pages = new Set<string>();
@@ -122,7 +150,9 @@ export class TurnLedger {
           this.totals.add(f.cents);
           break;
         case "date":
-          this.dates.add(f.iso);
+          // Today is context, not an offer date: "velja do <today>" needs the offer's own valid_to fact.
+          if (f.label === "as_of") this.contextDates.add(f.iso.slice(0, 10));
+          else this.dates.add(f.iso);
           break;
         case "quantity": {
           const q = toBaseQuantity(f.amount, f.unit);
@@ -293,6 +323,21 @@ export class TurnLedger {
       const cents = Math.round(Number(m[1].replace(",", ".")) * 100);
       if (cents > 0) this.addFacts([{ kind: "total", ref: "user.budget", cents, label: "budget" }]);
     }
+    for (const iso of userDates(text, this.asOf)) this.contextDates.add(iso);
+  }
+
+  /** Integers the user typed this turn (servings, pack counts): multipliers of a line total. */
+  userIntegers(): number[] {
+    return this.userNumbers.filter((n) => Number.isInteger(n));
+  }
+
+  /** Remember amounts of a released sentence (operands of a later sum / difference in the same answer). */
+  noteQuoted(cents: number[]): void {
+    for (const c of cents) if (c > 0) this.quoted.add(c);
+  }
+
+  quotedAmounts(): number[] {
+    return [...this.quoted];
   }
 
   /** Budget, servings and the number of shown items are state facts. */
@@ -346,6 +391,16 @@ export class TurnLedger {
       return false;
     }
     return this.dates.has(iso);
+  }
+
+  /** Today or a date the user typed (same formats as hasDate). Never proof of an offer's validity. */
+  hasContextDate(iso: string): boolean {
+    if (iso.startsWith("--")) {
+      const md = iso.slice(1);
+      for (const d of this.contextDates) if (d.endsWith(md)) return true;
+      return false;
+    }
+    return this.contextDates.has(iso);
   }
 
   hasQuantity(amount: number, unit: string): boolean {
