@@ -21,8 +21,8 @@ import type { ChatRequest, ChatResponse, MessageBlock } from "../src/lib/types";
 import type { ChatEngine, EngineEvent } from "../src/lib/assistant/v2/contracts";
 import { DEFAULT_JUDGE_MODEL, judgeTurn } from "./judge";
 import { installClock } from "./lib/clock";
-import type { BlockSummary, CaseFile, CaseRun, EvalCase, JudgeScore, Metrics, TurnResult, TurnScore, TurnUsage } from "./lib/types";
-import { aggregate, costUsd, passByTag, scoreCase } from "./score";
+import type { BlockSummary, CaseFile, CaseRun, EvalCase, JudgeScore, Metrics, TurnDiag, TurnResult, TurnScore, TurnUsage } from "./lib/types";
+import { aggregate, costUsd, parseEngineLogLine, passByTag, scoreCase } from "./score";
 import { resolveModel } from "../src/lib/assistant/v2/config";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -259,7 +259,14 @@ async function v2Adapter(args: Args, budget: Budget | null): Promise<Adapter | n
   const mod = (await import(pathToFileURL(file).href)) as { createV2Engine?: (opts: Record<string, unknown>) => ChatEngine };
   if (typeof mod.createV2Engine !== "function") return null;
   let maxTurnCost = 0;
-  const engine = mod.createV2Engine({ live: args.live, ...(args.model ? { model: args.model } : {}), timeoutMs: args.timeoutMs });
+  // v1.6: the engine's per-turn log line carries stop reasons, repair and fallback reason; capture it by turn id.
+  const engineLog = new Map<string, TurnDiag>();
+  const log = (line: string) => {
+    const p = parseEngineLogLine(line);
+    if (p) engineLog.set(p.turnId, p.diag);
+    console.info(line);
+  };
+  const engine = mod.createV2Engine({ live: args.live, ...(args.model ? { model: args.model } : {}), timeoutMs: args.timeoutMs, log });
   return {
     id: "v2",
     describe: `v2${args.live ? " live" : ""}`,
@@ -280,10 +287,13 @@ async function v2Adapter(args: Args, budget: Budget | null): Promise<Adapter | n
       let usage: TurnUsage | null = null;
       let cost = 0;
       let catalogMode: string | undefined;
+      let diag: TurnDiag | undefined;
+      const turnId = `${conversationId}-t${turn}`;
+      engineLog.delete(turnId);
       const stream = engine.run({
         userId: "eval-user",
         conversationId,
-        turnId: `${conversationId}-t${turn}`,
+        turnId,
         text: c.turns[turn].user,
         history: history.map((h) => ({ role: h.role, text: h.text })),
         spPlus: c.spPlus === "yes",
@@ -300,6 +310,7 @@ async function v2Adapter(args: Args, budget: Budget | null): Promise<Adapter | n
           notice = ev.notice;
           ctx = ev.contextProductIds;
           if (ev.catalogMode) catalogMode = String(ev.catalogMode);
+          diag = diagFromDone(ev as unknown as Record<string, unknown>);
           if (ev.usage) {
             usage = { model: ev.usage.model, inputTokens: ev.usage.inputTokens, outputTokens: ev.usage.outputTokens, cacheReadTokens: ev.usage.cacheReadTokens, cacheWriteTokens: ev.usage.cacheWriteTokens, calls: ev.usage.iterations };
             cost = costUsd(ev.usage.model, usage);
@@ -311,11 +322,31 @@ async function v2Adapter(args: Args, budget: Budget | null): Promise<Adapter | n
       }
       const latencyMs = performance.now() - t0;
       const s = summarizeBlocks(blocks);
-      return { contextProductIds: ctx, result: { user: c.turns[turn].user, text, ...s, contextProductIds: [...ctx], toolCalls, mode, ...(notice ? { notice } : {}), ...(catalogMode ? { catalogMode } : {}), ...(error ? { error } : {}), latencyMs, usage, costUsd: cost } };
+      diag ??= engineLog.get(turnId);
+      engineLog.delete(turnId);
+      return { contextProductIds: ctx, result: { user: c.turns[turn].user, text, ...s, contextProductIds: [...ctx], toolCalls, mode, ...(notice ? { notice } : {}), ...(catalogMode ? { catalogMode } : {}), ...(error ? { error } : {}), latencyMs, usage, costUsd: cost, ...(diag ? { diag } : {}) } };
       } finally {
         release();
       }
     },
+  };
+}
+
+/**
+ * v1.6: structured diagnostics from the done event, when the engine exposes them (`done.trace` with stopReasons /
+ * repaired / violations, and `done.fallbackReason` or `trace.fallbackReason`). Null when absent; the log line is used then.
+ */
+export function diagFromDone(ev: Record<string, unknown>): TurnDiag | undefined {
+  const t = ev.trace as Record<string, unknown> | undefined;
+  if (!t || typeof t !== "object" || !Array.isArray(t.stopReasons)) return undefined;
+  const fr = (ev.fallbackReason ?? t.fallbackReason) as string | undefined;
+  const v = t.violations;
+  return {
+    source: "trace",
+    stopReasons: (t.stopReasons as unknown[]).map(String),
+    repaired: !!t.repaired,
+    ...(fr ? { fallbackReason: String(fr) } : ev.mode === "fallback" ? { fallbackReason: "unknown" } : {}),
+    violations: Array.isArray(v) ? v.length : typeof v === "number" ? v : 0,
   };
 }
 
@@ -449,6 +480,12 @@ function markdown(meta: Record<string, unknown>, m: Metrics, byTag: ReturnType<t
   L.push("| Metric | Value |", "|---|---|");
   L.push(`| Turn pass rate | ${pct(m.passRate)} |`, `| Task completion (cases fully passed) | ${pct(m.taskCompletion ?? null)} |`, `| Accuracy | ${pct(m.accuracy)} |`, `| Retrieval relevance | ${pct(m.retrievalRelevance ?? null)} |`, `| Exact-variant accuracy | ${pct(m.exactVariantAccuracy ?? null)} |`, `| Relevance | ${pct(m.relevance)} |`, `| Factual reliability | ${pct(m.factualReliability)} |`, `| Price/calculation correctness | ${pct(m.priceCorrectness ?? null)} |`, `| Critical failures | ${m.hardFailCount} |`, `| Context retention (turn 2+, n=${m.contextTurns ?? "?"}) | ${pct(m.contextRetention)} |`, `| Tool correctness (n=${m.toolTurns ?? "?"}) | ${pct(m.toolCorrectness)} |`);
   L.push(`| Latency p50 / p95 | ${m.latencyP50Ms.toFixed(0)} ms / ${m.latencyP95Ms.toFixed(0)} ms |`, `| Cost per turn | $${m.costPerTurnUsd.toFixed(5)} |`);
+  const a = m.answerSource;
+  if (a) {
+    const fr = Object.entries(a.fallbackReasons).map(([k, v]) => `${k} ${v}`).join(", ");
+    const sr = Object.entries(a.stopReasonCounts).map(([k, v]) => `${k} ${v}`).join(", ");
+    L.push(`| Answers: live / fallback / empty | ${a.live} / ${a.fallback} / ${a.empty} (errors ${a.error}) |`, `| Passing turns answered by fallback | ${a.fallbackPasses} |`, `| Diagnostics (n=${a.withDiag}): repaired | ${a.repaired} |`, `| Fallback reasons | ${fr || "none"} |`, `| First-pass stop reasons | ${sr || "n/a"} |`);
+  }
   if (m.judge) L.push(`| Judge (1-5, n=${m.judge.n}) | naturalness ${m.judge.naturalness.toFixed(2)}, helpfulness ${m.judge.helpfulness.toFixed(2)}, Slovenian ${m.judge.slovenian.toFixed(2)} |`);
   L.push("", "## Pass rate by tag", "", "| Tag | Turns | Pass |", "|---|---|---|");
   for (const [t, v] of Object.entries(byTag).sort()) L.push(`| ${t} | ${v.turns} | ${pct(v.pass / v.turns)} |`);
