@@ -1,4 +1,6 @@
-import { defineConfig, devices } from "@playwright/test";
+import fs from "node:fs";
+import path from "node:path";
+import { defineConfig, devices, type Project } from "@playwright/test";
 import {
   AUTH_STATE_FILE,
   E2E_CHAT_V2_MODE,
@@ -12,6 +14,40 @@ import {
 
 const PORT = Number(process.env.E2E_PORT ?? 3100);
 const baseURL = process.env.E2E_BASE_URL ?? `http://localhost:${PORT}`;
+
+/**
+ * Two suites, two builds (see docs/v2/RELEASE-RUNBOOK.md, "E2E builds"):
+ * - release: tests/e2e/release-*.spec.ts against the REAL-date build (no NEXT_PUBLIC_SPARKO_DEMO_DATE), as deployed.
+ * - legacy:  the older specs, written against the fixture catalog week, against the FIXTURE-date build
+ *            (NEXT_PUBLIC_SPARKO_DEMO_DATE=2026-10-28). That build is test-only and is never deployed.
+ * Use `npm run test:e2e:release` / `npm run test:e2e:legacy`: they build first. `npm run build` writes
+ * .next/sparko-build.json; the suite comes from E2E_SUITE or, when unset, from that marker, and a mismatch is refused.
+ */
+type Suite = "legacy" | "release";
+type BuildMarker = { kind: "fixture" | "real"; demoDate: string | null };
+function readBuildMarker(): BuildMarker | null {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(__dirname, ".next", "sparko-build.json"), "utf8")) as BuildMarker;
+  } catch {
+    return null;
+  }
+}
+const marker = readBuildMarker();
+const requested = process.env.E2E_SUITE;
+if (requested && requested !== "legacy" && requested !== "release") throw new Error(`E2E_SUITE must be "legacy" or "release", got "${requested}"`);
+const suite: Suite = (requested as Suite | undefined) ?? (marker?.kind === "fixture" ? "legacy" : "release");
+if (!process.env.E2E_BASE_URL) {
+  const need = suite === "legacy" ? "fixture" : "real";
+  if (!marker) throw new Error(`No .next/sparko-build.json. Run \`npm run test:e2e:${suite}\` (it builds the right build first).`);
+  if (marker.kind !== need) {
+    throw new Error(`The ${suite} suite needs the ${need}-date build, but .next is a ${marker.kind}-date build. Run \`npm run test:e2e:${suite}\`.`);
+  }
+}
+const RELEASE_SPECS = /release-.*\.spec\.ts$/;
+/** Viewport-agnostic legacy specs also run on 768/1440 as a smoke; the rest are phone-layout specs. */
+const LEGACY_WIDE_SMOKE = /(auth|home|leaflet|moj-katalog|shell|chat)\.spec\.ts$/;
+const SETUP = /auth\.setup\.ts$/;
+const forSuite = (p: Project): Project => (suite === "release" ? { ...p, testMatch: RELEASE_SPECS, testIgnore: SETUP } : p);
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -27,37 +63,41 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   projects: [
-    { name: "setup", testMatch: /auth\.setup\.ts$/ },
-    {
+    { name: "setup", testMatch: SETUP },
+    forSuite({
       name: "mobile-390",
       dependencies: ["setup"],
-      testIgnore: /auth\.setup\.ts$/,
+      testIgnore: [SETUP, RELEASE_SPECS],
       use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: AUTH_STATE_FILE },
-    },
+    }),
     // iOS engine (every iPhone browser, incl. Chrome on iOS, is WebKit). Real phones lose ~150-190 px of
-    // height to browser chrome, so the mobile layout specs run here at a realistic visible viewport too.
-    {
-      name: "webkit-iphone",
-      dependencies: ["setup"],
-      testMatch: /-mobile\.spec\.ts$/,
-      use: { browserName: "webkit", viewport: { width: 390, height: 664 }, deviceScaleFactor: 2, hasTouch: true, storageState: AUTH_STATE_FILE },
-    },
-    // Release viewports: the release flows (V2 access/streaming/fallback, archive mode, storage isolation) and a
-    // responsive smoke of every screen. The older mobile-first layout specs stay on the phone projects.
-    {
+    // height to browser chrome, so the mobile layout specs run here at a realistic visible viewport too. Legacy suite only.
+    ...(suite === "legacy"
+      ? [
+          {
+            name: "webkit-iphone",
+            dependencies: ["setup"],
+            testMatch: /-mobile\.spec\.ts$/,
+            use: { browserName: "webkit" as const, viewport: { width: 390, height: 664 }, deviceScaleFactor: 2, hasTouch: true, storageState: AUTH_STATE_FILE },
+          },
+        ]
+      : []),
+    // Release suite: the release flows (V2 access/streaming/fallback, archive mode, storage isolation) and a responsive
+    // smoke of every screen on all three viewports. Legacy suite: the viewport-agnostic legacy specs as a smoke.
+    forSuite({
       name: "tablet-768",
       dependencies: ["setup"],
-      testMatch: /release-.*\.spec\.ts$/,
+      testMatch: LEGACY_WIDE_SMOKE,
       use: { browserName: "chromium", viewport: { width: 768, height: 1024 }, deviceScaleFactor: 2, hasTouch: true, storageState: AUTH_STATE_FILE },
-    },
-    {
+    }),
+    forSuite({
       name: "desktop-1440",
       dependencies: ["setup"],
-      testMatch: /release-.*\.spec\.ts$/,
+      testMatch: LEGACY_WIDE_SMOKE,
       use: { browserName: "chromium", viewport: { width: 1440, height: 900 }, storageState: AUTH_STATE_FILE },
-    },
+    }),
   ],
-  // Runs against a production build. Build first with `npm run build`.
+  // Runs against a production build of the right kind (see the suite check above).
   webServer: process.env.E2E_BASE_URL
     ? undefined
     : [
@@ -72,7 +112,8 @@ export default defineConfig({
         {
           command: `npx next start -p ${PORT}`,
           url: baseURL,
-          reuseExistingServer: true,
+          // The npm suite scripts (E2E_SUITE set) never reuse a running server: it might serve another build.
+          reuseExistingServer: !process.env.E2E_SUITE,
           timeout: 120_000,
           // Ensure the fallback path is exercised deterministically in tests.
           env: {

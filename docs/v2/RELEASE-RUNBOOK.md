@@ -21,11 +21,26 @@ npm ci
 npm run typecheck        # next typegen && tsc --noEmit
 npm run lint
 npx vitest run
-npm run build            # real date: no NEXT_PUBLIC_SPARKO_DEMO_DATE
-E2E_PORT=3200 E2E_CHAT_V2_MODE=internal npx playwright test --project=setup --project=mobile-390 --project=tablet-768 --project=desktop-1440 release-
-E2E_PORT=3200 E2E_CHAT_V2_MODE=off      npx playwright test --project=setup --project=mobile-390 --project=tablet-768 --project=desktop-1440 release-
-E2E_PORT=3200 E2E_CHAT_V2_MODE=all      npx playwright test --project=setup --project=mobile-390 --project=tablet-768 --project=desktop-1440 release-
+E2E_PORT=3200 npm run test:e2e:release   # builds the real-date build, then release-*.spec.ts on 390/768/1440 in internal, off and all
 ```
+
+`npm run test:e2e:release` leaves the real-date build in `.next`; that is the build to compare against what gets deployed.
+Optional, for regressions in the older specs: `E2E_PORT=3200 npm run test:e2e:legacy` (see "E2E builds" below).
+
+### E2E builds
+
+There are two E2E suites, and each needs its own build. `NEXT_PUBLIC_SPARKO_DEMO_DATE` is inlined at build time, so one build cannot serve both.
+
+| Suite | Specs | Build | Command |
+|---|---|---|---|
+| release | `tests/e2e/release-*.spec.ts` | real date (`NEXT_PUBLIC_SPARKO_DEMO_DATE` unset), as deployed | `npm run test:e2e:release` |
+| legacy | every other spec, written against the fixture catalog week | **fixture date** `NEXT_PUBLIC_SPARKO_DEMO_DATE=2026-10-28` | `npm run test:e2e:legacy` |
+
+- **The fixture-date build is test-only and is never deployed.** Never set `NEXT_PUBLIC_SPARKO_DEMO_DATE` in Vercel, and never deploy from a `.next` that `npm run test:e2e:legacy` built.
+- Both scripts build first. `npm run test:e2e:legacy` rebuilds the real-date build when it finishes (unless `E2E_KEEP_FIXTURE_BUILD=1`), so `.next` never stays on the fixture date.
+- `npm run build` writes `.next/sparko-build.json` (`kind: "fixture" | "real"`) and prints `FIXTURE-DATE build (…): test-only, never deploy` for a fixture build. `playwright.config.ts` reads the marker and refuses to run a suite against the wrong kind of build, or with no marker.
+- Extra arguments go to Playwright, e.g. `npm run test:e2e:legacy -- --project=setup --project=mobile-390`. `E2E_SKIP_BUILD=1` reuses an existing build of the right kind; the marker check still applies. `E2E_CHAT_V2_MODE=internal|off|all` limits the release run to one mode.
+- In the legacy suite, all specs run on `mobile-390` (and the `-mobile` specs on `webkit-iphone`); a viewport-agnostic subset runs on `tablet-768` and `desktop-1440` as a smoke.
 
 **Also check:**
 - A clean-checkout build: `git worktree add --detach <tmp> HEAD`, then `npm ci` and `npm run build` with no `.env`. Remove the worktree afterwards.
@@ -66,7 +81,7 @@ Set these before deploying. Changing an env var takes effect on the next deploym
 | 3 | DevTools: `GET /api/chat/v2` | `internal` mode: reviewer gets `{"engine":"v1"}`, admin or internal user gets `{"engine":"v2"}`. `off` mode: 404. |
 | 4 | Ask in chat: "Kaj je ta teden v akciji?" | Reviewer on V1: "Trenutno v SPAR katalogih ni aktivnih ponudb …". The Network tab shows `POST /api/chat` only. |
 | 5 | Same question as an admin (V2) | `POST /api/chat/v2` streams. Any product cards carry the caption "Arhiv: ponudba iz kataloga, ki je veljal …". Nothing is priced as current. |
-| 6 | Letak | The catalog opens and shows its past validity dates. |
+| 6 | Letak | The catalog opens and shows its past validity dates, with the label "Pretekli katalog" while it has expired. |
 | 7 | Moj katalog (save one product first) | Every row says "Ponudba je potekla …" or "Pretekla ponudba …". No green "now" price pill. |
 | 8 | Sign out, sign in as another account in the same browser | No conversations from the first account are visible. |
 | 9 | Vercel logs | No `[chat-v2] server_error` bursts and no secrets in log lines. |

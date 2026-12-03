@@ -4,14 +4,16 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build && node scripts/e2e/build-marker.mjs",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "validate:data": "tsx scripts/validate-data.ts",
-    "auth:provision": "tsx scripts/auth/provision.ts"
+    "auth:provision": "tsx scripts/auth/provision.ts",
+    "test:e2e:release": "node scripts/e2e/run.mjs release",
+    "test:e2e:legacy": "node scripts/e2e/run.mjs legacy"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.131.0",
