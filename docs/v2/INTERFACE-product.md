@@ -2,6 +2,13 @@
 
 All changes are additive. Existing fields keep their meaning. Every new input is optional in zod (null or missing is accepted). Every strict schema property is required and catalog tools declare 0 unions, using sentinel values instead.
 
+## 0. Strict grammar budget (commit 3f75012)
+
+- All strict tools in one API request share one compiled-grammar size limit. Over it the API returns 400 "compiled grammar is too large". The orchestrator then falls back for **every** turn.
+- Measured live with Haiku: each scalar or enum property costs about 1 unit, an array adds about 2, and a union adds about 2. Enum length barely matters.
+- `grammarWeight(schema)` in `tools/schema.ts` estimates this. The catalog tools weigh 34 (base b266e90: 36). A test caps them at 34.
+- Next to the current strict `update_session`, about 2 integer properties of room remain. Any growth on either side can break every turn again.
+
 ## 1. Archive mode (commit 8e1ef7a)
 
 **Envelope**
@@ -19,13 +26,13 @@ All changes are additive. Existing fields keep their meaning. Every new input is
   - `find_recipes`
 - They never mix archived offers with current ones.
 
-**`get_active_offers`**
-- In archive mode it returns ok with:
-  - `results: []`;
+**`get_active_offers`** (updated in 3f75012)
+- In archive mode it returns ok and, by default, **lists the latest archived offers** (`offer.status: "expired"`) together with:
   - `reason: "no_current_catalog"`;
+  - `scope: "latest_archive"`;
   - `latest_archive`;
   - `next_catalog`.
-- New input `scope: "current" | "latest_archive"`. `latest_archive` lists the archived offers.
+- Input `scope: "auto" | "current" | "latest_archive"` is accepted by zod only. It is not in the strict schema (see section 0). An explicit `scope: "current"` in archive mode still returns `results: []`.
 - New sort `savings`.
 - Each result carries `rank` (1-based) and `savings_cents`.
 
@@ -34,8 +41,10 @@ All changes are additive. Existing fields keep their meaning. Every new input is
 
 ## 2. search_products (commit 53a1172)
 
-**Input**
-- `sort: "relevance" | "price" | "unit_price" | "discount"`. The default is `relevance`.
+**Input** (model-facing shape changed in 3f75012, old forms still accepted by zod)
+- `diet`: one value from `vegan | vegetarian | gluten_free | lactose_free | none` in the strict schema. `"none"` means no filter. zod still accepts an array.
+- `exclude_terms`: a comma-separated string in the strict schema (`"arašidi, oreščki"`, `""` = none, at most 10 words of up to 40 chars). zod still accepts a string array (the engine prefetch path).
+- `sort: "relevance" | "price" | "unit_price" | "discount"`: **zod only**, no longer in the strict schema. The default is `relevance`. "najcenejši …" in the query already orders by comparable price.
 - Sorting is deterministic. Ties break on match length, then editorial rank, then id.
 - Unknown values sort last.
 
