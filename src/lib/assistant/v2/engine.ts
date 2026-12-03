@@ -20,7 +20,7 @@ import type { BasketData } from "./tools/priceBasket";
 import type { CompareData } from "./tools/compareProducts";
 import type { RecipeDto, RecipesData } from "./tools/findRecipes";
 import { offerValidOn, packCentsOf, todayOffer, TurnLedger } from "./ledger";
-import { basketLines, runOrchestrator, type ModelClient, type OrchestratorOutcome, type RepairOutcome } from "./orchestrator";
+import { basketLines, hideAlternativesReference, runOrchestrator, type ModelClient, type OrchestratorOutcome, type RepairOutcome } from "./orchestrator";
 import { buildContext, buildMessages, buildSystem, type PrefetchSummary } from "./prompt";
 import { defaultSessionStore } from "./sessionStore";
 import { createUpdateSessionTool, type SessionHandle } from "./sessionTool";
@@ -1096,8 +1096,11 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       // The date a user asks to pretend is not a date of this turn: only the product question left over seeds the ledger.
       ledger.addUserText(queryText);
       ledger.addState(working);
-      if (pre?.result.ok) ledger.addResult(pre.result);
-      for (const x of pre?.extra ?? []) if (x.result.ok) ledger.addResult(x.result);
+      for (const x of pre ? [pre, ...(pre.extra ?? [])] : []) {
+        if (!x.result.ok) continue;
+        ledger.addResult(x.result);
+        hideAlternativesReference(x.tool, x.result, ledger);
+      }
       for (const p of publications) {
         if (p.historical) continue;
         if (p.issueLabel) ledger.addCatalogCode(p.issueLabel);

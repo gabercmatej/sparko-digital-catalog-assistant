@@ -109,6 +109,16 @@ export function basketLines(data: unknown): { productId: string; packs: number }
   return out;
 }
 
+/**
+ * The reference of find_alternatives ("cenejše od X", "podobno kot X") is what the user already has in mind, not an
+ * answer: it stays a known product (its price may be quoted to explain the comparison) but never becomes a card.
+ */
+export function hideAlternativesReference(tool: string, result: ToolResult<unknown>, ledger: TurnLedger): void {
+  if (tool !== "find_alternatives" || !result.ok) return;
+  const ref = (result.data as { reference?: { product_id?: unknown } } | null)?.reference?.product_id;
+  if (typeof ref === "string" && ref) ledger.setDisplayPolicy({ excludeProductIds: [ref] });
+}
+
 export const REFUSAL_TEXT = "Pri tem ti žal ne morem pomagati. Z veseljem pa ti pomagam z izdelki, cenami in akcijami iz katalogov SPAR.";
 
 class DeadlineError extends Error {
@@ -544,8 +554,10 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
       for (const { use, result, ms, ran } of results) {
         if (ran) usage.toolCalls++;
         trace.toolInputs.push({ name: use.name, input: use.input, ok: result.ok });
-        if (result.ok) ledger.addResult(result);
-        else {
+        if (result.ok) {
+          ledger.addResult(result);
+          hideAlternativesReference(use.name, result, ledger);
+        } else {
           if (result.catalogMode === "archive" && result.archive) ledger.setArchive(result.archive);
           trace.toolErrors.push(`${use.name}:${result.code}`);
           const dates = hintDates(result.hint);
