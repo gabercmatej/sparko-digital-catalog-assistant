@@ -132,6 +132,28 @@ describe("validator: a budget amount is never a product's price (F-2)", () => {
   });
 });
 
+describe("validator: unchecked price, percent and date forms (F-6)", () => {
+  it("a bare decimal after a product and a colon, or after 'po', is checked", () => {
+    expect(flaggedIn(offerLedger(), "Whiskas: 4,96.")).toEqual([]);
+    expect(flaggedIn(offerLedger(), "Sveže mleko po 1,19.")).toEqual([]);
+    expect(flaggedIn(offerLedger(), "Whiskas: 4,36.").length).toBe(1);
+    expect(flaggedIn(offerLedger(), "Sveže mleko po 1,29.").length).toBe(1);
+  });
+
+  it("a hyphenated percent and 'pol cene' are checked against the ledger's discounts", () => {
+    expect(flaggedIn(offerLedger(), "Trajno Pomursko mleko je na voljo s 40-odstotnim popustom.")).toEqual([]);
+    expect(flaggedIn(offerLedger(), "Trajno Pomursko mleko je na voljo s 33-odstotnim popustom.").length).toBe(1);
+    expect(flaggedIn(offerLedger(), "Sveže mleko je zdaj po pol cene.").length).toBe(1);
+  });
+
+  it("d/m dates after a validity word, or with a year, are checked; fractions are not dates", () => {
+    expect(flaggedIn(offerLedger(), "Akcija velja do 30/11.").length).toBe(1);
+    expect(flaggedIn(offerLedger(), "Rok: 30/11/2026.").length).toBe(1);
+    expect(flaggedIn(offerLedger(), "Dodaj 1/2 skodelice mleka.")).toEqual([]);
+    expect(flaggedIn(offerLedger(), "Ocena 4,5/5 in odprto ob 9:30.")).toEqual([]);
+  });
+});
+
 describe("validator corpus: user-typed and today's dates (V4 round 2)", () => {
   it("dates the user typed, and today, may be repeated in neutral prose", () => {
     expect(flaggedIn(offerLedger(OCT30, "Kaj naj kupim za 1. november?"), "Za 1. november predlagam sveže mleko.")).toEqual([]);

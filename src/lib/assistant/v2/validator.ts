@@ -36,10 +36,16 @@ const RE = {
   // "1,999 €": three or more decimals is never a printed price; always a violation.
   moneyBadDecimals: new RegExp(String.raw`(?<![\d,.])(\d+),(\d{3,})\s*(?:€|eur(?:o|a|i|ov)?\b|evr(?:o|a|i|e|ov)\b|evrov\b)`, "giu"),
   // A bare amount after a price word without a currency: "stane 3,49", "cena: 2,99", "skupaj 6,85", "za 1,19".
-  moneyBare: /(?<!\p{L})(?:cena|cene|ceni|ceno|stane\w*|stal\w*|za|skupaj|znaša|znasa|znese\w*)\s*:?\s*(?:le\s+|samo\s+|pa\s+|je\s+|le\s+še\s+)?(\d{1,4}),(\d{2})(?!\d)(?!\s*(?:lit|kil|gram|dec|mili|cent|kos|%|odst|procent|krat|x\b))/giu,
+  // Also a list line "Mleko: 1,19" (a colon right before the amount) and "po 2,49".
+  moneyBare: /(?:(?<!\p{L})(?:cena|cene|ceni|ceno|stane\w*|stal\w*|za|po|skupaj|znaša|znasa|znese\w*)\s*:?|(?<=[\p{L})])\s*:)\s*(?:le\s+|samo\s+|pa\s+|je\s+|le\s+še\s+)?(\d{1,4}),(\d{2})(?!\d)(?!\s*(?:lit|kil|gram|dec|mili|cent|kos|%|odst|procent|krat|x\b))/giu,
   moneyBefore: new RegExp(String.raw`€\s*(${NUM})(?:[,.](\d{1,2})(?!\d))?`, "gu"),
   cents: /(?<![\d,.])(\d+)\s*(?:centov|centa|centi|cente|cent)\b/giu,
-  percent: /(?<![\d,.])(\d+(?:[.,]\d+)?)\s*(?:%|odstot\w*|procent\w*)/giu,
+  // 30 % · 30-odstotni · 33-odstotnim popustom
+  percent: /(?<![\d,.])(\d+(?:[.,]\d+)?)\s*-?\s*(?:%|odstot\w*|procent\w*)/giu,
+  // "po pol cene", "za polovično ceno", "polovica cene": a 50 % claim.
+  half: /(?<![\p{L}\d])(?:pol\s+cene|polovi\p{L}*\s+cen\p{L}*|polovic\p{L}*\s+cene)(?![\p{L}\d])/giu,
+  // 30/11 · 30/11/2026 (day/month): only with a year or after a validity / range word ("1/2 skodelice" is no date).
+  slashDate: /(?<![\d,./])(\d{1,2})\s?\/\s?(\d{1,2})(?:\s?\/\s?(\d{4}|\d{2}))?(?![\d/])/g,
   isoDate: /\b(\d{4})-(\d{2})-(\d{2})\b/g,
   numDate: /(?<![\d,.])(\d{1,2})\.\s?(\d{1,2})\.(?:\s?(\d{4})\b)?/g,
   wordDate: /(?<![\d,.])(\d{1,2})\.\s*(januar\w*|februar\w*|mare?c\w*|april\w*|maj\w*|junij\w*|julij\w*|avgust\w*|septemb\w*|oktob\w*|novemb\w*|decemb\w*)(?:\s+(\d{4})\b)?/giu,
@@ -49,6 +55,8 @@ const RE = {
 };
 
 const pad = (n: number) => String(n).padStart(2, "0");
+/** Right before a d/m date: "do", "od", "dne", a validity word, or a range dash. */
+const SLASH_DATE_LEAD_RE = /(?:(?<![\p{L}\d])(?:do|od|dne|vključno|vkljucno|velja\p{L}*|veljav\p{L}*|potek\p{L}*|poteč\p{L}*)|[–-])\s*$/iu;
 const intOf = (s: string) => Number(s.replace(/[.   ]/g, ""));
 
 /** Replace a matched span with spaces so later patterns don't re-read it. */
@@ -84,6 +92,7 @@ export function extractClaims(sentence: string): Claim[] {
   take(RE.moneyBefore, (m) => ({ kind: "money", raw: m[0].trim(), value: intOf(m[1]) * 100 + Number(((m[2] ?? "") + "00").slice(0, 2)) }));
   take(RE.cents, (m) => ({ kind: "money", raw: m[0], value: Number(m[1]) }));
   take(RE.percent, (m) => ({ kind: "percent", raw: m[0], value: Number(m[1].replace(",", ".")) }));
+  take(RE.half, (m) => ({ kind: "percent", raw: m[0], value: 50 }));
   take(RE.numDate, (m) => {
     const day = Number(m[1]);
     const month = Number(m[2]);
@@ -91,6 +100,15 @@ export function extractClaims(sentence: string): Claim[] {
     return { kind: "date", raw: m[0].trim(), value: m[3] ? `${m[3]}-${pad(month)}-${pad(day)}` : `--${pad(month)}-${pad(day)}` };
   });
   take(RE.quantity, (m) => ({ kind: "quantity", raw: m[0], value: Number(m[1].replace(",", ".")), unit: m[2].toLowerCase() }));
+  // After quantities, so "1/2 l" stays a quantity.
+  take(RE.slashDate, (m) => {
+    const day = Number(m[1]);
+    const month = Number(m[2]);
+    if (day < 1 || day > 31 || month < 1 || month > 12) return null;
+    const year = m[3] ? (m[3].length === 2 ? `20${m[3]}` : m[3]) : null;
+    if (!year && !SLASH_DATE_LEAD_RE.test(sentence.slice(0, m.index ?? 0))) return null;
+    return { kind: "date", raw: m[0].trim(), value: year ? `${year}-${pad(month)}-${pad(day)}` : `--${pad(month)}-${pad(day)}` };
+  });
   // Bare amounts after quantities ("za 0,5 l" is a quantity) and percents ("za 3,5 %") were masked.
   take(RE.moneyBare, (m) => ({ kind: "money", raw: m[0].trim(), value: Number(m[1]) * 100 + Number(m[2]) }));
   take(RE.count, (m) => ({ kind: "count", raw: m[0], value: Number(m[1]) }));
