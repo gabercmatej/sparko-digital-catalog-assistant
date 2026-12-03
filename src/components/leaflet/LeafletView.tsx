@@ -15,6 +15,7 @@ import {
   placements as allPlacements,
   primaryCatalog,
 } from "@/lib/catalog";
+import { catalogValidity } from "@/lib/offerStatus";
 import { useStore } from "@/lib/store/store";
 import { ProductCard } from "../product/ProductCard";
 import { Icon } from "../ui/Icon";
@@ -381,6 +382,7 @@ export function LeafletView() {
 
   const onSwipe = useCallback((dir: "next" | "prev") => (dir === "next" ? goNext() : goPrev()), [goNext, goPrev]);
 
+  const catalogExpired = catalogValidity(catalog).state === "expired";
   const pageLabel = pageLabelFor(nav.page, catalogId);
   const position = filterActive && savedPages.includes(nav.page) ? `${savedPages.indexOf(nav.page) + 1}/${savedPages.length}` : null;
   const filterDisabled = !hydrated || savedPages.length === 0;
@@ -406,8 +408,16 @@ export function LeafletView() {
           </span>
           <Icon name="chevron-down" size={16} />
         </button>
-        <span className={styles.validity} data-testid="catalog-validity" title={catalog.validityNote ?? undefined}>
-          {formatShortDate(catalog.validFrom)} – {formatShortDate(catalog.validTo)}
+        <span className={styles.validityWrap}>
+          {/* Same wording as the catalog picker: a catalog no longer valid on the real date is marked, never shown as current. */}
+          {catalogExpired && (
+            <span className={styles.expired} data-testid="catalog-expired">
+              Pretekli katalog
+            </span>
+          )}
+          <span className={styles.validity} data-testid="catalog-validity" title={catalog.validityNote ?? undefined}>
+            {formatShortDate(catalog.validFrom)} – {formatShortDate(catalog.validTo)}
+          </span>
         </span>
       </div>
       <div className={styles.toolbar}>

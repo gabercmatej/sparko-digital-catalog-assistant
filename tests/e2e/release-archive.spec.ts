@@ -50,6 +50,10 @@ test("letak: the catalog still opens and shows its (past) validity dates", async
   await expect(validity).toBeVisible();
   // formatShortDate uses Intl, which separates day and month with (narrow) no-break spaces, so match any whitespace.
   await expect(validity).toHaveText(/\d{1,2}\.\s*\d{1,2}\.?\s*[–-]\s*\d{1,2}\.\s*\d{1,2}\./);
+  // An expired catalog is labelled with the catalog picker's wording, never presented as current.
+  const expired = page.getByTestId("catalog-expired");
+  await expect(expired).toBeVisible();
+  await expect(expired).toHaveText("Pretekli katalog");
   await noHorizontalOverflow(page);
 });
 
