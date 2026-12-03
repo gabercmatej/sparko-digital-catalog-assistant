@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ToolContext, ToolErr, ToolOk, ToolResult } from "@/lib/assistant/v2/contracts";
 import { CATALOG_TOOLS, createCatalogTools, getTool } from "@/lib/assistant/v2/tools";
+import { spreadByCategory } from "@/lib/assistant/v2/tools/activeOffers";
 import { countUnions, grammarWeight, registryUnionCount, s, STRICT_UNION_BUDGET, strictSchemaProblems } from "@/lib/assistant/v2/tools/schema";
 import { getCatalogRepository, JsonCatalogRepository } from "@/lib/catalog/repository";
 import type { Catalog, Offer, Placement, Product } from "@/lib/types";
@@ -446,8 +447,11 @@ describe("V2 tools: real catalog (asOf 2026-10-30)", () => {
     expect(m.data.results.every((x: AnyData) => x.offer.status === "expired" && r.archive!.catalogIds.includes(x.offer.catalog_id))).toBe(true);
     const a = okRes(await call(tools, "get_active_offers", { scope: "latest_archive", sort: "discount", limit: 30 }, ctx("2026-12-03")));
     expect(a.data.total).toBeGreaterThan(100);
+    // Unfiltered discount lists are spread across categories: rank 1 is still the top discount, every row is marked archived.
     const pct = a.data.results.map((x: AnyData) => x.offer.discount_percent ?? -1);
-    expect(pct).toEqual([...pct].sort((x: number, y: number) => y - x));
+    expect(a.data.spread).toBe(true);
+    expect(pct[0]).toBe(Math.max(...pct));
+    expect(a.data.results.every((x: AnyData) => x.archived === true && x.offer.status === "expired")).toBe(true);
     expect(a.data.results.map((x: AnyData) => x.rank)).toEqual(a.data.results.map((_: AnyData, i: number) => i + 1));
   });
 
@@ -457,7 +461,14 @@ describe("V2 tools: real catalog (asOf 2026-10-30)", () => {
     expect(r.archive).toBeUndefined();
     expect(r.data.reason).toBeNull();
     const pct = r.data.results.map((x: AnyData) => x.offer.discount_percent ?? -1);
-    expect(pct).toEqual([...pct].sort((x: number, y: number) => y - x));
+    expect(r.data.spread).toBe(true);
+    expect(pct[0]).toBe(Math.max(...pct));
+    expect(r.data.results.some((x: AnyData) => x.archived)).toBe(false);
+    // With a category the list is the plain discount order.
+    const cat = okRes(await call(tools, "get_active_offers", { category: "sir", sort: "discount", limit: 10 }, ctx("2026-10-30")));
+    const cp = cat.data.results.map((x: AnyData) => x.offer.discount_percent ?? -1);
+    expect(cat.data.spread).toBeUndefined();
+    expect(cp).toEqual([...cp].sort((x: number, y: number) => y - x));
     for (const x of r.data.results) {
       if (x.savings_cents !== null) expect(r.facts).toContainEqual({ kind: "total", ref: `savings:${x.offer.offer_id}`, cents: x.savings_cents, label: "savings" });
     }
@@ -530,6 +541,46 @@ describe("V2 tools: alternatives modes, difference facts, basket budget (asOf 20
     expect(kinds[0]).toBeLessThanOrEqual(kinds[kinds.length - 1]);
   });
 
+  it("find_alternatives cheaper: strict variants never cross (no alcohol-free / radler for a lager), other kinds need a shared word", async () => {
+    const d = okRes(await call(tools, "find_alternatives", { product_id: "heineken-svetlo-pivo-05l-4426", mode: "cheaper", banner: null, limit: 10 }, c)).data;
+    expect(d.results.length).toBeGreaterThan(0);
+    for (const r of d.results) {
+      expect(r.relaxed).toBeUndefined();
+      expect(r.differences.some((x: AnyData) => x.attribute === "variants" && /brezalkohol|zero/.test(String(x.candidate)))).toBe(false);
+      expect(r.differences.some((x: AnyData) => x.attribute === "kind")).toBe(false);
+    }
+  });
+
+  it("find_alternatives cheaper: no same-form cheaper → other forms, labelled relaxed with a form difference, same measure first", async () => {
+    const d = okRes(await call(tools, "find_alternatives", { product_id: "segafredo-kava-v-zrnu-1kg-4426", mode: "cheaper", banner: null, limit: 5 }, c)).data;
+    expect(d.results.length).toBeGreaterThan(0);
+    for (const r of d.results) {
+      expect(r.relaxed).toContain("form");
+      expect(r.differences).toContainEqual(expect.objectContaining({ attribute: "form", reference: "zrna" }));
+      expect(r.difference.cents).toBeLessThan(0);
+      if (r.relaxed.includes("basis")) expect(r.difference.per).toBe("pack");
+    }
+    expect(d.results[0].differences.find((x: AnyData) => x.attribute === "form").candidate).not.toBe("ml");
+  });
+
+  it("search sort=unit_price: one basis group at a time, cheapest first, skipped rows counted and last", async () => {
+    const d = okRes(await call(tools, "search_products", { query: "jogurt", sort: "unit_price", limit: 20 }, c)).data;
+    expect(d.unit_sort.groups.length).toBeGreaterThan(0);
+    const units = d.results.map((r: AnyData) => r.offer.unit_price ?? r.offer.derived_unit_price ?? null);
+    let lastPer: string | null = null;
+    let lastCents = -1;
+    const seenPer = new Set<string>();
+    let sawNull = false;
+    for (const u of units) {
+      if (!u) { sawNull = true; continue; }
+      expect(sawNull).toBe(false);
+      if (u.per !== lastPer) { expect(seenPer.has(u.per)).toBe(false); seenPer.add(u.per); lastPer = u.per; lastCents = -1; }
+      expect(u.cents).toBeGreaterThanOrEqual(lastCents);
+      lastCents = u.cents;
+    }
+    expect(units.filter((u: AnyData) => !u).length).toBeLessThanOrEqual(d.unit_sort.skipped);
+  });
+
   it("find_alternatives smaller for milk never offers cream (other kind)", async () => {
     const d = okRes(await call(tools, "find_alternatives", { product_id: MILK, mode: "smaller", banner: null, limit: 10 }, c)).data;
     for (const r of d.results) expect(r.differences.some((x: AnyData) => x.attribute === "kind")).toBe(false);
@@ -578,5 +629,36 @@ describe("V2 tools: alternatives modes, difference facts, basket budget (asOf 20
     const none = okRes(await call(tools, "price_basket", { lines: [{ product_id: MILK, packs: 1 }], budget_cents: null }, c)).data;
     expect(none.budget).toBeNull();
     errRes(await call(tools, "price_basket", { lines: [{ product_id: MILK, packs: 1 }], servings: -1 }, c));
+  });
+});
+
+describe("V2 tools: item 6 (spread, upcoming fallback)", () => {
+  it("spreadByCategory caps a category at 2 per block of 10, keeps order within a category and drops nothing", () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const v = (id: string, cat: string) => ({ product: { id: `zz-${id}`, categories: [cat] } }) as any;
+    const input = [v("a1", "a"), v("a2", "a"), v("a3", "a"), v("a4", "a"), ...Array.from({ length: 10 }, (_, i) => v(`b${i}`, `c${i}`))];
+    const out = spreadByCategory(input);
+    const ids = out.map((x: AnyData) => x.product.id);
+    expect(ids.length).toBe(input.length);
+    expect(new Set(ids).size).toBe(input.length);
+    expect(ids.slice(0, 10).filter((id: string) => id.startsWith("zz-a")).length).toBe(2);
+    expect(ids.filter((id: string) => id.startsWith("zz-a"))).toEqual(["zz-a1", "zz-a2", "zz-a3", "zz-a4"]);
+    expect(ids[0]).toBe("zz-a1");
+    // a single category cannot be spread: plain order
+    const one = [v("x1", "x"), v("x2", "x"), v("x3", "x")];
+    expect(spreadByCategory(one).map((x: AnyData) => x.product.id)).toEqual(["zz-x1", "zz-x2", "zz-x3"]);
+  });
+
+  it("search include_upcoming: only a coming offer exists -> upcoming rows with reason only_upcoming; default stays unavailable", async () => {
+    const tools = createCatalogTools(fixture());
+    const def = errRes(await call(tools, "search_products", { query: "future" }, ctx("2026-11-04")));
+    expect(def.code).toBe("unavailable");
+    const up = okRes(await call(tools, "search_products", { query: "future", include_upcoming: true }, ctx("2026-11-04")));
+    expect(up.data.reason).toBe("only_upcoming");
+    expect(up.data.results[0].offer).toMatchObject({ offer_id: "o-future", status: "upcoming" });
+    expect(up.data.next_catalog).toBeTruthy();
+    // a current match never triggers the fallback
+    const cur = okRes(await call(tools, "search_products", { query: "page-rule", include_upcoming: true }, ctx("2026-11-04")));
+    expect(cur.data.reason).toBeUndefined();
   });
 });

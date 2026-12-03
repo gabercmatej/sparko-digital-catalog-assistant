@@ -10,7 +10,7 @@ import type { Product, Retailer } from "@/lib/types";
 import {
   DIET_BASIS,
   DIETS,
-  comparablePrice,
+  comparablePrice, derivedFor,
   defineTool,
   err,
   matchesDiet,
@@ -25,6 +25,7 @@ import {
   type Diet,
   type OfferDto,
   type ProductDto,
+  type UpcomingHint,
 } from "./common";
 import { s } from "./schema";
 
@@ -67,6 +68,8 @@ const zod = z.strictObject({
     }),
   banner: bannerFilter,
   include_expired: z.boolean().nullish().transform((v) => v ?? false),
+  // Not in the strict schema (grammar size): opt-in for callers that render status=upcoming rows without a card.
+  include_upcoming: z.boolean().nullish().transform((v) => v ?? false),
   sort: z.enum(SEARCH_SORTS).nullish().transform((v) => v ?? "relevance"),
   limit: z.int().min(1).max(20).nullish().transform((v) => v ?? 8),
   offset: z.int().min(0).max(200).nullish().transform((v) => v ?? 0),
@@ -117,7 +120,25 @@ export type SearchData = {
     include_expired: boolean;
   };
   excluded: { by_budget: number; by_diet: number; by_exclusion: number; by_banner: number; no_current_offer: number };
+  /**
+   * sort=unit_price only: rows are ordered per basis group (most rows first; kg, l and piece prices are never mixed),
+   * cheapest first within a group; skipped = rows with no unit price (listed last). Say which basis you compare.
+   */
+  unit_sort?: { groups: { per: "kg" | "l" | "kos"; count: number }[]; skipped: number };
+  /**
+   * "only_upcoming" (input include_upcoming only): no matching product has an offer valid today, the rows are offers of a coming catalog
+   * (offer.status upcoming, from offer.valid_from; next_catalog = the earliest). Say when they start.
+   */
+  reason?: "only_upcoming";
+  next_catalog?: UpcomingHint["next_catalog"];
 };
+
+/** Earliest upcoming offer of a product (status upcoming), or null. */
+async function pickUpcoming(repo: CatalogRepository, productId: string, asOf: string): Promise<OfferView | null> {
+  const views = (await repo.getOffersForProduct(productId, asOf)).filter((v) => v.status === "upcoming");
+  views.sort((a, b) => (a.window.from < b.window.from ? -1 : a.window.from > b.window.from ? 1 : a.offer.id < b.offer.id ? -1 : 1));
+  return views[0] ?? null;
+}
 
 const lexiconCache = new WeakMap<readonly Product[], string[]>();
 function lexicon(products: readonly Product[]): string[] {
@@ -145,7 +166,6 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
   const budget = input.max_price_cents ?? parsed.budgetCents;
   const budgetSource = input.max_price_cents !== null ? "input" : parsed.budgetCents !== null ? "query" : null;
   const excluded = { by_budget: 0, by_diet: 0, by_exclusion: 0, by_banner: 0, no_current_offer: 0 };
-  const kept: { hit: SearchHit; view: OfferView }[] = [];
 
   // A variant word the user asked for ("zero", "light", "bio", "brez laktoze") is not optional: a product without it is
   // a different product (Coca-Cola Original is not Coca-Cola Zero). Such hits are dropped, and when nothing is left
@@ -153,9 +173,12 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
   const variantTerms = parsed.terms.filter((t) => t.kind === "word" && t.variant).map((t) => t.text);
   const variantMissed = (hit: SearchHit) => variantTerms.some((v) => hit.unmatched.includes(v));
 
+  const collect = async (pick: (productId: string) => Promise<OfferView | null>) => {
+  const kept: { hit: SearchHit; view: OfferView }[] = [];
+  for (const k of Object.keys(excluded) as (keyof typeof excluded)[]) excluded[k] = 0;
   for (const hit of hits) {
     if (variantMissed(hit)) continue;
-    const view = await pickOffer(repo, hit.product.id, ctx.asOf, input.include_expired);
+    const view = await pick(hit.product.id);
     if (!view) {
       excluded.no_current_offer++;
       continue;
@@ -181,6 +204,21 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     }
     kept.push({ hit, view });
   }
+  return kept;
+  };
+  let kept = await collect((id) => pickOffer(repo, id, ctx.asOf, input.include_expired));
+
+  // Nothing matching is on offer today, but the next catalog has it: show those rows, marked status=upcoming (with
+  // their valid_from), never as current. Only when no current row matched at all.
+  let onlyUpcoming = false;
+  if (input.include_upcoming && kept.length === 0 && excluded.no_current_offer > 0) {
+    const current = { ...excluded };
+    const up = await collect((id) => pickUpcoming(repo, id, ctx.asOf));
+    if (up.length > 0) {
+      kept = up;
+      onlyUpcoming = true;
+    } else Object.assign(excluded, current);
+  }
 
   if (hits.length > 0 && kept.length === 0 && excluded.no_current_offer === hits.length) {
     const hint = await upcomingHint(repo, ctx.asOf);
@@ -192,6 +230,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
   let rows = dedupeByIdentity(kept.map((k) => k.view)).map((view) => ({ view, hit: byView.get(view)! }));
 
   let diversified = false;
+  const unitSort = input.sort === "unit_price" ? unitSortInfo(rows) : undefined;
   if (input.sort !== "relevance") {
     rows = sortRows(rows, input.sort);
   } else if (parsed.intent.kind !== "search") {
@@ -252,6 +291,8 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
       include_expired: input.include_expired,
     },
     excluded,
+    ...(unitSort ? { unit_sort: unitSort } : {}),
+    ...(onlyUpcoming ? { reason: "only_upcoming" as const, next_catalog: (await upcomingHint(repo, ctx.asOf)).next_catalog } : {}),
   };
   return ok(
     ctx,
@@ -267,14 +308,39 @@ type Row = { view: OfferView; hit: SearchHit };
 
 const tieBreak = (a: Row, b: Row) => b.hit.matched.length - a.hit.matched.length || a.view.product.editorialRank - b.view.product.editorialRank || (a.view.product.id < b.view.product.id ? -1 : a.view.product.id > b.view.product.id ? 1 : 0);
 
+/** Comparable unit price of a row: printed / computed per kg / l, else derived from an exact pack. */
+const rowUnit = (r: Row): { cents: number; per: "kg" | "l" | "kos" } | null => unitPrice(r.view.offer, r.view.product) ?? derivedFor(r.view);
+
+function unitSortInfo(rows: readonly Row[]): { groups: { per: "kg" | "l" | "kos"; count: number }[]; skipped: number } {
+  const counts = new Map<"kg" | "l" | "kos", number>();
+  let skipped = 0;
+  for (const r of rows) {
+    const u = rowUnit(r);
+    if (u) counts.set(u.per, (counts.get(u.per) ?? 0) + 1);
+    else skipped++;
+  }
+  const order = ["kg", "l", "kos"] as const;
+  const groups = [...counts].map(([per, count]) => ({ per, count })).sort((a, b) => b.count - a.count || order.indexOf(a.per) - order.indexOf(b.per));
+  return { groups, skipped };
+}
+
 /** Deterministic explicit orders. Products matching more query words stay first only as a tie-break. Unknown values last. */
 export function sortRows(rows: readonly Row[], sort: Exclude<SearchSort, "relevance">): Row[] {
   const MAX = Number.MAX_SAFE_INTEGER;
   const key: Record<typeof sort, (r: Row) => number> = {
     price: (r) => packPrice(r.view.offer, r.view.product)?.cents ?? MAX,
-    unit_price: (r) => unitPrice(r.view.offer, r.view.product)?.cents ?? MAX,
+    unit_price: (r) => rowUnit(r)?.cents ?? MAX,
     discount: (r) => -(r.view.offer.discountPercent ?? -1),
   };
+  if (sort === "unit_price") {
+    // Within a type only: one basis group after another (largest first), never kg against pieces.
+    const rank = new Map(unitSortInfo(rows).groups.map((g, i) => [g.per, i]));
+    const group = (r: Row) => {
+      const u = rowUnit(r);
+      return u ? rank.get(u.per)! : rank.size;
+    };
+    return [...rows].sort((a, b) => group(a) - group(b) || key.unit_price(a) - key.unit_price(b) || tieBreak(a, b));
+  }
   return [...rows].sort((a, b) => key[sort](a) - key[sort](b) || tieBreak(a, b));
 }
 
@@ -324,7 +390,7 @@ export function diversify<T extends { view: OfferView }>(rows: readonly T[]): T[
 export const searchProductsSpec = {
   name: "search_products" as const,
   description:
-    "Search catalog products by free text (Slovenian). Returns ranked products with their current offer, per-term match report (matched/unmatched), dropped_terms and applied_filters. Understands '3,5 %' as an attribute, 'do 5 €' as a budget and 'cenejše od X' as a cheaper-than intent. Weak or unrelated matches are dropped: when nothing is relevant, results is empty and dropped_terms says which words found nothing — say so instead of suggesting unrelated items. limit 1-20, offset 0-200, max_price_cents 0-1000000 (0 = no budget), exclude_terms up to 10 words. Expired offers only with include_expired; in archive mode (no catalog valid today) results come from the latest expired catalogs with status=expired. Each result has match.variant_match (exact|partial|none) and match.missing_attributes: a result missing an asked attribute (zero, bio, 3,5 %, 1 l) is NOT that variant. 'najcenejši …' in the query orders by comparable price (per kg / l), cheapest first. diet is one filter or 'none'; exclude_terms is a comma-separated string. Broad queries (sadje, nekaj sladkega) are diversified: one product per kind first.",
+    "Search catalog products by free text (Slovenian). Returns ranked products with their current offer, per-term match report (matched/unmatched), dropped_terms and applied_filters. Understands '3,5 %' as an attribute, 'do 5 €' as a budget and 'cenejše od X' as a cheaper-than intent. Weak or unrelated matches are dropped: when nothing is relevant, results is empty and dropped_terms says which words found nothing — say so instead of suggesting unrelated items. limit 1-20, offset 0-200, max_price_cents 0-1000000 (0 = no budget), exclude_terms up to 10 words. Expired offers only with include_expired; in archive mode (no catalog valid today) results come from the latest expired catalogs with status=expired. Each result has match.variant_match (exact|partial|none) and match.missing_attributes: a result missing an asked attribute (zero, bio, 3,5 %, 1 l) is NOT that variant. 'najcenejši …' in the query orders by comparable price (per kg / l), cheapest first. diet is one filter or 'none'; exclude_terms is a comma-separated string. Broad queries (sadje, nekaj sladkega) are diversified: one product per kind first. sort=unit_price compares within one basis (kg, l or piece; see unit_sort); offer.derived_unit_price (basis derived) is computed from an exact pack, not printed.",
   inputSchema,
   zod,
   run,

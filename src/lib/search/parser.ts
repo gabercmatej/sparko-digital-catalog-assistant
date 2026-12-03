@@ -120,6 +120,8 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
     const [f, dim] = factor[unit];
     terms.push({ kind: "size", text: `${m[1]} ${unit}`, base: Math.round(n * f), dim });
   });
+  // "6x0,5" with no unit: the pack count is certain, the per-piece size is not (l? kg?): keep the count only.
+  cut(/(\d+)\s*[x×]\s*\d+(?:[.,]\d+)?(?=\s|$)/g, (m) => terms.push({ kind: "pack", text: m[0].trim(), count: Number(m[1]) }));
   cut(/(\d+)\s*(?:x|×|kos\w*|pak\w*)(?=\s|$)/g, (m) => terms.push({ kind: "pack", text: m[0].trim(), count: Number(m[1]) }));
 
   // 5. bare "do 5": budget only with the context flag.

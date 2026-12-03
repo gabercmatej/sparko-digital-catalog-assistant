@@ -235,6 +235,7 @@ export const INTENT_CATEGORIES: Record<string, string[]> = {
   otrosk: ["otroci", "otroska-hrana"],
   pijac: ["pijace"],
   cistil: ["cistila"],
+  ciscen: ["cistila"],
 };
 
 /**

@@ -5,7 +5,8 @@
 import type { z } from "zod";
 import type { LedgerFact, ToolContext, ToolDefinition, ToolErr, ToolErrorCode, ToolName, ToolOk, ToolResult } from "@/lib/assistant/v2/contracts";
 import { getCatalogRepository, isIsoDate, recentFirst, resolveCatalogMode, type CatalogModeInfo, type CatalogRepository, type OfferView, type PublicationMeta } from "@/lib/catalog/repository";
-import { packPrice, unitPrice, type UnitPrice } from "@/lib/pricing";
+import { getKnowledge, valueOf } from "@/lib/catalog/knowledge";
+import { derivedUnitPrice, packPrice, unitPrice, type DerivedUnitPrice, type UnitPrice } from "@/lib/pricing";
 import { fold } from "@/lib/search/normalize";
 import type { PriceUnit, Product } from "@/lib/types";
 import type { JsonSchema } from "./schema";
@@ -89,6 +90,11 @@ export type OfferDto = {
   regular_price_cents: number | null;
   discount_percent: number | null;
   unit_price: UnitPrice | null;
+  /**
+   * Only when unit_price is null and the pack is exactly known: price per piece (count = pieces in the pack) or per
+   * kg / l from the pack content. basis "derived" = not printed in the leaflet; say "about … per piece".
+   */
+  derived_unit_price?: DerivedUnitPrice | null;
   conditions: { spar_plus_required: boolean; coupon_required: boolean; note: string | null };
   valid_from: string;
   valid_to: string;
@@ -128,12 +134,19 @@ export async function offerDto(repo: CatalogRepository, v: OfferView): Promise<O
     regular_price_cents: o.regularPriceCents,
     discount_percent: o.discountPercent,
     unit_price: unitPrice(o, v.product),
+    derived_unit_price: derivedFor(v),
     conditions: { spar_plus_required: o.conditions.spPlusRequired, coupon_required: o.conditions.couponRequired, note: o.conditions.note },
     valid_from: v.window.from,
     valid_to: v.window.to,
     restriction: o.availability.restricted ? (o.availability.note ?? v.catalog.availability ?? "restricted") : null,
     source: { publication_id: v.catalog.id, page: first?.pdfPageNumber ?? null, printed_page_label: first?.printedPageLabel ?? null },
   };
+}
+
+/** Derived unit price of an offer view from the knowledge pack (exact packs only). */
+export function derivedFor(v: OfferView): DerivedUnitPrice | null {
+  const k = getKnowledge(v.product.id);
+  return derivedUnitPrice(v.offer, v.product, k ? valueOf(k.pack) : null);
 }
 
 const PER: Record<PriceUnit, "pack" | "kg" | "100g" | "kos"> = { pack: "pack", kg: "kg", "100g": "100g", kos: "kos" };
@@ -144,6 +157,7 @@ export function offerFacts(v: OfferView, dto: OfferDto): LedgerFact[] {
   const facts: LedgerFact[] = [{ kind: "price", productId, offerId, cents: dto.price_cents, label: "price", per: PER[dto.price_unit] }];
   if (dto.regular_price_cents !== null) facts.push({ kind: "price", productId, offerId, cents: dto.regular_price_cents, label: "regular", per: PER[dto.price_unit] });
   if (dto.unit_price) facts.push({ kind: "price", productId, offerId, cents: dto.unit_price.cents, label: "unit", per: dto.unit_price.per });
+  else if (dto.derived_unit_price) facts.push({ kind: "price", productId, offerId, cents: dto.derived_unit_price.cents, label: "unit", per: dto.derived_unit_price.per });
   if (dto.discount_percent !== null) facts.push({ kind: "percent", productId, offerId, value: dto.discount_percent });
   facts.push({ kind: "date", ref: offerId, iso: dto.valid_from, label: "valid_from" }, { kind: "date", ref: offerId, iso: dto.valid_to, label: "valid_to" });
   if (dto.source.page !== null) facts.push({ kind: "page", productId, catalogId: dto.catalog_id, pdfPageNumber: dto.source.page, printedPageLabel: dto.source.printed_page_label });

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { LedgerFact, ToolContext } from "@/lib/assistant/v2/contracts";
 import { archiveOffers, dedupeByIdentity, latestExpiredWindow, resolveCatalogMode, type CatalogRepository, type OfferView } from "@/lib/catalog/repository";
+import { getKnowledge, valueOf } from "@/lib/catalog/knowledge";
 import { CATEGORY_WORDS, fold, stem, wordTokens } from "@/lib/search/normalize";
 import { comparablePrice, defineTool, err, noActiveOffersError, offerDto, offerFacts, ok, productDto, upcomingHint, type OfferDto, type ProductDto, type UpcomingHint } from "./common";
 import { s } from "./schema";
@@ -40,7 +41,13 @@ export type ActiveOffersData = {
   total: number;
   offset: number;
   /** 1-based rank of each result in the sorted list = offset + index + 1. */
-  results: (ProductDto & { rank: number; offer: OfferDto; savings_cents: number | null })[];
+  /** archived: true on every row of an archive answer (offers of an expired catalog, offer.status expired). */
+  results: (ProductDto & { rank: number; offer: OfferDto; savings_cents: number | null; archived?: true })[];
+  /**
+   * True when an unfiltered discount / savings list was spread across categories (at most 2 per category in every
+   * 10 ranks), so the first page is not one department. Order within a category is unchanged.
+   */
+  spread?: boolean;
   /**
    * no_current_catalog = nothing is valid today (archive mode): results are the latest archived offers (status
    * expired), or empty when scope "current" was asked explicitly; no_archive = scope latest_archive but no catalog
@@ -70,6 +77,42 @@ export function sortOffers(views: readonly OfferView[], sort: (typeof SORTS)[num
     relevance: (a, b) => (a.catalog.homeOrder ?? 999) - (b.catalog.homeOrder ?? 999) || tie(a, b),
   };
   return [...views].sort(cmp[sort]);
+}
+
+/** Category key for spreading: knowledge category, else the product's primary category, else its department. */
+function spreadKey(v: OfferView): string {
+  const k = getKnowledge(v.product.id);
+  return (k && valueOf(k.category)) ?? v.product.categories[0] ?? (k && valueOf(k.department)) ?? "other";
+}
+
+/**
+ * Spread an unfiltered ranked list across categories: in every block of `block` ranks at most `cap` offers of one
+ * category; the rest keep their order and move to the next block with room. Deterministic, order-preserving within a
+ * category, and nothing is dropped (the same offers, only re-ranked).
+ */
+export function spreadByCategory(sorted: readonly OfferView[], block = 10, cap = 2): OfferView[] {
+  const out: OfferView[] = [];
+  let pending = [...sorted];
+  while (pending.length > 0) {
+    const used = new Map<string, number>();
+    const deferred: OfferView[] = [];
+    let taken = 0;
+    for (const v of pending) {
+      const key = spreadKey(v);
+      if (taken < block && (used.get(key) ?? 0) < cap) {
+        used.set(key, (used.get(key) ?? 0) + 1);
+        out.push(v);
+        taken++;
+      } else deferred.push(v);
+    }
+    // A block that could not be filled with distinct categories is topped up in plain order.
+    if (taken < block) {
+      const fill = deferred.splice(0, block - taken);
+      out.push(...fill);
+    }
+    pending = deferred;
+  }
+  return out;
 }
 
 /** Category slug from a slug or a (Slovenian, inflected) category word; null when unknown. */
@@ -133,7 +176,10 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     views = await repo.activeOffers(ctx.asOf, filters);
   }
 
-  const sorted = sortOffers(dedupeByIdentity(views), input.sort);
+  const ranked = sortOffers(dedupeByIdentity(views), input.sort);
+  const spread = category === null && (input.sort === "discount" || input.sort === "savings");
+  const sorted = spread ? spreadByCategory(ranked) : ranked;
+  const archived = scope === "latest_archive";
   const page = sorted.slice(input.offset, input.offset + input.limit);
   const results: ActiveOffersData["results"] = [];
   const facts: LedgerFact[] = [{ kind: "count", ref: "active_offers_total", value: sorted.length }];
@@ -143,11 +189,11 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     const saving = savingsCents(v);
     facts.push(...offerFacts(v, dto), { kind: "count", ref: `rank:${v.offer.id}`, value: input.offset + i + 1 });
     if (saving !== null) facts.push({ kind: "total", ref: `savings:${v.offer.id}`, cents: saving, label: "savings" });
-    results.push({ ...productDto(v.product), rank: input.offset + i + 1, offer: dto, savings_cents: saving });
+    results.push({ ...productDto(v.product), rank: input.offset + i + 1, offer: dto, savings_cents: saving, ...(archived ? { archived: true as const } : {}) });
   }
   const reason: ActiveOffersData["reason"] = mode.archive ? "no_current_catalog" : null;
   if (mode.archive && next) facts.push({ kind: "date", ref: next.catalog_id, iso: next.valid_from, label: "valid_from" }, { kind: "date", ref: next.catalog_id, iso: next.valid_to, label: "valid_to" });
-  const data: ActiveOffersData = { ...base, total: sorted.length, results, reason, latest_archive: latest };
+  const data: ActiveOffersData = { ...base, total: sorted.length, results, reason, latest_archive: latest, ...(spread ? { spread } : {}) };
   return ok(
     ctx,
     page.map((v) => v.catalog.id),
@@ -161,7 +207,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
 export const activeOffersSpec = {
   name: "get_active_offers" as const,
   description:
-    "List offers valid on the current date, optionally by category and store format, deduplicated by product identity, ranked (rank 1 = first). sort: discount ('najbolj znižano') | savings | price | relevance. limit 1-30, offset 0-500. When no catalog is valid today (reason no_current_catalog) the list holds the offers of the most recent, already expired catalogs (status expired, window in latest_archive; say they are from the last catalog and no longer valid — never present them as current) plus next_catalog when known. Unknown category → invalid_input with the category list; before the first catalog → unavailable with the next catalog.",
+    "List offers valid on the current date, optionally by category and store format, deduplicated by product identity, ranked (rank 1 = first). Without a category, discount / savings lists are spread across categories (spread: true, at most 2 per category in each 10 ranks). sort: discount ('najbolj znižano') | savings | price | relevance. limit 1-30, offset 0-500. When no catalog is valid today (reason no_current_catalog) the list holds the offers of the most recent, already expired catalogs (status expired, archived: true, window in latest_archive; say they are from the last catalog and no longer valid — never present them as current) plus next_catalog when known. Unknown category → invalid_input with the category list; before the first catalog → unavailable with the next catalog.",
   inputSchema,
   zod,
   run,

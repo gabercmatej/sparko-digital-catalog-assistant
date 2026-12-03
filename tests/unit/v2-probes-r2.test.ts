@@ -242,7 +242,7 @@ async function runDiscount(): Promise<Outcome[]> {
     .activeOffers("2026-10-21")
     .find((v) => v.catalog.id.startsWith("interspar") && !active.has(v.product.id) && /^[a-z]/.test(v.product.name.toLowerCase()) && v.product.name.split(" ").length >= 2);
   if (nextOnly) {
-    const { res: sr, results } = await searchTop(nextOnly.product.name, asOf);
+    const { res: sr, results } = await searchTop(nextOnly.product.name, asOf, { include_upcoming: true });
     const up = results.filter((r) => r.offer?.status === "upcoming");
     out.push({ cls: "discount", id: "search-upcoming", pass: sr.ok && up.length > 0 && up[0].product_id === nextOnly.product.id, detail: `q="${nextOnly.product.name}" ok=${sr.ok} upcoming=${up.length} reason=${sr.ok ? (sr.data as Any).reason : (sr as Any).code}` });
   } else out.push({ cls: "discount", id: "search-upcoming", pass: false, detail: "no next-only product found" });

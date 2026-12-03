@@ -53,6 +53,22 @@ export function unitPrice(offer: Pick<Offer, "priceCents" | "priceUnit" | "unitP
   return { cents: Math.round((offer.priceCents * 1000) / c.amount), per: c.dim === "mass" ? "kg" : "l", basis: "computed" };
 }
 
+/**
+ * Price per kg / l / piece derived from an exactly known pack (count of pieces or content), for offers without a
+ * printed or computed unit price. basis "derived": the leaflet does not print it. Null when the pack is a range,
+ * approximate or unknown (never derive from a guess).
+ */
+export type DerivedUnitPrice = { cents: number; per: "kg" | "l" | "kos"; basis: "derived"; count: number };
+export type ExactPack = { unit: "g" | "ml" | "kos"; total: number; approx: boolean; range: unknown };
+
+export function derivedUnitPrice(offer: Pick<Offer, "priceCents" | "priceUnit" | "unitPrice">, product: Pick<Product, "quantity">, pack: ExactPack | null): DerivedUnitPrice | null {
+  if (unitPrice(offer, product)) return null;
+  if (offer.priceUnit === "kos") return { cents: offer.priceCents, per: "kos", basis: "derived", count: 1 };
+  if (offer.priceUnit !== "pack" || !pack || pack.approx || pack.range || !(pack.total > 0)) return null;
+  if (pack.unit === "kos") return { cents: Math.round(offer.priceCents / pack.total), per: "kos", basis: "derived", count: pack.total };
+  return { cents: Math.round((offer.priceCents * 1000) / pack.total), per: pack.unit === "g" ? "kg" : "l", basis: "derived", count: 1 };
+}
+
 // ---------------------------------------------------------------- lines and baskets
 
 export type PricedLine = {

@@ -60,6 +60,15 @@ describe("V2 search: parser", () => {
     expect(q.terms).toContainEqual(expect.objectContaining({ kind: "size", base: 1000, dim: "volume" }));
   });
 
+  it("multipack tokens ('6x', '6x0,5', '6x0,5 l') are pack attributes, never dropped words", () => {
+    for (const text of ["tuborg 6x", "tuborg 6x0,5", "tuborg 6 x 0,5 l"]) {
+      const q = parseQuery(text);
+      expect(q.terms, text).toContainEqual(expect.objectContaining({ kind: "pack", count: 6 }));
+      expect(q.terms.filter((t) => t.kind === "word").map((t) => t.text), text).toEqual(["tuborg"]);
+      expect(q.uninterpreted, text).toEqual([]);
+    }
+  });
+
   it("detects brand from lexicon", () => {
     const q = parseQuery("Coca Cola Zero", { brands: brandLexicon(COLA) });
     expect(q.brand).toBe("coca cola");
@@ -164,6 +173,13 @@ describe("V2 search: real catalog", () => {
     expect(fold(hits[0].product.name)).toContain("mlek");
     expect(hits[0].fuzzy).toEqual(["mlkeo"]);
     expect(search("skuat").some((h) => h.product.id.includes("skuta"))).toBe(true);
+  });
+
+  it("a purpose word matches by category: 'krpe za čiščenje' leads with a cloth, not an alias-only mop set", () => {
+    // Eval long-dom-170: the old ranker needed every word in the text, so only the mop set (named "za čiščenje") came back.
+    const hits = search("krpe za čiščenje");
+    expect(fold(hits[0].product.name)).toContain("krpa");
+    expect(hits.some((h) => h.product.id === "vileda-krpa-actifibre-4426")).toBe(true);
   });
 
   it("multi-word queries prefer products matching all words", () => {
