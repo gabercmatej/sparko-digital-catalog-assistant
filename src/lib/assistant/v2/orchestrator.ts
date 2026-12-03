@@ -13,7 +13,7 @@ import type { V2Budget, V2Effort } from "./config";
 import type { EngineEvent, ToolContext, ToolDefinition, ToolName, ToolResult } from "./contracts";
 import type { FallbackReason } from "./fallback";
 import type { TurnLedger } from "./ledger";
-import { buildRepairInstruction } from "./prompt";
+import { buildRepairInstruction, neutralize } from "./prompt";
 import { StreamGate, type GateResult } from "./stream";
 import { countUnions, STRICT_UNION_BUDGET, strictSchemaProblems } from "./tools/schema";
 
@@ -165,7 +165,8 @@ export function toolResultContent(r: ToolResult<unknown>, ledger?: TurnLedger): 
   const archive = r.catalogMode === "archive" ? (r.archive ?? ledger?.archive ?? null) : ledger?.catalogMode === "archive" ? ledger.archive : null;
   const mode = archive ? { catalog_mode: "archive", archive: { valid_from: archive.validFrom, valid_to: archive.validTo } } : {};
   const body = r.ok ? { ok: true, as_of: r.asOf, ...mode, data: r.data } : { ok: false, as_of: r.asOf, ...mode, code: r.code, message: r.message, hint: r.hint ?? null };
-  return JSON.stringify(body);
+  // Catalog text is untrusted: it must not carry answer directives (⟦save:…⟧) or open/close the context block.
+  return neutralize(JSON.stringify(body));
 }
 
 /** Short progress line for the client while tools run (no numbers, no claims). */
