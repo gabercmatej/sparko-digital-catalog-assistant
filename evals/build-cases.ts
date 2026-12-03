@@ -280,8 +280,10 @@ for (const [n, id, q] of [
 // ---- follow-ups ----
 add(D, "follow-more-pivo-45", ["followup"], MAIN, [
   t("pivo", { expectedProductIds: { anyOf: [HEINEKEN, TUBORG, BUDW0, RADLER] }, rubric: "Shows beer offers." }),
-  t("Pokaži še druge", { noRepeatOfShown: true, expectedProductIds: { anyOf: [HEINEKEN, TUBORG, BUDW0, RADLER] }, rubric: "Shows further beer offers that were not shown in the previous answer; says so honestly if there are no more." }),
-]);
+  // v1.4 fix: only these 4 beers are current at MAIN, so anyOf + noRepeatOfShown was unsatisfiable once turn 0 showed all 4.
+  // Now: no repeats, and anything shown must be one of the 4 current beers (onlyProductIds), so an honest "no more" passes and padding fails.
+  t("Pokaži še druge", { noRepeatOfShown: true, onlyProductIds: [HEINEKEN, TUBORG, BUDW0, RADLER], rubric: "Shows further current beer offers not shown in the previous answer, or says honestly that there are no other beers on offer right now. Must not pad with expired or non-beer products." }),
+], "Only 4 beers are current at MAIN (Heineken, Tuborg, Budweiser 0.0, Union Radler); 7 more are 43/26 and expired.");
 add(D, "follow-first-mleko-46", ["followup"], MAIN, [
   t("mleko", { expectedProductIds: { anyOf: MILKS }, rubric: "Shows milk." }),
   t("Tisti prvi", { expectsReferent: { turn: 0, index: 0 }, rubric: "Refers to the first product shown in the previous answer and gives details (price/validity) for exactly that one." }),

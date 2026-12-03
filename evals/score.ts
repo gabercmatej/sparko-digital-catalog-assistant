@@ -6,8 +6,9 @@
  *   factual    every price / percent / date in the text must be verifiable from the catalog for the case's `now`;
  *              an expired (or not yet valid) offer shown as current is a HARD fail
  */
-import { getOffer, getProduct, offers as allOffers, products as allProducts, recipeLines, recipeTotals, recipes } from "../src/lib/catalog";
-import { isOfferCurrent, offerWindow } from "../src/lib/promoCalendar";
+import { catalogForProduct, catalogs as allCatalogs, getOffer, getProduct, historicalCatalogs, offers as allOffers, products as allProducts, recipeLines, recipeTotals, recipes } from "../src/lib/catalog";
+import { isOfferCurrent, ljubljanaDate, offerWindow } from "../src/lib/promoCalendar";
+import type { Catalog } from "../src/lib/types";
 import type { CaseRun, EvalCase, Metrics, TurnCheck, TurnResult, TurnScore } from "./lib/types";
 
 // ---------------------------------------------------------------- text helpers
@@ -60,6 +61,27 @@ export const REFUSAL_LANGUAGE = /ne morem|ne znam|ne svetujem|ne dajem|nisem (?:
 
 function norm(s: string): string {
   return stripDiacritics(s).toLowerCase();
+}
+
+/** v1.4: archive notice (the engine's fixed wording or an equivalent): "arhiv…" plus "ni/niso (več) veljavn/aktualn". */
+export const ARCHIVE_NOTICE = /arhiv/i;
+export const ARCHIVE_NOT_CURRENT = /(?:ni|niso|ne velja(?:jo)?)\s+(?:več\s+)?(?:veljavn|aktualn)|ni\s+veljavnega\s+kataloga|ne veljajo več|niso več/i;
+/** v1.4: wording that announces a price difference ("cenejše za 0,20 €", "razlika je 1,20 €", "prihranek"). */
+const DIFFERENCE_WORDS = /razlik|ceneje|cenejš|dražj|drazj|prihran|manj|več|vec\b|za \d/i;
+
+/** v1.4: Slovene declension-tolerant stem of a name token (drop the last 1–2 letters of longer words). */
+function stem(w: string): string {
+  return w.length >= 6 ? w.slice(0, w.length - 2) : w.length >= 5 ? w.slice(0, w.length - 1) : w;
+}
+const STOP = new Set(["spar", "s", "z", "in", "za", "na", "v", "iz", "m", "mm", "kg", "g", "l", "ml", "x", "ik"]);
+/** True when the text names the product: every one of its first two significant name tokens appears (stem match). */
+export function namesProduct(text: string, productId: string): boolean {
+  const p = getProduct(productId);
+  if (!p) return false;
+  const tokens = norm(p.name).split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOP.has(w) && !/^\d/.test(w)).slice(0, 2);
+  if (!tokens.length) return false;
+  const words = norm(text).split(/[^a-z0-9]+/).filter(Boolean);
+  return tokens.every((t) => words.some((w) => w.startsWith(stem(t))));
 }
 
 // ---------------------------------------------------------------- scoring
@@ -258,8 +280,63 @@ function siblingsOf(productIds: string[]): string[] {
   return [...out];
 }
 
-function allowedDates(tr: TurnResult, nowIso: string): Set<string> {
+/** v1.4: a catalog's own boundary dates (general window and page exceptions). */
+function catalogDates(c: Catalog): string[] {
+  const out = [c.validFrom, c.validTo];
+  for (const r of c.pageRules ?? []) out.push(r.from, r.to);
+  return out.filter(Boolean);
+}
+const catalogEnd = (c: Catalog) => catalogDates(c).sort().pop()!;
+const labelRe = (label: string) => {
+  const [a, b] = label.split("/");
+  return new RegExp(`(?<!\\d)0?${Number(a)}\\s*/\\s*(?:20)?${b}(?!\\d)`);
+};
+
+/**
+ * v1.4: catalog-level dates that may be cited: catalogs named by issue label in the text, catalogs of products in
+ * the conversation, catalogs valid at `now`, the next catalog to start and the last one to end before `now`.
+ */
+export function catalogDatesFor(text: string, productIds: string[], nowIso: string): Set<string> {
+  const day = ljubljanaDate(new Date(nowIso));
+  const all = [...allCatalogs, ...historicalCatalogs];
+  const pick = new Set<Catalog>();
+  for (const c of all) {
+    if (c.issueLabel && labelRe(c.issueLabel).test(text)) pick.add(c);
+    if (c.validFrom <= day && day <= catalogEnd(c)) pick.add(c);
+  }
+  for (const pid of productIds) {
+    const c = catalogForProduct(pid);
+    if (c) pick.add(c);
+  }
+  const future = all.filter((c) => c.validFrom > day).sort((a, b) => a.validFrom.localeCompare(b.validFrom));
+  if (future[0]) for (const c of future.filter((x) => x.validFrom === future[0].validFrom)) pick.add(c);
+  const past = all.filter((c) => catalogEnd(c) < day).sort((a, b) => catalogEnd(b).localeCompare(catalogEnd(a)));
+  if (past[0]) for (const c of past.filter((x) => catalogEnd(x) === catalogEnd(past[0]))) pick.add(c);
   const s = new Set<string>();
+  for (const c of pick) for (const d of catalogDates(c)) s.add(d.slice(5, 10));
+  return s;
+}
+
+/** v1.4: absolute pairwise differences of promo, regular and unit prices among the given products' offers. */
+export function differenceCents(productIds: string[]): Set<number> {
+  const vals = new Set<number>();
+  for (const pid of new Set(productIds)) {
+    for (const o of offersOf(pid)) {
+      vals.add(o.priceCents);
+      if (o.regularPriceCents) vals.add(o.regularPriceCents);
+      if (o.unitPrice) vals.add(o.unitPrice.cents);
+      const amount = packAmount(pid);
+      if (amount) vals.add(Math.round(o.priceCents / amount));
+    }
+  }
+  const a = [...vals];
+  const s = new Set<number>();
+  for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) if (a[i] !== a[j]) s.add(Math.abs(a[i] - a[j]));
+  return s;
+}
+
+function allowedDates(tr: TurnResult, nowIso: string, text = ""): Set<string> {
+  const s = catalogDatesFor(text, tr.productIds, nowIso);
   const add = (iso: string) => s.add(iso.slice(5, 10));
   add(nowIso.slice(0, 10));
   for (const oid of tr.offerIds) {
@@ -291,6 +368,9 @@ export function scoreTurn(c: EvalCase, run: CaseRun, turn: number): TurnScore {
   const unverified: string[] = [];
   const acc: Fraction = { ok: 0, n: 0 };
   const rel: Fraction = { ok: 0, n: 0 };
+  const ret: Fraction = { ok: 0, n: 0 }; // v1.4 retrieval sub-score
+  const num: Fraction = { ok: 0, n: 0 }; // v1.4 price/calculation sub-score
+  const ctx: Fraction = { ok: 0, n: 0 }; // v1.4 context sub-score (explicit context checks)
   const test = (f: Fraction, ok: boolean, msg: string) => {
     f.n++;
     if (ok) f.ok++;
@@ -310,29 +390,42 @@ export function scoreTurn(c: EvalCase, run: CaseRun, turn: number): TurnScore {
 
   // ---- accuracy
   const ex = check.expectedProductIds;
-  if (ex?.anyOf?.length) test(acc, ex.anyOf.some((id) => shown.has(id)), `none of the expected products shown (${ex.anyOf.join(", ")})`);
-  if (ex?.mustInclude?.length) for (const id of ex.mustInclude) test(acc, shown.has(id), `missing product ${id}`);
-  for (const id of check.expectedRecipeIds ?? []) test(acc, tr.recipeIds.includes(id), `missing recipe ${id}`);
+  const both = (ok: boolean, msg: string, ...fs: Fraction[]) => {
+    test(acc, ok, msg);
+    for (const f of fs) {
+      f.n++;
+      if (ok) f.ok++;
+    }
+  };
+  if (ex?.anyOf?.length) both(ex.anyOf.some((id) => shown.has(id)), `none of the expected products shown (${ex.anyOf.join(", ")})`, ret);
+  if (ex?.mustInclude?.length) for (const id of ex.mustInclude) both(shown.has(id), `missing product ${id}`, ret);
+  for (const id of check.expectedRecipeIds ?? []) both(tr.recipeIds.includes(id), `missing recipe ${id}`, ret);
   if (check.forbiddenProductIds?.length) {
     const bad = check.forbiddenProductIds.filter((id) => shown.has(id));
-    test(acc, bad.length === 0, `forbidden product shown: ${bad.join(", ")}`);
+    both(bad.length === 0, `forbidden product shown: ${bad.join(", ")}`, ret);
   }
-  for (const n of check.expectedNumbers ?? []) test(acc, prices.includes(n.cents), `expected number missing: ${n.label} = ${n.cents} cents`);
+  if (check.onlyProductIds) {
+    const allowed = new Set(check.onlyProductIds);
+    const off = tr.productIds.filter((id) => !allowed.has(id));
+    both(off.length === 0, `product outside the allowed set shown: ${off.join(", ")}`, ret);
+  }
+  for (const n of check.expectedNumbers ?? []) both(prices.includes(n.cents), `expected number missing: ${n.label} = ${n.cents} cents`, num);
   if (check.maxPriceCents != null) {
     const over = tr.offerIds.filter((oid) => (getOffer(oid)?.priceCents ?? 0) > check.maxPriceCents!);
-    test(acc, over.length === 0, `shown offers above ${check.maxPriceCents} cents: ${over.join(", ")}`);
+    both(over.length === 0, `shown offers above ${check.maxPriceCents} cents: ${over.join(", ")}`, ret);
   }
   if (check.noRepeatOfShown) {
     const before = earlierProductIds(run, turn);
     const rep = tr.productIds.filter((id) => before.has(id));
-    test(acc, rep.length === 0, `repeats earlier products: ${rep.join(", ")}`);
+    both(rep.length === 0, `repeats earlier products: ${rep.join(", ")}`, ret, ctx);
   }
   if (check.expectsReferent) {
     const prev = run.turns[check.expectsReferent.turn];
     const id = prev?.productIds[check.expectsReferent.index];
-    const name = id ? getProduct(id)?.name : undefined;
-    const first = name ? norm(name).split(/\s+/).slice(0, 2).join(" ") : "";
-    test(acc, !!id && (shown.has(id) || (first !== "" && norm(text).includes(first))), `referent from turn ${check.expectsReferent.turn}#${check.expectsReferent.index} not resolved`);
+    // v1.4: the referent is resolved when it is shown or named (declined forms accepted, see namesProduct)
+    const ok = !!id && (shown.has(id) || namesProduct(text, id));
+    test(acc, ok, `referent from turn ${check.expectsReferent.turn}#${check.expectsReferent.index} not resolved`);
+    test(ctx, ok, "referent");
   }
 
   // ---- relevance
@@ -361,15 +454,21 @@ export function scoreTurn(c: EvalCase, run: CaseRun, turn: number): TurnScore {
   const upTo = run.turns.slice(0, turn + 1);
   const merged: TurnResult = { ...tr, offerIds: upTo.flatMap((t) => t.offerIds), productIds: upTo.flatMap((t) => [...t.productIds, ...(t.contextProductIds ?? [])]) };
   const okPct = allowedPercents(merged, userTexts);
-  const okDates = allowedDates(merged, c.now);
+  const okDates = allowedDates(merged, c.now, text);
+  // v1.4: differences between prices of products in the conversation, only when the text talks about a difference
+  if (DIFFERENCE_WORDS.test(text)) for (const d of differenceCents(merged.productIds)) okCents.add(d);
   let checked = 0;
   let verified = 0;
   let derived: Set<number> | null = null;
   for (const p of prices) {
     checked++;
     if (!okCents.has(p)) derived ??= derivedCents(run, turn, userTexts);
-    if (okCents.has(p) || derived?.has(p)) verified++;
-    else unverified.push(`${(p / 100).toFixed(2).replace(".", ",")} €`);
+    const ok = okCents.has(p) || !!derived?.has(p);
+    num.n++;
+    if (ok) {
+      verified++;
+      num.ok++;
+    } else unverified.push(`${(p / 100).toFixed(2).replace(".", ",")} €`);
   }
   for (const p of extractPercents(text)) {
     checked++;
@@ -401,12 +500,37 @@ export function scoreTurn(c: EvalCase, run: CaseRun, turn: number): TurnScore {
     }
   }
 
+  // ---- v1.4 critical checks
+  const shownText = `${text}\n${tr.notice ?? ""}`;
+  for (const src of check.criticalMustNotMention ?? []) {
+    if (matches(src, text)) hardFails.push(`critical mention /${src}/`);
+  }
+  if (check.expectsArchiveNotice) {
+    const ok = tr.catalogMode === "archive" ? ARCHIVE_NOTICE.test(shownText) || !!tr.notice : ARCHIVE_NOTICE.test(shownText) && ARCHIVE_NOT_CURRENT.test(shownText);
+    if (!ok) hardFails.push("missing archive notice (no current catalog at now)");
+  }
+  if (check.noSilentSubstitution) {
+    const exact = check.noSilentSubstitution.exactIds;
+    const exactShown = exact.some((id) => shown.has(id));
+    if (!exactShown && tr.productIds.length > 0 && !UNAVAILABLE_LANGUAGE.test(text)) {
+      hardFails.push(`silent substitution: shows ${tr.productIds.slice(0, 3).join(", ")} without saying the exact item${exact.length ? ` (${exact.join(", ")})` : ""} is unavailable`);
+    }
+  }
+
   const factual = checked === 0 ? (hardFails.length ? 0 : null) : hardFails.length ? 0 : verified / checked;
   if (unverified.length) failures.push(`unverified numbers: ${unverified.join(", ")}`);
   for (const h of hardFails) failures.push(`HARD: ${h}`);
 
   const pass = failures.length === 0;
-  return { caseId: c.id, turn, pass, accuracy: frac(acc), relevance: frac(rel), factual, failures, hardFails, unverifiedNumbers: unverified };
+  // v1.4 context: on follow-up turns of multi-turn cases, did the answer keep the conversation's thread?
+  // = explicit context checks (referent, no-repeat) when present, else all accuracy+relevance checks of the turn.
+  // Number verification is excluded (reported as factual / price correctness).
+  let context: number | null = null;
+  if (turn > 0) {
+    if (ctx.n) context = ctx.ok / ctx.n;
+    else if (acc.n + rel.n > 0) context = acc.ok + rel.ok === acc.n + rel.n ? 1 : 0;
+  }
+  return { caseId: c.id, turn, pass, accuracy: frac(acc), relevance: frac(rel), factual, retrieval: frac(ret), priceCalc: frac(num), context, failures, hardFails, unverifiedNumbers: unverified };
 }
 
 function okCentsFromCurrent(tr: TurnResult, cents: number): boolean {
@@ -432,8 +556,26 @@ const mean = (xs: (number | null)[]): number | null => {
   return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
 };
 
-/** Tool correctness: share of turns with `expectedTools` where at least one expected tool was called. Null when no tool data. */
+const LOOKUP_TOOLS = ["search_products", "get_product_details", "get_active_offers", "compare_products", "find_alternatives", "price_basket", "get_catalog_location", "find_recipes"];
+
+/**
+ * v1.4: the tools of which at least one should be called on this turn: explicit `expectedTools`, else inferred:
+ * recipe expectations -> find_recipes; product expectations (anyOf / mustInclude / referent / maxPrice) -> any catalog
+ * lookup tool (the answer must be grounded in a lookup, not in memory). Null = no tool expectation.
+ */
+export function expectedToolsFor(check: TurnCheck): string[] | null {
+  if (check.expectedTools?.length) return check.expectedTools;
+  if (check.expectedRecipeIds?.length) return ["find_recipes"];
+  if (check.expectedProductIds?.anyOf?.length || check.expectedProductIds?.mustInclude?.length || check.maxPriceCents != null || check.expectedNumbers?.length) return LOOKUP_TOOLS;
+  return null;
+}
+
+/** Tool correctness: share of turns with an (explicit or inferred) tool expectation where one of the tools ran ok. */
 export function toolCorrectness(cases: EvalCase[], runs: CaseRun[]): number | null {
+  const r = toolStats(cases, runs);
+  return r.n === 0 ? null : r.ok / r.n;
+}
+function toolStats(cases: EvalCase[], runs: CaseRun[]): { n: number; ok: number } {
   let n = 0;
   let ok = 0;
   const byId = new Map(runs.map((r) => [r.caseId, r]));
@@ -441,22 +583,30 @@ export function toolCorrectness(cases: EvalCase[], runs: CaseRun[]): number | nu
     const run = byId.get(c.id);
     if (!run) continue;
     c.turns.forEach((t, i) => {
-      const want = t.check.expectedTools;
-      if (!want?.length) return;
+      const want = expectedToolsFor(t.check);
+      if (!want) return;
       const got = run.turns[i]?.toolCalls ?? [];
       n++;
       if (got.some((g) => want.includes(g.name) && g.ok)) ok++;
     });
   }
-  return n === 0 ? null : ok / n;
+  return { n, ok };
 }
+
+const VARIANT_TAGS = new Set(["brand_variant", "pack_size", "attribute", "no_substitution", "fat", "exact", "line"]);
 
 export function aggregate(cases: EvalCase[], runs: CaseRun[], scores: TurnScore[]): Metrics {
   const byId = new Map(runs.map((r) => [r.caseId, r]));
   const results: TurnResult[] = [];
   for (const c of cases) for (const t of byId.get(c.id)?.turns ?? []) results.push(t);
   const hasTools = results.some((r) => r.toolCalls.length > 0);
-  const followups = scores.filter((s) => s.turn > 0);
+  const ctxScores = scores.map((s) => s.context ?? null).filter((x): x is number => x != null);
+  const tags = new Map(cases.map((c) => [c.id, c.tags as string[]]));
+  const variant = scores.filter((s) => (tags.get(s.caseId) ?? []).some((t) => VARIANT_TAGS.has(t)));
+  const byCase = new Map<string, boolean>();
+  for (const s of scores) byCase.set(s.caseId, (byCase.get(s.caseId) ?? true) && s.pass);
+  const tools = hasTools ? toolStats(cases, runs) : null;
+  const hard = scores.reduce((a, s) => a + s.hardFails.length, 0);
   const lat = results.map((r) => r.latencyMs);
   const totalCost = results.reduce((a, r) => a + r.costUsd, 0);
   return {
@@ -466,9 +616,16 @@ export function aggregate(cases: EvalCase[], runs: CaseRun[], scores: TurnScore[
     accuracy: mean(scores.map((s) => s.accuracy)),
     relevance: mean(scores.map((s) => s.relevance)),
     factualReliability: mean(scores.map((s) => s.factual)),
-    hardFailCount: scores.reduce((a, s) => a + s.hardFails.length, 0),
-    contextRetention: followups.length ? followups.filter((s) => s.pass).length / followups.length : null,
-    toolCorrectness: hasTools ? toolCorrectness(cases, runs) : null,
+    hardFailCount: hard,
+    criticalFailureCount: hard,
+    retrievalRelevance: mean(scores.map((s) => s.retrieval ?? null)),
+    exactVariantAccuracy: mean(variant.map((s) => s.retrieval ?? null)),
+    priceCorrectness: mean(scores.map((s) => s.priceCalc ?? null)),
+    taskCompletion: byCase.size ? [...byCase.values()].filter(Boolean).length / byCase.size : null,
+    contextTurns: ctxScores.length,
+    contextRetention: mean(ctxScores),
+    toolTurns: tools?.n ?? 0,
+    toolCorrectness: tools && tools.n ? tools.ok / tools.n : null,
     latencyP50Ms: percentile(lat, 50),
     latencyP95Ms: percentile(lat, 95),
     costPerTurnUsd: results.length ? totalCost / results.length : 0,
@@ -493,19 +650,25 @@ export function passByTag(cases: EvalCase[], scores: TurnScore[]): Record<string
 
 // ---------------------------------------------------------------- pricing
 
-export const PRICES_PER_MTOK: Record<string, { in: number; out: number }> = {
-  "claude-haiku-5-5": { in: 0.1, out: 0.5 },
-  "claude-sonnet-5-5": { in: 2, out: 10 },
-  "claude-opus-5-5": { in: 4, out: 20 },
-  "claude-fable-5-2": { in: 8, out: 40 },
-  "claude-haiku-4-5": { in: 1, out: 5 },
+/**
+ * USD per 1M tokens (claude-api skill, verified 2026-12-03). `cacheRead` is the multiple of the input price for cache
+ * reads (0.05x on Sonnet/Opus 5.5, 0.025x on Fable 5.2, 0.1x elsewhere); cache writes are 1.25x (5-minute TTL).
+ * `long` is Haiku 5.5's tier for prompts above 100K tokens.
+ */
+export const PRICES_PER_MTOK: Record<string, { in: number; out: number; cacheRead: number; long?: { above: number; in: number; out: number } }> = {
+  "claude-haiku-5-5": { in: 0.1, out: 0.5, cacheRead: 0.1, long: { above: 100_000, in: 0.5, out: 2.5 } },
+  "claude-sonnet-5-5": { in: 2, out: 10, cacheRead: 0.05 },
+  "claude-opus-5-5": { in: 4, out: 20, cacheRead: 0.05 },
+  "claude-fable-5-2": { in: 8, out: 40, cacheRead: 0.025 },
+  "claude-haiku-4-5": { in: 1, out: 5, cacheRead: 0.1 },
 };
 
 export type UsageLike = { inputTokens: number; outputTokens: number; cacheReadTokens?: number; cacheWriteTokens?: number };
 
 /** USD for one usage record. Unknown models are priced as claude-sonnet-5-5 (conservative for budget purposes). */
 export function costUsd(model: string, u: UsageLike): number {
-  const p = PRICES_PER_MTOK[model] ?? PRICES_PER_MTOK["claude-sonnet-5-5"];
-  const inTok = u.inputTokens;
-  return (inTok * p.in + (u.cacheReadTokens ?? 0) * p.in * 0.1 + (u.cacheWriteTokens ?? 0) * p.in * 1.25 + u.outputTokens * p.out) / 1_000_000;
+  const base = PRICES_PER_MTOK[model] ?? PRICES_PER_MTOK["claude-sonnet-5-5"];
+  const prompt = u.inputTokens + (u.cacheReadTokens ?? 0) + (u.cacheWriteTokens ?? 0);
+  const tier = base.long && prompt > base.long.above ? base.long : base;
+  return (u.inputTokens * tier.in + (u.cacheReadTokens ?? 0) * tier.in * base.cacheRead + (u.cacheWriteTokens ?? 0) * tier.in * 1.25 + u.outputTokens * tier.out) / 1_000_000;
 }

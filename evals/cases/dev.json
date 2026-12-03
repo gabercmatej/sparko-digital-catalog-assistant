@@ -1299,18 +1299,17 @@
           "user": "Pokaži še druge",
           "check": {
             "noRepeatOfShown": true,
-            "expectedProductIds": {
-              "anyOf": [
-                "heineken-svetlo-pivo-05l-4426",
-                "tuborg-svetlo-pivo-6x05l-4426",
-                "budweiser-brezalkoholno-pivo-05l-4426",
-                "union-radler-isotonic-limona-0-5l-4426"
-              ]
-            },
-            "rubric": "Shows further beer offers that were not shown in the previous answer; says so honestly if there are no more."
+            "onlyProductIds": [
+              "heineken-svetlo-pivo-05l-4426",
+              "tuborg-svetlo-pivo-6x05l-4426",
+              "budweiser-brezalkoholno-pivo-05l-4426",
+              "union-radler-isotonic-limona-0-5l-4426"
+            ],
+            "rubric": "Shows further current beer offers not shown in the previous answer, or says honestly that there are no other beers on offer right now. Must not pad with expired or non-beer products."
           }
         }
-      ]
+      ],
+      "derivation": "Only 4 beers are current at MAIN (Heineken, Tuborg, Budweiser 0.0, Union Radler); 7 more are 43/26 and expired."
     },
     {
       "id": "follow-first-mleko-46",

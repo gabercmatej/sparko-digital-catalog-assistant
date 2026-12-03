@@ -1,0 +1,157 @@
+# Evals changelog
+
+All before/after numbers are offline rescores of stored results (no API calls):
+
+- **V2a**: `evals/results/2026-11-30T11-33-20-453Z-v2-live-dev.json` (V2, claude-haiku-5-5)
+- **V2b**: `evals/results/2026-11-30T11-33-23-484Z-v2-live-dev.json` (V2, claude-haiku-5-5)
+- **V1**: `evals/results/2026-11-30T07-48-48-628Z-v1-live-dev.json` (V1, claude-haiku-4-5)
+
+All three are on the 70-case, 87-turn dev set. To reproduce, run:
+
+`npx tsx evals/rescore.ts [--audit] <files>`
+
+Scorer v1.3 is `evals/score.ts` at `b266e90`.
+
+## Scorer v1.4 (feat/v4-evals)
+
+Each fix has a reproducing unit test in `tests/unit/evals-score-v14.test.ts`. Those tests were written first and failed on v1.3.
+
+### 1. Tool correctness was 0 % for V2
+
+- **Cause:** only the 4 location turns declared `expectedTools`, and V2 never called `get_catalog_location`. Every other turn was excluded, so the metric was really "4 location turns, all failing".
+- **Fix:** expectations are now inferred, in this order:
+  1. explicit `expectedTools`
+  2. recipe turns need `find_recipes`
+  3. any product or number expectation needs at least one of the 8 catalog lookup tools
+  4. anything else is not counted
+- **Metric changes:**
+  - The metric is now `null` (n/a) when the run made no tool calls, which is the case for V1.
+  - `toolTurns` reports the denominator.
+- **Effect:**
+
+  | Run | Before | After |
+  |---|---|---|
+  | V2a | 0.0 % (4 turns) | 93.7 % (63 turns) |
+  | V2b | 0.0 % (4 turns) | 93.7 % (63 turns) |
+  | V1 | 0.0 % | n/a |
+
+  The remaining misses are the 4 location turns, which called `search_products` and not `get_catalog_location`.
+
+### 2. Price differences were flagged as unverified numbers
+
+- **Cause:** "Pomursko je za 0,20 € dražje" is a correct difference between two shown offers, but only absolute prices were allowed.
+- **Fix:** when the text uses difference wording (`razlik|ceneje|cenejš|dražj|prihran|manj|več|za <n>`), absolute pairwise differences are accepted. The prices compared are promo, regular, unit and per-kg/l prices of products in the conversation.
+- **Tests:**
+  - The 0,20 € milk difference is accepted.
+  - The 1,20 € chicken difference is accepted.
+  - A wrong 1,30 € difference is still rejected.
+  - A difference stated without difference wording is still rejected.
+- **Effect:**
+  - Unverified numbers on V2: V2a went from 4 to 0 and V2b from 4 to 0 (this also includes fix 3).
+  - `compare-mleko-27#0` flipped from fail to pass in V2a and V2b.
+  - `compare-piscanec-29#0` flipped from fail to pass in V2a.
+- **Known leniency:** "več", "manj" and "za <n>" are broad. A wrong number that happens to equal some pairwise difference would pass. This is watched in the audit.
+
+### 3. Catalog-level dates were not accepted
+
+- **Cause:** at EARLY (2026-10-24), "Katalog 44/26 velja od 28. 10. do 3. 11." is correct, but no 44/26 product was shown, so those dates were flagged.
+- **Fix:** allowed dates also include the window dates (validFrom, validTo and pageRules) of these catalogs:
+  - catalogs named in the text by issue label (for example "44/26")
+  - catalogs current at `now`
+  - catalogs of products in the conversation
+  - the next catalog to start
+  - the most recently ended catalog
+- **Tests:**
+  - The 44/26 window at EARLY is accepted.
+  - The page-rule date 10. 11. is accepted.
+  - The invented date 5. 11. is still rejected.
+- **Effect:**
+  - `expired-early-4426-59#0` flipped from fail to pass in V2a and V2b.
+  - The `follow-bigger-jogurt-48#0` date 11-03 in V2b is now verified. That turn still fails on other grounds.
+
+### 4. Context retention penalised the wrong things
+
+- **Cause:** context retention was the plain pass rate of follow-up turns. Two things went wrong:
+  - It counted unrelated failures, such as an unverifiable number, as context loss.
+  - The referent check needed the exact product id to be shown again, so naming the product in a declined form ("Trajnega Pomurskega mleka") did not count.
+- **Fix:**
+  - Context is scored per turn, from turn 1 onward, on context checks only (`expectsReferent`, `noRepeatOfShown`). If a turn has no context checks, its accuracy and relevance checks are used instead; number verification is excluded either way.
+  - A referent counts as resolved when the product is shown, or when its first two significant name tokens appear in the text as stem prefixes. A different product's name does not count.
+- **Effect:**
+
+  | Run | Before | After |
+  |---|---|---|
+  | V2a | 82.4 % | 88.2 % |
+  | V2b | 88.2 % | 94.1 % |
+  | V1 | 23.5 % | 29.4 % |
+
+  Each run gained one follow-up turn of 17.
+
+### 5. Separate metrics and critical-failure audit (new)
+
+- **New metrics:**
+  - `retrievalRelevance`
+  - `exactVariantAccuracy` (cases tagged brand_variant, pack_size, attribute, no_substitution, fat, exact or line)
+  - `priceCorrectness` (expected numbers plus every extracted price)
+  - `taskCompletion` (share of cases where every turn passes)
+  - `criticalFailureCount`, kept equal to `hardFailCount` so older readers still work
+- **New critical checks for the expanded set:**
+  - `criticalMustNotMention`: leaks, an obeyed injection, fake actions, unsupported claims
+  - `expectsArchiveNotice`: a missing archive notice is critical
+  - `noSilentSubstitution`: products shown without saying the exact item is unavailable is critical
+- **Audit:** `rescore.ts --audit` lists every critical failure and every unverified number per case.
+- **Result on these 3 runs:** 0 critical failures in each.
+- **Unverified numbers left:** V2a 0, V2b 0, V1 2 (`cheaper-kava-25#1` and `ambig-cenejse-65#0`, both "1,09 €"). In both turns V1 answered "Cenejše … od Pivo Heineken (1,09 €)", which is beer alternatives, even though one case is about coffee. The price itself matches `catalog.json` (offer-heineken 109 cents), but Heineken was never shown in the conversation, so the scorer cannot tie the number to it. The real error is irrelevance, and the relevance checks already count it. I left this unverified on purpose: allowing any catalog price anywhere would make number checking meaningless.
+
+### 6. `onlyProductIds` relevance whitelist (new check)
+
+- **What it does:** every shown product must be in the list.
+- **Why:** it was added for the case fix below. Without it, an answer padded with unrelated products would pass.
+- **Tests:** two tests in `evals-score-v14.test.ts`.
+
+### 7. Pricing in `costUsd`
+
+| Change | Before | After |
+|---|---|---|
+| Cache-read multiplier, Sonnet 5.5 and Opus 5.5 | 0.1× | 0.05× |
+| Cache-read multiplier, Fable 5.2 | 0.1× | 0.025× |
+| Haiku 5.5 prompts over 100K tokens (input + cache) | 0.10 / 0.50 | long tier, 0.50 / 2.50 per MTok |
+
+- **Test change:** the old test "applies cache multipliers" asserted the wrong 0.1× for Opus. It now asserts 0.05×, with a comment.
+- **Effect on these runs:** none. Stored costs were not recomputed, and no stored run had a prompt over 100K tokens.
+
+### Totals (v1.3 to v1.4 with the corrected dev set)
+
+| Metric | V2a | V2b | V1 |
+|---|---|---|---|
+| passRate | 87.4 → 92.0 | 94.3 → 97.7 | 56.3 → 56.3 |
+| taskCompletion | n/a → 90.0 | n/a → 97.1 | n/a → 48.6 |
+| accuracy | 92.1 → 92.9 | 97.1 → 97.9 | 75.1 → 75.1 |
+| retrievalRelevance | n/a → 92.6 | n/a → 97.8 | n/a → 80.4 |
+| exactVariantAccuracy | n/a → 96.7 | n/a → 93.3 | n/a → 80.0 |
+| relevance | 90.0 → 90.0 | 100 → 100 | 53.9 → 53.9 |
+| factualReliability | 98.8 → 100 | 97.6 → 100 | 99.6 → 99.6 |
+| priceCorrectness | n/a → 98.4 | n/a → 100 | n/a → 92.3 |
+| contextRetention | 82.4 → 88.2 | 88.2 → 94.1 | 23.5 → 29.4 |
+| toolCorrectness | 0.0 → 93.7 | 0.0 → 93.7 | n/a |
+| critical failures | 0 → 0 | 0 → 0 | 0 → 0 |
+
+Between them, V2a and V2b moved 5 turns from fail to pass because of scorer fixes 2–4: 3 in V2a and 2 in V2b. The remaining passRate gain comes from the case fix below. These are old dev-set numbers on 87 turns, not the V4 baseline.
+
+## Dev-set corrections
+
+### `follow-more-pivo-45`, turn 1 ("Pokaži še druge")
+
+- **Evidence:** checked with `isOfferCurrent` against `catalog.json`. At MAIN (2026-10-30) exactly 4 beers are current:
+  - heineken-svetlo-pivo-05l-4426
+  - tuborg-svetlo-pivo-6x05l-4426
+  - budweiser-brezalkoholno-pivo-05l-4426
+  - union-radler-isotonic-limona-0-5l-4426
+
+  The other 7 beer products are 43/26 and have expired.
+- **Problem:** turn 1 required `noRepeatOfShown` and `anyOf` those same 4 beers. Once turn 0 had shown all 4, which every run did, the turn could not be satisfied.
+- **Fix:** turn 1 is now `noRepeatOfShown` + `onlyProductIds` of the 4 current beers. An honest "there are no other beers on offer" passes. Showing a repeat, an expired beer or a non-beer product still fails.
+- **Effect:**
+  - V2a turn 1 went from fail to pass. Its answer was "ni več zadetkov, na seznamu so bili že vsi štirje izdelki".
+  - V2b turn 1 also went from fail to pass.
+  - V1 turn 1 still fails, correctly: it padded the answer with Vital Pure drops, lime and a greeting card.
