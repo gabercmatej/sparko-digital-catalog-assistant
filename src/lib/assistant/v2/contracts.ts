@@ -39,8 +39,16 @@ export type LedgerFact =
   | { kind: "count"; ref: string; value: number }
   | { kind: "page"; productId: string; catalogId: string; pdfPageNumber: number; printedPageLabel: string | null };
 
-export type ToolOk<T> = { ok: true; asOf: string; source: string; data: T; facts: LedgerFact[]; productIds: string[]; offerIds: string[] };
-export type ToolErr = { ok: false; asOf: string; code: ToolErrorCode; message: string; hint?: unknown };
+/**
+ * Catalog mode of a result / turn. "archive" = no catalog is valid on `asOf`; any offer returned comes from the most
+ * recent expired catalogs, is marked status "expired" and must never be presented as a current offer.
+ */
+export type CatalogMode = "current" | "archive";
+/** Validity window of the archived catalogs an archive-mode answer draws on (ISO dates, Europe/Ljubljana). */
+export type ArchiveWindow = { validFrom: string; validTo: string; catalogIds: string[] };
+
+export type ToolOk<T> = { ok: true; asOf: string; source: string; data: T; facts: LedgerFact[]; productIds: string[]; offerIds: string[]; catalogMode?: CatalogMode; archive?: ArchiveWindow };
+export type ToolErr = { ok: false; asOf: string; code: ToolErrorCode; message: string; hint?: unknown; catalogMode?: CatalogMode; archive?: ArchiveWindow };
 export type ToolResult<T> = ToolOk<T> | ToolErr;
 
 export type ToolName =
@@ -116,7 +124,7 @@ export type EngineEvent =
   | { type: "block"; block: import("@/lib/types").MessageBlock }
   | { type: "action"; action: import("@/lib/types").ChatAction }
   | { type: "tool"; name: ToolName; ok: boolean; ms: number }
-  | { type: "done"; mode: "live" | "fallback"; notice?: string; contextProductIds: string[]; usage?: EngineUsage }
+  | { type: "done"; mode: "live" | "fallback"; notice?: string; contextProductIds: string[]; usage?: EngineUsage; catalogMode?: CatalogMode; archive?: ArchiveWindow }
   | { type: "error"; code: "bad_request" | "rate_limited" | "server_error"; message: string };
 
 export type EngineUsage = { model: string; inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; iterations: number; toolCalls: number; ms: number };
