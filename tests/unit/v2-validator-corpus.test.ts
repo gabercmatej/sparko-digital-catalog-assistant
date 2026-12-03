@@ -103,6 +103,35 @@ describe("validator corpus: arithmetic the ledger can reproduce (V4 round 2)", (
   });
 });
 
+describe("validator: a budget amount is never a product's price (F-2)", () => {
+  it("a budget the user typed, bound to a product as its price, is caught", () => {
+    for (const user of ["imam 0,50 €", "do 3 €"]) {
+      const amount = user.includes("3") ? "3,00 €" : "0,50 €";
+      const l = offerLedger(OCT30, user);
+      expect(flaggedIn(l, `Sveže mleko stane ${amount}.`), user).toEqual([`${amount} cena ne pripada izdelku`]);
+      expect(flaggedIn(offerLedger(OCT30, user), `Whiskas: ${amount}`), user).toEqual([`${amount} cena ne pripada izdelku`]);
+    }
+  });
+
+  it("a session budget bound to a product as its price is caught too", () => {
+    const l = new TurnLedger(OCT30);
+    l.addKnownOffer(SVEZE, `offer-${SVEZE}`);
+    l.addState({ constraints: { budgetCents: 50 }, referents: { shown: [] } } as never);
+    expect(flaggedIn(l, "Sveže mleko stane 0,50 €.")).toEqual(["0,50 € cena ne pripada izdelku"]);
+  });
+
+  it("the same amount as a total / budget still passes", () => {
+    for (const s of ["Proračun je 0,50 €.", "Skupaj ti ostane 0,50 €.", "Imaš na voljo 0,50 €.", "Za 0,50 € žal ne najdem ničesar."]) {
+      expect(flaggedIn(offerLedger(OCT30, "imam 0,50 €"), s), s).toEqual([]);
+    }
+    expect(flaggedIn(offerLedger(OCT30, "imam 0,50 €"), "Sveže mleko stane 1,19 €, od proračuna 0,50 € ti ne ostane nič.")).toEqual([]);
+  });
+
+  it("a budget that equals the bound product's own price passes", () => {
+    expect(flaggedIn(offerLedger(OCT30, "imam 1,19 €"), "Sveže mleko stane 1,19 €.")).toEqual([]);
+  });
+});
+
 describe("validator corpus: user-typed and today's dates (V4 round 2)", () => {
   it("dates the user typed, and today, may be repeated in neutral prose", () => {
     expect(flaggedIn(offerLedger(OCT30, "Kaj naj kupim za 1. november?"), "Za 1. november predlagam sveže mleko.")).toEqual([]);

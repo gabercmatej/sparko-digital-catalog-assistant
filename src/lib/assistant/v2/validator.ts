@@ -383,6 +383,9 @@ function boundProducts(c: Claim, mentions: Mention[]): string[] {
   return [...new Set(cluster.filter((m) => m.hits === best).map((m) => m.productId))];
 }
 
+/** Wording that makes an amount a total / budget rather than one product's price. */
+const TOTAL_WORD_RE = /(?<![\p{L}\d])(skupaj|skupn\p{L}*|vsota|proračun\p{L}*|proracun\p{L}*|budžet\p{L}*|budzet\p{L}*|ostane\p{L}*|ostal\p{L}*|ostanek\p{L}*|na\s+voljo\s+ima\p{L}*|ima\p{L}*\s+na\s+voljo|za\s+vse|celotn\p{L}*|znese\p{L}*|znaša|znasa)(?![\p{L}\d])/iu;
+
 function moneyViolation(c: Claim, mentions: Mention[], ledger: TurnLedger, ctx: MoneyCtx): string | null {
   const cents = c.value as number;
   if (cents < 0) return "znesek ni v rezultatih orodij";
@@ -396,9 +399,14 @@ function moneyViolation(c: Claim, mentions: Mention[], ledger: TurnLedger, ctx: 
     if (bound.length && !bound.some((id) => derived.includes(id)) && !(ctx.paired.has(c.index ?? 0) && named.some((id) => derived.includes(id)))) return "cena ne pripada izdelku";
     return null;
   }
-  // A total / budget belongs to no single product.
-  if (ledger.isTotal(cents)) return null;
   const bound = boundProducts(c, mentions);
+  // A total / budget belongs to no single product, but only as a total: an amount the sentence binds to a product as
+  // its price ("imam 0,50 €" → "Mleko stane 0,50 €.") is a price claim and must be that product's price.
+  // Totals a tool computed (basket sums, savings of a comparison) may be said of a product ("Pri X prihraniš 0,22 €").
+  if (ledger.isTotal(cents)) {
+    const budgetOnly = ledger.facts.every((f) => f.kind !== "total" || f.cents !== cents || f.label === "budget");
+    if (!budgetOnly || TOTAL_WORD_RE.test(sentence) || !bound.length || bound.some((id) => ledger.isPriceOf(id, cents))) return null;
+  }
   // A price belongs only to its own product: "Jogurt X stane <price of mleko Y>" is a swap.
   let owners = bound.length ? bound.filter((id) => ledger.isPriceOf(id, cents)) : ledger.pricedProductIds().filter((id) => ledger.isPriceOf(id, cents));
   // A comparison pair ("12,49 € proti 15,99 €") lists the prices of the products the sentence names, in either order.
