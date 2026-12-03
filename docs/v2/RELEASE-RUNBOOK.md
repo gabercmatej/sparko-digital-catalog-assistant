@@ -1,0 +1,88 @@
+# RELEASE RUNBOOK — SPARko V4 (Chat V2 behind a server-side gate)
+
+The architect performs the release. Leads do not push, deploy or change Vercel env.
+
+**Rollback target:** the previous production deployment `sparko-digital-catalog-assistant-8gagx7hmw-matej-gaberc.vercel.app`, plus `CHAT_V2_MODE=off`.
+
+## 0. Gate decision (NIGHT-PLAN §5)
+
+| Holdout result | `CHAT_V2_MODE` to ship |
+|---|---|
+| ≥ 95 % and zero critical failures | `all`: V2 is the default for authenticated reviewers |
+| < 95 % and zero critical failures | `internal`: V2 for admins and `CHAT_V2_INTERNAL` only; clients stay on V1 |
+| any critical failure | V2 code does not ship. WP0 alone may ship if gates 1–3 pass. If V2 code is still in the build, keep `CHAT_V2_MODE=off`. |
+
+## 1. Pre-flight (local, on the merge candidate)
+
+Run from the release worktree. Every command must exit 0.
+
+```sh
+npm ci
+npm run typecheck        # next typegen && tsc --noEmit
+npm run lint
+npx vitest run
+npm run build            # real date: no NEXT_PUBLIC_SPARKO_DEMO_DATE
+E2E_PORT=3200 E2E_CHAT_V2_MODE=internal npx playwright test --project=setup --project=mobile-390 --project=tablet-768 --project=desktop-1440 release-
+E2E_PORT=3200 E2E_CHAT_V2_MODE=off      npx playwright test --project=setup --project=mobile-390 --project=tablet-768 --project=desktop-1440 release-
+E2E_PORT=3200 E2E_CHAT_V2_MODE=all      npx playwright test --project=setup --project=mobile-390 --project=tablet-768 --project=desktop-1440 release-
+```
+
+**Also check:**
+- A clean-checkout build: `git worktree add --detach <tmp> HEAD`, then `npm ci` and `npm run build` with no `.env`. Remove the worktree afterwards.
+- `git grep -n "sparko:v2:" -- src` shows only auth code, plus the client `localStorage` key `sparko:v2:u:` / `sparko:v2:session-scope`. Chat V2 server code must use `sparko:chat2:` only.
+- After E2E, ports 3200 and 3199 are free.
+
+## 2. Vercel environment (Production)
+
+Set these before deploying. Changing an env var takes effect on the next deployment, not on running ones.
+
+| Variable | Value | Notes |
+|---|---|---|
+| `CHAT_V2_MODE` | `off` → `internal` → (`all`) | Required. Unset means `off`. Start with `internal`. |
+| `CHAT_V2_INTERNAL` | comma-separated usernames | Internal testers who are not admins. Admins are always internal. |
+| `CHAT_V2_ALLOWLIST` | comma-separated usernames | Only used in `allowlist` mode. |
+| `CHAT_V2_DAILY_USER_LIMIT` | `40` (default) | Live model turns per user per Ljubljana day. Over the limit, answers are deterministic. |
+| `CHAT_V2_DAILY_GLOBAL_LIMIT` | `1500` (default) | Global daily cap on live turns. |
+| `CHAT_V2_MODEL` / `CHAT_V2_EFFORT` | per the Chat lead's benchmark | Default model is in `v2/config.ts`. |
+| `ANTHROPIC_API_KEY` | already set | Without it, V2 answers in deterministic offline mode. |
+| `UPSTASH_REDIS_REST_URL` / `_TOKEN` | already set | The V2 session store and quotas use the `sparko:chat2:` prefix in the same database. They never touch `sparko:v2:`. |
+| `CHAT_V2_ENABLED` | leave unset | Ignored in production. |
+| `NEXT_PUBLIC_SPARKO_DEMO_DATE` | **unset** | Production uses the real date, so archive mode shows when catalogs have expired. |
+
+**Do not set `CHAT_V2_STORE_PREFIX`.** A value starting with `sparko:v2:` is rejected and replaced with `sparko:chat2:` anyway.
+
+## 3. Deploy
+
+1. Deploy the merge candidate as a **preview** first. Run the smoke test (section 4) against the preview URL with a disposable account created by an admin. Never use real reviewer activation links.
+2. Promote to production with `CHAT_V2_MODE=internal`. Repeat the smoke test on production with an admin account.
+3. Move to `CHAT_V2_MODE=all` only if gate 4 allows it, then redeploy and smoke-test again.
+
+## 4. Smoke test (about 10 minutes, phone and desktop)
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | Open the site signed out | Redirect to `/prijava`. `GET /api/chat/v2` does not return an `engine`. |
+| 2 | Sign in (disposable reviewer) | Lands on `/domov`. Home shows "Trenutno ni aktivnih ponudb." while all catalogs are expired, and no demo-date label. |
+| 3 | DevTools: `GET /api/chat/v2` | `internal` mode: reviewer gets `{"engine":"v1"}`, admin or internal user gets `{"engine":"v2"}`. `off` mode: 404. |
+| 4 | Ask in chat: "Kaj je ta teden v akciji?" | Reviewer on V1: "Trenutno v SPAR katalogih ni aktivnih ponudb …". The Network tab shows `POST /api/chat` only. |
+| 5 | Same question as an admin (V2) | `POST /api/chat/v2` streams. Any product cards carry the caption "Arhiv: ponudba iz kataloga, ki je veljal …". Nothing is priced as current. |
+| 6 | Letak | The catalog opens and shows its past validity dates. |
+| 7 | Moj katalog (save one product first) | Every row says "Ponudba je potekla …" or "Pretekla ponudba …". No green "now" price pill. |
+| 8 | Sign out, sign in as another account in the same browser | No conversations from the first account are visible. |
+| 9 | Vercel logs | No `[chat-v2] server_error` bursts and no secrets in log lines. |
+| 10 | Upstash data browser | New keys appear only under `sparko:chat2:state:` and `sparko:chat2:quota:`. |
+
+## 5. Rollback
+
+Choose the smallest step that fixes the problem.
+
+1. **V2 misbehaves but the app is fine:** set `CHAT_V2_MODE=off` in Vercel Production and redeploy the current deployment.
+   - The probe returns 404 and every client uses V1 (`/api/chat`) from its next page load.
+   - Open V2 conversations continue on V1.
+   - No data migration is needed. The `sparko:chat2:*` keys expire on their own: state after 24 h, quota counters after 48 h.
+2. **The release itself is broken (WP0, build or UI):** roll production back to the previous deployment.
+   - `npx vercel rollback sparko-digital-catalog-assistant-8gagx7hmw-matej-gaberc.vercel.app`, or use the Vercel dashboard: Deployments → that deployment → "Promote to Production".
+   - Also set `CHAT_V2_MODE=off`, so a later redeploy of the new code does not re-enable V2 unexpectedly.
+3. **Afterwards:** confirm smoke steps 1–4 on the rolled-back production, and record the time, reason and deployment id in the release notes.
+
+**Never** delete or flush keys under `sparko:v2:` during a rollback. That namespace holds the production reviewer accounts and sessions.

@@ -42,7 +42,10 @@ describe("readProbe", () => {
     expect(await readProbe(Response.json({ engine: "v2", enabled: true }))).toBe(true);
     expect(await readProbe(Response.json({ engine: "v1", enabled: false }))).toBe(false);
     expect(await readProbe(Response.json({ enabled: true }))).toBe(false);
-    expect(await readProbe(new Response("not found", { status: 404 }))).toBe(false);
+    const notFound = new Response("not found", { status: 404 });
+    expect(await readProbe(notFound)).toBe(false);
+    expect(notFound.bodyUsed).toBe(true); // drained, so the browser request completes
+
     expect(await readProbe(Response.json({ engine: "v2" }, { status: 401 }))).toBe(false);
     expect(await readProbe(new Response("<html>", { status: 200 }))).toBe(false);
     expect(await readProbe(Response.json(null))).toBe(false);

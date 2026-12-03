@@ -38,8 +38,13 @@ const IDLE_TIMEOUT_MS = 30_000;
 export type ProbeAnswer = { engine: "v2" | "v1" };
 
 /** Interpret the probe response: V2 only for a 200 JSON `{ engine: "v2" }`. */
-export async function readProbe(res: Pick<Response, "ok" | "json">): Promise<boolean> {
-  if (!res.ok) return false;
+export async function readProbe(res: Pick<Response, "ok" | "json"> & Partial<Pick<Response, "text">>): Promise<boolean> {
+  if (!res.ok) {
+    // Drain the body (404 when CHAT_V2_MODE=off, 401 when signed out): an unread body keeps the request open in the
+    // browser, which holds the connection and never lets the page reach network idle.
+    await res.text?.().catch(() => "");
+    return false;
+  }
   try {
     const body = (await res.json()) as Partial<ProbeAnswer> | null;
     return !!body && body.engine === "v2";

@@ -19,6 +19,13 @@ export const E2E_ADMIN_PASSWORD = "e2e-Admin-Pass-2026";
 
 export const AUTH_STATE_FILE = "playwright/.auth/state.json";
 
+/** CHAT_V2_MODE of the Playwright-started server (off | internal | allowlist | all). */
+export const E2E_CHAT_V2_MODE = (process.env.E2E_CHAT_V2_MODE ?? "internal").trim().toLowerCase();
+/** A reviewer-role username listed in CHAT_V2_INTERNAL (eligible in internal mode although not an admin). */
+export const E2E_V2_INTERNAL_USER = "e2e-v2-internal";
+export const E2E_V2_INTERNAL_PASSWORD = "e2e-V2-Internal-Pass-2026";
+export const V2_INTERNAL_STATE_FILE = "playwright/.auth/v2-internal.json";
+
 export function e2eStore(): Store {
   return createStore({ url: E2E_UPSTASH_URL, token: E2E_UPSTASH_TOKEN, prefix: E2E_STORE_PREFIX });
 }

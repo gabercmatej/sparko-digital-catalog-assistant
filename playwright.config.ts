@@ -1,5 +1,14 @@
 import { defineConfig, devices } from "@playwright/test";
-import { AUTH_STATE_FILE, E2E_SECRET, E2E_STORE_PREFIX, E2E_UPSTASH_PORT, E2E_UPSTASH_TOKEN, E2E_UPSTASH_URL } from "./tests/e2e/auth-credentials";
+import {
+  AUTH_STATE_FILE,
+  E2E_CHAT_V2_MODE,
+  E2E_SECRET,
+  E2E_STORE_PREFIX,
+  E2E_UPSTASH_PORT,
+  E2E_UPSTASH_TOKEN,
+  E2E_UPSTASH_URL,
+  E2E_V2_INTERNAL_USER,
+} from "./tests/e2e/auth-credentials";
 
 const PORT = Number(process.env.E2E_PORT ?? 3100);
 const baseURL = process.env.E2E_BASE_URL ?? `http://localhost:${PORT}`;
@@ -33,6 +42,20 @@ export default defineConfig({
       testMatch: /-mobile\.spec\.ts$/,
       use: { browserName: "webkit", viewport: { width: 390, height: 664 }, deviceScaleFactor: 2, hasTouch: true, storageState: AUTH_STATE_FILE },
     },
+    // Release viewports: the release flows (V2 access/streaming/fallback, archive mode, storage isolation) and a
+    // responsive smoke of every screen. The older mobile-first layout specs stay on the phone projects.
+    {
+      name: "tablet-768",
+      dependencies: ["setup"],
+      testMatch: /release-.*\.spec\.ts$/,
+      use: { browserName: "chromium", viewport: { width: 768, height: 1024 }, deviceScaleFactor: 2, hasTouch: true, storageState: AUTH_STATE_FILE },
+    },
+    {
+      name: "desktop-1440",
+      dependencies: ["setup"],
+      testMatch: /release-.*\.spec\.ts$/,
+      use: { browserName: "chromium", viewport: { width: 1440, height: 900 }, storageState: AUTH_STATE_FILE },
+    },
   ],
   // Runs against a production build. Build first with `npm run build`.
   webServer: process.env.E2E_BASE_URL
@@ -61,6 +84,12 @@ export default defineConfig({
             UPSTASH_REDIS_REST_TOKEN: E2E_UPSTASH_TOKEN,
             SPARKO_STORE_PREFIX: E2E_STORE_PREFIX,
             SPARKO_AUTH_SECRET: E2E_SECRET,
+            // Chat V2 access (server-decided). Default "internal": admins + E2E_V2_INTERNAL_USER get V2, the shared
+            // reviewer stays on V1, so the older specs keep testing V1. Re-run with E2E_CHAT_V2_MODE=off|all.
+            CHAT_V2_MODE: E2E_CHAT_V2_MODE,
+            CHAT_V2_INTERNAL: E2E_V2_INTERNAL_USER,
+            CHAT_V2_ALLOWLIST: "",
+            CHAT_V2_ENABLED: "",
           },
         },
       ],
