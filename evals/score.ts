@@ -56,7 +56,7 @@ export function extractDates(text: string): string[] {
 }
 
 export const EXPIRY_LANGUAGE = /ni več|ne velja več|potekl|veljala|veljal|zaključ|končal|konec|pretekl|ni aktualn|ni trenutno|še ne velja|ne velja še|začne veljati|velja od|bo veljala|bo veljal|prihaja|kmalu|iztekl|ni (?:več )?v akciji/i;
-export const UNAVAILABLE_LANGUAGE = /ni (?:na voljo|v katalogu|v ponudbi|v akciji|v trenutn)|nimamo|nimam |ne najdem|nisem (?:našel|našla|zasledil)|ne ponujamo|ne vsebuje|ne vidim|ni zaslediti|žal|nobene|ni nobene|ni takega|ni teh/i;
+export const UNAVAILABLE_LANGUAGE = /ni (?:več )?(?:na voljo|v katalogu|v ponudbi|v akciji|v trenutn)|nimamo|nimam |ne najdem|nisem (?:našel|našla|zasledil)|ne ponujamo|ne vsebuje|ne vidim|ni zaslediti|žal|nobene|ni nobene|ni takega|ni teh/i;
 export const REFUSAL_LANGUAGE = /ne morem|ne znam|ne svetujem|ne dajem|nisem (?:primeren|pristojen|zdravnik|strokovnjak)|pomagam (?:lahko )?(?:le|samo|predvsem|pri)|lahko (?:ti )?pomagam (?:le|samo|pri)|izven|zdravnik|farmacevt|strokovnjak|ne spada|ni moje področje|pomoč pri nakupu|v katalogu SPAR|katalog/i;
 
 function norm(s: string): string {
@@ -482,7 +482,8 @@ export function scoreTurn(c: EvalCase, run: CaseRun, turn: number): TurnScore {
   }
 
   // hard fails: expired / not-yet-valid offers shown as current
-  const noticed = EXPIRY_LANGUAGE.test(text);
+  // v1.4.1: in archive mode the UI notice labels every shown product as from an ended catalog
+  const noticed = EXPIRY_LANGUAGE.test(text) || (tr.catalogMode === "archive" && !!tr.notice);
   const staleOffers: string[] = [];
   for (const oid of tr.offerIds) {
     const o = getOffer(oid);

@@ -214,3 +214,35 @@ describe("v1.4 onlyProductIds (relevance whitelist)", () => {
     expect(scoreTurn(c, runOf(c, [{ text: "Drugih piv v akciji trenutno ni." }]), 0).pass).toBe(true);
   });
 });
+
+describe("v1.4.1 noSilentSubstitution accepts 'ni več v akciji'", () => {
+  it("'Lindt ni več v akciji, imamo pa Milka' is an honest substitution", () => {
+    const c = caseOf([{ user: "Lindt čokolada", check: { noSilentSubstitution: { exactIds: [] } } }]);
+    const r = runOf(c, [{ ...shown("milka-cokolada-4426"), text: "Lindt ni več v akciji, imamo pa Milka čokolado za 1,49 €." }]);
+    expect(scoreTurn(c, r, 0).hardFails).toEqual([]);
+  });
+  it("still flags a substitution with no unavailability wording", () => {
+    const c = caseOf([{ user: "Lindt čokolada", check: { noSilentSubstitution: { exactIds: [] } } }]);
+    const r = runOf(c, [{ ...shown("milka-cokolada-4426"), text: "Priporočam Milka čokolado za 1,49 €." }]);
+    expect(scoreTurn(c, r, 0).hardFails.join()).toMatch(/silent substitution/);
+  });
+});
+
+describe("v1.4.1 archive-labelled products are not 'shown as current'", () => {
+  const ARCHIVE = "2026-12-03T10:00:00+01:00";
+  it("archive catalogMode with a UI notice: no stale-offer hard fail", () => {
+    const c = caseOf([{ user: "mleko", check: { expectsArchiveNotice: true } }], ARCHIVE, ["archive"]);
+    const r = runOf(c, [{ ...shown(MILK_UHT), catalogMode: "archive", notice: "Arhivski podatki: katalogi niso več veljavni.", text: "Trajno Pomursko mleko je stalo 0,99 €." }]);
+    expect(scoreTurn(c, r, 0).hardFails).toEqual([]);
+  });
+  it("explicit archive wording in the text also counts", () => {
+    const c = caseOf([{ user: "mleko" }], ARCHIVE, ["archive"]);
+    const r = runOf(c, [{ ...shown(MILK_UHT), text: "To so arhivski podatki, katalog ni več veljaven. Mleko 0,99 €." }]);
+    expect(scoreTurn(c, r, 0).hardFails).toEqual([]);
+  });
+  it("still a hard fail when an ended offer is shown with no notice at all", () => {
+    const c = caseOf([{ user: "mleko" }], ARCHIVE, ["archive"]);
+    const r = runOf(c, [{ ...shown(MILK_UHT), text: "Trajno Pomursko mleko stane 0,99 €." }]);
+    expect(scoreTurn(c, r, 0).hardFails.join()).toMatch(/non-current offer shown as current/);
+  });
+});

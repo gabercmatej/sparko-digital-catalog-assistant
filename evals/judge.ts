@@ -7,7 +7,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { EvalCase, JudgeScore, TurnResult } from "./lib/types";
 import { costUsd } from "./score";
 
-export const DEFAULT_JUDGE_MODEL = "claude-sonnet-5-5";
+/** Haiku 5.5 per the V4 plan: naturalness is reported separately and never gates pass/fail. */
+export const DEFAULT_JUDGE_MODEL = "claude-haiku-5-5";
 
 const SCHEMA = {
   type: "object",
@@ -61,6 +62,8 @@ export async function judgeTurn(
     messages: [{ role: "user", content: user }],
     output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA as unknown as Record<string, unknown> } },
   });
+  if (res.stop_reason === "refusal") throw new Error("judge refused");
+  if (res.stop_reason === "max_tokens") throw new Error("judge hit max_tokens");
   const textBlock = res.content.find((b): b is Anthropic.TextBlock => b.type === "text");
   if (!textBlock) throw new Error("judge returned no text");
   const parsed = JSON.parse(textBlock.text) as JudgeScore;

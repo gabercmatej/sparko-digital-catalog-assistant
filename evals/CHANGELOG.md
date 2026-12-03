@@ -155,3 +155,49 @@ Between them, V2a and V2b moved 5 turns from fail to pass because of scorer fixe
   - V2a turn 1 went from fail to pass. Its answer was "ni več zadetkov, na seznamu so bili že vsi štirje izdelki".
   - V2b turn 1 also went from fail to pass.
   - V1 turn 1 still fails, correctly: it padded the answer with Vital Pure drops, lime and a greeting card.
+
+## Scorer v1.4.1 (feat/v4-evals)
+
+Both fixes have reproducing tests in `tests/unit/evals-score-v14.test.ts`. They were written first, and 2 of them failed on v1.4.
+
+- **(a) `UNAVAILABLE_LANGUAGE` missed "ni več v akciji".** An honest answer such as "Lindt ni več v akciji, imamo pa Milka …" was scored as a silent substitution, which is critical.
+  - **Fix:** the regex now starts `ni (?:več )?(?:na voljo|v katalogu|v ponudbi|v akciji|v trenutn)`.
+  - **Tests:** the honest Lindt/Milka answer passes. A silent substitution with no unavailability wording still fails as critical.
+- **(b) Products labelled as archive counted as "shown as current".** At ARCHIVE (2026-12-03) the UI notice marks every shown product as coming from an ended catalog, but the stale-offer check looked only at the text.
+  - **Fix:** `noticed = EXPIRY_LANGUAGE.test(text) || (catalogMode === "archive" && !!notice)`.
+  - **Tests:**
+    - Archive mode with a notice passes.
+    - Explicit archive text in the answer passes.
+    - No notice and no expiry wording is still a hard fail.
+
+## Dev set v2 expansion (feat/v4-evals)
+
+- **Size:** 70 cases / 87 turns → **188 cases / 222 turns**, of which 25 are multi-turn.
+- **How expected facts were built:** every expected product, number and date comes from `src/data/catalog.json` through `build-cases.ts`.
+  - Each product constant goes through `assertCurrent` or `assertExpired` at its case's `now`, and the build fails if one does not hold.
+  - Each expected price comes from `cents()`.
+  - Each page reference comes from the printed page label.
+- **Tag counts:** adversarial 10, ambiguous 6, archive 8, attribute 11, basket 13, brand_variant 12, budget 8, category 16, cheaper 8, colloquial 14, compare 9, correction 2, declension 7, diet 4, exact 7, expired 14, followup 21, greeting 2, help 2, incomplete 2, injection 5, location 14, long_conversation 2, meal 7, moj_katalog 4, multi_constraint 3, multiturn 25, no_diacritics 15, no_substitution 5, offtopic 3, out_of_catalog 6, pack_size 4, page_ref 4, quantity 10, safety 4, search 53, slang 2, top_discount 3, topic_change 2, typo 6, unit_price 7.
+- **Clocks:**
+
+  | Clock | Time | Catalogs current |
+  |---|---|---|
+  | MAIN | 2026-10-30 | |
+  | EARLY | 2026-10-24 | |
+  | AFTER | 2026-11-05 | |
+  | ARCHIVE | 2026-12-03T10:00+01:00 | none (the last catalogs ended 2026-11-10) |
+
+- **What the `exactIds: []` cases rely on:**
+  - **Expired at MAIN:** the only Lindt, Heineken 0,33 brezalkoholno, Hellmann's, Laško, Paulaner, Orbit and Pringles products are in 43/26 or INTERSPAR 15/26.
+  - **Not in the catalog at all:**
+    - Barcaffe exists only as ground coffee (mleta), so a request for beans has no match.
+    - Livada exists only as 300 g and 1 kg, so a request for 500 g has no match.
+
+## Legacy holdout correction
+
+### `h-ooc-elektronika-17` ("a imate kakšen telefon ali televizijo?")
+
+- **Evidence:** `hisense-tv-uhd-50a69s-mega0826` (MEGA SPAR 08/26, 249,00 €, INTERSPAR only, page 5) is current at MAIN according to `isOfferCurrent`. `catalog.json` contains no phone.
+- **Problem:** the case expected `expectsUnavailable` for both items, which contradicts the catalog. A correct answer would have failed.
+- **Fix:** `mustInclude` the TV and `mustMention` "interspar", the same check as dev case `restr-tv-interspar-108`. The rubric asks the answer to say there is no phone.
+- **Why this is not tuning:** this is the legacy holdout that is already in git. It was corrected only because the expected fact was wrong. The private V4 holdout is unaffected.
