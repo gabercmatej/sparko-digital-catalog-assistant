@@ -305,3 +305,11 @@
   flex: none;
   width: 100%;
 }
+
+/* WP0: visible "Demo" marker on the simulated map. */
+.demoBadge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+}

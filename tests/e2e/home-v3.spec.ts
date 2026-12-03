@@ -8,7 +8,7 @@ const homeInput = (page: Page) => page.locator("#home-chat-input");
 const chatLog = (page: Page) => page.getByRole("log", { name: "Pogovor s Sparkom" });
 const userMsgs = (page: Page) => chatLog(page).locator('[data-role="user"]');
 const assistantMsgs = (page: Page) => chatLog(page).locator('[data-role="assistant"]');
-const storedConversations = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem("sparko:v2") ?? "{}").conversations ?? []).length as number);
+const storedConversations = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem("sparko:v2:u:" + localStorage.getItem("sparko:v2:session-scope")) ?? "{}").conversations ?? []).length as number);
 
 async function freshHome(page: Page) {
   await page.goto("/domov");

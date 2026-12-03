@@ -219,11 +219,11 @@ test("product reply: one grey Sparko message with a white product row, one Moj k
   await expect(savedBtn).toBeVisible();
   await expect(card.locator(`[data-product-id="${ANCHOR.id}"][data-saved]`)).toBeVisible();
   await expect(card.getByText("Odstrani", { exact: true })).toHaveCount(0);
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("sparko:v2")!).saved.length)).toBe(1);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("sparko:v2:u:" + localStorage.getItem("sparko:v2:session-scope"))!).saved.length)).toBe(1);
   // ... and remove again.
   await savedBtn.click();
   await expect(card.getByRole("button", { name: "Dodaj v Moj katalog" })).toBeVisible();
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("sparko:v2")!).saved.length)).toBe(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("sparko:v2:u:" + localStorage.getItem("sparko:v2:session-scope"))!).saved.length)).toBe(0);
   // Tapped/hovered, the SPAR katalog button stays white.
   const leaflet = card.getByRole("button", { name: "Poglej v SPAR katalogu" });
   await leaflet.hover();
@@ -397,14 +397,14 @@ test("'Kaj je najbolj znižano?': text and ALL returned products sit in ONE grey
   await expect(bubble.locator('button[aria-expanded="true"]')).toHaveCount(1);
   // Save, then unsave via the same toggle button.
   await panel.getByRole("button", { name: "Dodaj v Moj katalog" }).click();
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("sparko:v2")!).saved.length)).toBe(1);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("sparko:v2:u:" + localStorage.getItem("sparko:v2:session-scope"))!).saved.length)).toBe(1);
   const savedBtn = panel.getByRole("button", { name: /V mojem katalogu/ });
   await expect(savedBtn).toBeVisible();
   await expect(panel.getByRole("button")).toHaveCount(2);
   await expect(panel.getByText("Odstrani", { exact: true })).toHaveCount(0);
   await savedBtn.click();
   await expect(panel.getByRole("button", { name: "Dodaj v Moj katalog" })).toBeVisible();
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("sparko:v2")!).saved.length)).toBe(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("sparko:v2:u:" + localStorage.getItem("sparko:v2:session-scope"))!).saved.length)).toBe(0);
   // Keyboard: Enter on the focused header collapses the row again.
   await header.focus();
   await page.keyboard.press("Enter");
@@ -660,7 +660,7 @@ test("catalog facts stay verified: fake price, fake add claim, unknown product",
   await expect(lastReply(page)).toContainText("ne morem dodati");
   await expect(lastReply(page)).not.toContainText("2,49");
   await expect(lastReply(page).locator("[data-product-card]")).toHaveCount(0);
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("sparko:v2")!).saved.length);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("sparko:v2:u:" + localStorage.getItem("sparko:v2:session-scope"))!).saved.length);
   expect(saved).toBe(0);
 });
 
@@ -672,7 +672,7 @@ test("follow-ups after a typo: zasaka → cheaper → dodaj to → kje je v leta
   await expect(lastReply(page)).toContainText(/Cenejše/);
   await ask(page, "Koliko stane zaseka?");
   await ask(page, "dodaj to");
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("sparko:v2")!).saved.length)).toBe(1);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("sparko:v2:u:" + localStorage.getItem("sparko:v2:session-scope"))!).saved.length)).toBe(1);
   await ask(page, "kje je v letaku?");
   await expect(lastReply(page)).toContainText(`PDF-strani ${ANCHOR_PAGE}`);
 });

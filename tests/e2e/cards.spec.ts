@@ -96,9 +96,10 @@ test("chat carousel: clicking a card still opens the product, saved sync shows t
 test("Moj katalog saved rows: SPAR / INTERSPAR badge sits right above the price, right-aligned, and matches the catalog", async ({ page }) => {
   const ids = [SPAR_ID, IS_ID];
   await page.goto("/");
+  await page.waitForFunction(() => !!localStorage.getItem("sparko:v2:session-scope")); // per-user key (A3): wait for the session scope
   await page.evaluate(
     (saved) =>
-      localStorage.setItem("sparko:v2", JSON.stringify({ v: 1, saved, conversations: [], activeConversationId: null, settings: { spPlus: "unset", leafletHintSeen: true } })),
+      localStorage.setItem("sparko:v2:u:" + localStorage.getItem("sparko:v2:session-scope"), JSON.stringify({ v: 1, saved, conversations: [], activeConversationId: null, settings: { spPlus: "unset", leafletHintSeen: true } })),
     ids.map((id, i) => ({ productId: id, offerId: offerOf(id), savedAt: 1_700_000_000_000 + i })),
   );
   for (const w of [360, 430]) {

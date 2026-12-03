@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { activeProducts } from "@/lib/activeCatalog";
-import { catalogs, getPrimaryOffer, getProduct, offers, products } from "@/lib/catalog";
+import { catalogs, getPrimaryOffer, getProduct, products } from "@/lib/catalog";
 import { allForecasts, DEMO_FORECAST_LABEL, forecastFor } from "@/lib/demoForecast";
 import { futurePromosForProduct } from "@/lib/futurePromos";
 import { isOfferCurrent, isPromoUpcoming, ljubljanaDate, referenceDate, upcomingWindow } from "@/lib/promoCalendar";
@@ -260,8 +260,6 @@ describe("demo forecast layer", () => {
 });
 
 describe("promoCalendar date logic", () => {
-  const spanFrom = offers.map((o) => o.validity.from!).sort()[0];
-  const newestStart = catalogs.map((c) => c.validFrom).sort().reverse()[0];
   const at = (iso: string, hour = 12) => new Date(`${iso}T${String(hour).padStart(2, "0")}:00:00+01:00`);
 
   it("uses the real date (Europe/Ljubljana) while it lies inside the span of the offers", () => {
@@ -271,9 +269,9 @@ describe("promoCalendar date logic", () => {
     expect(ljubljanaDate(new Date("2026-10-28T00:30:00+01:00"))).toBe("2026-10-28");
   });
 
-  it("falls back to the earliest offer start before the span and to the newest catalog start after it", () => {
-    expect(referenceDate(new Date("2020-01-01T10:00:00Z"))).toBe(spanFrom);
-    expect(referenceDate(new Date("2030-01-01T10:00:00Z"))).toBe(newestStart);
+  it("never clamps: before and after the catalogs it is still the real date", () => {
+    expect(referenceDate(new Date("2020-01-01T10:00:00Z"))).toBe("2020-01-01");
+    expect(referenceDate(new Date("2030-01-01T10:00:00Z"))).toBe("2030-01-01");
   });
 
   it("current offers are valid on the reference date; none is current once it falls outside its own window", () => {

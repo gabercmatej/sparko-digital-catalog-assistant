@@ -107,12 +107,11 @@ describe("home leaflets", () => {
     expect(offers.some((o) => historicalCatalogs.some((c) => c.id === o.catalogId))).toBe(false);
   });
 
-  it("reference date: the real Ljubljana date inside the offers' span, the earliest start before it, the newest catalog start after it", () => {
-    const starts = catalogs.map((c) => c.validFrom).sort();
+  it("reference date: always the real Ljubljana date (no clamp into the catalogs' span)", () => {
     const today = new Date("2026-10-28T12:00:00Z");
     expect(referenceDate(today)).toBe("2026-10-28");
-    expect(referenceDate(new Date("2020-01-01T12:00:00Z")) <= starts[0]).toBe(true);
-    expect(referenceDate(new Date("2030-01-01T12:00:00Z"))).toBe(starts[starts.length - 1]);
+    expect(referenceDate(new Date("2020-01-01T12:00:00Z"))).toBe("2020-01-01");
+    expect(referenceDate(new Date("2030-01-01T12:00:00Z"))).toBe("2030-01-01");
     expect(offers.some((o) => isOfferCurrent(o, today))).toBe(true);
     expect(catalogs.some((c) => c.validFrom <= referenceDate(today) && referenceDate(today) <= c.validTo)).toBe(true);
   });

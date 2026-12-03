@@ -9,6 +9,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { DEMO_STORES } from "@/lib/demo/stores";
 import { DEMO_INDOOR_STORE, type IndoorStore, type StoreSection, type StoreSectionTone } from "@/lib/demo/storeMap";
+import { DemoBadge } from "@/components/ui/DemoBadge";
+import { isDemoFeatureEnabled } from "@/lib/features";
 import styles from "./StoreMapCard.module.css";
 
 type Tone = { fill: string; stroke: string; strongFill: string; strongStroke: string; ink: string };
@@ -316,6 +318,8 @@ type StoreChoice = { id: string; name: string; address: string };
 
 const STORE_CHOICES: StoreChoice[] = DEMO_STORES.map((s) => ({ id: s.id, name: s.name, address: `${s.address}, Ljubljana` }));
 
+const DEMO_MAP_TITLE = "Simuliran demo zemljevid trgovine: postavitev oddelkov ni resnična.";
+
 export function StoreMapCard({ sectionId }: { sectionId: string }) {
   const [storeId, setStoreId] = useState(DEMO_INDOOR_STORE.id);
   const [listOpen, setListOpen] = useState(false);
@@ -338,6 +342,9 @@ export function StoreMapCard({ sectionId }: { sectionId: string }) {
     else if (!mapOpen && d.open) d.close();
   }, [mapOpen]);
 
+  // Demo feature switched off (features.ts): render nothing; after the hooks, so hook order stays stable.
+  if (!isDemoFeatureEnabled("storeMap")) return null;
+
   function chooseStore(id: string) {
     setStoreId(id);
     setListOpen(false);
@@ -353,7 +360,9 @@ export function StoreMapCard({ sectionId }: { sectionId: string }) {
           <h3 id={titleId} className={styles.title}>
             Zemljevid trgovine
           </h3>
-          <p className={styles.subtitle}>{storeName}</p>
+          <p className={styles.subtitle}>
+            {storeName} <DemoBadge title={DEMO_MAP_TITLE} />
+          </p>
         </div>
       </header>
 
@@ -427,7 +436,9 @@ export function StoreMapCard({ sectionId }: { sectionId: string }) {
                 <h2 id={dialogTitleId} className={styles.title}>
                   Zemljevid trgovine
                 </h2>
-                <p className={styles.subtitle}>{storeName}</p>
+                <p className={styles.subtitle}>
+            {storeName} <DemoBadge title={DEMO_MAP_TITLE} />
+          </p>
               </div>
               <button type="button" className={styles.close} onClick={() => setMapOpen(false)}>
                 <CloseIcon />

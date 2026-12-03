@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { signOutStore } from "@/lib/store/store";
 import styles from "./AdminDashboard.module.css";
 
 type AdminAccount = {
@@ -128,6 +129,7 @@ export function AdminDashboard() {
   };
 
   const logout = async () => {
+    signOutStore();
     try {
       await fetch("/api/auth/logout", { method: "POST" });
     } finally {

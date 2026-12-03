@@ -15,7 +15,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  color: var(--c-ink);
+  color: var(--c-ink-2);
 }
 .column {
   display: flex;
@@ -335,4 +335,22 @@
   .viewAll {
     font-size: 12.5px;
   }
+}
+
+/* WP0: honest "no active offers" notice above the (then empty) rail, and the visible demo-date label. */
+.railEmpty {
+  margin: 4px 0 8px;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--c-ink-2);
+}
+/* Demo-date label: out of flow (overlays the top padding corner) so it never changes the zone height budget. */
+.demoDate {
+  position: absolute;
+  top: 2px;
+  right: 8px;
+  z-index: 1;
+  margin: 0;
+  display: flex;
+  pointer-events: none;
 }

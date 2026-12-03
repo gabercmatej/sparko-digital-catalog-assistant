@@ -47,7 +47,7 @@ test("core journey: ask → save → Moj katalog → leaflet highlight → add/r
   await add.click();
   // One toggle button: the same button now reads "V mojem katalogu".
   await expect(card.getByRole("button", { name: /^V mojem katalogu/ })).toBeVisible();
-  const savedCount = await page.evaluate(() => JSON.parse(localStorage.getItem("sparko:v2")!).saved.length);
+  const savedCount = await page.evaluate(() => JSON.parse(localStorage.getItem("sparko:v2:u:" + localStorage.getItem("sparko:v2:session-scope"))!).saved.length);
   expect(savedCount).toBe(1);
   // Saved-state geometry stays equal.
   const a2 = (await card.getByRole("button", { name: /^V mojem katalogu/ }).boundingBox())!;
@@ -176,13 +176,13 @@ test("demo conversation can be continued without changing the example", async ({
   await demoLink.click();
   const userCountBefore = await chatLog(page).locator('[data-role="user"]').count();
   expect(userCountBefore).toBeGreaterThan(0);
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("sparko:v2") ?? '{"saved":[]}').saved.length);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("sparko:v2:u:" + localStorage.getItem("sparko:v2:session-scope")) ?? '{"saved":[]}').saved.length);
   expect(saved).toBe(0);
   const input = page.getByPlaceholder("Vprašaj Sparka o katalogu …");
   await input.fill("Kaj je najbolj znižano?");
   await input.press("Enter");
   await expect(chatLog(page).locator('[data-role="assistant"]').last()).toContainText(/€/, { timeout: 15_000 });
-  const state = await page.evaluate(() => JSON.parse(localStorage.getItem("sparko:v2")!));
+  const state = await page.evaluate(() => JSON.parse(localStorage.getItem("sparko:v2:u:" + localStorage.getItem("sparko:v2:session-scope"))!));
   expect(state.conversations.length).toBe(1);
   expect(state.conversations[0].forkedFrom).toMatch(/^demo-/);
 });

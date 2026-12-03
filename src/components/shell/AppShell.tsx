@@ -1,7 +1,7 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
-import { hydrate } from "@/lib/store/store";
+import { hydrate, onForeignSession, recheckSession } from "@/lib/store/store";
 import { Sidebar } from "../sidebar/Sidebar";
 import { BottomNav } from "./BottomNav";
 import { Header } from "./Header";
@@ -24,14 +24,47 @@ export const useShell = () => useContext(Ctx);
  * Persistent mobile shell: header (menu · Sparko logo · new chat; Moj katalog brings its own), page area, bottom nav.
  * Lives in the root layout so state survives navigation between Domov / Sparko / Moj katalog / letak.
  */
-export function AppShell({ children, isAdmin = false }: { children: React.ReactNode; isAdmin?: boolean }) {
+export function AppShell({
+  children,
+  isAdmin = false,
+  storageScope,
+}: {
+  children: React.ReactNode;
+  isAdmin?: boolean;
+  /** Opaque per-account localStorage scope from the server (src/lib/storageScope.ts). */
+  storageScope: string;
+}) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   // Moj katalog renders its own page header (menu · title · actions) instead of the logo header.
   const ownsHeader = usePathname() === "/moj-katalog";
 
+  // Per-account state: a different account (scope) drops the previous account's in-memory state first.
   useEffect(() => {
-    hydrate();
+    hydrate(storageScope);
+  }, [storageScope]);
+
+  // Another tab logged out or signed in as a different account: this tab's state is already dropped by the store;
+  // reload so the server shows the login page or the new account (never the previous account's data).
+  useEffect(() => {
+    const off = onForeignSession(() => window.location.replace("/"));
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      if (recheckSession()) return;
+      fetch("/api/auth/session", { cache: "no-store" })
+        .then((r) => r.json() as Promise<{ authenticated?: boolean }>)
+        .then((s) => {
+          if (s.authenticated === false) window.location.replace("/prijava");
+        })
+        .catch(() => {});
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    return () => {
+      off();
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+    };
   }, []);
 
   // A page restored from the back/forward cache (e.g. Back after Odjava) skips the server, so re-check the session.

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { emptyState, load, sanitize, save, STORAGE_KEY } from "@/lib/store/persistence";
+import { emptyState, load, sanitize, save, userStorageKey } from "@/lib/store/persistence";
+
+const STORAGE_KEY = userStorageKey("TestScope_0123456789")!;
 
 class MemStorage implements Storage {
   map = new Map<string, string>();
@@ -35,22 +37,22 @@ describe("persistence", () => {
     const st = emptyState();
     st.saved.push({ productId: "sb-skuta-1kg", offerId: "offer-sb-skuta-1kg-4026", savedAt: 5 });
     st.settings.spPlus = "yes";
-    expect(save(s, st)).toBe("ok");
-    const { state, status } = load(s);
+    expect(save(s, STORAGE_KEY, st)).toBe("ok");
+    const { state, status } = load(s, STORAGE_KEY);
     expect(status).toBe("ok");
     expect(state.saved).toHaveLength(1);
     expect(state.settings.spPlus).toBe("yes");
   });
 
   it("returns empty for missing storage and missing key", () => {
-    expect(load(null).status).toBe("unavailable");
-    expect(load(new MemStorage()).status).toBe("empty");
+    expect(load(null, STORAGE_KEY).status).toBe("unavailable");
+    expect(load(new MemStorage(), STORAGE_KEY).status).toBe("empty");
   });
 
   it("recovers from corrupt JSON and keeps a backup", () => {
     const s = new MemStorage();
     s.setItem(STORAGE_KEY, "{not json");
-    const r = load(s);
+    const r = load(s, STORAGE_KEY);
     expect(r.status).toBe("recovered");
     expect(r.state).toEqual(emptyState());
     expect(s.getItem(`${STORAGE_KEY}:corrupt`)).toBe("{not json");
@@ -100,8 +102,8 @@ describe("persistence", () => {
   it("reports quota errors", () => {
     const s = new MemStorage();
     s.failWith = "QuotaExceededError";
-    expect(save(s, emptyState())).toBe("quota");
+    expect(save(s, STORAGE_KEY, emptyState())).toBe("quota");
     s.failWith = "SecurityError";
-    expect(save(s, emptyState())).toBe("unavailable");
+    expect(save(s, STORAGE_KEY, emptyState())).toBe("unavailable");
   });
 });

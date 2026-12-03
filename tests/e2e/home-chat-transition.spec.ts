@@ -9,7 +9,7 @@ const lastReply = (page: Page) => log(page).locator('[data-role="assistant"]').l
 const nav = (page: Page) => page.getByRole("navigation", { name: "Glavna navigacija" });
 const welcome = (page: Page) => page.getByRole("heading", { name: "Tvoj pomočnik Sparko" });
 const storedConversations = (page: Page) =>
-  page.evaluate(() => (JSON.parse(localStorage.getItem("sparko:v2") ?? "{}").conversations ?? []).length as number);
+  page.evaluate(() => (JSON.parse(localStorage.getItem("sparko:v2:u:" + localStorage.getItem("sparko:v2:session-scope")) ?? "{}").conversations ?? []).length as number);
 
 async function freshHome(page: Page) {
   await page.goto("/domov");

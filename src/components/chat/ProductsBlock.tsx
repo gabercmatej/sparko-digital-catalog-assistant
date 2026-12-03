@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { formatPeriod, formatPrice, formatShortDate, getOffer, getProduct, unitLabel } from "@/lib/catalog";
 import { DEMO_FORECAST_LABEL } from "@/lib/demoForecast";
+import { DemoBadge } from "../ui/DemoBadge";
 import type { FuturePromo } from "@/lib/types";
 import { ProductActions } from "../product/ProductActions";
 import { ProductCard } from "../product/ProductCard";
@@ -78,6 +79,9 @@ export function ProductRow({
   const brand = brandLabel(product);
   const unit = unitLabel(product.packSize, offer.priceUnit);
   const nowLabel = future ? `Zdaj${unit ? ` · ${unit}` : ""}` : unit;
+  const notes = offerNotes(offer);
+  // Expired / not-yet-valid offers (e.g. in an older conversation) say so on the row, never pass as current.
+  const status = !future && !notes.current ? notes.status : null;
   const regular = !future && offer.regularPriceCents != null && (
     <span className={styles.rowRegular} data-regular-price>
       Redna cena <s className={styles.rowOldPrice}>{formatPrice(offer.regularPriceCents)}</s>
@@ -116,24 +120,30 @@ export function ProductRow({
                 <span className={styles.rowWeek}>Naslednji teden</span> {formatPeriod(forecast.from, forecast.to)}
               </span>
             )}
+            {status && (
+              <span className={styles.rowNote} data-offer-status>
+                {status}
+              </span>
+            )}
             {reason && <span className={styles.rowNote}>{reason}</span>}
             {regular}
             {forecast && (
               <span className={styles.rowTag} data-demo-forecast>
-                {DEMO_FORECAST_LABEL}
+                <DemoBadge label={DEMO_FORECAST_LABEL} title="Simulirana napoved akcije, ni preverjen podatek iz kataloga." />
               </span>
             )}
           </span>
           <span className={styles.rowPrices} data-price-strip={future ? "" : undefined}>
             <span className={styles.priceCol}>
               {nowLabel && <span className={styles.priceLabel}>{nowLabel}</span>}
-              <PricePill cents={offer.priceCents} tone={offerNotes(offer).current ? "now" : "expired"} size="md" srPrefix={future ? "Zdaj" : undefined} />
+              <PricePill cents={offer.priceCents} tone={notes.current ? "now" : "expired"} size="md" srPrefix={future ? "Zdaj" : undefined} />
             </span>
             {upcoming && (
               <span className={styles.priceCol} data-upcoming-price>
                 <span className={`${styles.priceLabel} ${styles.priceLabelUpcoming}`}>
                   <ClockIcon />
                   Od {formatShortDate(upcoming.validFrom)}
+                  <DemoBadge />
                 </span>
                 <PricePill cents={upcoming.priceCents} tone="upcoming" size="md" srPrefix={`Od ${formatShortDate(upcoming.validFrom)}`} />
               </span>

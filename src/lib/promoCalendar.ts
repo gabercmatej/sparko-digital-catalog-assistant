@@ -2,35 +2,36 @@
  * Promo calendar: which offers are "current" and which promos are "upcoming" relative to a reference date.
  * Pure, client-safe (no server-only imports), `now` injectable for tests.
  *
- * DATE MODEL (V3.1). The six catalogs overlap and each offer carries its own printed validity (general catalog
- * dates, page exceptions such as »strani 22–27 do 10. 11.«, or dates printed on the offer):
- *  - while the real date (Europe/Ljubljana) lies inside the span of the catalogs' offers, it IS the reference date
- *    (on 28. 10. 2026: SPAR 44/26 is current, SPAR 43/26 only on its pages 3 and 23, INTERSPAR 15/26 on pages 3-7);
- *  - before that span the reference date is the earliest offer start; after it, the start of the newest catalog
- *    (so a demo shown later still presents the newest issue as "this week" instead of an empty catalog).
- * Current = the offer's own validity window contains the reference date. Historical offers (41/26, 14/26) end
- * before every reference date and are therefore never current.
+ * DATE MODEL (WP0). The reference date is the REAL date in Europe/Ljubljana, with no clamping: after the last
+ * catalog expires nothing is current and the UI/assistant say so honestly ("Trenutno ni aktivnih ponudb"); before
+ * the first catalog starts nothing is current either. The only override is the explicit demo flag
+ * NEXT_PUBLIC_SPARKO_DEMO_DATE (see src/lib/features.ts), which pins the date and is visibly labelled in the UI.
+ * The six catalogs overlap and each offer carries its own printed validity (general catalog dates, page
+ * exceptions such as »strani 22–27 do 10. 11.«, or dates printed on the offer).
+ * Current = the offer's own validity window contains the reference date. Past offers stay browsable in the leaflets
+ * and are labelled "Pretekla ponudba" / "Ponudba je potekla" (offerStatus.ts).
  * Upcoming = promo starts after the reference date.
  */
 import { catalogs, getCatalog, offers } from "./catalog";
+import { demoReferenceDate } from "./features";
 import { upcomingPeriod } from "./futurePromos";
 import type { FuturePromo, Offer } from "./types";
 
 /** ISO date (YYYY-MM-DD) of the instant in Europe/Ljubljana. */
+const LJUBLJANA_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Ljubljana", year: "numeric", month: "2-digit", day: "2-digit" });
+
 export function ljubljanaDate(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Ljubljana", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  return LJUBLJANA_DAY.format(now);
 }
 
-const spanFrom = [...offers.map((o) => o.validity.from), ...catalogs.map((c) => c.validFrom)].filter((d): d is string => !!d).sort()[0];
-const spanTo = [...offers.map((o) => o.validity.to), ...catalogs.map((c) => c.validTo)].filter((d): d is string => !!d).sort().reverse()[0];
-const newestStart = catalogs.map((c) => c.validFrom).sort().reverse()[0];
-
-/** The reference "demo today" (see the module comment). */
+/** The reference "today": the explicit demo date when configured, else the real Ljubljana date (no clamp). */
 export function referenceDate(now: Date = new Date()): string {
-  const today = ljubljanaDate(now);
-  if (today < spanFrom) return spanFrom;
-  if (today > spanTo) return newestStart;
-  return today;
+  return demoReferenceDate() ?? ljubljanaDate(now);
+}
+
+/** True when at least one offer is valid on the reference date. */
+export function hasCurrentOffers(now: Date = new Date()): boolean {
+  return offers.some((o) => isOfferCurrent(o, now));
 }
 
 function addDays(iso: string, days: number): string {

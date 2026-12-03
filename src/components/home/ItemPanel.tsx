@@ -1,5 +1,6 @@
 "use client";
 import { formatPrice, getPrimaryOffer, getProduct } from "@/lib/catalog";
+import { useHasCurrentOffers } from "@/lib/useHasCurrentOffers";
 import { offerNotes } from "../product/offerNotes";
 import { PricePill } from "../product/PricePill";
 import { PriceStack } from "../product/PriceStack";
@@ -60,6 +61,7 @@ export function ItemPanel({
 }) {
   const percents = state.activeDiscovery === "discounts" ? new Map(discountedProducts().map((d) => [d.productId, d.percent])) : null;
   const chipsActive = state.activeDiscovery === "default" || state.activeDiscovery === "category";
+  const currentOffers = useHasCurrentOffers();
   return (
     <div className={styles.panel}>
       <div className={styles.head}>
@@ -74,7 +76,7 @@ export function ItemPanel({
         ))}
       </div>
       {ids.length === 0 ? (
-        <p className={styles.empty}>V tem katalogu ni izdelkov za ta izbor.</p>
+        <p className={styles.empty}>{currentOffers === false ? "Trenutno ni aktivnih ponudb." : "V tem katalogu ni izdelkov za ta izbor."}</p>
       ) : (
         <ul className={styles.list} aria-label={topTitle(state)} data-testid="home-list">
           {ids.map((id) => (
