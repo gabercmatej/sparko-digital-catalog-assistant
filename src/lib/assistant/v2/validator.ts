@@ -102,20 +102,27 @@ export function extractClaims(sentence: string): Claim[] {
 export function validateSentence(sentence: string, ledger: TurnLedger): Violation[] {
   const out: Violation[] = [];
   const claims = extractClaims(sentence);
-  const mentions = claims.some((c) => c.kind === "money") ? productMentions(sentence, ledger) : [];
+  const hasMoneyClaim = claims.some((c) => c.kind === "money");
+  const mentions = hasMoneyClaim ? productMentions(sentence, ledger) : [];
+  const ctx = hasMoneyClaim ? moneyContext(sentence, claims, ledger, mentions) : null;
   for (const c of claims) {
     switch (c.kind) {
       case "money": {
-        const reason = moneyViolation(c, mentions, ledger);
+        const reason = moneyViolation(c, mentions, ledger, ctx!);
         if (reason) out.push({ ...c, reason });
         break;
       }
       case "percent":
         if (!ledger.hasPercent(c.value as number)) out.push({ ...c, reason: "odstotek ni v rezultatih orodij" });
         break;
-      case "date":
-        if (!ledger.hasDate(c.value as string)) out.push({ ...c, reason: "datum ni v rezultatih orodij" });
+      case "date": {
+        const v = c.value as string;
+        if (ledger.hasDate(v)) break;
+        if (!ledger.hasContextDate(v)) out.push({ ...c, reason: "datum ni v rezultatih orodij" });
+        // Today / a date the user typed: fine in neutral prose, never as an offer's validity date.
+        else if (validityClaim(sentence, c)) out.push({ ...c, reason: "datum ne potrjuje veljavnosti ponudbe" });
         break;
+      }
       case "quantity":
         if (!ledger.hasQuantity(c.value as number, c.unit ?? "")) out.push({ ...c, reason: "količina ni v rezultatih orodij" });
         break;
@@ -134,7 +141,152 @@ export function validateSentence(sentence: string, ledger: TurnLedger): Violatio
     const w = archiveCurrentness(sentence);
     if (w) out.push({ kind: "currentness", raw: w, value: w, reason: "arhivska ponudba ne velja več – ne piši, da je trenutna / v akciji zdaj" });
   }
+  // A released sentence's amounts are operands of a later sum / difference in the same answer.
+  if (!out.length && ctx) ledger.noteQuoted(ctx.amounts);
   return out;
+}
+
+// ---------------------------------------------------------------- context dates
+
+const VALIDITY_RE = /(?<![\p{L}\d])(velja\p{L}*|veljav\p{L}*|akcij\p{L}*|ponudb\p{L}*|popust\p{L}*|zni[zž]\p{L}*|poteč\p{L}*|potek\p{L}*|traja\p{L}*)(?![\p{L}\d])/iu;
+const RANGE_BEFORE_RE = /(?<![\p{L}\d])(do|od|vključno\s+z|vkljucno\s+z)\s*$/iu;
+
+/**
+ * Does the sentence use this (context-only) date as an offer's validity date? True when the date follows "do" / "od"
+ * or its clause (split on , ; : ( ) – —) carries a validity word, unless the clause is negated ("danes, 3. 12., ne velja
+ * noben katalog").
+ */
+function validityClaim(sentence: string, c: Claim): boolean {
+  const at = c.index ?? 0;
+  const end = at + c.raw.length;
+  const left = sentence.slice(0, at);
+  const from = Math.max(...[",", ";", ":", "(", ")", "–", "—", " - "].map((d) => left.lastIndexOf(d) + d.length));
+  const rightCut = sentence.slice(end).search(/[,;:()–—]| - /);
+  const clause = sentence.slice(Math.max(0, from), rightCut < 0 ? sentence.length : end + rightCut);
+  if (NEGATION_RE.test(clause)) return false;
+  return RANGE_BEFORE_RE.test(left) || VALIDITY_RE.test(clause);
+}
+
+// ---------------------------------------------------------------- derived amounts
+
+type MoneyCtx = {
+  sentence: string;
+  /** Money claims of the sentence (values ≥ 0). */
+  amounts: number[];
+  /** Explicit multipliers ("2 ×", "3 kose", "za 4 osebe" typed by the user). */
+  multipliers: number[];
+  sumWord: boolean;
+  diffWord: boolean;
+  /** Pairs of money claims written as a comparison ("12,49 € proti 15,99 €", "(5,33 € / 5,55 €)"), by claim index. */
+  paired: Set<number>;
+  /** Offer prices of the products named in this sentence ("A in B skupaj staneta …" sums them). */
+  named: number[];
+};
+
+const NUMBER_WORDS: Record<string, number> = { dva: 2, dve: 2, dvema: 2, tri: 3, trije: 3, štiri: 4, stiri: 4, pet: 5, šest: 6, sest: 6, sedem: 7, osem: 8, devet: 9, deset: 10, dvanajst: 12 };
+const SUM_RE = /(?<![\p{L}\d])(skupaj|skupn\p{L}*|vsota|sešte\p{L}*|seste\p{L}*|znese\p{L}*|znaša|znasa|za\s+vse|celotn\p{L}*|košarica|kosarica)(?![\p{L}\d])|[=+]/iu;
+const DIFF_RE = /(?<![\p{L}\d])(razlik\p{L}*|prihran\p{L}*|privarčuj\p{L}*|privarcuj\p{L}*|ceneje|dražje|drazje|manj)(?![\p{L}\d])|−/iu;
+const PAIR_GAP_RE = /^\s*(?:\/\s*(?:kg|l|kos)\b\s*)?(?:proti|vs\.?|nasproti|v\s+primerjavi\s+z|namesto|oziroma|ali|in|\/|,)\s*(?:pri\s+\p{L}+\s+|za\s+\p{L}+\s+)?$/iu;
+
+function moneyContext(sentence: string, claims: Claim[], ledger: TurnLedger, mentions: Mention[]): MoneyCtx {
+  const namedIds = new Set(mentions.map((m) => m.productId));
+  const named = [...new Set(ledger.facts.filter((f) => f.kind === "price" && f.label === "price" && namedIds.has(f.productId)).map((f) => (f as { cents: number }).cents))];
+  const money = claims.filter((c) => c.kind === "money" && (c.value as number) >= 0).sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+  const multipliers = new Set<number>();
+  for (const m of sentence.matchAll(/(?<![\d,.])(\d{1,2})\s*(?:[x×*]|krat\b)|[x×*]\s*(\d{1,2})(?![\d,.])|(?<![\d,.])(\d{1,2})\s+(?:kos\p{L}*|pakiranj\p{L}*|pakiranji|steklenic\p{L}*|vreč\p{L}*|vrec\p{L}*|zavoj\p{L}*|škatl\p{L}*|skatl\p{L}*|pločevin\p{L}*|lonč\p{L}*|kozarc\p{L}*)/giu)) {
+    const n = Number(m[1] ?? m[2] ?? m[3]);
+    if (n >= 2 && n <= 24) multipliers.add(n);
+  }
+  for (const w of sentence.toLowerCase().match(/\p{L}+/gu) ?? []) if (NUMBER_WORDS[w]) multipliers.add(NUMBER_WORDS[w]);
+  for (const n of ledger.userIntegers()) if (n >= 2 && n <= 24) multipliers.add(n);
+  const paired = new Set<number>();
+  for (let i = 0; i + 1 < money.length; i++) {
+    const a = money[i];
+    const b = money[i + 1];
+    const gap = sentence.slice((a.index ?? 0) + a.raw.length, b.index ?? 0);
+    if (PAIR_GAP_RE.test(gap)) {
+      paired.add(a.index ?? 0);
+      paired.add(b.index ?? 0);
+    }
+  }
+  return {
+    sentence,
+    amounts: money.map((c) => c.value as number),
+    multipliers: [...multipliers],
+    sumWord: SUM_RE.test(sentence),
+    diffWord: DIFF_RE.test(sentence),
+    paired,
+    named,
+  };
+}
+
+const PER_UNIT_AFTER_RE = /^\s*(?:\/\s*|na\s+|za\s+)(?:1\s*)?(kg|kilogram\p{L}*|l|liter\p{L}*|100\s*g|100\s*ml|kos)(?![\p{L}\d])/iu;
+
+/**
+ * An amount the ledger does not hold but can reproduce: n × a price ("2 × 1,69 € = 3,38 €"), a unit price from a pack
+ * price and the pack quantity, a saving (regular − price) or a sum / difference of amounts quoted in this answer.
+ * Returns the products the amount belongs to ([] = a total of no single product), or null when it is not reproducible.
+ */
+function derivedOwners(c: Claim, sentence: string, ctx: MoneyCtx, ledger: TurnLedger): string[] | null {
+  const cents = c.value as number;
+  const owners = new Set<string>();
+  const prices = ledger.facts.filter((f): f is Extract<typeof f, { kind: "price" }> => f.kind === "price");
+  for (const f of prices) if (f.label !== "unit" && ctx.multipliers.some((n) => n * f.cents === cents)) owners.add(f.productId);
+  const after = sentence.slice((c.index ?? 0) + c.raw.length);
+  const unit = PER_UNIT_AFTER_RE.exec(after)?.[1]?.toLowerCase();
+  if (unit) {
+    for (const f of prices) {
+      if (f.label === "unit") continue;
+      const q = getProduct(f.productId)?.quantity;
+      const base = q ? baseAmount(q.amount, q.unit) : null;
+      if (!base) continue;
+      const per = /^100/.test(unit) ? 100 : unit === "kos" ? 1 : 1000;
+      if (unit === "kos" ? base.unit !== "kos" : base.unit === "kos") continue;
+      if (Math.abs((f.cents * per) / base.amount - cents) <= 1) owners.add(f.productId);
+    }
+  }
+  if (ctx.diffWord) {
+    for (const f of prices) {
+      if (f.label !== "price") continue;
+      const reg = prices.find((g) => g.label === "regular" && g.offerId === f.offerId);
+      if (reg && reg.cents - f.cents === cents) owners.add(f.productId);
+    }
+  }
+  if (owners.size) return [...owners];
+  // Sums and differences of amounts that are themselves facts (or were released earlier in this answer), and of the
+  // prices of the products this sentence names.
+  const pool = [...new Set([...ctx.amounts.filter((a) => a !== cents && (ledger.hasMoney(a) || multipleOf(a, ctx, prices))), ...ctx.named, ...ledger.quotedAmounts()])].slice(0, 14);
+  if (ctx.diffWord) for (const a of pool) for (const b of pool) if (a - b === cents) return [];
+  if (ctx.sumWord && subsetSum(pool, cents)) return [];
+  return null;
+}
+
+function multipleOf(a: number, ctx: MoneyCtx, prices: { cents: number; label: string }[]): boolean {
+  return prices.some((f) => f.label !== "unit" && ctx.multipliers.some((n) => n * f.cents === a));
+}
+
+function baseAmount(amount: number, unit: string): { amount: number; unit: "g" | "ml" | "kos" } | null {
+  const u = unit.toLowerCase();
+  if (u === "g") return { amount, unit: "g" };
+  if (u === "kg") return { amount: amount * 1000, unit: "g" };
+  if (u === "ml") return { amount, unit: "ml" };
+  if (u === "l") return { amount: amount * 1000, unit: "ml" };
+  if (u === "dl") return { amount: amount * 100, unit: "ml" };
+  if (u === "cl") return { amount: amount * 10, unit: "ml" };
+  if (/^kos/.test(u)) return { amount, unit: "kos" };
+  return null;
+}
+
+/** Is `target` the sum of two or more of `pool` (each used at most once)? */
+function subsetSum(pool: number[], target: number): boolean {
+  const n = pool.length;
+  for (let mask = 1; mask < 1 << n; mask++) {
+    if ((mask & (mask - 1)) === 0) continue; // a single amount is not a sum
+    let s = 0;
+    for (let i = 0; i < n; i++) if (mask & (1 << i)) s += pool[i];
+    if (s === target) return true;
+  }
+  return false;
 }
 
 // ---------------------------------------------------------------- archive mode
@@ -172,8 +324,16 @@ function productMentions(sentence: string, ledger: TurnLedger): Mention[] {
   const words = [...sentence.matchAll(/[\p{L}\d]+/gu)].map((m) => ({ w: foldWords(m[0]).join(""), index: m.index ?? 0, end: (m.index ?? 0) + m[0].length }));
   if (!words.length) return [];
   const out: Mention[] = [];
-  for (const productId of ledger.pricedProductIds()) {
-    const tokens = nameTokens(getProduct(productId)?.name ?? "");
+  const priced = ledger.pricedProductIds();
+  const tokensOf = new Map(priced.map((id) => [id, nameTokens(getProduct(id)?.name ?? "")]));
+  // A brand-like word: capitalised in the text, ≥ 4 letters, in the name of exactly one priced product ("Perwoll").
+  const brandOf = (word: { w: string; index: number }): string | null => {
+    if (word.w.length < 4 || !/\p{Lu}/u.test(sentence[word.index] ?? "")) return null;
+    const owners = priced.filter((id) => (tokensOf.get(id) ?? []).some((t) => wordMatches(word.w, t)));
+    return owners.length === 1 ? owners[0] : null;
+  };
+  for (const productId of priced) {
+    const tokens = tokensOf.get(productId) ?? [];
     if (!tokens.length) continue;
     const need = Math.min(2, tokens.length);
     for (let i = 0; i < words.length; i++) {
@@ -191,6 +351,9 @@ function productMentions(sentence: string, ledger: TurnLedger): Mention[] {
         out.push({ productId, index: words[i].index, end, hits: hit.size });
         // Skip past this mention so one name is one mention.
         while (i + 1 < words.length && tokens.some((t) => wordMatches(words[i + 1].w, t))) i++;
+      } else if (brandOf(words[i]) === productId) {
+        // A brand alone ("Perwoll stane 15,99 €") names its product with one word.
+        out.push({ productId, index: words[i].index, end: words[i].end, hits: 1 });
       }
     }
   }
@@ -220,14 +383,26 @@ function boundProducts(c: Claim, mentions: Mention[]): string[] {
   return [...new Set(cluster.filter((m) => m.hits === best).map((m) => m.productId))];
 }
 
-function moneyViolation(c: Claim, mentions: Mention[], ledger: TurnLedger): string | null {
+function moneyViolation(c: Claim, mentions: Mention[], ledger: TurnLedger, ctx: MoneyCtx): string | null {
   const cents = c.value as number;
-  if (cents < 0 || !ledger.hasMoney(cents)) return "znesek ni v rezultatih orodij";
+  if (cents < 0) return "znesek ni v rezultatih orodij";
+  const sentence = ctx.sentence;
+  const named = [...new Set(mentions.map((m) => m.productId))];
+  if (!ledger.hasMoney(cents)) {
+    const derived = derivedOwners(c, sentence, ctx, ledger);
+    if (!derived) return "znesek ni v rezultatih orodij";
+    if (!derived.length) return null; // a sum / difference: belongs to no single product
+    const bound = boundProducts(c, mentions);
+    if (bound.length && !bound.some((id) => derived.includes(id)) && !(ctx.paired.has(c.index ?? 0) && named.some((id) => derived.includes(id)))) return "cena ne pripada izdelku";
+    return null;
+  }
   // A total / budget belongs to no single product.
   if (ledger.isTotal(cents)) return null;
   const bound = boundProducts(c, mentions);
   // A price belongs only to its own product: "Jogurt X stane <price of mleko Y>" is a swap.
-  const owners = bound.length ? bound.filter((id) => ledger.isPriceOf(id, cents)) : ledger.pricedProductIds().filter((id) => ledger.isPriceOf(id, cents));
+  let owners = bound.length ? bound.filter((id) => ledger.isPriceOf(id, cents)) : ledger.pricedProductIds().filter((id) => ledger.isPriceOf(id, cents));
+  // A comparison pair ("12,49 € proti 15,99 €") lists the prices of the products the sentence names, in either order.
+  if (bound.length && !owners.length && ctx.paired.has(c.index ?? 0)) owners = named.filter((id) => ledger.isPriceOf(id, cents));
   if (bound.length && !owners.length) return "cena ne pripada izdelku";
   // »Cenejše«: a price in the text must belong to a product below the ceiling (or the reference itself).
   if (ledger.ceilingCents() !== null && owners.length && !owners.some((id) => ledger.cheaperThanCeiling(id))) return "izdelek ni cenejši";
