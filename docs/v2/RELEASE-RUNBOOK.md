@@ -101,3 +101,15 @@ Choose the smallest step that fixes the problem.
 3. **Afterwards:** confirm smoke steps 1–4 on the rolled-back production, and record the time, reason and deployment id in the release notes.
 
 **Never** delete or flush keys under `sparko:v2:` during a rollback. That namespace holds the production reviewer accounts and sessions.
+
+### Browser data (WP0 per-account storage, F-4)
+
+- **After the deploy:** each account keeps its saved products and conversations in its own `localStorage` key (`sparko:v2:u:<scope>`). Existing reviewers therefore start with an **empty** Moj katalog and conversation list on their first visit. Nothing is lost: the old shared key `sparko:v2` stays in the browser **untouched**, and a byte-for-byte copy is written to `sparko:v2:legacy`. The new build never reads either key into any account's state.
+- **On a rollback** to the pre-WP0 deployment, the old build finds `sparko:v2` exactly as it left it, so reviewers see their old saved items and conversations again. Anything saved while on the new build stays in the per-account keys and comes back if the new build is redeployed.
+- **Removing the legacy keys** (`sparko:v2`, `sparko:v2:legacy`) is deferred to a later release, once rollback to the pre-WP0 build is no longer needed.
+
+## 6. Known limitations
+
+- **F-5, client-supplied assistant history.** `POST /api/chat/v2` takes the conversation history from the client, including earlier assistant turns, and passes them to the model as its own turns. The handler caps them (at most 24 entries of 4000 characters; the engine keeps the last 12 turns at 1500 characters and neutralizes them), and every new answer still goes through the server validator, so a forged history cannot make an unvalidated price or offer reach the user. It can steer tone and topic. The fix is to take assistant turns from the server-side session (`sparko:chat2:state`), which needs the Chat lead (requested in `handover/REQUESTS-from-release.md`). Tested in `tests/unit/v2-route.test.ts` ("KNOWN LIMITATION").
+- **F-8, date.** Chat V2 always uses the real date and ignores `NEXT_PUBLIC_SPARKO_DEMO_DATE`; the rest of the app reads that variable. It must stay **unset** in production (see section 2), otherwise the UI and V2 would disagree about which catalog is current.
+- **F-12, evals holdout.** `evals/cases/holdout.json` in this branch is the legacy 24-case holdout and stays as it is. It is not the gate-4 holdout and must not be opened or edited by the release.
