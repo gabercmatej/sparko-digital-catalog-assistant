@@ -4,7 +4,7 @@
  */
 import type { z } from "zod";
 import type { LedgerFact, ToolContext, ToolDefinition, ToolErr, ToolErrorCode, ToolName, ToolOk, ToolResult } from "@/lib/assistant/v2/contracts";
-import { getCatalogRepository, isIsoDate, type CatalogRepository, type OfferView, type PublicationMeta } from "@/lib/catalog/repository";
+import { getCatalogRepository, isIsoDate, recentFirst, resolveCatalogMode, type CatalogModeInfo, type CatalogRepository, type OfferView, type PublicationMeta } from "@/lib/catalog/repository";
 import { packPrice, unitPrice, type UnitPrice } from "@/lib/pricing";
 import { fold } from "@/lib/search/normalize";
 import type { PriceUnit, Product } from "@/lib/types";
@@ -46,6 +46,22 @@ export type UpcomingHint = { next_catalog: { catalog_id: string; title: string; 
 export async function upcomingHint(repo: CatalogRepository, asOf: string): Promise<UpcomingHint> {
   const next: PublicationMeta | null = await repo.nextUpcomingPublication(asOf);
   return { next_catalog: next ? { catalog_id: next.id, title: next.title, valid_from: next.validFrom, valid_to: next.validTo } : null };
+}
+
+/**
+ * Null when the turn has offers to talk about (current offers, or archive mode with its latest expired catalogs);
+ * otherwise the "nothing valid" error with the next-catalog hint (before the first catalog).
+ */
+export async function noOffersAtAllError(ctx: ToolContext, repo: CatalogRepository): Promise<ToolErr | null> {
+  const mode = await resolveCatalogMode(repo, ctx.asOf);
+  if (mode.mode === "archive") return null;
+  if ((await repo.activeOffers(ctx.asOf)).length > 0) return null;
+  return noActiveOffersError(ctx, repo);
+}
+
+/** Envelope fields of the catalog mode (contracts.ts): catalogMode always, archive only in archive mode. */
+export function modeFields(info: CatalogModeInfo): { catalogMode: "current" | "archive"; archive?: { validFrom: string; validTo: string; catalogIds: string[] } } {
+  return info.archive ? { catalogMode: info.mode, archive: { ...info.archive, catalogIds: [...info.archive.catalogIds] } } : { catalogMode: info.mode };
 }
 
 export async function noActiveOffersError(ctx: ToolContext, repo: CatalogRepository): Promise<ToolErr> {
@@ -135,10 +151,23 @@ export function offerFacts(v: OfferView, dto: OfferDto): LedgerFact[] {
   return facts;
 }
 
-/** Best offer of a product on asOf: current first; expired only when allowed; upcoming never. */
+/**
+ * Best offer of a product on asOf: current first. Otherwise, in archive mode, its offer from the latest expired
+ * catalogs (status "expired"); with includeExpired, its most recently ended expired offer. Upcoming never.
+ */
 export async function pickOffer(repo: CatalogRepository, productId: string, asOf: string, includeExpired: boolean): Promise<OfferView | null> {
   const views = await repo.getOffersForProduct(productId, asOf);
-  return views.find((v) => v.status === "current") ?? (includeExpired ? (views.find((v) => v.status === "expired") ?? null) : null);
+  const current = views.find((v) => v.status === "current");
+  if (current) return current;
+  const expired = views.filter((v) => v.status === "expired").sort(recentFirst);
+  if (!expired.length) return null;
+  const mode = await resolveCatalogMode(repo, asOf);
+  if (mode.archive) {
+    const ids = new Set(mode.archive.catalogIds);
+    const archived = expired.find((v) => ids.has(v.catalog.id));
+    if (archived) return archived;
+  }
+  return includeExpired ? expired[0] : null;
 }
 
 /** Comparable price: unit price per kg/l when known, else pack price; null when neither is exact. */
@@ -217,12 +246,20 @@ export function defineTool<S extends z.ZodType, O>(spec: ToolSpec<S, O>, repo?: 
     parse,
     run: async (input: unknown, ctx: ToolContext) => {
       if (!isIsoDate(ctx.asOf)) return err(ctx, "invalid_input", `asOf must be an ISO date (YYYY-MM-DD), got ${JSON.stringify(ctx.asOf)}`);
-      const parsed = parse(input);
-      if (!parsed.ok) return err(ctx, "invalid_input", parsed.message);
+      // Every envelope (ok or error) carries the catalog mode of asOf; archive mode also carries the archive window.
+      let mode: ReturnType<typeof modeFields> | null = null;
       try {
-        return await spec.run(parsed.value, ctx, resolve());
+        mode = modeFields(await resolveCatalogMode(resolve(), ctx.asOf));
+      } catch {
+        mode = null;
+      }
+      const withMode = <R extends ToolResult<unknown>>(r: R): R => (mode ? { ...r, ...mode } : r);
+      const parsed = parse(input);
+      if (!parsed.ok) return withMode(err(ctx, "invalid_input", parsed.message));
+      try {
+        return withMode(await spec.run(parsed.value, ctx, resolve()));
       } catch (e) {
-        return err(ctx, "unavailable", `Catalog lookup failed: ${e instanceof Error ? e.message : String(e)}`);
+        return withMode(err(ctx, "unavailable", `Catalog lookup failed: ${e instanceof Error ? e.message : String(e)}`));
       }
     },
   };

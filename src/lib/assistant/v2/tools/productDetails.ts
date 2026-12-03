@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { LedgerFact, ToolContext } from "@/lib/assistant/v2/contracts";
-import type { CatalogRepository } from "@/lib/catalog/repository";
+import { archiveCatalogIds, recentFirst, type CatalogRepository, type OfferView } from "@/lib/catalog/repository";
 import { defineTool, err, offerDto, offerFacts, ok, productDto, upcomingHint, type OfferDto, type ProductDto } from "./common";
 import { s } from "./schema";
 
@@ -17,17 +17,25 @@ const inputSchema = s.object({
 export type ProductDetailsData = ProductDto & {
   image: string | null;
   is_new: boolean;
-  /** Current offers first, then upcoming; expired only with include_expired. */
+  /** Current offers first, then upcoming, then expired (most recent first). Expired ones appear in archive mode (offers of the latest expired catalogs) or with include_expired; always marked status expired. */
   offers: OfferDto[];
-  /** Same product (identityKey) in other catalogs. */
+  /** Same product (identityKey) in other catalogs (current offers; archive mode: offers of the latest expired catalogs). */
   same_product_in: { product_id: string; catalog_offer_ids: string[] }[];
 };
+
+const STATUS_ORDER = { current: 0, upcoming: 1, expired: 2 } as const;
 
 async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogRepository) {
   const product = await repo.getProduct(input.product_id);
   if (!product) return err(ctx, "not_found", `Unknown product_id "${input.product_id}".`);
-  const views = (await repo.getOffersForProduct(product.id, ctx.asOf)).filter((v) => v.status !== "expired" || input.include_expired);
-  if (!views.some((v) => v.status === "current") && !input.include_expired) {
+  const all = await repo.getOffersForProduct(product.id, ctx.asOf);
+  // Archive mode (nothing valid today): the product's offers of the latest expired catalogs count as its offers,
+  // marked status "expired". Otherwise expired offers only with include_expired.
+  const archived = new Set(await archiveCatalogIds(repo, ctx.asOf));
+  const shown = (v: OfferView) => v.status !== "expired" || input.include_expired || archived.has(v.catalog.id);
+  const order = (a: OfferView, b: OfferView) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || (a.status === "expired" ? recentFirst(a, b) : 0);
+  const views = all.filter(shown).sort(order);
+  if (!views.some((v) => v.status === "current" || (v.status === "expired" && archived.has(v.catalog.id))) && !input.include_expired) {
     const upcoming = views.filter((v) => v.status === "upcoming");
     const hint = { ...(await upcomingHint(repo, ctx.asOf)), upcoming_offer_ids: upcoming.map((v) => v.offer.id) };
     return err(ctx, "unavailable", `"${product.name}" has no offer valid on ${ctx.asOf}.`, hint);
@@ -42,7 +50,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
   const group = (await repo.identityGroup(product.identityKey)).filter((p) => p.id !== product.id);
   const same: ProductDetailsData["same_product_in"] = [];
   for (const p of group) {
-    const pv = (await repo.getOffersForProduct(p.id, ctx.asOf)).filter((v) => v.status === "current");
+    const pv = (await repo.getOffersForProduct(p.id, ctx.asOf)).filter((v) => v.status === "current" || (v.status === "expired" && archived.has(v.catalog.id)));
     if (pv.length) same.push({ product_id: p.id, catalog_offer_ids: pv.map((v) => v.offer.id) });
   }
   const data: ProductDetailsData = { ...productDto(product), image: product.image?.src ?? null, is_new: product.isNew, offers, same_product_in: same };
@@ -59,7 +67,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
 export const productDetailsSpec = {
   name: "get_product_details" as const,
   description:
-    "Full details of one catalog product: attributes, its current and upcoming offers (price, regular price, unit price, conditions, validity, page) and the same product in other catalogs. Errors: not_found for an unknown id, unavailable when no offer is valid on the current date (hint: next catalog).",
+    "Full details of one catalog product: attributes, its current and upcoming offers (price, regular price, unit price, conditions, validity, page) and the same product in other catalogs. Errors: not_found for an unknown id, unavailable when no offer is valid on the current date (hint: next catalog). When no catalog is valid today (catalogMode archive) the offers of the latest expired catalogs are returned with status expired — say they have ended.",
   inputSchema,
   zod,
   run,

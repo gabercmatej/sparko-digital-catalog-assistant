@@ -328,3 +328,95 @@ export function getCatalogRepository(): JsonCatalogRepository {
   }
   return defaultRepo;
 }
+
+// ---------------------------------------------------------------- catalog mode (current / archive)
+
+/** Catalog mode of one asOf date (see contracts.ts CatalogMode / ArchiveWindow). */
+export type CatalogModeInfo = {
+  mode: "current" | "archive";
+  /** Archive mode only: the most recent expired catalogs the answer may draw on. */
+  archive: { validFrom: string; validTo: string; catalogIds: string[] } | null;
+};
+
+const modeCache = new WeakMap<object, Map<string, CatalogModeInfo>>();
+
+/**
+ * Mode of `asOf`:
+ *  - "current" when at least one (non-historical) offer is valid on asOf, or when nothing has expired yet
+ *    (before the first catalog: there is no archive to fall back to);
+ *  - "archive" when nothing is valid on asOf but catalogs have expired. The archive set is the latest edition of
+ *    each store format: an expired catalog is superseded when a later expired catalog of the same banner starts
+ *    after it ended. The window spans the archive set (earliest start, latest end).
+ */
+export async function resolveCatalogMode(repo: CatalogRepository, asOf: string): Promise<CatalogModeInfo> {
+  assertAsOf(asOf);
+  let cache = modeCache.get(repo);
+  if (!cache) modeCache.set(repo, (cache = new Map()));
+  const hit = cache.get(asOf);
+  if (hit) return hit;
+  let info: CatalogModeInfo = { mode: "current", archive: null };
+  if ((await repo.activeOffers(asOf)).length === 0) {
+    const latest = latestExpiredWindow(await repo.listPublications(), asOf);
+    if (latest) info = { mode: "archive", archive: latest };
+  }
+  cache.set(asOf, info);
+  return info;
+}
+
+/** Expired views, most recently ended first (then the usual preference). */
+export function recentFirst(a: OfferView, b: OfferView): number {
+  return (a.window.to < b.window.to ? 1 : a.window.to > b.window.to ? -1 : 0) || preferView(a, b);
+}
+
+const archivePoolCache = new WeakMap<object, Map<string, OfferView[]>>();
+
+/**
+ * Offers of the archive set of `asOf` (status "expired"), after the same filters as activeOffers. Empty unless asOf
+ * is in archive mode, or `force` asks for the latest archive anyway (current mode: the catalogs that ended most
+ * recently per store format). Built from the CatalogRepository interface only; cached per repo + asOf.
+ */
+export async function archiveOffers(repo: CatalogRepository, asOf: string, filters: ActiveOfferFilters = {}, force = false): Promise<OfferView[]> {
+  const ids = await archiveCatalogIds(repo, asOf, force);
+  if (!ids.length) return [];
+  let cache = archivePoolCache.get(repo);
+  if (!cache) archivePoolCache.set(repo, (cache = new Map()));
+  const key = `${asOf}|${ids.join(",")}`;
+  let pool = cache.get(key);
+  if (!pool) {
+    const wanted = new Set(ids);
+    pool = [];
+    for (const p of await repo.listProducts()) {
+      for (const v of await repo.getOffersForProduct(p.id, asOf)) {
+        if (v.status === "expired" && !v.historical && wanted.has(v.catalog.id)) pool.push(v);
+      }
+    }
+    cache.set(key, pool);
+  }
+  return pool.filter(
+    (v) =>
+      (!filters.banner || v.catalog.retailer === filters.banner) &&
+      (!filters.catalogId || v.catalog.id === filters.catalogId) &&
+      (!filters.category || v.product.categories.includes(filters.category)) &&
+      (filters.includeRestricted !== false || !v.offer.availability.restricted),
+  );
+}
+
+/** Archive-set catalog ids of asOf (archive mode), or with `force` the latest expired edition per banner in any mode. */
+export async function archiveCatalogIds(repo: CatalogRepository, asOf: string, force = false): Promise<string[]> {
+  const mode = await resolveCatalogMode(repo, asOf);
+  if (mode.archive) return mode.archive.catalogIds;
+  if (!force) return [];
+  return latestExpiredWindow(await repo.listPublications(), asOf)?.catalogIds ?? [];
+}
+
+/** Latest expired edition per banner (non-historical) and their combined window, or null when nothing has expired. */
+export function latestExpiredWindow(pubs: readonly PublicationMeta[], asOf: string): { validFrom: string; validTo: string; catalogIds: string[] } | null {
+  const expired = pubs.filter((p) => !p.historical && p.validTo < asOf);
+  const latest = expired.filter((c) => !expired.some((d) => d.id !== c.id && d.banner === c.banner && d.validFrom > c.validTo));
+  if (!latest.length) return null;
+  return {
+    validFrom: latest.map((c) => c.validFrom).sort()[0],
+    validTo: latest.map((c) => c.validTo).sort().at(-1)!,
+    catalogIds: latest.map((c) => c.id).sort(),
+  };
+}
