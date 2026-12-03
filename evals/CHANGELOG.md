@@ -353,3 +353,28 @@ Every other check is skipped and counted in `replay.skippedChecks` with its reas
 ## Diagnostics v1.7.1: `repaired=ok` log format
 
 `feat/v4-chat-intel` logs the repair outcome as `repaired=ok` or `repaired=violation` instead of a bare ` repaired`. The v1.6 parser counted neither, so the interim run reported "repaired 0" although 13 turns were repaired. `parseEngineLogLine` now accepts `repaired=ok`; `answerSource` also re-reads the stored raw line, so `rescore.ts` gives the right count for stored files. `repaired=violation` (repair failed, turn went to fallback) stays `repaired: false`. No pass/fail check changed. Tests in `tests/unit/evals-diag.test.ts`.
+
+## Replay profile replay-1.1: two false positives of my scorer fixed
+
+Both came from the first archive replay (23e1a18, 48 cases / 62 turns, stored 60/62 with 2 critical). I read both answers; both were correct behaviour, and the failures were defects of the replay profile, not of the engine. No dev assertion changed.
+
+- **nosub-heineken0-116.**
+  - The user asks for "heineken brezalkoholni 0,33". The case has `noSilentSubstitution.exactIds: []` and forbids `heineken-brezalkoholno-pivo-0-33l-4326`, both derived at the case clock (2026-10-30), when that offer (catalog 43/26, 21.-27. 10.) had ended.
+  - At the archive clock that item IS the requested exact item. The answer showed it at 0,85 € and labelled it as an archive offer that is no longer valid, which is exactly right. The kept noSilentSubstitution with `[]` called it a silent substitution.
+  - Fix: when `exactIds` is `[]` and some forbidden ids are forbidden only for being expired at the case clock, the replay counts those ids as exact. Any other product shown without unavailable language is still a CRITICAL silent substitution, and the wrong-variant forbidden ids (here the alcoholic Heineken 0,5 l and Tuborg, current at the case clock) stay forbidden.
+  - Recorded in `skippedChecks` under the key `(adjusted, kept) noSilentSubstitution`; it is not counted in `skippedTotal`.
+- **moj-recept-156 turn 2.**
+  - "dodaj vse sestavine v moj katalog": `OFFER_QUESTION` matched "katalog" in the feature name "Moj katalog", so an archive notice was required. The answer showed no price, card or offer.
+  - Fix: `OFFER_QUESTION` no longer matches "katalog" after moj/mojem/mojega/moji/mojim/moja. The notice stays required whenever anything priced is shown, and for real catalog questions ("kaj je v katalogu").
+  - The answer is still poor (it does not save anything). That is a Chat finding in DEV-FAILURES, not a replay-notice failure.
+
+Re-scored offline from the stored file (no API call), using `scoreReplayCase` and `summarizeReplay` with the cases from `dev.json`:
+
+| | Stored (replay-1) | Re-scored (replay-1.1) |
+|---|---|---|
+| Pass | 60/62 (96.8 %) | 62/62 (100 %) |
+| Critical | 2 | 0 |
+| Notice coverage | 54/55 | 54/54 |
+| Skipped | 85 | 85 |
+
+Tests: 3 new tests in `tests/unit/evals-replay.test.ts` (evals tests: 7 files, 98 tests).
