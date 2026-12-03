@@ -2,7 +2,9 @@ import { z } from "zod";
 import type { LedgerFact, ToolContext } from "@/lib/assistant/v2/contracts";
 import type { CatalogRepository, OfferView } from "@/lib/catalog/repository";
 import { basketTotals, linePrice, type PricedLine } from "@/lib/pricing";
+import type { Product } from "@/lib/types";
 import { defineTool, err, ok, pickOffer, upcomingHint } from "./common";
+import { resolveIngredient, type IngredientHit } from "./ingredients";
 import { s } from "./schema";
 
 const zod = z.strictObject({
@@ -24,7 +26,7 @@ const zod = z.strictObject({
 const inputSchema = s.object({
   lines: s.array(
     s.object({
-      product_id: s.string("Catalog product id from a previous tool result."),
+      product_id: s.string("Catalog product id from a previous tool result, or a plain ingredient name (e.g. mleto meso) to resolve to a current product."),
       packs: s.int("Number of packs, 1-99."),
     }),
     "1-30 basket lines. Repeated product ids are summed.",
@@ -45,7 +47,17 @@ export type BasketLine = {
   regular_line_cents: number | null;
   basis: "printed" | "computed";
   valid_to: string;
+  /** Present when the line was given as a free-text ingredient (not a product id): the text it was resolved from. */
+  resolved_from?: string;
+  /** "exact" = the product is named by the ingredient words; "derived" = by a derived form ("rižev" for "riž"). */
+  match?: IngredientHit;
+  /** Other current products that are also this ingredient (max 5), for an explicit swap. No prices: price them first. */
+  other_matches?: { product_id: string; name: string }[];
 };
+/** An ingredient that could not be resolved to a current product. Never substituted: say it is missing. */
+export type MissingIngredient = { query: string; packs: number; reason: "no_match" | "no_current_offer" };
+/** A cheaper current product that is the same ingredient, offered only when the basket is over budget. */
+export type CheaperSwap = { query: string; from_product_id: string; product_id: string; name: string; offer_id: string; line_cents: number; saves_cents: number };
 export type UnpricedBasketLine = { product_id: string; packs: number; reason: "not_found" | "no_current_offer" | "weight_priced_unknown_weight" };
 export type BasketRequirement =
   | { kind: "spar_plus"; offer_id: string; product_id: string; spar_plus_missing: boolean }
@@ -57,6 +69,8 @@ export type BasketBudget = {
   budget_cents: number;
   /** total_cents <= budget_cents (unpriced lines are NOT included; see unpriced). */
   within: boolean;
+  /** !within. */
+  over_budget: boolean;
   /** max(0, total - budget). */
   over_by_cents: number;
   /** max(0, budget - total). */
@@ -85,6 +99,10 @@ export type BasketData = {
   servings: BasketServings | null;
   /** True when some lines could not be priced: totals then cover only the priced lines. */
   partial: boolean;
+  /** Free-text ingredients with no current product that IS the ingredient (also listed in unpriced). */
+  missing: MissingIngredient[];
+  /** Only when over budget: cheaper same-ingredient products for resolved lines, biggest saving first. */
+  cheaper_swaps: CheaperSwap[];
 };
 
 async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogRepository) {
@@ -98,12 +116,22 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
   const unpriced: UnpricedBasketLine[] = [];
   const requires: BasketRequirement[] = [];
   const facts: LedgerFact[] = [];
+  const missing: MissingIngredient[] = [];
+  const alternatives = new Map<BasketLine, Product[]>();
 
   for (const [productId, packs] of merged) {
-    const product = await repo.getProduct(productId);
+    let product = await repo.getProduct(productId);
+    let resolved: { from: string; match: IngredientHit; others: Product[] } | null = null;
     if (!product) {
-      unpriced.push({ product_id: productId, packs, reason: "not_found" });
-      continue;
+      // Not a catalog id: treat it as a free-text ingredient ("mleto meso") and resolve it to a product that IS it.
+      const r = await resolveIngredient(productId, ctx, repo);
+      if (!r.ok) {
+        missing.push({ query: productId, packs, reason: r.reason });
+        unpriced.push({ product_id: productId, packs, reason: r.reason === "no_current_offer" ? "no_current_offer" : "not_found" });
+        continue;
+      }
+      product = r.product;
+      resolved = { from: productId, match: r.match, others: r.others };
     }
     const v = await pickOffer(repo, product.id, ctx.asOf, false);
     if (!v) {
@@ -117,7 +145,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     }
     priced.push(lp);
     views.push(v);
-    lines.push({
+    const line: BasketLine = {
       product_id: product.id,
       name: product.name,
       offer_id: v.offer.id,
@@ -128,7 +156,14 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
       regular_line_cents: lp.regularLineCents,
       basis: lp.basis,
       valid_to: v.window.to,
-    });
+    };
+    if (resolved) {
+      line.resolved_from = resolved.from;
+      line.match = resolved.match;
+      line.other_matches = resolved.others.map((o) => ({ product_id: o.id, name: o.name }));
+      alternatives.set(line, resolved.others);
+    }
+    lines.push(line);
     facts.push({ kind: "price", productId: product.id, offerId: v.offer.id, cents: lp.unitCents, label: "price", per: "pack" });
     facts.push({ kind: "quantity", productId: product.id, amount: packs, unit: "pack" });
     facts.push({ kind: "total", ref: product.id, cents: lp.lineCents, label: "line" });
@@ -142,7 +177,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
   }
 
   if (lines.length === 0) {
-    return err(ctx, "unavailable", `None of the basket lines can be priced on ${ctx.asOf}.`, { ...(await upcomingHint(repo, ctx.asOf)), unpriced });
+    return err(ctx, "unavailable", `None of the basket lines can be priced on ${ctx.asOf}.`, { ...(await upcomingHint(repo, ctx.asOf)), unpriced, missing });
   }
   const totals = basketTotals(priced);
   const validThrough = lines.map((l) => l.valid_to).sort()[0];
@@ -155,9 +190,36 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
   let budget: BasketBudget | null = null;
   if (input.budget_cents !== null) {
     const b = input.budget_cents;
-    budget = { budget_cents: b, within: totals.totalCents <= b, over_by_cents: Math.max(0, totals.totalCents - b), remaining_cents: Math.max(0, b - totals.totalCents) };
+    const within = totals.totalCents <= b;
+    budget = { budget_cents: b, within, over_budget: !within, over_by_cents: Math.max(0, totals.totalCents - b), remaining_cents: Math.max(0, b - totals.totalCents) };
     facts.push({ kind: "total", ref: "basket", cents: b, label: "budget" });
     facts.push({ kind: "total", ref: "basket_budget", cents: budget.within ? budget.remaining_cents : budget.over_by_cents, label: "difference" });
+  }
+  const swaps: CheaperSwap[] = [];
+  const swapViews: OfferView[] = [];
+  if (budget?.over_budget) {
+    for (const [line, others] of alternatives) {
+      let best: { swap: CheaperSwap; view: OfferView; unitCents: number } | null = null;
+      for (const o of others) {
+        const v = await pickOffer(repo, o.id, ctx.asOf, false);
+        if (!v) continue;
+        const lp = linePrice(v.offer, v.product, line.packs);
+        if (!lp.priced || lp.lineCents >= line.line_cents) continue;
+        if (best && lp.lineCents >= best.swap.line_cents) continue;
+        best = {
+          swap: { query: line.resolved_from!, from_product_id: line.product_id, product_id: o.id, name: o.name, offer_id: v.offer.id, line_cents: lp.lineCents, saves_cents: line.line_cents - lp.lineCents },
+          view: v,
+          unitCents: lp.unitCents,
+        };
+      }
+      if (!best) continue;
+      swaps.push(best.swap);
+      swapViews.push(best.view);
+      facts.push({ kind: "price", productId: best.swap.product_id, offerId: best.swap.offer_id, cents: best.unitCents, label: "price", per: "pack" });
+      facts.push({ kind: "total", ref: best.swap.product_id, cents: best.swap.line_cents, label: "line" });
+      facts.push({ kind: "total", ref: best.swap.product_id, cents: best.swap.saves_cents, label: "savings" });
+    }
+    swaps.sort((a, b) => b.saves_cents - a.saves_cents);
   }
   let servings: BasketServings | null = null;
   if (input.servings !== null) {
@@ -177,21 +239,23 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     budget,
     servings,
     partial: unpriced.length > 0,
+    missing,
+    cheaper_swaps: swaps,
   };
   return ok(
     ctx,
-    views.map((v) => v.catalog.id),
+    [...views, ...swapViews].map((v) => v.catalog.id),
     data,
     facts,
-    lines.map((l) => l.product_id),
-    lines.map((l) => l.offer_id),
+    [...lines.map((l) => l.product_id), ...swaps.map((s) => s.product_id)],
+    [...lines.map((l) => l.offer_id), ...swaps.map((s) => s.offer_id)],
   );
 }
 
 export const priceBasketSpec = {
   name: "price_basket" as const,
   description:
-    "Price a basket of 1-30 lines {product_id, packs 1-99} with the offers valid today. Returns per-line unit/line/regular cents, total_cents, regular_total_cents and savings_cents (null when any regular price is unknown), unpriced lines with reasons, requires (SPAR plus, coupon, conditions, store restrictions) and valid_through (earliest valid_to). Optional budget_cents (0 = none) returns budget {within, over_by_cents, remaining_cents}; optional servings (0 = none) returns per_serving_cents. partial = some lines unpriced (totals exclude them: say so). unavailable when no line can be priced.",
+    "Price a basket of 1-30 lines {product_id, packs 1-99} with the offers valid today. Returns per-line unit/line/regular cents, total_cents, regular_total_cents and savings_cents (null when any regular price is unknown), unpriced lines with reasons, requires (SPAR plus, coupon, conditions, store restrictions) and valid_through (earliest valid_to). Optional budget_cents (0 = none) returns budget {within, over_by_cents, remaining_cents}; optional servings (0 = none) returns per_serving_cents. partial = some lines unpriced (totals exclude them: say so). A line given as an ingredient name is resolved only to a product that IS that ingredient (line.resolved_from, match, other_matches); otherwise it is listed in missing {query, reason}: say it is missing, never substitute. Over budget: budget.over_budget and cheaper_swaps {query, product_id, name, line_cents, saves_cents} to propose. unavailable when no line can be priced.",
   inputSchema,
   zod,
   run,

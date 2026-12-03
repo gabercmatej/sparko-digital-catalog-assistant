@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ToolContext, ToolErr, ToolOk, ToolResult } from "@/lib/assistant/v2/contracts";
 import { CATALOG_TOOLS, createCatalogTools, getTool } from "@/lib/assistant/v2/tools";
 import { spreadByCategory } from "@/lib/assistant/v2/tools/activeOffers";
+import { wordHit } from "@/lib/assistant/v2/tools/ingredients";
 import { countUnions, grammarWeight, registryUnionCount, s, STRICT_UNION_BUDGET, strictSchemaProblems } from "@/lib/assistant/v2/tools/schema";
 import { getCatalogRepository, JsonCatalogRepository } from "@/lib/catalog/repository";
 import type { Catalog, Offer, Placement, Product } from "@/lib/types";
@@ -616,14 +617,14 @@ describe("V2 tools: alternatives modes, difference facts, basket budget (asOf 20
   it("price_basket budget and servings: integer cents, half-up per serving, ledger facts", async () => {
     const r = okRes(await call(tools, "price_basket", { lines: [{ product_id: MILK, packs: 3 }, { product_id: "ne-obstaja", packs: 1 }], budget_cents: 300, servings: 7 }, c));
     expect(r.data.total_cents).toBe(357);
-    expect(r.data.budget).toEqual({ budget_cents: 300, within: false, over_by_cents: 57, remaining_cents: 0 });
+    expect(r.data.budget).toEqual({ budget_cents: 300, within: false, over_budget: true, over_by_cents: 57, remaining_cents: 0 });
     expect(r.data.servings).toEqual({ servings: 7, per_serving_cents: 51, rounding: "half_up_to_cent" });
     expect(r.data.partial).toBe(true);
     expect(r.facts).toContainEqual({ kind: "total", ref: "basket", cents: 300, label: "budget" });
     expect(r.facts).toContainEqual({ kind: "total", ref: "basket_budget", cents: 57, label: "difference" });
     expect(r.facts).toContainEqual({ kind: "total", ref: "basket_per_serving", cents: 51, label: "total" });
     const within = okRes(await call(tools, "price_basket", { lines: [{ product_id: MILK, packs: 1 }], budget_cents: 500, servings: 0 }, c)).data;
-    expect(within.budget).toEqual({ budget_cents: 500, within: true, over_by_cents: 0, remaining_cents: 381 });
+    expect(within.budget).toEqual({ budget_cents: 500, within: true, over_budget: false, over_by_cents: 0, remaining_cents: 381 });
     expect(within.servings).toBeNull();
     expect(within.partial).toBe(false);
     const none = okRes(await call(tools, "price_basket", { lines: [{ product_id: MILK, packs: 1 }], budget_cents: null }, c)).data;
@@ -660,5 +661,64 @@ describe("V2 tools: item 6 (spread, upcoming fallback)", () => {
     // a current match never triggers the fallback
     const cur = okRes(await call(tools, "search_products", { query: "page-rule", include_upcoming: true }, ctx("2026-11-04")));
     expect(cur.data.reason).toBeUndefined();
+  });
+});
+
+describe("V2 tools: item 7 (ingredient baskets)", () => {
+  const tools = createCatalogTools(getCatalogRepository());
+  const c7 = ctx("2026-10-29");
+
+  it("wordHit: same stem exact, derivation derived, a shared short prefix is no match", () => {
+    expect(wordHit("jajca", "jajce")).toBe("exact");
+    expect(wordHit("riz", "rizota")).toBe("derived");
+    expect(wordHit("piscanec", "piscancji")).toBe("derived");
+    expect(wordHit("tortilje", "torte")).toBeNull();
+    expect(wordHit("korenje", "solata")).toBeNull();
+  });
+
+  it("ingredient lines resolve only to products that ARE the ingredient; the rest is missing, never substituted", async () => {
+    const r = okRes(await call(tools, "price_basket", { lines: [{ product_id: "mleto meso", packs: 1 }, { product_id: "riž", packs: 2 }, { product_id: "tortilje", packs: 1 }, { product_id: "čebula", packs: 1 }] }, c7));
+    const d = r.data;
+    const meat = d.lines.find((l: AnyData) => l.resolved_from === "mleto meso");
+    expect(meat.name).toMatch(/^Mleto/);
+    expect(meat.match).toBe("exact");
+    const rice = d.lines.find((l: AnyData) => l.resolved_from === "riž");
+    expect(rice.name).toMatch(/^Riž /);
+    expect(rice.packs).toBe(2);
+    expect(rice.other_matches.length).toBeGreaterThan(0);
+    expect(rice.other_matches.every((o: AnyData) => typeof o.product_id === "string" && o.product_id !== rice.product_id)).toBe(true);
+    expect(d.lines.some((l: AnyData) => l.resolved_from === "tortilje" || l.resolved_from === "čebula")).toBe(false);
+    expect(d.missing).toEqual(expect.arrayContaining([
+      { query: "tortilje", packs: 1, reason: "no_match" },
+      { query: "čebula", packs: 1, reason: "no_current_offer" },
+    ]));
+    expect(d.unpriced).toEqual(expect.arrayContaining([
+      expect.objectContaining({ product_id: "tortilje", reason: "not_found" }),
+      expect.objectContaining({ product_id: "čebula", reason: "no_current_offer" }),
+    ]));
+    expect(d.partial).toBe(true);
+    expect(d.cheaper_swaps).toEqual([]);
+    expect(d.total_cents).toBe(d.lines.reduce((a: number, l: AnyData) => a + l.line_cents, 0));
+  });
+
+  it("over budget: cheaper_swaps are cheaper current same-ingredient products, biggest saving first, backed by facts", async () => {
+    const r = okRes(await call(tools, "price_basket", { lines: [{ product_id: "sir", packs: 1 }, { product_id: "olje", packs: 1 }, { product_id: "mleko", packs: 1 }], budget_cents: 1 }, c7));
+    const d = r.data;
+    expect(d.budget.over_budget).toBe(true);
+    expect(d.budget.within).toBe(false);
+    for (const s of d.cheaper_swaps) {
+      const line = d.lines.find((l: AnyData) => l.resolved_from === s.query);
+      expect(line.product_id).toBe(s.from_product_id);
+      expect(line.other_matches.map((o: AnyData) => o.product_id)).toContain(s.product_id);
+      expect(s.line_cents).toBeLessThan(line.line_cents);
+      expect(s.saves_cents).toBe(line.line_cents - s.line_cents);
+      expect(r.facts).toContainEqual({ kind: "total", ref: s.product_id, cents: s.saves_cents, label: "savings" });
+      expect(r.productIds).toContain(s.product_id);
+    }
+    const saves = d.cheaper_swaps.map((s: AnyData) => s.saves_cents);
+    expect(saves).toEqual([...saves].sort((a, b) => b - a));
+    const within = okRes(await call(tools, "price_basket", { lines: [{ product_id: "sir", packs: 1 }], budget_cents: 1_000_000 }, c7)).data;
+    expect(within.budget.over_budget).toBe(false);
+    expect(within.cheaper_swaps).toEqual([]);
   });
 });

@@ -259,7 +259,7 @@ const DISHES: Array<{ id: string; servings: number | null; budget: number | null
   { id: "piscancja-rizota", servings: 4, budget: 2000, ings: [{ q: "piščanec", ok: CHICKEN }, { q: "riž", ok: and(nameRe(/\briz\b/), not(nameRe(/narastek|vafl|cips|kruhk/))) }, { q: "gobe", ok: nameRe(/gobe/) }] },
   { id: "jota", servings: 6, budget: null, ings: [{ q: "fižol", ok: nameRe(/fizol/) }, { q: "kislo zelje", ok: nameRe(/kislo zelje/) }, { q: "suho meso", ok: cat("meso", "mesni-izdelki") }] },
   { id: "palacinke", servings: 4, budget: 600, ings: [{ q: "moka", ok: nameRe(/\bmoka\b/) }, { q: "jajca", ok: nameRe(/\bjajca\b/) }, { q: "mleko", ok: and(nameRe(/\bmleko\b/), not(nameRe(/kislo|cokolad|kokos|ovsen/))) }] },
-  { id: "hrenovke-zelje", servings: 2, budget: 1500, ings: [{ q: "hrenovke", ok: nameRe(/hrenovk/) }, { q: "kislo zelje", ok: nameRe(/kislo zelje/) }, { q: "gorčica", ok: null }] },
+  { id: "hrenovke-zelje", servings: 2, budget: 1500, ings: [{ q: "hrenovke", ok: nameRe(/hrenovk/) }, { q: "kislo zelje", ok: nameRe(/kislo zelje/) }, { q: "gorčica", ok: nameRe(/gorcic/) }] }, // corrected: "Gorčica Thomy" has a current offer on A (the earlier ok:null was factually wrong)
   { id: "mlinci-piscanec", servings: 4, budget: null, ings: [{ q: "piščančje krače", ok: and(CHICKEN, nameRe(/krac|bedr/)) }, { q: "mlinci", ok: nameRe(/mlinci/) }] },
   { id: "solata-tuna", servings: 2, budget: 1200, ings: [{ q: "tuna", ok: and(nameRe(/\btun/), not(nameRe(/namaz/))) }, { q: "solata", ok: and(nameRe(/solat/), cat("zelenjava")) }, { q: "olje", ok: nameRe(/\bolje\b/) }, { q: "limona", ok: null }] },
   { id: "gobova-juha", servings: 4, budget: null, ings: [{ q: "gobe", ok: nameRe(/gobe/) }, { q: "smetana za kuhanje", ok: nameRe(/smetana za kuhanje|cuisine/) }, { q: "maslo", ok: and(nameRe(/\bmaslo\b/), not(nameRe(/arasid/))) }] },
@@ -290,7 +290,7 @@ async function runBasket(d: (typeof DISHES)[number]): Promise<Outcome> {
         else if (!i.ok(p)) problems.push(`${i.q}: wrong ${p.id}`);
       }
     }
-    if (typeof data.total?.cents !== "number" && typeof data.total !== "number") problems.push("no total");
+    if (typeof data.total?.cents !== "number" && typeof data.total !== "number" && typeof data.total_cents !== "number") problems.push("no total");
     if (d.budget && !data.budget) problems.push("no budget block");
   }
   return { cls: "basket", id: d.id, pass: problems.length === 0, detail: problems.join("; ") || "ok" };
