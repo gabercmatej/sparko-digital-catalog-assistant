@@ -48,6 +48,28 @@ export type OrchestratorInput = {
 
 export type LoopUsage = { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; iterations: number; toolCalls: number };
 
+/**
+ * How the single repair call ended. Only `ok` counts as an answer: a repair that was cut off (`max_tokens`), released
+ * nothing (`empty`), refused, broke the rules again (`violation`) or failed (`error`) is discarded unseen and the turn
+ * degrades to the deterministic answer.
+ */
+export type RepairOutcome = "ok" | "violation" | "max_tokens" | "empty" | "refusal" | "error";
+
+export type OrchestratorTrace = {
+  stopReasons: string[];
+  repaired: boolean;
+  repairOutcome?: RepairOutcome;
+  refusal: boolean;
+  truncated: boolean;
+  dropped: string[];
+  violations: string[];
+  /** The start of each sentence the validator stopped (for debugging attribution; no secrets, catalog text only). */
+  violatingSentences: string[];
+  toolErrors: string[];
+  /** The model's tool calls in order: name, the input it sent, and whether the tool answered ok. */
+  toolInputs: { name: string; input: unknown; ok: boolean }[];
+};
+
 export type OrchestratorOutcome = {
   /** live = the model answered (possibly after a repair); otherwise the engine must degrade with `reason`. */
   status: "live" | "fallback";
@@ -59,7 +81,7 @@ export type OrchestratorOutcome = {
   shown: { productId: string; offerId: string }[];
   usage: LoopUsage;
   /** Diagnostics (evals / logs): stop reasons, repair, refusal, truncation, dropped directives. */
-  trace: { stopReasons: string[]; repaired: boolean; refusal: boolean; truncated: boolean; dropped: string[]; violations: string[]; toolErrors: string[] };
+  trace: OrchestratorTrace;
   /** search_products queries the model ran, with the result ids in rank order (the engine pages "pokaži še druge"). */
   searches: { query: string; offset: number; productIds: string[] }[];
   /** Lines of every successful price_basket call (the engine keeps the last as the session basket). */
@@ -233,7 +255,7 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
   const now = input.now ?? Date.now;
   const { budget, ledger } = input;
   const usage: LoopUsage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, iterations: 0, toolCalls: 0 };
-  const trace: OrchestratorOutcome["trace"] = { stopReasons: [], repaired: false, refusal: false, truncated: false, dropped: [], violations: [], toolErrors: [] };
+  const trace: OrchestratorTrace = { stopReasons: [], repaired: false, refusal: false, truncated: false, dropped: [], violations: [], violatingSentences: [], toolErrors: [], toolInputs: [] };
   const searches: OrchestratorOutcome["searches"] = [];
   const baskets: OrchestratorOutcome["baskets"] = [];
   const gates: StreamGate[] = [];
@@ -356,7 +378,11 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
     return p;
   };
 
-  /** The single repair call: tool-free continuation with the ledger digest. */
+  /**
+   * The single repair call: tool-free continuation with the ledger digest. Its output is held back and released only
+   * when the call ended normally (end_turn / stop_sequence) with text or a card and no new violation; otherwise it is
+   * dropped unseen (a cut-off or empty repair must never pass as a live answer).
+   */
   async function* repair(violation: NonNullable<GateResult["violation"]>): AsyncGenerator<EngineEvent, boolean> {
     trace.repaired = true;
     const instruction = buildRepairInstruction(
@@ -375,12 +401,40 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
     params.messages = repaired;
     const gate = new StreamGate(ledger);
     gates.push(gate);
-    const r = yield* call(params, gate);
-    if (r.message) trace.stopReasons.push(`repair:${r.message.stop_reason ?? "?"}`);
+    const held: EngineEvent[] = [];
+    const gen = call(params, gate);
+    let r: CallResult;
+    try {
+      for (;;) {
+        const step = await gen.next();
+        if (step.done) {
+          r = step.value;
+          break;
+        }
+        held.push(step.value);
+      }
+    } catch (e) {
+      trace.repairOutcome = "error";
+      gates.splice(gates.indexOf(gate), 1);
+      throw e;
+    }
+    const stop = r.message?.stop_reason ?? (r.violation ? "aborted" : "?");
+    trace.stopReasons.push(`repair:${stop}`);
+    let result: RepairOutcome;
     if (r.violation) {
       trace.violations.push(...r.violation.violations.map((v) => `repair ${v.raw} (${v.reason})`));
+      trace.violatingSentences.push(`repair: ${r.violation.sentence.trim().slice(0, 160)}`);
+      result = "violation";
+    } else if (stop === "max_tokens" || stop === "model_context_window_exceeded") result = "max_tokens";
+    else if (stop === "refusal") result = "refusal";
+    else if (!gate.released.trim() && gate.blocks.length === 0) result = "empty";
+    else result = "ok";
+    trace.repairOutcome = result;
+    if (result !== "ok") {
+      gates.splice(gates.indexOf(gate), 1);
       return false;
     }
+    for (const ev of held) yield ev;
     return true;
   }
 
@@ -396,8 +450,9 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
 
       if (r.violation) {
         trace.violations.push(...r.violation.violations.map((v) => `${v.raw} (${v.reason})`));
+        trace.violatingSentences.push(r.violation.sentence.trim().slice(0, 160));
         const ok = yield* repair(r.violation);
-        // A repair that released nothing (e.g. stopped at max_tokens) is not an answer.
+        // Only a repair that ended normally with content is an answer (see `repair`).
         return ok && hasAnswer() ? outcome("live") : outcome("fallback", "rejected");
       }
       const msg = r.message!;
@@ -466,6 +521,7 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
       const toolResults: Anthropic.ToolResultBlockParam[] = [];
       for (const { use, result, ms, ran } of results) {
         if (ran) usage.toolCalls++;
+        trace.toolInputs.push({ name: use.name, input: use.input, ok: result.ok });
         if (result.ok) ledger.addResult(result);
         else {
           if (result.catalogMode === "archive" && result.archive) ledger.setArchive(result.archive);

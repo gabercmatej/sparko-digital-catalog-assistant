@@ -20,7 +20,7 @@ import type { BasketData } from "./tools/priceBasket";
 import type { CompareData } from "./tools/compareProducts";
 import type { RecipeDto, RecipesData } from "./tools/findRecipes";
 import { offerValidOn, packCentsOf, todayOffer, TurnLedger } from "./ledger";
-import { basketLines, runOrchestrator, type ModelClient, type OrchestratorOutcome } from "./orchestrator";
+import { basketLines, runOrchestrator, type ModelClient, type OrchestratorOutcome, type RepairOutcome } from "./orchestrator";
 import { buildContext, buildMessages, buildSystem, type PrefetchSummary } from "./prompt";
 import { defaultSessionStore } from "./sessionStore";
 import { createUpdateSessionTool, type SessionHandle } from "./sessionTool";
@@ -43,6 +43,29 @@ export type V2EngineOptions = {
   offlineReason?: FallbackReason;
   /** Usage log sink (default console.info). */
   log?: (line: string) => void;
+  /**
+   * Server-side diagnostics of each turn (evals record it; never sent to the client). Called once per turn, before
+   * `done`, with the stop reasons, repair outcome, validator violations and tool inputs/errors.
+   */
+  onTrace?: (trace: V2TurnTrace) => void;
+};
+
+/** Per-turn diagnostics for evals and logs. Catalog text and tool inputs only: no secrets, no user identifiers. */
+export type V2TurnTrace = {
+  turnId: string;
+  mode: "live" | "fallback";
+  fallbackReason?: FallbackReason;
+  stopReasons: string[];
+  repaired: boolean;
+  repairOutcome?: RepairOutcome;
+  refusal: boolean;
+  truncated: boolean;
+  violations: string[];
+  violatingSentences: string[];
+  toolErrors: string[];
+  /** Tool calls in order: the prefetch first, then the model's own (name + the parsed input). */
+  toolInputs: { name: string; input: unknown; ok: boolean }[];
+  outputTokens: number;
 };
 
 /** Greetings / thanks / meta questions: nothing to look up. */
@@ -1125,14 +1148,32 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
           // The user already read part of the model's answer: show the products that part discussed (never the blind
           // prefetch list — it may contain items the answer just said are not what was asked for).
           const auto = autoProductsBlock(releasedText, ledger);
+          const appendComposed = !auto && (fb.text.trim() !== "" || fb.blocks.length > 0);
           if (auto) {
             yield { type: "block", block: auto.block };
             contextProductIds = auto.shown.map((s) => s.productId);
             fallbackShown = auto.shown;
+          } else if (appendComposed) {
+            // The released part discussed no product (an opening sentence, a caveat): it is not an answer on its own,
+            // so the composed deterministic answer follows it.
+            yield { type: "text_delta", text: `\n\n${fb.text}` };
+            for (const b of fb.blocks) yield { type: "block", block: b };
+            for (const a of fb.actions ?? []) yield { type: "action", action: a };
+            contextProductIds = fb.contextProductIds;
+            if (fb.referents) fallbackShown = fb.referents;
+            else {
+              const ids = fb.blocks.flatMap((b) => (b.type === "products" ? b.offerIds : []));
+              fallbackShown = ids.map((offerId) => ({ productId: getOffer(offerId)?.productId ?? "", offerId })).filter((x) => x.productId);
+            }
+            const prov = withProvenance(contextProductIds, `${releasedText}\n\n${fb.text}`, ledger, fb.blocks);
+            for (const block of prov.recipeBlocks) yield { type: "block", block };
+            contextProductIds = prov.ids;
           }
-          const prov = withProvenance(contextProductIds, releasedText, ledger, outcome?.blocks ?? []);
-          for (const block of prov.recipeBlocks) yield { type: "block", block };
-          contextProductIds = prov.ids;
+          if (!appendComposed) {
+            const prov = withProvenance(contextProductIds, releasedText, ledger, outcome?.blocks ?? []);
+            for (const block of prov.recipeBlocks) yield { type: "block", block };
+            contextProductIds = prov.ids;
+          }
         }
       }
 
@@ -1166,8 +1207,31 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       usage.ms = clock() - startedAt;
       const cost = costUsd(usage);
       log(
-        `[chat-v2] turn=${input.turnId} mode=${mode}${fallbackReason ? `/${fallbackReason}` : ""} model=${model} in=${usage.inputTokens} out=${usage.outputTokens} cacheR=${usage.cacheReadTokens} cacheW=${usage.cacheWriteTokens} iter=${usage.iterations} tools=${usage.toolCalls} ms=${usage.ms} cost=$${cost.toFixed(5)}${put === "conflict" ? " state=conflict" : ""}${outcome?.trace.violations.length ? ` violations=${outcome.trace.violations.length} [${outcome.trace.violations.slice(0, 4).join(" | ")}]` : ""}${outcome ? ` stops=${outcome.trace.stopReasons.join(",")}${outcome.trace.repaired ? " repaired" : ""}${outcome.trace.toolErrors.length ? ` errors=[${outcome.trace.toolErrors.slice(0, 4).join(" | ")}]` : ""}${outcome.trace.dropped.length ? ` dropped=${outcome.trace.dropped.length} [${outcome.trace.dropped.slice(0, 3).map((d) => d.slice(0, 120)).join(" | ")}]` : ""}` : ""}`,
+        `[chat-v2] turn=${input.turnId} mode=${mode}${fallbackReason ? `/${fallbackReason}` : ""} model=${model} in=${usage.inputTokens} out=${usage.outputTokens} cacheR=${usage.cacheReadTokens} cacheW=${usage.cacheWriteTokens} iter=${usage.iterations} tools=${usage.toolCalls} ms=${usage.ms} cost=$${cost.toFixed(5)}${put === "conflict" ? " state=conflict" : ""}${outcome?.trace.violations.length ? ` violations=${outcome.trace.violations.length} [${outcome.trace.violations.slice(0, 4).join(" | ")}]` : ""}${outcome ? ` stops=${outcome.trace.stopReasons.join(",")}${outcome.trace.repaired ? ` repaired=${outcome.trace.repairOutcome ?? "?"}` : ""}${outcome.trace.toolErrors.length ? ` errors=[${outcome.trace.toolErrors.slice(0, 4).join(" | ")}]` : ""}${outcome.trace.dropped.length ? ` dropped=${outcome.trace.dropped.length} [${outcome.trace.dropped.slice(0, 3).map((d) => d.slice(0, 120)).join(" | ")}]` : ""}` : ""}`,
       );
+      if (opts.onTrace) {
+        const t = outcome?.trace;
+        const prefetched = pre ? [{ name: pre.tool, input: pre.input as unknown, ok: pre.result.ok }] : [];
+        try {
+          opts.onTrace({
+            turnId: input.turnId,
+            mode,
+            ...(fallbackReason ? { fallbackReason } : {}),
+            stopReasons: t?.stopReasons ?? [],
+            repaired: t?.repaired ?? false,
+            ...(t?.repairOutcome ? { repairOutcome: t.repairOutcome } : {}),
+            refusal: t?.refusal ?? false,
+            truncated: t?.truncated ?? false,
+            violations: t?.violations ?? [],
+            violatingSentences: t?.violatingSentences ?? [],
+            toolErrors: t?.toolErrors ?? [],
+            toolInputs: [...prefetched, ...(t?.toolInputs ?? [])],
+            outputTokens: usage.outputTokens,
+          });
+        } catch {
+          // A diagnostics sink must never break the turn.
+        }
+      }
       const archived = ledger.archive;
       yield { type: "done", mode, ...(notice ? { notice } : {}), contextProductIds, usage, ...(archived ? { catalogMode: "archive" as const, archive: archived } : {}) };
   }
