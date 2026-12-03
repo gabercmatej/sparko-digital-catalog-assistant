@@ -15,7 +15,7 @@ import type { FallbackReason } from "./fallback";
 import type { TurnLedger } from "./ledger";
 import { buildRepairInstruction, neutralize } from "./prompt";
 import { StreamGate, type GateResult } from "./stream";
-import { countUnions, STRICT_UNION_BUDGET, strictSchemaProblems } from "./tools/schema";
+import { countUnions, grammarWeight, STRICT_UNION_BUDGET, strictSchemaProblems } from "./tools/schema";
 
 // ---------------------------------------------------------------- model client (the SDK, or a fake in tests)
 
@@ -92,18 +92,31 @@ class DeadlineError extends Error {
 export const STRICT_UNION_LIMIT = STRICT_UNION_BUDGET;
 
 /**
- * Strict tool use is enabled per tool in list order (catalog tools first) while the running union count stays within
- * STRICT_UNION_LIMIT; later tools go non-strict. Every tool still validates its own input (zod), so non-strict only
+ * API limit on the compiled grammar of all strict tools of one request (400 "compiled grammar is too large" above it),
+ * in grammarWeight units. Measured live: catalog tools at 36 plus update_session at 47 passed with about one integer
+ * property to spare, so 83 is the largest set known to compile.
+ */
+export const STRICT_GRAMMAR_LIMIT = 83;
+
+/**
+ * Strict tool use is enabled per tool in list order (catalog tools first) while both the running union count stays
+ * within STRICT_UNION_LIMIT and the running grammar weight within STRICT_GRAMMAR_LIMIT; later tools go non-strict, so a
+ * schema that grows degrades update_session to non-strict instead of failing every request with a 400. Every tool still validates its own input (zod), so non-strict only
  * loses grammar-constrained sampling, not safety.
  */
 export function toApiTools(tools: ToolDefinition[]): Anthropic.Tool[] {
   let unions = 0;
+  let weight = 0;
   return tools.map((t) => {
     const input_schema = toApiSchema(t.inputSchema) as Anthropic.Tool.InputSchema;
     const n = countUnions(input_schema);
-    // Strict only when the schema is strict-compatible (catalog tools: 0 unions) and the shared union budget lasts.
-    const strict = strictSchemaProblems(input_schema).length === 0 && unions + n <= STRICT_UNION_LIMIT;
-    if (strict) unions += n;
+    const w = grammarWeight(input_schema);
+    // Strict only when the schema is strict-compatible and both shared budgets (unions, grammar size) last.
+    const strict = strictSchemaProblems(input_schema).length === 0 && unions + n <= STRICT_UNION_LIMIT && weight + w <= STRICT_GRAMMAR_LIMIT;
+    if (strict) {
+      unions += n;
+      weight += w;
+    }
     return { name: t.name, description: t.description, input_schema, strict };
   });
 }
@@ -469,7 +482,10 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
     return released().trim() || gates.some((g) => g.blocks.length) ? outcome("live") : outcome("fallback", "timeout");
   } catch (e) {
     if (e instanceof DeadlineError) return outcome("fallback", "timeout");
-    trace.toolErrors.push(`model:${e instanceof Error ? e.name : "error"}`);
+    // Name, HTTP status and the start of the message (API errors carry no secrets; the key is never in the message).
+    const status = (e as { status?: unknown } | null)?.status;
+    const msg = e instanceof Error ? e.message.replace(/sk-ant-[\w-]+/g, "[key]").slice(0, 200) : "";
+    trace.toolErrors.push(`model:${e instanceof Error ? e.name : "error"}${typeof status === "number" ? `:${status}` : ""}${msg ? `:${msg}` : ""}`);
     return outcome("fallback", "unavailable");
   }
 }
