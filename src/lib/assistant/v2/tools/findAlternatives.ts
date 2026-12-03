@@ -5,7 +5,7 @@ import { packPrice, unitPrice } from "@/lib/pricing";
 import { fold, stem, STOPWORDS, wordTokens } from "@/lib/search/normalize";
 import type { Product } from "@/lib/types";
 import { DIET_BASIS, defineTool, type Diet, err, matchesDiet, noOffersAtAllError, offerDto, offerFacts, ok, productDto, type OfferDto, type ProductDto } from "./common";
-import { attributeFacts, differences, sizeRatio, type AttributeFacts, type Difference } from "./differences";
+import { attributeFacts, differences, sameForm, sizeRatio, type AttributeFacts, type Difference } from "./differences";
 import { s } from "./schema";
 import { BANNER_FILTER, bannerFilter } from "./searchProducts";
 
@@ -34,12 +34,20 @@ const inputSchema = s.object({
 export type Alternative = ProductDto & {
   offer: OfferDto;
   similarity: { shared_words: string[]; shared_categories: string[]; score: number; same_kind: boolean };
-  /** Attribute differences vs the reference (kind, brand, pack size, fat %, variants, diet). Say them; never hide them. */
+  /** Attribute differences vs the reference (kind, brand, pack size, fat %, variants, diet, form). Say them; never hide them. */
   differences: Difference[];
   /** Candidate pack size / reference pack size (same unit), null when not comparable. */
   size_ratio: number | null;
   /** Candidate minus reference (negative = cheaper), on the compared basis; null when not comparable. */
   difference: { cents: number; per: "kg" | "l" | "pack" } | null;
+  /**
+   * cheaper only, set when no same-form product was cheaper: "form" = a different form of the same kind (ground vs
+   * beans, a drink vs beans; see the form difference); "basis" = cheaper per pack only, not per kg / l (see
+   * unit_difference). Say it; never present such a row as a like-for-like cheaper version.
+   */
+  relaxed?: ("form" | "basis")[];
+  /** Relaxed "basis" rows: candidate minus reference per kg / l (positive = dearer per unit); null when not comparable. */
+  unit_difference?: { cents: number; per: "kg" | "l" } | null;
 };
 export type AlternativesData = {
   reference: ProductDto & { offer: OfferDto | null; facts: AttributeFacts };
@@ -56,6 +64,15 @@ export const BROAD_CATEGORIES: ReadonlySet<string> = new Set([
   "dom", "drugo", "kosilo", "vecerja", "malica", "zajtrk", "prigrizki", "sladko", "pijace", "gospodinjstvo",
   "kuhinja", "osnovna-zivila", "prilogi", "zamrznjeno", "otroci", "alkoholne-pijace",
 ]);
+
+/**
+ * Printed variants that change what the product is for the buyer (alcohol-free beer, zero cola, lactose-free milk):
+ * a cheaper alternative must match the reference on every one of them, in both directions.
+ */
+const STRICT_VARIANTS: ReadonlySet<string> = new Set(["brezalkoholno", "brez_sladkorja", "zero", "light", "brez_laktoze", "brez_glutena", "vegan"]);
+const STRICT_DIET: ReadonlySet<string> = new Set(["alcohol_free", "sugar_free", "lactose_free", "gluten_free", "vegan"]);
+const strictKey = (f: AttributeFacts) =>
+  [...f.variants.filter((v) => STRICT_VARIANTS.has(v)), ...f.diet.filter((d) => STRICT_DIET.has(d))].sort().join();
 
 const nameStems = (p: Product) => new Set(wordTokens(fold(p.name)).filter((w) => w.length >= 3 && !STOPWORDS.has(w) && !/^\d/.test(w)).map(stem));
 
@@ -101,8 +118,24 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     .filter((v) => (input.mode === "same_line" ? sameLine(v.product) : v.product.categories.some((c) => refCats.has(c))))
     .filter((v) => !DIET_MODES.has(input.mode) || matchesDiet(v.product, input.mode as Diet));
 
-  type Scored = { v: OfferView; words: string[]; cats: string[]; score: number; diff: number | null; sameKind: boolean; facts: AttributeFacts; ratio: number | null };
+  type Scored = {
+    v: OfferView;
+    words: string[];
+    cats: string[];
+    score: number;
+    diff: number | null;
+    per: "kg" | "l" | "pack";
+    sameKind: boolean;
+    facts: AttributeFacts;
+    ratio: number | null;
+    relaxed?: ("form" | "basis")[];
+    unitDiff?: { cents: number; per: "kg" | "l" } | null;
+  };
   const scored: Scored[] = [];
+  // cheaper: other forms are kept aside and used only when no same-form product is cheaper.
+  const otherForm: Scored[] = [];
+  const refStrict = strictKey(refFacts);
+  const refPack = refView ? packPrice(refView.offer, refView.product)?.cents ?? null : null;
   for (const v of candidates) {
     const words = [...nameStems(v.product)].filter((w) => refStems.has(w));
     const cats = v.product.categories.filter((c) => refCats.has(c));
@@ -116,14 +149,36 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     }
     const price = priceOn(v, basis);
     const diff = price !== null && refPrice !== null ? price - refPrice : null;
-    if (input.mode === "cheaper" && (diff === null || diff >= 0)) continue;
     const ratio = sizeRatio(refFacts, facts);
+    if (input.mode === "cheaper") {
+      // Never a silent substitute: a different printed kind needs a shared name word, and strict variants must match.
+      if (refFacts.kind && facts.kind && !sameKind && words.length === 0) continue;
+      if (strictKey(facts) !== refStrict) continue;
+      const score = (sameKind ? 3 : 0) + 2 * words.length + cats.length;
+      if (sameForm(refFacts, facts) === false) {
+        const packDiff = refPack !== null ? (packPrice(v.offer, v.product)?.cents ?? null) : null;
+        const pd = packDiff !== null && refPack !== null ? packDiff - refPack : null;
+        if (diff !== null && diff < 0) otherForm.push({ v, words, cats, score, diff, per: basis, sameKind, facts, ratio, relaxed: ["form"] });
+        else if (pd !== null && pd < 0 && basis !== "pack") {
+          otherForm.push({ v, words, cats, score, diff: pd, per: "pack", sameKind, facts, ratio, relaxed: ["form", "basis"], unitDiff: diff === null ? null : { cents: diff, per: basis } });
+        }
+        continue;
+      }
+      if (diff === null || diff >= 0) continue;
+    }
     // A bigger / smaller pack of a different product kind (cream for milk) is not a pack-size alternative.
     if ((input.mode === "larger" || input.mode === "smaller") && refFacts.kind !== null && !sameKind) continue;
     if (input.mode === "larger" && (ratio === null || ratio <= 1)) continue;
     if (input.mode === "smaller" && (ratio === null || ratio >= 1)) continue;
     // Same kind (head-noun lemma) is the strongest similarity signal; then shared name words, then categories.
-    scored.push({ v, words, cats, score: (sameKind ? 3 : 0) + 2 * words.length + cats.length, diff, sameKind, facts, ratio });
+    scored.push({ v, words, cats, score: (sameKind ? 3 : 0) + 2 * words.length + cats.length, diff, per: basis, sameKind, facts, ratio });
+  }
+  if (input.mode === "cheaper" && scored.length === 0 && otherForm.length > 0) {
+    // Relaxed: the same measured dimension first (ground coffee before a coffee drink for beans), then like-for-like
+    // basis before per-pack only, then the price difference.
+    const dim = (x: Scored) => (refFacts.measure && x.facts.measure === refFacts.measure ? 0 : 1);
+    otherForm.sort((a, b) => dim(a) - dim(b) || a.relaxed!.length - b.relaxed!.length || a.diff! - b.diff! || (a.v.product.id < b.v.product.id ? -1 : 1));
+    scored.push(...otherForm);
   }
   const tie = (a: Scored, b: Scored) => {
     if (input.mode === "cheaper") return a.diff! - b.diff!;
@@ -131,7 +186,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     if (input.mode === "smaller") return b.ratio! - a.ratio!; // closest smaller pack first
     return 0;
   };
-  scored.sort((a, b) => b.score - a.score || tie(a, b) || a.v.product.editorialRank - b.v.product.editorialRank || (a.v.product.id < b.v.product.id ? -1 : 1));
+  if (!(input.mode === "cheaper" && scored.some((x) => x.relaxed))) scored.sort((a, b) => b.score - a.score || tie(a, b) || a.v.product.editorialRank - b.v.product.editorialRank || (a.v.product.id < b.v.product.id ? -1 : 1));
   const page = scored.slice(0, input.limit);
 
   const facts: LedgerFact[] = [];
@@ -145,13 +200,15 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     const dto = await offerDto(repo, x.v);
     facts.push(...offerFacts(x.v, dto));
     if (x.diff !== null) facts.push({ kind: "total", ref: `difference:${x.v.product.id}`, cents: x.diff, label: "difference" });
+    if (x.unitDiff) facts.push({ kind: "total", ref: `unit_difference:${x.v.product.id}`, cents: x.unitDiff.cents, label: "difference" });
     results.push({
       ...productDto(x.v.product),
       offer: dto,
       similarity: { shared_words: x.words, shared_categories: x.cats, score: x.score, same_kind: x.sameKind },
-      difference: x.diff === null ? null : { cents: x.diff, per: basis },
+      difference: x.diff === null ? null : { cents: x.diff, per: x.per },
       differences: differences(refFacts, x.facts),
       size_ratio: x.ratio === null ? null : Math.round(x.ratio * 100) / 100,
+      ...(x.relaxed ? { relaxed: x.relaxed, unit_difference: x.unitDiff ?? null } : {}),
     });
   }
   const data: AlternativesData = {
@@ -167,7 +224,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
 export const findAlternativesSpec = {
   name: "find_alternatives" as const,
   description:
-    "Alternatives to a product among offers valid today (same specific category or shared name words, other identity; never just the same department). mode: cheaper (lower price per kg / l, else per pack), similar, larger / smaller (pack size), same_line (same brand / line), lactose_free / vegan / vegetarian / gluten_free. Each result carries differences[] vs the reference (kind, brand, pack size, fat %, variants, diet) and size_ratio: mention material differences. The reference offer may be expired and is then marked. limit 1-10. Empty results = none found.",
+    "Alternatives to a product among offers valid today (same specific category or shared name words, other identity; never just the same department). mode: cheaper (lower price per kg / l, else per pack; same form and same zero / alcohol-free / lactose-free variants only; when no same-form product is cheaper, other forms come back with relaxed[] — say so, never as a like-for-like swap), similar, larger / smaller (pack size), same_line (same brand / line), lactose_free / vegan / vegetarian / gluten_free. Each result carries differences[] vs the reference (kind, brand, pack size, fat %, variants, diet, form) and size_ratio: mention material differences. The reference offer may be expired and is then marked. limit 1-10. Empty results = none found.",
   inputSchema,
   zod,
   run,

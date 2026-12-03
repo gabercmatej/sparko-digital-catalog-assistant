@@ -530,6 +530,28 @@ describe("V2 tools: alternatives modes, difference facts, basket budget (asOf 20
     expect(kinds[0]).toBeLessThanOrEqual(kinds[kinds.length - 1]);
   });
 
+  it("find_alternatives cheaper: strict variants never cross (no alcohol-free / radler for a lager), other kinds need a shared word", async () => {
+    const d = okRes(await call(tools, "find_alternatives", { product_id: "heineken-svetlo-pivo-05l-4426", mode: "cheaper", banner: null, limit: 10 }, c)).data;
+    expect(d.results.length).toBeGreaterThan(0);
+    for (const r of d.results) {
+      expect(r.relaxed).toBeUndefined();
+      expect(r.differences.some((x: AnyData) => x.attribute === "variants" && /brezalkohol|zero/.test(String(x.candidate)))).toBe(false);
+      expect(r.differences.some((x: AnyData) => x.attribute === "kind")).toBe(false);
+    }
+  });
+
+  it("find_alternatives cheaper: no same-form cheaper → other forms, labelled relaxed with a form difference, same measure first", async () => {
+    const d = okRes(await call(tools, "find_alternatives", { product_id: "segafredo-kava-v-zrnu-1kg-4426", mode: "cheaper", banner: null, limit: 5 }, c)).data;
+    expect(d.results.length).toBeGreaterThan(0);
+    for (const r of d.results) {
+      expect(r.relaxed).toContain("form");
+      expect(r.differences).toContainEqual(expect.objectContaining({ attribute: "form", reference: "zrna" }));
+      expect(r.difference.cents).toBeLessThan(0);
+      if (r.relaxed.includes("basis")) expect(r.difference.per).toBe("pack");
+    }
+    expect(d.results[0].differences.find((x: AnyData) => x.attribute === "form").candidate).not.toBe("ml");
+  });
+
   it("find_alternatives smaller for milk never offers cream (other kind)", async () => {
     const d = okRes(await call(tools, "find_alternatives", { product_id: MILK, mode: "smaller", banner: null, limit: 10 }, c)).data;
     for (const r of d.results) expect(r.differences.some((x: AnyData) => x.attribute === "kind")).toBe(false);
