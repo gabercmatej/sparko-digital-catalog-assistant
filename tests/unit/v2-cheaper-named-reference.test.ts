@@ -38,6 +38,14 @@ describe("named cheaper reference", () => {
     expect(interpretFollowUp("kaj je cenejše od piva", emptyState()).cheaperThan).toBeUndefined();
   });
 
+  it("tells the model that cheaper than a named product means a lower pack price", () => {
+    const named = interpretFollowUp("nekaj cenejšega od nivea gela za prhanje", emptyState()).hints.join(" ");
+    expect(named).toMatch(/nižjo ceno pakiranja/);
+    // A kind of product has no single pack price to undercut.
+    const kind = interpretFollowUp("kaj je cenejše od piva", emptyState()).hints.join(" ");
+    expect(kind).not.toMatch(/nižjo ceno pakiranja/);
+  });
+
   it("the reference found by search is never a card and caps the other cards' price", async () => {
     const r = await search("gel za prhanje");
     expect(r.ok).toBe(true);

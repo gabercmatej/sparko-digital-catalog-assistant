@@ -392,7 +392,12 @@ export function interpretFollowUp(text: string, state: SessionState): FollowUp {
     } else if (offTopic || (shown.length === 0 && words.length > 0)) {
       const ref = cheaperReference(text);
       if (ref) out.cheaperThan = ref;
-      out.hints.push("Uporabnik želi cenejšo možnost izdelka, ki ga imenuje v sporočilu (ne prej prikazanih); poišči ga s search_products in find_alternatives.");
+      out.hints.push(
+        "Uporabnik želi cenejšo možnost izdelka, ki ga imenuje v sporočilu (ne prej prikazanih); poišči ga s search_products in find_alternatives." +
+          (ref
+            ? " Cenejše pomeni nižjo ceno pakiranja od imenovanega izdelka; izdelka z višjo ceno pakiranja ne predlagaj kot cenejšega, tudi če je cenejši na kg ali l (to lahko omeniš le kot dodatno informacijo)."
+            : ""),
+      );
     } else {
       out.hints.push("Uporabnik želi cenejšo možnost od prej prikazanih; uporabi find_alternatives ali search_products.");
     }
