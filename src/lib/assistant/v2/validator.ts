@@ -5,7 +5,7 @@
  */
 import { getOffer, getProduct, getRecipe } from "@/lib/catalog";
 import { foldWords, nameTokens, wordMatches } from "./blocks";
-import type { TurnLedger } from "./ledger";
+import { toBaseQuantity, type TurnLedger } from "./ledger";
 
 export type ClaimKind = "money" | "percent" | "date" | "quantity" | "count" | "page" | "catalog" | "currentness";
 /** `index` = position of the claim in the sentence (used to bind a price to the product named next to it). */
@@ -155,12 +155,55 @@ export function validateSentence(sentence: string, ledger: TurnLedger): Violatio
         break;
     }
   }
+  out.push(...falseAbsence(sentence, claims, ledger));
   if (ledger.catalogMode === "archive") {
     const w = archiveCurrentness(sentence);
     if (w) out.push({ kind: "currentness", raw: w, value: w, reason: "arhivska ponudba ne velja več – ne piši, da je trenutna / v akciji zdaj" });
   }
   // A released sentence's amounts are operands of a later sum / difference in the same answer.
   if (!out.length && ctx) ledger.noteQuoted(ctx.amounts);
+  return out;
+}
+
+// ---------------------------------------------------------------- false absence
+
+/** A clause that says something is not in the catalogs / not found ("X 300 g v katalogih ni", "ne najdem X 300 g"). */
+const ABSENCE_RE = /(?<![\p{L}])(?:ni(?:\s+\p{L}+){0,4}\s+(?:katalog\p{L}*|ponudb\p{L}*|zadetk\p{L}*|rezultat\p{L}*|na\s+voljo)|(?:katalog\p{L}*|ponudb\p{L}*|zadetk\p{L}*|rezultat\p{L}*)(?:\s+\p{L}+){0,2}\s+ni|nimamo|ne\s+najdem|nisem\s+na[šs]l\p{L}*|ni\s+mogo[čc]e\s+najti)(?![\p{L}])/iu;
+/** "ni več", validity words: an expired offer, not a claim that the product is missing. */
+const ABSENCE_EXCUSE_RE = /(?<![\p{L}])(?:ve[čc]|veljav\p{L}*|velja\p{L}*|pote[kč]\p{L}*|akcij\p{L}*)(?![\p{L}])/iu;
+const ABSENCE_CLAUSE_RE = /[,;:()–—]|(?<![\p{L}])(?:ampak|vendar|toda|pa\s+je|je\s+pa|so\s+pa|sta\s+pa|najbli[žz]\p{L}*)(?![\p{L}])/iu;
+
+/**
+ * "Sira X v 300 g v katalogih ni" while the tools returned "Sir X" in 300 g: the answer denies a product it has. Only
+ * a clause that both names the pack size and the product (≥ 2 name words, or all of a shorter name) and denies it.
+ */
+function falseAbsence(sentence: string, claims: Claim[], ledger: TurnLedger): Violation[] {
+  const qty = claims.filter((c) => c.kind === "quantity");
+  if (!qty.length) return [];
+  const out: Violation[] = [];
+  let offset = 0;
+  for (const clause of sentence.split(ABSENCE_CLAUSE_RE)) {
+    const start = sentence.indexOf(clause, offset);
+    offset = start + clause.length;
+    if (!clause || !ABSENCE_RE.test(clause) || ABSENCE_EXCUSE_RE.test(clause)) continue;
+    const words = foldWords(clause);
+    for (const c of qty) {
+      const at = c.index ?? -1;
+      if (at < start || at >= start + clause.length) continue;
+      const q = toBaseQuantity(c.value as number, c.unit ?? "");
+      if (!q || q.unit === "kos") continue;
+      const owner = ledger.productIds().find((id) => {
+        const p = getProduct(id);
+        const pq = p?.quantity ? toBaseQuantity(p.quantity.amount, p.quantity.unit) : null;
+        if (!p || !pq || pq.unit !== q.unit || Math.abs(pq.amount - q.amount) > 0.001) return false;
+        const tokens = nameTokens(p.name);
+        // Short name words inflect too ("sira" / "sir").
+        const hit = tokens.filter((t) => words.some((w) => wordMatches(w, t) || (t.length === 3 && w.startsWith(t) && w.length <= 5))).length;
+        return tokens.length > 0 && hit >= Math.min(2, tokens.length);
+      });
+      if (owner) out.push({ ...c, reason: `izdelek »${getProduct(owner)!.name}« (${c.raw}) je v rezultatih orodij – ne trdi, da ga ni` });
+    }
+  }
   return out;
 }
 
