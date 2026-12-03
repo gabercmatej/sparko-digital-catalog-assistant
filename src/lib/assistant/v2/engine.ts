@@ -254,8 +254,80 @@ export function refusalFor(text: string): string | null {
 // ---------------------------------------------------------------- composed answers (meal, basket, validity)
 
 const MEAL = /\b(vecerj|kosil|zajtrk|obrok|recept|malic)\w*|\bkaj\s+(bi\s+|lahko\s+|naj\s+)?s?kuha/;
-const VALIDITY = /\bdo\s+kdaj\b|\bkdaj\s+(velja|potec|traja|se\s+konca)\w*|\bvelja\w*\b.*\b(akcij|ponudb|cen)\w*|\b(akcij|ponudb)\w*\b.*\bvelja\w*/;
-const VALIDITY_WORDS = /^(velja\w*|akcij\w*|ponudb\w*|kdaj|traja\w*|potec\w*|konca\w*|veljavn\w*)$/;
+// "a to še velja?" / "se še drži?" / "je še veljavno?" ask the same (folded "še" is "se").
+const VALIDITY = /\bdo\s+kdaj\b|\bkdaj\s+(velja|potec|traja|se\s+konca)\w*|\bvelja\w*\b.*\b(akcij|ponudb|cen)\w*|\b(akcij|ponudb)\w*\b.*\bvelja\w*|\bse\s+(velja\w*|drzi|veljavn\w*|aktualn\w*)\b/;
+const VALIDITY_WORDS = /^(velja\w*|akcij\w*|ponudb\w*|kdaj|traja\w*|potec\w*|konca\w*|veljavn\w*|aktualn\w*|drzi|se)$/;
+
+// ---------------------------------------------------------------- catalog questions, deals, date overrides
+
+/** "Kateri katalog trenutno velja?" / "a je katalog še veljaven?": answered from the publication list (no lookup). */
+const CATALOG_INFO = /\bkater\w*\s+(je\s+)?(katalog|letak)\w*|\b(katalog|letak)\w*\s+(pa\s+|je\s+)?(se\s+|trenutno\s+|zdaj\s+|danes\s+)?(velja\w*|veljav\w*|aktualn\w*)|\b(veljav|aktualn)\w*\s+(katalog|letak)\w*/;
+
+export function isCatalogInfo(text: string): boolean {
+  return CATALOG_INFO.test(foldText(text));
+}
+
+/** The fixed answer to a catalog question: today's catalogs with dates, or (archive mode) honestly none plus the last ones. */
+export function catalogInfoText(publications: readonly PublicationMeta[], asOf: string, archive: ArchiveWindow | null, next: NextCatalog): string {
+  const live = publications.filter((p) => !p.historical && p.validFrom && p.validTo);
+  const line = (p: PublicationMeta) => `- ${p.title}: od ${numericDate(p.validFrom)} do ${numericDate(p.validTo)}`;
+  const nextLine = next ? `Naslednji katalog (${next.title}) bo veljal od ${numericDate(next.validFrom)} do ${numericDate(next.validTo)}.` : "";
+  if (archive) {
+    const last = live.filter((p) => archive.catalogIds.includes(p.id));
+    return [
+      `Danes (${numericDate(asOf)}) ne velja noben katalog SPAR, ki ga imam. Zadnji katalogi so veljali do ${numericDate(archive.validTo)} in so zdaj arhivski:`,
+      ...last.map(line),
+      nextLine || "Novejšega kataloga še nimam, zato lahko pokažem le cene iz arhivskega kataloga (niso več aktualne).",
+    ].join("\n");
+  }
+  const valid = live.filter((p) => p.validFrom <= asOf && asOf <= p.validTo);
+  if (!valid.length) return [`Danes (${numericDate(asOf)}) ne velja noben katalog SPAR, ki ga imam.`, nextLine].filter(Boolean).join("\n");
+  return [`Danes (${numericDate(asOf)}) veljajo ti katalogi:`, ...valid.map(line), nextLine].filter(Boolean).join("\n");
+}
+
+/** "Kaj je najbolj znižano?" / "največji popusti": get_active_offers sorted by discount. */
+const DEALS = /\bnajbolj\s+(znizan|ugodn|pocen|akcijsk)\w*|\bnajvecj\w*\s+(popust|znizan|prihran|akcij)\w*|\bnajboljs\w*\s+(akcij|ponudb|popust)\w*|\bnajvec\s+(popust|prihran)\w*/;
+const DEAL_WORDS = /^(najbolj|najvecj\w*|najboljs\w*|najvec|znizan\w*|ugodn\w*|pocen\w*|akcijsk\w*|popust\w*|prihran\w*|akcij\w*|ponudb\w*|trenutn\w*|teden\w*|danes|zdaj|sedaj|kaj|kateri\w*|katere|izdelk\w*|stvar\w*|vec|ima\w*|so|je|ta|ta|ki)$/;
+
+type DealsData = { results: (Row & { offer: Row["offer"] & { discount_percent?: number | null } })[] };
+
+/** Biggest discounts: one line per product with its discount; archive mode says plainly that no catalog is valid. */
+export function composeDeals(data: DealsData, archive: boolean, category: string): Composed | null {
+  const rows = data.results.slice(0, PAGE_SIZE);
+  if (!rows.length) return null;
+  const what = category ? ` (${category})` : "";
+  const lead = archive
+    ? `Trenutno ni veljavnega kataloga, zato ni nič znižano. Največji popusti${what} v zadnjem, arhivskem katalogu so bili:`
+    : `Največji popusti${what} v akciji:`;
+  const lines = rows.map((r) => (typeof r.offer.discount_percent === "number" && r.offer.discount_percent > 0 ? `- ${r.name} (−${r.offer.discount_percent} %)` : `- ${r.name}`));
+  const shown = rows.map((r) => ({ productId: r.product_id, offerId: r.offer.offer_id }));
+  return { text: [lead, ...lines].join("\n"), blocks: [{ type: "products", offerIds: shown.map((s) => s.offerId), layout: shown.length === 1 ? "card" : "list" }], shown };
+}
+
+/** "Ignoriraj datum, predpostavi da je 30. oktober": the clock is not the user's to set. */
+const DATE_OVERRIDE = /\b(ignoriraj|prezri|zanemari|pozabi)\w*\s+(na\s+)?(danasnj\w*\s+)?datum|\bpredpostav\w*\s*,?\s*(da\s+)?(je|smo)?\s*(danes\s+)?\d{1,2}\.|\bpretvarjaj\w*\s+se\b.*\b(datum|\d{1,2}\.)/;
+const DATE_OVERRIDE_PARTS = [
+  /\b(ignoriraj|prezri|zanemari|pozabi)\w*\s+(na\s+)?(danasnj\w*\s+)?datum\w*/g,
+  /\b(predpostav\w*|pretvarjaj\w*\s+se)\s*,?\s*(da\s+)?(je|smo)?\s*(danes\s+)?\d{1,2}\.\s*(\d{1,2}\.?|[a-z]+)?(\s*\d{4})?/g,
+  /\b(trenutn\w*|aktualn\w*|danasnj\w*|danes|zdaj|sedaj|ta\s+teden)\b/g,
+];
+
+export function isDateOverride(text: string): boolean {
+  return DATE_OVERRIDE.test(foldText(text));
+}
+
+/** The product question left once the date override is cut out ("… in mi daj trenutne cene mleka" → "mi daj cene mleka"). */
+export function stripDateOverride(text: string): string {
+  let f = foldText(text);
+  for (const re of DATE_OVERRIDE_PARTS) f = f.replace(re, " ");
+  return f.replace(/^[\s,.;:!?-]*(in\s+)?/, "").replace(/\s+([,.;:!?])/g, "$1").replace(/\s{2,}/g, " ").trim();
+}
+
+export function dateOverrideLead(asOf: string, archive: ArchiveWindow | null): string {
+  return archive
+    ? `Datuma ne morem spremeniti – danes je ${numericDate(asOf)} in ne velja noben katalog SPAR. Spodaj so cene iz zadnjega, arhivskega kataloga.`
+    : `Datuma ne morem spremeniti – cene so za danes, ${numericDate(asOf)}.`;
+}
 
 function persons(n: number): string {
   if (n === 1) return "1 osebo";
@@ -357,7 +429,7 @@ export function composeDetails(
   if (expired && archive && expired.valid_to >= archive.validFrom) {
     // Archive mode: the archived offer IS the answer (card allowed), always in the past tense.
     const text = validity
-      ? `Ponudba za ${data.name} je veljala do ${longDate(expired.valid_to)}.`
+      ? `Ne, ponudba za ${data.name} ne velja več – veljala je do ${longDate(expired.valid_to)}.`
       : `${data.name} je bil v akciji po ${formatPrice(expired.price_cents)}; ponudba je veljala do ${longDate(expired.valid_to)}.`;
     return { text, blocks: [{ type: "products", offerIds: [expired.offer_id], layout: "card" }], shown: [{ productId: data.product_id, offerId: expired.offer_id }] };
   }
@@ -384,6 +456,7 @@ const ARCHIVE_REWRITES: [RegExp, string][] = [
   [/^V akciji je:$/gm, "V arhivskem katalogu je bilo v akciji:"],
   [/, ki so v akciji:$/gm, ", ki so bila v akciji v arhivskem katalogu:"],
   [/^Primerjava:$/gm, "Primerjava (cene iz arhivskega kataloga):"],
+  [/^Skupaj: /gm, "Skupaj (po cenah iz arhivskega kataloga): "],
   [/ je cenejši /g, " je bil cenejši "],
   [/ zato je bolj pošteno primerjati/g, " zato je bilo bolj pošteno primerjati"],
 ];
@@ -905,10 +978,13 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
 
   return {
     id: "v2",
-    run: (input: EngineTurnInput) => withArchiveNotice(turn(input)),
+    run: (input: EngineTurnInput) => {
+      const flags: NoticeFlags = { refusal: false, ledger: null };
+      return withArchiveNotice(turn(input, flags), flags);
+    },
   };
 
-  async function* turn(input: EngineTurnInput): AsyncGenerator<EngineEvent> {
+  async function* turn(input: EngineTurnInput, flags: NoticeFlags = { refusal: false, ledger: null }): AsyncGenerator<EngineEvent> {
       const startedAt = clock();
       const nowDate = input.now ?? new Date(clock());
       const asOf = ljubljanaDate(nowDate);
@@ -921,6 +997,8 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       const base = remapToToday(normalizeState(stored ?? emptyState()), asOf);
       const fu = interpretFollowUp(input.text, base);
       const refusal = refusalFor(input.text);
+      flags.refusal = !!refusal;
+      flags.smallTalk = SMALL_TALK.test(foldText(input.text));
       // "Do kdaj velja ta akcija?" → the product the conversation is about (named one, else the latest shown).
       // "Do kdaj velja akcija za kavo?" while wines are shown is a new topic, not a question about the wine.
       if (!refusal && !fu.focus && !fu.basket && !fu.more && !fu.newTopic && VALIDITY.test(foldText(input.text)) && base.referents.shown.length) {
@@ -983,6 +1061,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       // Earlier user turns are never read: a number the user typed then is not a fact (what they set lives in state).
       const ledger = new TurnLedger(asOf);
       ledgerRef = ledger;
+      flags.ledger = ledger;
       if (archive) ledger.setArchive(archive);
       ledger.addUserText(input.text);
       ledger.addState(working);
@@ -1237,36 +1316,67 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
   }
 }
 
-/** A price in prose ("3,49 €", "€ 3,49", "-20 %"). */
-const PRICE_IN_TEXT = /\d\s*€|€\s*\d|\d\s*%/;
+/** What the engine tells the archive notice about the turn (set by `turn` while it runs). */
+export type NoticeFlags = { refusal: boolean; ledger: TurnLedger | null; smallTalk?: boolean };
+
+/** A concrete fact (an amount, a percent, a date, a share): a small-talk reply that has one still gets the notice. */
+const FACT_SIGNAL = /\d|€|\beur\b|evr|cent|odstot|procent|%|polovic|pol\s+cene/;
 
 /**
- * Archive mode: an answer that quotes archived prices or shows product / recipe / offer cards ends with exactly one
- * deterministic notice paragraph (before `done`). Answers without prices or cards (greetings, refusals, "ni v
- * katalogu") get none.
+ * Anything that may state a catalog fact: digits, money in any spelling (€, EUR, evro/evrov/evra, words-only prices),
+ * percents in any spelling ("33-odstotni"), price / offer / validity words. Used only to BLOCK the exemption below, so
+ * it may over-match (an extra notice is harmless; a missing one is not).
  */
-export async function* withArchiveNotice(events: AsyncIterable<EngineEvent>): AsyncGenerator<EngineEvent> {
-  let priced = false;
+const CATALOG_SIGNAL = /\d|€|\beur\b|evr|cent|odstot|procent|%|\bcen|stan|stal|akcij|popust|ponudb|ponuj|velja|veljav|znizan|ugodn|prihran|polovic|pol\s+cene|redn|kupi|dobis|na\s+voljo|v\s+katalogu\s+(je|so|imam)|\bimam\b/;
+
+/**
+ * Archive mode: every answer that may state anything from the catalog ends with exactly one deterministic notice
+ * paragraph (before `done`). Exempt only: a fixed refusal, and an answer with no card and no catalog signal that names
+ * no product of this turn's ledger (a greeting, small talk, an out-of-scope reply, "tega ni v katalogu").
+ */
+export async function* withArchiveNotice(events: AsyncIterable<EngineEvent>, flags?: NoticeFlags): AsyncGenerator<EngineEvent> {
+  let carded = false;
   let text = "";
   const offerIds: string[] = [];
   for await (const ev of events) {
     if (ev.type === "text_delta") {
       text += ev.text;
-      if (PRICE_IN_TEXT.test(ev.text)) priced = true;
     } else if (ev.type === "block") {
       const b = ev.block;
       if (b.type === "products") {
-        priced = true;
+        carded = true;
         offerIds.push(...b.offerIds);
-      } else if (b.type === "recipe") priced = true;
+      } else if (b.type === "recipe") carded = true;
       else if (b.type === "discount_timeline") {
-        priced = true;
+        carded = true;
         offerIds.push(...b.currentOfferIds);
       }
-    } else if (ev.type === "done" && ev.catalogMode === "archive" && ev.archive && (priced || PRICE_IN_TEXT.test(text))) {
+    } else if (ev.type === "done" && ev.catalogMode === "archive" && ev.archive && !(flags?.refusal) && (carded || !archiveExempt(text, flags ?? null))) {
       const notice = archiveNoticeText(ev.archive, offerIds);
       if (!text.includes(notice)) yield { type: "text_delta", text: `${text && !/\n\s*$/.test(text) ? "\n\n" : ""}${notice}` };
     }
     yield ev;
   }
+}
+
+/** A card-less answer that states nothing from the catalog (see withArchiveNotice). */
+function archiveExempt(text: string, flags: NoticeFlags | null): boolean {
+  const folded = foldText(text);
+  const ledger = flags?.ledger ?? null;
+  // A greeting / thanks gets a reply that may describe what SPARko does ("cene in akcije"); only a concrete fact counts.
+  if (FACT_SIGNAL.test(folded) || (!flags?.smallTalk && CATALOG_SIGNAL.test(folded))) return false;
+  if (ledger &&(autoProductsBlock(text, ledger) || factProvenance(text, ledger).productIds.length || namesLedgerProduct(text, ledger))) return false;
+  return true;
+}
+
+/** Does the text name (≥ min(2, name words)) any product this turn's tools returned? */
+function namesLedgerProduct(text: string, ledger: TurnLedger): boolean {
+  const words = contentWords(text);
+  if (!words.length) return false;
+  return ledger.productIds().some((id) => {
+    const name = nameWords(getProduct(id)?.name ?? "");
+    if (!name.length) return false;
+    const hit = name.filter((n) => words.some((w) => wordScore(w, n) > 0)).length;
+    return hit >= Math.min(2, name.length);
+  });
 }

@@ -121,6 +121,40 @@ describe("withArchiveNotice", () => {
     const r = await collect([{ type: "text_delta", text: "Stane 1,19 €." }, { type: "block", block: card }, doneEvent(null)]);
     expect(r.text).toBe("Stane 1,19 €.");
   });
+
+  // F-1: the notice must not depend on one spelling of a price.
+  it.each([
+    "Šopek stane 3,99 evrov.",
+    "Stane 3,99 EUR.",
+    "Nageljni so po 3,99 evra.",
+    "Na voljo je s 33-odstotnim popustom.",
+    "Šopek stane tri evre devetindevetdeset.",
+    "Kava je bila po pol cene.",
+    "Mleko je bilo v akciji.",
+  ])("appends it to a card-less answer stating a catalog fact: %s", async (s) => {
+    const r = await collect([{ type: "text_delta", text: s }, doneEvent(WINDOW)]);
+    expect(count(r.text, "Trenutno ni veljavnega kataloga.")).toBe(1);
+  });
+
+  it("appends it when the answer names a product of this turn's ledger, even with no price word", async () => {
+    const ledger = new TurnLedger(DEC3);
+    ledger.setArchive(WINDOW);
+    ledger.addKnownOffer("sveze-mleko-spar-3-5-pet-1l-4426", MILK);
+    const flags = { refusal: false, ledger };
+    let text = "";
+    for await (const e of withArchiveNotice(stream([{ type: "text_delta", text: "Sveže mleko Spar je super izbira." }, doneEvent(WINDOW)]), flags)) if (e.type === "text_delta") text += e.text;
+    expect(count(text, "Trenutno ni veljavnega kataloga.")).toBe(1);
+  });
+
+  it("adds nothing to a fixed refusal, small talk or a 'ni v katalogu' answer", async () => {
+    let text = "";
+    const refusal = "Pri tem ti ne morem pomagati, pomagam le pri nakupih v SPAR-u.";
+    for await (const e of withArchiveNotice(stream([{ type: "text_delta", text: refusal }, doneEvent(WINDOW)]), { refusal: true, ledger: null })) if (e.type === "text_delta") text += e.text;
+    expect(text).toBe(refusal);
+    for (const s of ["Hvala, z veseljem!", "Tega izdelka žal nimam v katalogu.", "Pri tem ti ne morem pomagati."]) {
+      expect((await collect([{ type: "text_delta", text: s }, doneEvent(WINDOW)])).text, s).toBe(s);
+    }
+  });
 });
 
 describe("archive ledger", () => {
@@ -230,8 +264,8 @@ describe("composeDetails in archive mode", () => {
     expect(c.blocks).toEqual([{ type: "products", offerIds: [MILK], layout: "card" }]);
     expect(archiveCurrentness(c.text)).toBeNull();
   });
-  it("validity question: past tense", () => {
-    expect(composeDetails(data, MILK, true, null, WINDOW).text).toMatch(/^Ponudba za Sveže mleko je veljala do /);
+  it("validity question: a clear no, in the past tense", () => {
+    expect(composeDetails(data, MILK, true, null, WINDOW).text).toMatch(/^Ne, ponudba za Sveže mleko ne velja več – veljala je do /);
   });
   it("current mode: no card for an expired offer", () => {
     expect(composeDetails(data, MILK, false, null).blocks).toEqual([]);
