@@ -13,7 +13,7 @@ import type { MessageBlock } from "@/lib/types";
 import { ljubljanaDate, offerWindow } from "@/lib/promoCalendar";
 import { DEFAULT_BUDGET, costUsd, resolveEffort, resolveModel, type V2Budget, type V2Effort } from "./config";
 import type { ArchiveWindow, ChatEngine, EngineEvent, EngineTurnInput, EngineUsage, SessionState, SessionStore, ToolContext, ToolDefinition, ToolName, ToolResult } from "./contracts";
-import { autoProductsBlock, pricedMentions } from "./blocks";
+import { actionRefusal, autoProductsBlock, pricedMentions } from "./blocks";
 import { archiveCurrentness, factProvenance } from "./validator";
 import { ARCHIVE_UNAVAILABLE_TEXT, buildFallback, expiredText, longDate, nextCatalogText, type Composed, type FallbackReason, type Shown } from "./fallback";
 import type { BasketData } from "./tools/priceBasket";
@@ -1113,7 +1113,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
         followUp: {
           unresolvedReferent: fu.unresolvedReferent,
           action:
-            fu.action && fu.focus
+            fu.action && fu.focus && !actionRefusal(fu.action, fu.focus.productId, fu.focus.offerId, ledger)
               ? { type: fu.action, productId: fu.focus.productId, offerId: fu.focus.offerId, name: getProduct(fu.focus.productId)?.name ?? fu.focus.productId }
               : undefined,
         },

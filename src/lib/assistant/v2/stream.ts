@@ -13,6 +13,21 @@ import { sentenceEnd, validateSentence, type Violation } from "./validator";
 /** A directive longer than this without its closing bracket is treated as plain text (and dropped). */
 const MAX_DIRECTIVE = 400;
 
+/**
+ * F-9: a sentence that reports a list / leaflet action as done ("Shranil sem ti ga.", "Izdelek je shranjen."). First
+ * person past or a passive "je/so … shranjen" form; conditionals ("dodal bi") and questions to the user do not count.
+ */
+const ACTION_CLAIM_RE =
+  /(?:(?<!\p{L})sem(?!\p{L})[\s\S]*?(?<!\p{L})(?:shranil|dodal|odstranil|izbrisal|umaknil|odprl)[aoi]?(?!\p{L})|(?<!\p{L})(?:shranil|dodal|odstranil|izbrisal|umaknil|odprl)[aoi]?\s+sem(?!\p{L})|(?<!\p{L})(?:je|so|sta)\s+(?:\p{L}+\s+){0,2}(?:shranjen|odstranjen|izbrisan)\p{L}*)/iu;
+export const isActionClaim = (sentence: string): boolean => ACTION_CLAIM_RE.test(sentence);
+
+/** What the answer says instead when the action it announced was refused. */
+const ACTION_REFUSED: Record<"save" | "remove" | "leaflet", string> = {
+  save: "Tega izdelka ne morem shraniti, ker zanj ni veljavne ponudbe.",
+  remove: "Tega izdelka ne najdem, zato ga ne morem odstraniti.",
+  leaflet: "Letaka za ta izdelek ne morem odpreti, ker ponudba ni veljavna.",
+};
+
 export type GateOutput =
   | { type: "text"; text: string }
   | { type: "block"; block: MessageBlock; shown: { productId: string; offerId: string }[] }
@@ -31,6 +46,11 @@ export class StreamGate {
   readonly actions: ChatAction[] = [];
   readonly shown: { productId: string; offerId: string }[] = [];
   readonly dropped: string[] = [];
+  /** F-9: an action claim (and the text after it, to keep order) waiting for its save / remove / leaflet directive. */
+  private pending: { text: string; claim: boolean }[] = [];
+  private actionDone = false;
+  private refused: "save" | "remove" | "leaflet" | null = null;
+  private refusalSaid = false;
 
   constructor(private readonly ledger: TurnLedger) {}
 
@@ -54,6 +74,8 @@ export class StreamGate {
       this.dropped.push(`${this.held.trim()} (heading without list)`);
       this.held = "";
     }
+    // No action directive followed the claim: release as written (the prompt forbids claims without a directive).
+    if (!r.violation) this.flushPending(r.out, true);
     return r;
   }
 
@@ -62,11 +84,44 @@ export class StreamGate {
     out.push({ type: "text", text });
   }
 
+  /** Release text in order, or queue it behind a pending action claim. */
+  private emit(text: string, claim: boolean, out: GateOutput[]): void {
+    if (claim && this.refused) {
+      this.dropClaim(text, out);
+      return;
+    }
+    if (this.pending.length || (claim && !this.actionDone)) {
+      this.pending.push({ text, claim });
+      return;
+    }
+    this.releaseText(text, out);
+  }
+
+  /** Resolve queued text: keep claims when the action went through, drop them when it was refused. */
+  private flushPending(out: GateOutput[], keepClaims: boolean): void {
+    const queued = this.pending;
+    this.pending = [];
+    for (const p of queued) {
+      if (p.claim && !keepClaims) this.dropClaim(p.text, out);
+      else this.releaseText(p.text, out);
+    }
+  }
+
+  /** A claim of a refused action never reaches the client; the answer says once that it could not be done. */
+  private dropClaim(text: string, out: GateOutput[]): void {
+    this.dropped.push(`${text.trim()} (claims a refused action)`);
+    if (this.refusalSaid || !this.refused) return;
+    this.refusalSaid = true;
+    const sep = this.released && !/\s$/.test(this.released) ? " " : "";
+    const tail = /\s+$/.exec(text)?.[0] ?? " ";
+    this.releaseText(`${sep}${ACTION_REFUSED[this.refused]}${tail}`, out);
+  }
+
   private flushHeld(out: GateOutput[]): void {
     if (!this.held) return;
     const h = this.held;
     this.held = "";
-    this.releaseText(h, out);
+    this.emit(h, isActionClaim(h), out);
   }
 
   private drain(final: boolean): GateResult {
@@ -110,7 +165,7 @@ export class StreamGate {
           continue;
         }
         this.flushHeld(out);
-        this.releaseText(sentence, out);
+        this.emit(sentence, isActionClaim(sentence), out);
       }
     }
     return { out };
@@ -120,16 +175,25 @@ export class StreamGate {
     const r = resolveDirective(body, this.ledger);
     if (r.kind === "block") {
       this.flushHeld(out);
+      this.flushPending(out, true);
       this.blocks.push(r.block);
       for (const s of r.shown) if (!this.shown.some((x) => x.productId === s.productId)) this.shown.push(s);
       out.push({ type: "block", block: r.block, shown: r.shown });
     } else if (r.kind === "action") {
+      this.actionDone = true;
+      this.flushHeld(out);
+      this.flushPending(out, true);
       if (!this.actions.some((a) => a.type === r.action.type && a.productId === r.action.productId)) {
         this.actions.push(r.action);
         out.push({ type: "action", action: r.action });
       }
     } else {
       this.dropped.push(`${body} (${r.reason})`);
+      if (r.action && !this.refused) {
+        // F-9: the action was refused — a sentence reporting it as done is replaced by one honest line.
+        this.refused = r.action;
+        this.flushPending(out, false);
+      }
     }
   }
 }
