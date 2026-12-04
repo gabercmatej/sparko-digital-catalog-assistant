@@ -107,12 +107,27 @@ function setEngineState(next: ChatEngineState) {
   for (const l of engineListeners) l();
 }
 
-/** Starts the probe once per page load (concurrent callers share it). A network error leaves "pending" so the next call retries. */
+/**
+ * A probe answer that settles the engine for this page load: 200 (engine v2 or not), 404 (V2 off / not eligible),
+ * 401 / 403 (signed out). Anything else (429, 5xx, a proxy page) is transient: that turn runs on V1, nothing is cached.
+ */
+export function isFinalProbeStatus(status: number): boolean {
+  return status === 200 || status === 401 || status === 403 || status === 404;
+}
+
+/**
+ * Starts the probe once per page load (concurrent callers share it). A network error or a transient status (429, 5xx)
+ * leaves "pending" so the next call retries: one bad moment must not pin a reviewer to V1 until the page reloads.
+ */
 function startEngineProbe(): Promise<"v1" | "v2"> {
   if (engineState !== "pending") return Promise.resolve(engineState);
   probing ??= fetch("/api/chat/v2", { method: "GET", cache: "no-store", credentials: "same-origin" })
-    .then(readProbe)
-    .then((ok) => {
+    .then(async (res) => {
+      const ok = await readProbe(res);
+      if (!ok && !isFinalProbeStatus(res.status)) {
+        probing = null;
+        return "v1" as const;
+      }
       const engine = ok ? "v2" : "v1";
       setEngineState(engine);
       return engine;
