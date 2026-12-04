@@ -18,11 +18,20 @@ const zod = z.strictObject({
     .nullable()
     .optional()
     .transform((v) => (v ? v : null)),
+  /** Persons to cook for; 0 / null = the recipe's own servings. */
+  servings: z
+    .int()
+    .min(0)
+    .max(30)
+    .nullable()
+    .optional()
+    .transform((v) => (v ? v : null)),
 });
 
 const inputSchema = s.object({
   query: s.string("What the user wants to cook or eat, e.g. 'večerja za 4', 'kosilo s testeninami in gobami', 'zajtrk z jogurtom'. May be empty to list all recipes."),
   max_total_cents: s.int("Budget for the whole recipe in cents; 0 = no budget."),
+  servings: s.int("Persons to cook for (e.g. 'za 6 oseb' = 6); 0 = the recipe's own servings."),
 });
 
 export type RecipeIngredientLine = {
@@ -30,7 +39,10 @@ export type RecipeIngredientLine = {
   name: string;
   offer_id: string;
   catalog_id: string;
+  /** Packs to buy for the requested servings (whole packs). */
   packs: number;
+  /** Packs the recipe lists for its own servings (equal to packs when not scaled). */
+  recipe_packs: number;
   unit_cents: number;
   line_cents: number;
   regular_line_cents: number | null;
@@ -46,7 +58,15 @@ export type RecipeDto = {
   recipe_id: string;
   title: string;
   kind: Recipe["kind"];
+  /** Servings the lines are priced for (the requested persons when scaled). */
   servings: number;
+  /** Servings the recipe is written for. */
+  recipe_servings: number;
+  /**
+   * Null when not scaled. Otherwise packs = ceil(recipe_packs * servings / recipe_servings): whole packs only. The
+   * leftover after cooking is unknown (pack contents vs. recipe amounts are not verified): never state one.
+   */
+  scaling: { factor: number; rounding: "ceil_whole_packs" } | null;
   minutes: number | null;
   lines: RecipeIngredientLine[];
   total_cents: number;
@@ -113,13 +133,21 @@ async function currentView(repo: CatalogRepository, offerId: string, asOf: strin
   return views.find((v) => v.offer.id === offerId && v.status === "expired" && archived.has(v.catalog.id)) ?? null;
 }
 
-async function priceRecipe(repo: CatalogRepository, r: Recipe, asOf: string): Promise<{ dto: Omit<RecipeDto, "within_budget">; views: OfferView[] } | null> {
+/** Whole packs for `servings` persons; the recipe's own packs when not scaled. */
+export function scalePacks(recipePacks: number, recipeServings: number, servings: number | null): number {
+  if (!servings || servings === recipeServings || recipeServings <= 0) return recipePacks;
+  return Math.max(1, Math.ceil((recipePacks * servings) / recipeServings - 1e-9));
+}
+
+async function priceRecipe(repo: CatalogRepository, r: Recipe, asOf: string, servings: number | null): Promise<{ dto: Omit<RecipeDto, "within_budget">; views: OfferView[] } | null> {
   const lines: RecipeIngredientLine[] = [];
   const views: OfferView[] = [];
+  const scaled = servings !== null && servings !== r.servings && r.servings > 0;
   for (const ing of r.ingredients) {
     const v = await currentView(repo, ing.offerId, asOf);
     if (!v) return null;
-    const lp = linePrice(v.offer, v.product, ing.packsNeeded);
+    const packs = scaled ? scalePacks(ing.packsNeeded, r.servings, servings) : ing.packsNeeded;
+    const lp = linePrice(v.offer, v.product, packs);
     if (!lp.priced) return null;
     views.push(v);
     lines.push({
@@ -127,7 +155,8 @@ async function priceRecipe(repo: CatalogRepository, r: Recipe, asOf: string): Pr
       name: v.product.name,
       offer_id: v.offer.id,
       catalog_id: v.catalog.id,
-      packs: ing.packsNeeded,
+      packs,
+      recipe_packs: ing.packsNeeded,
       unit_cents: lp.unitCents,
       line_cents: lp.lineCents,
       regular_line_cents: lp.regularLineCents,
@@ -144,7 +173,9 @@ async function priceRecipe(repo: CatalogRepository, r: Recipe, asOf: string): Pr
       recipe_id: r.id,
       title: r.title,
       kind: r.kind,
-      servings: r.servings,
+      servings: scaled ? (servings as number) : r.servings,
+      recipe_servings: r.servings,
+      scaling: scaled ? { factor: Math.round(((servings as number) / r.servings) * 100) / 100, rounding: "ceil_whole_packs" } : null,
       minutes: r.minutes,
       lines,
       total_cents: t.totalCents,
@@ -165,7 +196,7 @@ export async function findRecipesWith(all: readonly Recipe[], input: z.output<ty
   const scored: { r: Recipe; score: number; priced: NonNullable<Awaited<ReturnType<typeof priceRecipe>>> }[] = [];
   let unavailable = 0;
   for (const r of all) {
-    const priced = await priceRecipe(repo, r, ctx.asOf);
+    const priced = await priceRecipe(repo, r, ctx.asOf, input.servings);
     const names = priced ? priced.dto.lines.map((l) => l.name) : [];
     const sc = score(r, names, input.query);
     if (sc === null) continue;
@@ -200,6 +231,7 @@ export async function findRecipesWith(all: readonly Recipe[], input: z.output<ty
     if (d.savings_cents !== null) facts.push({ kind: "total", ref: d.recipe_id, cents: d.savings_cents, label: "savings" });
     if (budget !== null) facts.push({ kind: "total", ref: d.recipe_id, cents: budget - d.total_cents, label: "difference" });
     facts.push({ kind: "count", ref: `${d.recipe_id}:servings`, value: d.servings });
+    if (d.scaling) facts.push({ kind: "count", ref: `${d.recipe_id}:recipe_servings`, value: d.recipe_servings });
     if (d.minutes !== null) facts.push({ kind: "count", ref: `${d.recipe_id}:minutes`, value: d.minutes });
     facts.push({ kind: "date", ref: d.recipe_id, iso: d.valid_through, label: "valid_to" });
   }
@@ -225,7 +257,7 @@ export async function findRecipesWith(all: readonly Recipe[], input: z.output<ty
 export const findRecipesSpec = {
   name: "find_recipes" as const,
   description:
-    "Find catalog recipes (breakfast / lunch / dinner) whose ingredients are all on offer today and price them in whole packs. Use for meal, lunch, dinner, breakfast and budget-meal questions. Returns up to 3 recipes with ingredient lines (product_id, offer_id, packs, unit/line cents), total_cents, regular_total_cents and savings_cents (null when unknown), servings, minutes, pantry assumptions, steps and valid_through; over_budget lists matching recipes above max_total_cents. not_found when nothing matches. Recipes/lines with archived: true marks a past price from the latest (expired) catalog: say so, never present it as valid now.",
+    "Find catalog recipes (breakfast / lunch / dinner) whose ingredients are all on offer today and price them in whole packs. Use for meal, lunch, dinner, breakfast and budget-meal questions. Returns up to 3 recipes with ingredient lines (product_id, offer_id, packs, unit/line cents), total_cents, regular_total_cents and savings_cents (null when unknown), servings, minutes, pantry assumptions, steps and valid_through. servings (0 = recipe default) scales packs for N persons: packs = ceil(recipe_packs*N/recipe_servings), whole packs, scaling non-null; the leftover is unknown, never state one. over_budget lists matching recipes above max_total_cents. not_found when nothing matches. Recipes/lines with archived: true marks a past price from the latest (expired) catalog: say so, never present it as valid now.",
   inputSchema,
   zod,
   run: (input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogRepository) => findRecipesWith(catalogRecipes, input, ctx, repo),

@@ -1,35 +1,45 @@
 import { z } from "zod";
 import type { LedgerFact, ToolContext } from "@/lib/assistant/v2/contracts";
 import type { CatalogRepository, OfferView } from "@/lib/catalog/repository";
-import { basketTotals, linePrice, type PricedLine } from "@/lib/pricing";
+import { basketTotals, linePrice, productContent, type PricedLine } from "@/lib/pricing";
 import type { Product } from "@/lib/types";
 import { archiveMark, defineTool, err, ok, pickOffer, upcomingHint } from "./common";
 import { resolveIngredient, type IngredientHit } from "./ingredients";
 import { s } from "./schema";
 
+const lineZod = z.strictObject({
+  product_id: z.string().trim().min(1).max(200),
+  packs: z.int().min(1).max(99),
+  /** 0 / null / missing = whole packs; otherwise the weight in grams (by-weight offers, or packs covering it). */
+  grams: z.int().min(0).max(50_000).nullish().transform((v) => (v ? v : null)),
+});
+
+/**
+ * A line whose product_id is one of these words means "the current shopping list": price the session basket
+ * (existing_lines, injected by the orchestrator) together with the other lines. Zero grammar cost (sentinel).
+ */
+const EXISTING_SENTINEL = /^(@?basket|@?kosarica|@?košarica|@?seznam|@?existing|@?obstojeca|@?obstoječa)$/i;
+
 const zod = z.strictObject({
-  lines: z
-    .array(
-      z.strictObject({
-        product_id: z.string().trim().min(1).max(200),
-        packs: z.int().min(1).max(99),
-      }),
-    )
-    .min(1)
-    .max(30),
+  lines: z.array(lineZod).min(1).max(30),
   /** 0 / null / missing = no budget. */
   budget_cents: z.int().min(0).max(10_000_000).nullish().transform((v) => (v ? v : null)),
   /** 0 / null / missing = no per-serving split. */
   servings: z.int().min(0).max(100).nullish().transform((v) => (v ? v : null)),
+  // Not in the strict schema (grammar size). add_to_existing (or a sentinel line "basket" / "košarica") prices
+  // existing_lines + lines together; existing_lines are the session basket's to_buy lines, injected by Chat.
+  add_to_existing: z.boolean().nullish().transform((v) => v ?? false),
+  existing_lines: z.array(lineZod).max(60).nullish().transform((v) => v ?? null),
 });
 
 const inputSchema = s.object({
   lines: s.array(
     s.object({
       product_id: s.string("Catalog product id from a previous tool result, or a plain ingredient name (e.g. mleto meso) to resolve to a current product."),
-      packs: s.int("Number of packs, 1-99."),
+      packs: s.int("Number of packs, 1-99 (1 when grams is set)."),
+      grams: s.int("Weight in grams when the user asks by weight (e.g. 1500 for 1,5 kg mletega mesa); 0 = whole packs."),
     }),
-    "1-30 basket lines. Repeated product ids are summed.",
+    "1-30 basket lines. Repeated product ids are summed. A line with product_id 'basket' adds the other lines to the user's current shopping list (priced together).",
   ),
   budget_cents: s.int("User budget in euro cents (e.g. 2000 = 20,00 EUR); 0 = no budget."),
   servings: s.int("Number of servings / people to split the total across, 1-100; 0 = no split."),
@@ -49,6 +59,12 @@ export type BasketLine = {
   valid_to: string;
   /** Archive mode: the offer is from the latest expired catalogs (a past price; never say it is valid now). */
   archived?: true;
+  /** Present when the line was asked by weight (grams > 0). */
+  weight?: BasketWeight;
+  /** add_to_existing only: "existing" = already on the list, "added" = new, "both" = existing_packs + the added packs. */
+  origin?: "existing" | "added" | "both";
+  /** origin "both": packs that were already on the list (packs = existing_packs + added). */
+  existing_packs?: number;
   /** Present when the line was given as a free-text ingredient (not a product id): the text it was resolved from. */
   resolved_from?: string;
   /** "exact" = the product is named by the ingredient words; "derived" = by a derived form ("rižev" for "riž"). */
@@ -60,7 +76,17 @@ export type BasketLine = {
 export type MissingIngredient = { query: string; packs: number; reason: "no_match" | "no_current_offer" };
 /** A cheaper current product that is the same ingredient, offered only when the basket is over budget. */
 export type CheaperSwap = { query: string; from_product_id: string; product_id: string; name: string; offer_id: string; line_cents: number; saves_cents: number; archived?: true };
-export type UnpricedBasketLine = { product_id: string; packs: number; reason: "not_found" | "no_current_offer" | "weight_priced_unknown_weight" };
+export type UnpricedBasketLine = { product_id: string; packs: number; reason: "not_found" | "no_current_offer" | "weight_priced_unknown_weight" | "not_sold_by_weight" };
+/**
+ * A line asked by weight. by_weight: the offer is priced per kg / 100 g, line_cents = that price × grams (rounded to
+ * whole cents, packs = 1). whole_packs: a fixed pack of pack_grams; packs = ceil(grams / pack_grams), so the line
+ * covers at least the asked weight (covered_grams).
+ */
+export type BasketWeight =
+  | { grams: number; mode: "by_weight"; price_per_kg_cents: number; rounding: "half_up_to_cent" }
+  | { grams: number; mode: "whole_packs"; pack_grams: number; covered_grams: number };
+/** add_to_existing: what was merged. applied false = no session basket was available (only the new lines priced). */
+export type BasketExisting = { applied: boolean; existing_line_count: number; added_line_count: number; reason: "no_existing_basket" | null };
 export type BasketRequirement =
   | { kind: "spar_plus"; offer_id: string; product_id: string; spar_plus_missing: boolean }
   | { kind: "coupon"; offer_id: string; product_id: string }
@@ -105,12 +131,73 @@ export type BasketData = {
   missing: MissingIngredient[];
   /** Only when over budget: cheaper same-ingredient products for resolved lines, biggest saving first. */
   cheaper_swaps: CheaperSwap[];
+  /** Null unless add_to_existing / a 'basket' line was used. */
+  existing: BasketExisting | null;
 };
 
+type MergedLine = { productId: string; packs: number; grams: number | null; origin: "existing" | "added" | "both"; existingPacks: number };
+
+/** Merges existing (session) lines and the asked lines; repeated product ids are summed (first-occurrence order). */
+export function mergeBasketLines(
+  lines: readonly { product_id: string; packs: number; grams: number | null }[],
+  existing: readonly { product_id: string; packs: number; grams: number | null }[] | null,
+  addToExisting: boolean,
+): { merged: MergedLine[]; existing: BasketExisting | null } {
+  const sentinel = lines.some((l) => EXISTING_SENTINEL.test(l.product_id.trim()));
+  const asked = lines.filter((l) => !EXISTING_SENTINEL.test(l.product_id.trim()));
+  const add = addToExisting || sentinel;
+  const map = new Map<string, MergedLine>();
+  const put = (l: { product_id: string; packs: number; grams: number | null }, origin: "existing" | "added") => {
+    const key = l.grams ? `${l.product_id}\u0000g` : l.product_id;
+    const prev = map.get(key);
+    if (!prev) {
+      map.set(key, { productId: l.product_id, packs: l.grams ? 1 : l.packs, grams: l.grams, origin, existingPacks: origin === "existing" ? l.packs : 0 });
+      return;
+    }
+    if (l.grams) prev.grams = (prev.grams ?? 0) + l.grams;
+    else prev.packs += l.packs;
+    if (origin === "existing") prev.existingPacks += l.packs;
+    if (prev.origin !== origin) prev.origin = "both";
+  };
+  const ex = add && existing?.length ? existing.filter((l) => !EXISTING_SENTINEL.test(l.product_id.trim())) : [];
+  for (const l of ex) put(l, "existing");
+  for (const l of asked) put(l, "added");
+  const info: BasketExisting | null = add
+    ? { applied: ex.length > 0, existing_line_count: ex.length, added_line_count: asked.length, reason: ex.length ? null : "no_existing_basket" }
+    : null;
+  return { merged: [...map.values()], existing: info };
+}
+
+/** Grams → line price. Null pricing (with a reason) when the product cannot be bought by weight. */
+function weightPrice(
+  offer: OfferView["offer"],
+  product: Product,
+  grams: number,
+): { lp: PricedLine; weight: BasketWeight; perKgCents: number | null } | { reason: "not_sold_by_weight" | "weight_priced_unknown_weight" } {
+  const halfUp = (num: number, den: number) => Math.floor((num * 2 + den) / (2 * den));
+  if (offer.priceUnit === "kg" || offer.priceUnit === "100g") {
+    const den = offer.priceUnit === "kg" ? 1000 : 100;
+    const lineCents = halfUp(offer.priceCents * grams, den);
+    const reg = offer.regularPriceCents === null ? null : halfUp(offer.regularPriceCents * grams, den);
+    const perKg = offer.priceUnit === "kg" ? offer.priceCents : offer.priceCents * 10;
+    return {
+      lp: { priced: true, packs: 1, unitCents: lineCents, lineCents, regularLineCents: reg, basis: "computed" },
+      weight: { grams, mode: "by_weight", price_per_kg_cents: perKg, rounding: "half_up_to_cent" },
+      perKgCents: perKg,
+    };
+  }
+  const c = productContent(product);
+  if (!c || c.dim !== "mass") return { reason: "not_sold_by_weight" };
+  const packs = Math.ceil(grams / c.amount);
+  if (packs < 1 || packs > 99) return { reason: "not_sold_by_weight" };
+  const lp = linePrice(offer, product, packs);
+  if (!lp.priced) return { reason: "weight_priced_unknown_weight" };
+  return { lp, weight: { grams, mode: "whole_packs", pack_grams: c.amount, covered_grams: c.amount * packs }, perKgCents: null };
+}
+
 async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogRepository) {
-  // Merge repeated product ids (keeps first-occurrence order).
-  const merged = new Map<string, number>();
-  for (const l of input.lines) merged.set(l.product_id, (merged.get(l.product_id) ?? 0) + l.packs);
+  // Merge the session basket (add_to_existing) and repeated product ids (keeps first-occurrence order).
+  const { merged, existing } = mergeBasketLines(input.lines, input.existing_lines, input.add_to_existing);
 
   const lines: BasketLine[] = [];
   const priced: PricedLine[] = [];
@@ -121,7 +208,8 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
   const missing: MissingIngredient[] = [];
   const alternatives = new Map<BasketLine, Product[]>();
 
-  for (const [productId, packs] of merged) {
+  for (const m of merged) {
+    const { productId, packs } = m;
     let product = await repo.getProduct(productId);
     let resolved: { from: string; match: IngredientHit; others: Product[] } | null = null;
     if (!product) {
@@ -140,10 +228,23 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
       unpriced.push({ product_id: productId, packs, reason: "no_current_offer" });
       continue;
     }
-    const lp = linePrice(v.offer, v.product, packs);
-    if (!lp.priced) {
-      unpriced.push({ product_id: productId, packs, reason: lp.reason === "invalid_packs" ? "no_current_offer" : lp.reason });
-      continue;
+    let lp: PricedLine;
+    let weight: BasketWeight | undefined;
+    let perKgCents: number | null = null;
+    if (m.grams) {
+      const w = weightPrice(v.offer, v.product, m.grams);
+      if ("reason" in w) {
+        unpriced.push({ product_id: productId, packs, reason: w.reason });
+        continue;
+      }
+      ({ lp, weight, perKgCents } = w);
+    } else {
+      const p = linePrice(v.offer, v.product, packs);
+      if (!p.priced) {
+        unpriced.push({ product_id: productId, packs, reason: p.reason === "invalid_packs" ? "no_current_offer" : p.reason });
+        continue;
+      }
+      lp = p;
     }
     priced.push(lp);
     views.push(v);
@@ -152,13 +253,16 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
       name: product.name,
       offer_id: v.offer.id,
       catalog_id: v.catalog.id,
-      packs,
+      packs: lp.packs,
       unit_cents: lp.unitCents,
       line_cents: lp.lineCents,
       regular_line_cents: lp.regularLineCents,
       basis: lp.basis,
       valid_to: v.window.to,
       ...archiveMark(v),
+      ...(weight ? { weight } : {}),
+      ...(existing ? { origin: m.origin } : {}),
+      ...(existing && m.origin === "both" ? { existing_packs: m.existingPacks } : {}),
     };
     if (resolved) {
       line.resolved_from = resolved.from;
@@ -168,7 +272,16 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     }
     lines.push(line);
     facts.push({ kind: "price", productId: product.id, offerId: v.offer.id, cents: lp.unitCents, label: "price", per: "pack" });
-    facts.push({ kind: "quantity", productId: product.id, amount: packs, unit: "pack" });
+    facts.push({ kind: "quantity", productId: product.id, amount: lp.packs, unit: "pack" });
+    if (weight) {
+      facts.push({ kind: "quantity", productId: product.id, amount: weight.grams, unit: "g" });
+      if (weight.mode === "whole_packs") facts.push({ kind: "quantity", productId: product.id, amount: weight.covered_grams, unit: "g" });
+      if (perKgCents !== null) facts.push({ kind: "price", productId: product.id, offerId: v.offer.id, cents: perKgCents, label: "unit", per: "kg" });
+    }
+    if (existing && m.origin === "both" && !weight) {
+      facts.push({ kind: "quantity", productId: product.id, amount: m.existingPacks, unit: "pack" });
+      facts.push({ kind: "quantity", productId: product.id, amount: lp.packs - m.existingPacks, unit: "pack" });
+    }
     facts.push({ kind: "total", ref: product.id, cents: lp.lineCents, label: "line" });
     facts.push({ kind: "date", ref: v.offer.id, iso: v.window.to, label: "valid_to" });
     const c = v.offer.conditions;
@@ -179,6 +292,10 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     if (v.offer.availability.restricted) requires.push({ kind: "restriction", ...ids, note: v.offer.availability.note ?? v.catalog.availability ?? "restricted" });
   }
 
+  if (merged.length === 0) {
+    // Only a 'basket' line and no session basket to add to: nothing to price (never invent a list).
+    return err(ctx, "invalid_input", "No current shopping list is available and no other lines were given.", { existing });
+  }
   if (lines.length === 0) {
     return err(ctx, "unavailable", `None of the basket lines can be priced on ${ctx.asOf}.`, { ...(await upcomingHint(repo, ctx.asOf)), unpriced, missing });
   }
@@ -206,6 +323,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
       for (const o of others) {
         const v = await pickOffer(repo, o.id, ctx.asOf, false);
         if (!v) continue;
+        if (line.weight?.mode === "by_weight") continue;
         const lp = linePrice(v.offer, v.product, line.packs);
         if (!lp.priced || lp.lineCents >= line.line_cents) continue;
         if (best && lp.lineCents >= best.swap.line_cents) continue;
@@ -244,6 +362,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     partial: unpriced.length > 0,
     missing,
     cheaper_swaps: swaps,
+    existing,
   };
   return ok(
     ctx,
@@ -258,7 +377,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
 export const priceBasketSpec = {
   name: "price_basket" as const,
   description:
-    "Price a basket of 1-30 lines {product_id, packs 1-99} with the offers valid today. Returns per-line unit/line/regular cents, total_cents, regular_total_cents and savings_cents (null when any regular price is unknown), unpriced lines with reasons, requires (SPAR plus, coupon, conditions, store restrictions) and valid_through (earliest valid_to). Optional budget_cents (0 = none) returns budget {within, over_by_cents, remaining_cents}; optional servings (0 = none) returns per_serving_cents. partial = some lines unpriced (totals exclude them: say so). A line given as an ingredient name is resolved only to a product that IS that ingredient (line.resolved_from, match, other_matches); otherwise it is listed in missing {query, reason}: say it is missing, never substitute. Over budget: budget.over_budget and cheaper_swaps {query, product_id, name, line_cents, saves_cents} to propose. unavailable when no line can be priced. Lines/swaps with archived: true marks a past price from the latest (expired) catalog: say so, never present it as valid now.",
+    "Price a basket of 1-30 lines {product_id, packs 1-99, grams} with the offers valid today. grams > 0 (e.g. 1,5 kg = 1500) prices by weight: line.weight {mode by_weight: price_per_kg_cents × grams; mode whole_packs: packs rounded up to cover the weight, covered_grams}. A line {product_id: 'basket'} adds the other lines to the user's current shopping list: every list line is priced again (line.origin existing / added / both with existing_packs; existing.applied false = no list was available, say so). Returns per-line unit/line/regular cents, total_cents, regular_total_cents and savings_cents (null when any regular price is unknown), unpriced lines with reasons, requires (SPAR plus, coupon, conditions, store restrictions) and valid_through (earliest valid_to). Optional budget_cents (0 = none) returns budget {within, over_by_cents, remaining_cents}; optional servings (0 = none) returns per_serving_cents. partial = some lines unpriced (totals exclude them: say so). A line given as an ingredient name is resolved only to a product that IS that ingredient (line.resolved_from, match, other_matches); otherwise it is listed in missing {query, reason}: say it is missing, never substitute. Over budget: budget.over_budget and cheaper_swaps {query, product_id, name, line_cents, saves_cents} to propose. unavailable when no line can be priced. Lines/swaps with archived: true marks a past price from the latest (expired) catalog: say so, never present it as valid now.",
   inputSchema,
   zod,
   run,

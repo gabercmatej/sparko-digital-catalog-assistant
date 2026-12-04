@@ -28,7 +28,7 @@ const inputSchema = s.object({
   product_id: s.string("Reference product id (may have an expired offer)."),
   mode: s.enumOf(MODES, "cheaper = same kind at a lower comparable price; similar = same kind; larger / smaller = same kind in a bigger / smaller pack; same_line = other products of the same brand / line; lactose_free / vegan / vegetarian / gluten_free = same kind meeting that diet (printed marker)."),
   banner: s.enumOf(BANNER_FILTER, "Store format filter for alternatives; 'all' = every store format."),
-  limit: s.int("1-10 (normally 5)."),
+  // limit (1-10, default 5) stays zod-only: grammar budget (S5 moved its weight to price_basket grams).
 });
 
 export type Alternative = ProductDto & {
@@ -227,7 +227,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
 export const findAlternativesSpec = {
   name: "find_alternatives" as const,
   description:
-    "Alternatives to a product among offers valid today — in archive mode (no catalog valid today) among the offers of the latest expired catalogs, every such row archived: true (a past price; never say it is valid now). Same specific category or shared name words, other identity; never just the same department. mode: cheaper (lower price per kg / l, else per pack; same form and same zero / alcohol-free / lactose-free variants only; when no same-form product is cheaper, other forms come back with relaxed[] — say so, never as a like-for-like swap), similar, larger / smaller (pack size), same_line (same brand / line), lactose_free / vegan / vegetarian / gluten_free. Each result carries differences[] vs the reference (kind, brand, pack size, fat %, variants, diet, form) and size_ratio: mention material differences. The reference offer may be expired and is then marked. limit 1-10. Empty results = none found.",
+    "Alternatives to a product among offers valid today — in archive mode (no catalog valid today) among the offers of the latest expired catalogs, every such row archived: true (a past price; never say it is valid now). Same specific category or shared name words, other identity; never just the same department. mode: cheaper (lower price per kg / l, else per pack; same form and same zero / alcohol-free / lactose-free variants only; when no same-form product is cheaper, other forms come back with relaxed[] — say so, never as a like-for-like swap), similar, larger / smaller (pack size), same_line (same brand / line), lactose_free / vegan / vegetarian / gluten_free. Each result carries differences[] vs the reference (kind, brand, pack size, fat %, variants, diet, form) and size_ratio: mention material differences. The reference offer may be expired and is then marked. Up to 5 results. Empty results = none found.",
   inputSchema,
   zod,
   run,

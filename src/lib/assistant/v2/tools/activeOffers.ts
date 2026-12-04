@@ -29,7 +29,7 @@ const inputSchema = s.object({
     SORTS,
     "discount = highest discount % first ('najbolj znižano'); savings = largest saving in euros per pack first; price = lowest comparable (unit) price first; relevance = catalog order (usual).",
   ),
-  include_restricted: s.bool("False drops offers restricted to some stores / channels. Normally true."),
+  // include_restricted (default true) stays zod-only: grammar budget (S5 moved its weight to find_recipes servings).
   limit: s.int("1-30 (normally 10)."),
   offset: s.int("0-500 (normally 0)."),
 });
