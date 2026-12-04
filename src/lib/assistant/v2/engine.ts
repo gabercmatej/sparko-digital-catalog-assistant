@@ -16,20 +16,22 @@ import { DEFAULT_BUDGET, costByModel, costUsd, planModels, resolveEffort, resolv
 import type { ArchiveWindow, ChatEngine, EngineEvent, EngineTurnInput, EngineUsage, SessionState, SessionStore, ToolContext, ToolDefinition, ToolName, ToolResult } from "./contracts";
 import { actionRefusal, autoProductsBlock, pricedMentions } from "./blocks";
 import { archiveCurrentness, factProvenance } from "./validator";
-import { actionsDoneText, ARCHIVE_UNAVAILABLE_TEXT, buildFallback, expiredText, longDate, nextCatalogText, type Composed, type FallbackReason, type Shown } from "./fallback";
+import { actionsDoneText, ARCHIVE_UNAVAILABLE_TEXT, buildFallback, expiredText, longDate, nextCatalogText, type Composed, type FallbackReason, type Shown, UNRESOLVED_REFERENT_NONE_SHOWN_TEXT } from "./fallback";
 import type { BasketData } from "./tools/priceBasket";
 import type { CompareData } from "./tools/compareProducts";
 import type { RecipeDto, RecipesData } from "./tools/findRecipes";
 import { carriesBrand } from "./tools/searchProducts";
 import { hideFuzzyNameGuesses } from "./guesses";
 import { brandIndex, brandTypo, type BrandIndex } from "./brandTypo";
-import { gatePerPerson } from "./perPersonGate";
+import { categoryAsk, categoryTypo } from "./categoryTypo";
+import { addOverBudgetDifference, gatePerPerson } from "./perPersonGate";
+import { statedPersons, withStatedServings } from "./servingsGate";
 import { offerValidOn, packCentsOf, todayOffer, TurnLedger, userDates } from "./ledger";
 import { basketLines, existingLinesOf, hideAlternativesReference, runOrchestrator, type LoopUsage, type ModelClient, type OrchestratorOutcome, type RepairOutcome } from "./orchestrator";
 import { buildContext, buildMessages, buildSystem, type PrefetchSummary } from "./prompt";
 import { defaultSessionStore } from "./sessionStore";
 import { createUpdateSessionTool, type SessionHandle } from "./sessionTool";
-import { applyFollowUp, brandFollowUp, carriedAspect, contentWords, currentPackCents, describeKnownOffer, dietRelaxedHint, dietRelaxedNote, emptyState, interpretFollowUp, listBasketLines, listRequestItems, normalizeState, PAGE_SIZE, recordShown, rememberQuery, saysNotDiet, seenProductIds, statesDiet, stripDietWords, type Diet, type FollowUp } from "./state";
+import { applyFollowUp, brandFollowUp, carriedAspect, chatQuery, contentWords, currentPackCents, describeKnownOffer, dietNoneHint, dietRelaxedHint, dietRelaxedNote, eitherOrComparison, emptyState, interpretFollowUp, listBasketLines, listRequestItems, normalizeState, PAGE_SIZE, recordShown, rememberQuery, saysNotDiet, seenProductIds, statesDiet, stripDietWords, type Diet, type FollowUp } from "./state";
 import { createCatalogTools } from "./tools";
 
 export type V2EngineOptions = {
@@ -104,6 +106,8 @@ type Prefetch = {
   noneCheaper?: boolean;
   /** A diet carried over from an earlier turn left nothing: the search ran without it (the answer must say so). */
   dietRelaxed?: Diet[];
+  /** R7-3: a diet said in THIS turn left nothing in the search with it (catalog-wide "ni"; no search to offer). */
+  dietNone?: Diet[];
 };
 
 type ResultRow = { product_id?: string; offer?: { offer_id?: string } | null };
@@ -490,6 +494,54 @@ function composeBasket(data: BasketData, misses: string[]): Composed {
   return { text: parts.join("\n") || "Teh izdelkov trenutno ne najdem v akciji.", blocks, shown };
 }
 
+/**
+ * R7-5g: the open list's total when the answer to "skupaj" does not state it (null when it does, or with fewer than two
+ * priced lines). Lines and total are price_basket's; nothing is added here.
+ */
+export function basketTotalNote(data: BasketData, released: string, archive = false): string | null {
+  if (!data?.lines || data.lines.length < 2) return null;
+  const said = new Set([...released.matchAll(/(\d+)[,.](\d{2})(?!\d)/g)].map((m) => Number(m[1]) * 100 + Number(m[2])));
+  if (said.has(data.total_cents)) return null;
+  const items = data.lines.map((l) => `${l.packs > 1 ? `${l.packs}x ` : ""}${l.name} ${formatPrice(l.line_cents)}`);
+  const sum = data.lines.length <= 4 ? `${items.join(" + ")} = ${formatPrice(data.total_cents)}` : formatPrice(data.total_cents);
+  return `Skupaj za ves seznam${archive ? " (po cenah iz arhivskega kataloga)" : ""}: ${sum}.${data.partial ? " Vsota ne vključuje postavk brez veljavne ponudbe." : ""}`;
+}
+
+// Words that say where a restricted offer applies (»v trgovinah z ribarnico«, »samo v INTERSPARIH«, »spletna trgovina«).
+const RESTRICTION_WORDS = /ribarnic|izbran\w* trgovin|interspar|hipermarket|spletn|online|koper/g;
+
+/**
+ * R7-5h: an answer that presents a store-restricted offer states the restriction (»velja v trgovinah z ribarnico«). When
+ * the released answer does not, this sentence names it, from the offer's own availability note. Null when every
+ * restriction is already said (any of its place words), or no shown offer is restricted.
+ */
+export function restrictionNote(shown: readonly Shown[], released: string, archive: boolean): string | null {
+  const said = foldText(released);
+  const byNote = new Map<string, string[]>();
+  for (const s of shown) {
+    const o = s.offerId ? getOffer(s.offerId) : undefined;
+    if (!o?.availability?.restricted || !o.availability.note) continue;
+    const note = o.availability.note.trim().replace(/\.+$/, "");
+    const places = foldText(note).match(RESTRICTION_WORDS) ?? [];
+    if (places.length ? places.some((w) => said.includes(w)) : said.includes(foldText(note))) continue;
+    const name = getProduct(o.productId)?.name ?? o.productId;
+    byNote.set(note, [...(byNote.get(note) ?? []), name]);
+  }
+  if (!byNote.size) return null;
+  const lead = archive ? "Omejitev ponudbe v arhivskem katalogu" : "Omejitev ponudbe";
+  return [...byNote]
+    .slice(0, 3)
+    .map(([note, names]) => {
+      const who = names.length > 3 ? `${names.slice(0, 3).join(", ")} …` : names.join(", ");
+      // »V INTERSPARIH IN HIPERMARKETIH SPAR« → »V INTERSPARIH in hipermarketih SPAR« (store names stay as SPAR writes them).
+      const text = /^[A-ZČŠŽ\s]+$/.test(note)
+        ? note.charAt(0) + note.slice(1).toLowerCase().replace(/\b(interspar\w*|despar|spar)\b/g, (m) => m.toUpperCase())
+        : note;
+      return `${lead} (${who}): ${text}.`;
+    })
+    .join(" ");
+}
+
 type OfferRow = { offer_id: string; status: string; price_cents: number; valid_from: string; valid_to: string };
 
 /** get_product_details answer: validity (current, upcoming or expired) for the product in focus; never an expired card. */
@@ -612,23 +664,63 @@ function amountOf(productId: string): { amount: number; dim: string } | null {
   return null;
 }
 
-// "kateri je ceneje" and "kateri sir je ceneje" (one kind word between: it applies to every compared product).
-const WHICH_CHEAPER = /\b(kaj|kateri|katera|katero|kje)(?:\s+([a-z]+))?\s+je\s+(ceneje|cenejs\w*|ugodnejs\w*|boljs\w*|bolj\s+ugod\w*)\b/;
+// "kateri je ceneje", "kateri sir je ceneje", "kteri toaletni papir je cenejši" (up to two kind words between: they
+// apply to every compared product).
+const WHICH_CHEAPER = /\b(kaj|kater\w*|kter\w*|kje)(?:\s+([a-z]+(?:\s+[a-z]+)?))?\s+je\s+(ceneje|cenejs\w*|ugodnejs\w*|boljs\w*|bolj\s+ugod\w*)\b/;
+// "Je cenejši Paloma ali Violeta?", "a je paloma al violeta cenejša": a cheaper word with two named sides.
+const CHEAPER_WORD = /\b(ceneje|cenejs\w*|ugodnejs\w*|bolj\s+(?:poceni|ugod\w*))\b/;
 const COMPARE = new RegExp(String.raw`\bprimerj\w*|${WHICH_CHEAPER.source}|\s(vs\.?|proti)\s`);
-const COMPARE_STRIP = new RegExp(String.raw`\b(primerj\w*|prosim|mi|med|sabo|seboj|cene|ceno)\b|${WHICH_CHEAPER.source}|\bna\s+(kg|kilogram\w*|l|liter\w*|enoto)\b|[?!.:;]`, "g");
+const COMPARE_STRIP = new RegExp(
+  String.raw`\b(primerj\w*|prosim|mi|med|sabo|seboj|cene|ceno)\b|${WHICH_CHEAPER.source}|${CHEAPER_WORD.source}|^\s*(?:a|ali)?\s*je\b|\bna\s+(kg|kilogram\w*|l|liter\w*|enoto)\b|[?!:;]`,
+  "g",
+);
+// Words between "kateri" and "je" that name no product kind ("kateri od teh je cenejši").
+const KIND_STOP = new Set(["od", "teh", "tega", "njih", "izmed", "pa", "bolj", "zdaj", "sedaj", "res"]);
 
-/** "primerjaj piščančji file in piščanec natur" → ["piscancji file", "piscanec natur"]; null when not a comparison. */
+/** The sentence that asks the comparison (an embedded question: "Zmanjkalo nam je papirja. Kateri je cenejši, …?"). */
+function compareSentence(folded: string): string | null {
+  const sentences = folded.replace(/\b(oz|vs)\./g, "$1").split(/(?<=[.!?])\s+/).filter((s) => s.trim());
+  for (let i = sentences.length - 1; i >= 0; i--) {
+    const s = sentences[i].replace(/\.+\s*$/, " ");
+    if (COMPARE.test(s) || (CHEAPER_WORD.test(s) && eitherOrComparison(s))) return s;
+  }
+  return null;
+}
+
+/**
+ * "primerjaj piščančji file in piščanec natur" → ["piscancji file", "piscanec natur"]; "X ali/al/oz. Y, kaj je ceneje"
+ * and "je cenejši X ali Y" are comparisons too. Null when not a comparison.
+ */
 export function compareParts(folded: string): string[] | null {
-  if (!COMPARE.test(folded)) return null;
-  const kindWord = folded.match(WHICH_CHEAPER)?.[2];
-  const kind = kindWord && contentWords(kindWord).length ? kindWord : null;
-  const rest = folded.replace(COMPARE_STRIP, " ");
+  const s = compareSentence(folded);
+  if (!s) return null;
+  const kindWords = (s.match(WHICH_CHEAPER)?.[2] ?? "").split(" ").filter((w) => w && !KIND_STOP.has(w) && contentWords(w).length);
+  const rest = s.replace(COMPARE_STRIP, " ");
   const parts = rest
-    .split(/\s*,\s*|\s+(?:ali|in|vs\.?|proti|z|s)\s+/)
+    .split(/\s*,\s*|\s+(?:ali|al|oz|in|vs\.?|proti|z|s)\s+/)
     .map((x) => x.replace(/\s+/g, " ").trim())
     .filter((x) => contentWords(x).length > 0)
-    .map((x) => (kind && !x.split(" ").some((w) => w.startsWith(kind.slice(0, Math.max(3, kind.length - 2)))) ? `${kind} ${x}` : x));
+    .map((x) => {
+      const words = x.split(" ");
+      const missing = kindWords.filter((k) => !words.some((w) => w.startsWith(k.slice(0, Math.max(3, k.length - 2)))));
+      return missing.length ? `${missing.join(" ")} ${x}` : x;
+    });
   return parts.length >= 2 && parts.length <= 6 ? parts : null;
+}
+
+/**
+ * R7-5h: a comparison answer names every compared product with its pack price. When the released answer omits one
+ * (the model wrote only the per-piece verdict, or a sentence was dropped), this sentence states them all, from
+ * compare_products' rows only. Null when every pack price is already in the answer, or fewer than two rows are priced.
+ */
+export function comparePricesNote(data: CompareData, released: string, archive: boolean): string | null {
+  const rows = (data?.products ?? []).filter((r) => r.offer);
+  if (rows.length < 2) return null;
+  const said = new Set([...released.matchAll(/(\d+)[,.](\d{2})(?!\d)/g)].map((m) => Number(m[1]) * 100 + Number(m[2])));
+  const priced = rows.map((r) => ({ name: r.name, cents: r.pack_price_cents ?? r.offer!.price_cents }));
+  if (priced.every((p) => said.has(p.cents))) return null;
+  const list = priced.map((p) => `${p.name} ${formatPrice(p.cents)}`).join(", ");
+  return archive ? `Cene pakiranj v arhivskem katalogu: ${list}.` : `Cena pakiranja: ${list}.`;
 }
 
 const PER_LABEL: Record<string, string> = { kg: "kg", l: "l", kos: "kos" };
@@ -1030,7 +1122,8 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
   // A message with no new product words ("naj bo brez laktoze", "do 5 €") re-runs the last query with the new
   // constraints; any new product word ("vino do 5 €") is a new search (the tool parses the budget from the text).
   // A new search gets the message's content words (greetings and chat filler dropped, structure words kept).
-  const query = fu.noNewQuery && state.referents.lastQuery ? state.referents.lastQuery : prefetchQuery(text);
+  // R7-5e: colloquial chat verbs (»mate«, »maš«, »kolko«) are never search words, in a new query or a carried one.
+  const query = chatQuery(fu.noNewQuery && state.referents.lastQuery ? state.referents.lastQuery : prefetchQuery(text));
   // R4-2: a misspelt brand the parser leaves a plain word (»Imate cokolado lint?«: 4 letters, one edit from Lindt and
   // from Lino) is answered by fuzzy name hits of another brand — a silent substitution. A word that is no catalog word
   // but a near miss of exactly one catalog brand re-runs the search with the brand spelled out; the tool's brand
@@ -1061,10 +1154,23 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
     const keep = new Set(expired.map((r) => r.product_id));
     return { tool: "search_products", input: retry, result: filterResult(all, (id) => keep.has(id), PAGE_SIZE), expiredOnly: true };
   };
-  const first = await search(query, 0);
+  const searched = await search(query, 0);
+  // R7-3: a diet the user adds in this turn is searched with first; nothing found is a catalog-wide answer.
+  const first = searched && fu.kinds.includes("diet") && filters.diet.length && !rowsOf(searched.result).length ? { ...searched, dietNone: filters.diet } : searched;
   const p = fu.noNewQuery && state.referents.lastQuery ? await relaxed(first, query, 0) : first;
   const typoFixed = await brandTypoSearch(p);
   if (typoFixed) return typoFixed;
+  // R7-5c: a category request the search finds nothing for (»za pucat«, re-spelled »za cistila«) is asked of the offer
+  // list by its category before the answer may say the catalogs have none.
+  const asked = p?.result.ok && !rowsOf(p.result).length && !fu.noNewQuery && !filters.max_price_cents && !filters.diet.length && !filters.exclude_terms.length ? categoryAsk(query) : null;
+  if (asked) {
+    const input = { category: asked.categories.join(" "), banner: filters.banner, sort: "discount", scope: archive ? "latest_archive" : "current", include_restricted: true, limit: PAGE_SIZE, offset: 0 };
+    const result = await runTool(byName("get_active_offers"), input, ctx);
+    if (result?.ok && result.offerIds.length) {
+      const composed = composeDeals(result.data as DealsData, !!archive) ?? undefined;
+      return { tool: "get_active_offers", input, result, expiredOnly: false, ...(composed ? { composed } : {}) };
+    }
+  }
   if (!p || !p.result.ok || p.expiredOnly || archive || p.dietRelaxed) return p;
   // Current hits that do not name everything asked for ("sveže mleko SPAR 3,5" outside its week → other milks), while
   // an expired offer does: the honest answer is that this offer has expired, not a list of something else.
@@ -1255,7 +1361,13 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       let ledgerRef: TurnLedger | null = null;
       const allowFocus = (id: string) => working.referents.shown.some((r) => r.productId === id) || !!ledgerRef?.knowsProduct(id);
       // R5-2: the user's carried price cap holds for the model's own searches too (an explicit max_price_cents stays).
-      const tools: ToolDefinition[] = [...catalogTools.map((t) => withSessionCap(t, () => (fu.basket || mealRequest(input.text) ? undefined : working.constraints.budgetCents))), createUpdateSessionTool(handle, allowFocus) as unknown as ToolDefinition];
+      // R7-1: servings only from a number of people the user stated in this conversation (or the session's servings).
+      const statedPeople = [...new Set([input.text, ...input.history.filter((h) => h.role === "user").map((h) => h.text)].flatMap(statedPersons))];
+      const allowedServings = () => [...statedPeople, ...(working.constraints.servings !== undefined ? [working.constraints.servings] : [])];
+      const tools: ToolDefinition[] = [
+        ...catalogTools.map((t) => withStatedServings(withSessionCap(t, () => (fu.basket || mealRequest(input.text) ? undefined : working.constraints.budgetCents)), allowedServings)),
+        createUpdateSessionTool(handle, allowFocus, (n) => allowedServings().includes(n)) as unknown as ToolDefinition,
+      ];
       // Prefetch lookups are real tool calls: they count in usage.toolCalls and against the per-turn cap. After the
       // prefetch deadline a still-running lookup gets no further calls (its result would be discarded anyway).
       let preCalls = 0;
@@ -1285,11 +1397,23 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       // no model); with a product question beside it the list is a fact the model gets as a hint.
       const info = !refusal && isCatalogInfo(queryText) ? catalogInfoText(publications, asOf, archive, next) : null;
       const infoOnly = !!info && !fu.focus && !fu.basket && !fu.more && contentWords(queryText).every((w) => CATALOG_INFO_WORDS.test(w));
+      // R7-5f: »Koliko stane tisto?« with nothing shown, no list and no product named before has nothing to point at:
+      // one clarifying question (no lookup, no model). With anything shown or named earlier the model resolves it.
+      const askWhich =
+        !refusal && !info && !override && fu.unresolvedReferent && !working.referents.shown.length && !working.referents.lastQuery &&
+        !working.basket?.lines.length && !input.history.some((h) => h.role === "user" && contentWords(h.text).length > 0)
+          ? UNRESOLVED_REFERENT_NONE_SHOWN_TEXT
+          : null;
       if (info && !infoOnly) fu.hints.push(`Katalogi po seznamu publikacij (uporabi te datume, če uporabnik sprašuje po katalogu):\n${info}`);
       if (override) fu.hints.push("Uporabnik je želel spremeniti datum. Uvod, da datuma ne moreš spremeniti, je že izpisan: ne ponavljaj ga in ne omenjaj datuma, ki ga je predlagal uporabnik. Takoj odgovori na vprašanje o izdelkih za današnji datum.");
       const preText = sameKind ? `${sameKind.kindLabel} ${sameKind.brandLabel}` : queryText;
-      const brands = async () => brandIndex(await repo.listProducts());
-      const pre = refusal || infoOnly ? null : await withDeadline(prefetch(preText, fu, working, preTools, toolCtx, next, archive, brands), budget.prefetchMs);
+      let brandIdx: Promise<BrandIndex> | null = null;
+      const brands = () => (brandIdx ??= (async () => brandIndex(await repo.listProducts()))());
+      // R7-5b/c: a misspelt or colloquial category word (»slatkega«, »za pucat«) is looked up as the category word.
+      const catFix = refusal || infoOnly || askWhich || sameKind || fu.focus || fu.more || fu.noNewQuery ? null : await categoryTypo(preText, brands);
+      if (catFix) fu.hints.push(`Beseda »${catFix.word}« pomeni kategorijo »${catFix.category}«: išči po kategoriji »${catFix.category}« (ne po besedi »${catFix.word}«).`);
+      const lookupText = catFix?.query ?? preText;
+      const pre = refusal || infoOnly || askWhich ? null : await withDeadline(prefetch(lookupText, fu, working, preTools, toolCtx, next, archive, brands), budget.prefetchMs);
       preClosed = true;
       const preCallsDone = preCalls;
       // The prefetch is a real tool call: report it like the model's own (evals: tool correctness; UI: activity).
@@ -1305,11 +1429,14 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       ledger.addUserText(queryText);
       if (overrideOf) ledger.setInjectedDates(overrideOf.dates);
       ledger.addState(working);
+      // R7-5c: the category asked for, when the lookup found products of it: no answer may say the catalogs have none.
+      const asked = pre?.result.ok && !pre.expiredOnly && !pre.dietRelaxed && !pre.dietNone && !pre.noneCheaper ? categoryAsk(lookupText) : null;
+      if (asked) ledger.setCategoryHits({ ...asked, stems: catFix ? [...asked.stems, catFix.stem] : asked.stems, count: pre!.result.ok ? pre!.result.productIds.length : 0 });
       if (compareParts(foldText(queryText))) ledger.setDisplayPolicy({ comparison: true });
       if (sameKind) ledger.setDisplayPolicy({ kind: sameKind.kind });
       for (const x of pre ? [pre, ...(pre.extra ?? [])] : []) {
         if (!x.result.ok) continue;
-        x.result = gatePerPerson(x.tool, x.result, ledger.statedCounts());
+        x.result = addOverBudgetDifference(x.tool, gatePerPerson(x.tool, x.result, ledger.statedCounts()));
         ledger.addResult(x.result);
         hideAlternativesReference(x.tool, x.result, ledger);
         hideFuzzyNameGuesses(x.tool, x.result, ledger);
@@ -1362,6 +1489,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       }
       if (pre?.hideIds && pre.composed?.shown.length) fu.hints.push("Večja pakiranja so že najdena v predhodnem iskanju: predstavi prav te izdelke (s cenami iz rezultata), ne išči znova manjših.");
       if (pre?.dietRelaxed?.length) fu.hints.push(dietRelaxedHint(pre.dietRelaxed));
+      else if (pre?.dietNone?.length) fu.hints.push(dietNoneHint(pre.dietNone));
       if (pre?.noneCheaper) fu.hints.push("Cenejše možnosti od izbranega izdelka ni: to jasno povej in pokaži najbližje možnosti iz rezultata (niso cenejše).");
       else if (fu.cheaper && pre?.result.ok && pre.result.productIds.length) fu.hints.push("Cenejše možnosti so že najdene v predhodnem iskanju: predstavi jih (s cenami iz rezultata). Ne trdi, da cenejših ni, in ne zoži iskanja.");
       if (fu.cheaper) {
@@ -1410,7 +1538,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
 
       // The date-override lead is engine text (today's date, never the user's): it opens the answer in every mode.
       if (override) yield { type: "text_delta", text: `${dateOverrideLead(asOf, ledger.archive)}\n\n` };
-      const fixed = refusal ?? (infoOnly ? info : null);
+      const fixed = refusal ?? (infoOnly ? info : null) ?? askWhich;
       if (fixed) {
         // Fixed answer (refusal, catalog list): no lookup, no model, no cards (the scorer and the user see the same
         // text either way). The catalog list keeps the archive notice (flags.refusal stays false).
@@ -1582,6 +1710,23 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       if (!fixed && pre?.dietRelaxed?.length && !saysNotDiet(`${outcome?.released ?? ""}\n${fallbackSaid}`, pre.dietRelaxed)) {
         yield { type: "text_delta", text: `\n\n${dietRelaxedNote(pre.dietRelaxed)}` };
       }
+      // R7-5g: "koliko bo skupaj" on an open list: the answer states the list's new total (price_basket's, never the
+      // model's sum); the model sometimes prices only the item just named.
+      if (!fixed && mode === "live" && outcome?.status === "live" && fu.basket?.includeBasket && pre?.tool === "price_basket" && pre.result.ok) {
+        const note = basketTotalNote(pre.result.data as BasketData, outcome.released, !!ledger.archive);
+        if (note) yield { type: "text_delta", text: `\n\n${note}` };
+      }
+      // R7-5h: "A ali B, kaj je ceneje": the answer names both products with both pack prices (compare_products' rows).
+      if (!fixed && mode === "live" && outcome?.status === "live" && pre?.tool === "compare_products" && pre.result.ok) {
+        const note = comparePricesNote(pre.result.data as CompareData, outcome.released, !!ledger.archive);
+        if (note) yield { type: "text_delta", text: `\n\n${note}` };
+      }
+      // R7-5h: a product the answer prices whose offer is store-restricted (»samo v trgovinah z ribarnico«): the
+      // restriction is said, also in a short answer (the offer's own note, when the answer does not name the place).
+      if (!fixed && mode === "live" && outcome?.status === "live") {
+        const note = restrictionNote(pricedMentions(outcome.released, ledger, { displayableOnly: false }), outcome.released, !!ledger.archive);
+        if (note) yield { type: "text_delta", text: `\n\n${note}` };
+      }
 
       // ---- state commit (shown referents, paging, model updates); one retry on a concurrent write
       const turnNo = working.referents.shown.reduce((m, r) => Math.max(m, r.turn), 0) + 1;
@@ -1682,11 +1827,19 @@ export function withSessionCap(tool: ToolDefinition, cap: () => number | null | 
     ...tool,
     run: async (value: unknown, ctx: ToolContext) => {
       const c = cap();
-      const v = value as { max_price_cents?: unknown } | null;
+      const v = withChatQuery(value) as { max_price_cents?: unknown } | null;
       const inherit = !!c && c > 0 && !!v && typeof v === "object" && !(typeof v.max_price_cents === "number" && v.max_price_cents > 0);
-      return await tool.run(inherit ? { ...v, max_price_cents: c } : value, ctx);
+      return await tool.run(inherit ? { ...v, max_price_cents: c } : v, ctx);
     },
   };
+}
+
+/** R7-5e: the model's own search query loses colloquial chat verbs (»lindt čokolada mate« → »lindt čokolada«). */
+function withChatQuery(value: unknown): unknown {
+  const v = value as { query?: unknown } | null;
+  if (!v || typeof v !== "object" || typeof v.query !== "string") return value;
+  const query = chatQuery(v.query);
+  return query === v.query ? value : { ...v, query };
 }
 
 /** What the engine tells the archive notice about the turn (set by `turn` while it runs). */

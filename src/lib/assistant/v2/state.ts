@@ -230,6 +230,8 @@ const FILLER = new Set(
     "teh tej bom bos bomo dodaj dodam kupi kupim vzemi vzamem rabim potrebujem ena eno dva dve tri stiri pet sest sedem osem devet deset " +
     "kos kosa kosov komad komada kom moznost izbira izbiro alternativa alternativo alternative kaksna kaksne kaksnega kaksni kaksnih " +
     "zdaj sedaj zdej cem pocem kej imate imas imajo imamo " +
+    // R7-5e: colloquial »(i)mate / maš / mam / rabim / kolko« and »al / oz.« are chat words, never product words.
+    "mate mas mam mamo maste rabis rabimo rabite kolko al oz " +
     // "Which" (incl. colloquial kero/ktero) and "pays off most / best value": a ranking of what is shown, not a product.
     "katere katerega kero kera keri kere kerega ktero ktera kteri ktere kterega najbolj najbol splaca splaci splacajo izplaca " +
     "najugodnejse najugodnejsi najugodnejsa najugodnejso najcenejse najcenejsi najcenejsa najcenejso " +
@@ -711,7 +713,41 @@ export function brandFollowUp(previousUser: string | undefined, text: string, st
 
 /** Remember the query of a fresh product search (offset 0) so "pokaži še druge" can page through it. */
 export function rememberQuery(state: SessionState, query: string, offset = 0): SessionState {
-  return { ...state, referents: { ...state.referents, lastQuery: query, lastOffset: offset } };
+  return { ...state, referents: { ...state.referents, lastQuery: chatQuery(query), lastOffset: offset } };
+}
+
+/** R7-5e: chat verbs that are never product words: (i)mate, (i)maš, mam, rabim, kolko (koliko). */
+const CHAT_VERBS = new Set(
+  "imate imas imamo imajo imata mate mas mam mamo maste rabim rabis rabimo rabite kolko koliko".split(" "),
+);
+/** R7-5d: »A ali/al/oz. B« links two products; »bolj / manj / ceneje / cenejši / poceni« there asks which is cheaper. */
+const OR_WORDS = new Set(["ali", "al", "oz"]);
+const COMPARATIVES = /^(?:bolj|manj|ceneje|cenej(?:si|se|sa|so|sega|sem|sih)|poceni|dražj\w*|drazj\w*|draze|dražje)$/;
+
+/**
+ * A product query without colloquial chat verbs (»lindt čokolada mate« → »lindt čokolada«, »a je …«), and, when it
+ * links two products with »ali / al / oz.«, without the link and the comparative words (»cenejši Paloma al Violeta« →
+ * »Paloma Violeta«). Comparatives of a cheaper-than / budget phrase (»cenejše od X«, »manj kot 3 €«) stay: the search
+ * reads them. Unchanged when nothing would be left.
+ */
+export function chatQuery(query: string): string {
+  const tokens = query.split(/\s+/).filter(Boolean);
+  const bare = (t: string) => fold(t).replace(/[^a-z0-9]/g, "");
+  const words = tokens.map(bare);
+  const linked = words.some((w, i) => OR_WORDS.has(w) && i > 0 && i < words.length - 1);
+  const kept = tokens.filter((_, i) => {
+    const w = words[i];
+    if (CHAT_VERBS.has(w)) return false;
+    // »a je …« / »a mate …«: the question particle at the start.
+    if (i === 0 && w === "a" && tokens.length > 1) return false;
+    if (w === "je" && i <= 1 && words[0] === "a") return false;
+    if (w === "al" || w === "oz") return false;
+    if (linked && w === "ali") return false;
+    if (linked && COMPARATIVES.test(w) && !["od", "kot"].includes(words[i + 1] ?? "")) return false;
+    return true;
+  });
+  const out = kept.join(" ").replace(/^[,.;:!?\s]+|[,;:\s]+$/g, "").trim();
+  return out || query.trim();
 }
 
 // ---------------------------------------------------------------- prompt rendering
@@ -744,6 +780,16 @@ export function dietRelaxedNote(diets: readonly Diet[]): string {
 export function dietRelaxedHint(diets: readonly Diet[]): string {
   const labels = diets.map((d) => DIET_LABEL[d]).join(", ");
   return `Izdelkov z omejitvijo »${labels}« med ponudbami ni, zato je predhodno iskanje izvedeno BREZ te omejitve. Prikazani izdelki NISO ${labels}: to v odgovoru jasno povej in jih nikoli ne opiši kot ${labels}.`;
+}
+
+/**
+ * R7-3: hint when the turn ADDS a diet ("Pa brez laktoze?") and the prefetch search with it found nothing. The search
+ * was already run, so the answer says so for the whole catalog, names the closest products in one line (prices
+ * already shown are not repeated) and never offers to run that search.
+ */
+export function dietNoneHint(diets: readonly Diet[]): string {
+  const labels = diets.map((d) => DIET_LABEL[d]).join(", ");
+  return `Iskanje z omejitvijo »${labels}« je že izvedeno po vseh ponudbah v katalogu in ni našlo ničesar. Povej to za cel katalog (npr. »V katalogu ni <izdelka> z oznako ${labels}.«), ne le za prej prikazane izdelke, in ne preverjaj jih posamično. Nato v eni vrstici navedi najbližje možnosti (po imenu; cen, ki so že bile povedane, ne ponavljaj) z opombo, da niso ${labels}. Ne ponujaj iskanja, ki je že izvedeno.`;
 }
 
 /**

@@ -16,7 +16,7 @@ import type { FallbackReason } from "./fallback";
 import { hideFuzzyNameGuesses } from "./guesses";
 import type { TurnLedger } from "./ledger";
 import { buildRepairInstruction, neutralize } from "./prompt";
-import { gatePerPerson } from "./perPersonGate";
+import { addOverBudgetDifference, gatePerPerson } from "./perPersonGate";
 import { StreamGate, type DroppedSentence, type GateResult } from "./stream";
 import { countUnions, grammarWeight, STRICT_UNION_BUDGET, strictSchemaProblems } from "./tools/schema";
 
@@ -161,6 +161,31 @@ export const STRICT_GRAMMAR_LIMIT = 83;
  * schema that grows degrades update_session to non-strict instead of failing every request with a 400. Every tool still validates its own input (zod), so non-strict only
  * loses grammar-constrained sampling, not safety.
  */
+/** Words of a sentence for the repeat check (folded, 3+ letters). */
+function repeatWords(s: string): string[] {
+  return s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().match(/[a-z]{3,}/g) ?? [];
+}
+
+/**
+ * R7-5f: a repair continues an answer whose opening was already released (»Ne vidim, na kateri izdelek misliš.«);
+ * its own first sentences that say the same again (»Ne vem še, na kateri izdelek misliš.«) are dropped. A sentence
+ * repeats a released one when at least 3 of its words, and 3 in 4 of them, are in that released sentence. Prices and
+ * names are never added here, only a repeat removed.
+ */
+export function dropRepeatedOpening(releasedText: string, text: string): string {
+  const said = releasedText.split(/(?<=[.!?])\s+/).map((s) => new Set(repeatWords(s))).filter((w) => w.size > 0);
+  if (!said.length) return text;
+  let rest = text;
+  for (;;) {
+    const m = /^\s*[^.!?]*[.!?]+(?=\s|$)/.exec(rest);
+    if (!m) return rest;
+    const words = repeatWords(m[0]);
+    const repeat = words.length >= 3 && said.some((w) => words.filter((x) => w.has(x)).length >= Math.max(3, Math.ceil(words.length * 0.75)));
+    if (!repeat) return rest;
+    rest = rest.slice(m[0].length).replace(/^\s+/, "");
+  }
+}
+
 export function toApiTools(tools: ToolDefinition[]): Anthropic.Tool[] {
   let unions = 0;
   let weight = 0;
@@ -553,7 +578,20 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
       gates.splice(gates.indexOf(gate), 1);
       return false;
     }
-    for (const ev of held) yield ev;
+    // The repair's first sentences that repeat the released opening are dropped (R7-5f).
+    let opening = true;
+    const before = released().slice(0, released().length - gate.released.length);
+    for (const ev of held) {
+      if (opening && ev.type === "text_delta") {
+        const text = dropRepeatedOpening(before, ev.text);
+        if (!text.trim()) continue;
+        opening = false;
+        yield text === ev.text ? ev : { ...ev, text };
+        continue;
+      }
+      if (ev.type !== "text_delta") opening = false;
+      yield ev;
+    }
     return true;
   }
 
@@ -642,7 +680,7 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
       );
       const toolResults: Anthropic.ToolResultBlockParam[] = [];
       for (const { use, result: raw, ms, ran } of results) {
-        const result = gatePerPerson(use.name, raw, ledger.statedCounts());
+        const result = addOverBudgetDifference(use.name, gatePerPerson(use.name, raw, ledger.statedCounts()));
         if (ran) usage.toolCalls++;
         trace.toolInputs.push({ name: use.name, input: use.input, ok: result.ok });
         if (result.ok) {

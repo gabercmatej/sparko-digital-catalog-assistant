@@ -9,7 +9,7 @@ import type { ChatAction, MessageBlock } from "@/lib/types";
 import type { EngineEvent } from "./contracts";
 import { DIRECTIVE_CLOSE, DIRECTIVE_OPEN, resolveDirective } from "./blocks";
 import type { TurnLedger } from "./ledger";
-import { BUDGET_GAP_RE, mentionPositions, sentenceEnd, validateSentence, type Violation } from "./validator";
+import { BUDGET_GAP_RE, mentionPositions, repairRanges, sentenceEnd, validateSentence, type Violation } from "./validator";
 
 /** A directive longer than this without its closing bracket is treated as plain text (and dropped). */
 const MAX_DIRECTIVE = 400;
@@ -65,6 +65,12 @@ const NUMBER_MARKER_RE = /^\s*\d{1,2}[.)]\s*$/;
 const NUMBERED_ITEM_RE = /^(\s*)\d{1,2}([.)]\s)/;
 /** A piece that does not open a sentence of its own (a bracket or a lowercase word): it continues the one before. */
 const CONTINUATION_RE = /^[ \t]*(?:[(\[]|\p{Ll})/u;
+/**
+ * R7-4: a sentence that only points back at amounts (»Obe ceni veljata …«, »Ta cena …«, »Razlika je …«): right after the
+ * validator removed a sentence it would point at the removed amounts, so without an amount of its own it goes too.
+ */
+const ORPHAN_REF_RE = /^[\s*_>-]*(?:(?:obe|oba|ti|te|ta|teh|tej|to)\s+(?:cen\p{L}*|znes\p{L}*|razlik\p{L}*|ponudb\p{L}*)|razlik\p{L}*\s+(?:je|znaša|znasa|pa)|ob[ea]\s+(?:veljata|sta))(?![\p{L}\d])/iu;
+const AMOUNT_RE = /\d\s*(?:€|eur)/iu;
 
 export class StreamGate {
   private buf = "";
@@ -96,6 +102,8 @@ export class StreamGate {
   private sinceBlock = 0;
   /** R4-3 (»pokaži še«): a list line re-listing an already shown product was left out; the numbers that follow close up. */
   private relistDropped = false;
+  /** R7-4: the validator removed the sentence before (nothing kept since). */
+  private afterDrop = false;
   private listNo = 0;
 
   constructor(
@@ -241,7 +249,7 @@ export class StreamGate {
         else if (open > 0 || final) end = stop;
         else break;
       }
-      const sentence = this.buf.slice(0, end);
+      let sentence = this.buf.slice(0, end);
       if (this.skipLine) {
         // The tail of a list line whose claim was removed (its newline goes too: the line before already ended).
         this.buf = this.buf.slice(end);
@@ -259,6 +267,14 @@ export class StreamGate {
         if (!sentence.includes("\n")) this.skipLine = true;
         continue;
       }
+      // R7-5a: a wrong end of a price range (»med 0,59 € in 1,19 €« when the lowest is 0,55 €) is set to the verified one.
+      const ranged = repairRanges(sentence, this.ledger, this.previous);
+      if (ranged !== sentence) {
+        this.dropped.push(`${sentence.trim()} (price range repaired)`);
+        this.buf = ranged + this.buf.slice(end);
+        end = ranged.length;
+        sentence = ranged;
+      }
       const violations = validateSentence(sentence, this.ledger, this.previous);
       // R4-1: a piece that continues the kept text before it ("… mleko 3,5 % m. m. " + "(1,19 € …)") is also checked
       // joined to it, so an amount can never end up next to the wrong product's name in what the user sees.
@@ -273,9 +289,18 @@ export class StreamGate {
         }
         this.buf = this.buf.slice(end);
         this.violations.push({ sentence, violations });
+        this.afterDrop = true;
         if (LIST_ITEM_RE.test(sentence) && !sentence.includes("\n")) this.skipLine = true;
         continue;
       }
+      if (this.afterDrop && ORPHAN_REF_RE.test(sentence) && !AMOUNT_RE.test(sentence)) {
+        // R7-4: »Obe ceni veljata …« after its prices were removed refers to nothing the user sees.
+        this.buf = this.buf.slice(end);
+        this.dropped.push(`${sentence.trim()} (refers to a removed sentence)`);
+        if (LIST_ITEM_RE.test(sentence) && !sentence.includes("\n")) this.skipLine = true;
+        continue;
+      }
+      if (sentence.trim()) this.afterDrop = false;
       this.buf = this.buf.slice(end);
       // Only kept text is context: a removed sentence never lends its product to the next one.
       if (sentence.trim()) this.previous = sentence;

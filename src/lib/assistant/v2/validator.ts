@@ -5,9 +5,10 @@
  */
 import { getOffer, getProduct, getRecipe, products as catalogProducts } from "@/lib/catalog";
 import { foldWords, nameTokens, wordMatches } from "./blocks";
-import { toBaseQuantity, type TurnLedger } from "./ledger";
+import { deniesCategory } from "./categoryTypo";
+import { COUNT_WORDS, toBaseQuantity, type TurnLedger } from "./ledger";
 
-export type ClaimKind = "money" | "percent" | "date" | "quantity" | "count" | "page" | "catalog" | "currentness";
+export type ClaimKind = "money" | "percent" | "date" | "quantity" | "count" | "persons" | "page" | "catalog" | "currentness" | "absence";
 /** `index` = position of the claim in the sentence (used to bind a price to the product named next to it). */
 export type Claim = { kind: ClaimKind; raw: string; value: number | string; unit?: string; index?: number };
 export type Violation = Claim & { reason: string };
@@ -50,6 +51,8 @@ const RE = {
   numDate: /(?<![\d,.])(\d{1,2})\.\s?(\d{1,2})\.(?:\s?(\d{4})\b)?/g,
   wordDate: /(?<![\d,.])(\d{1,2})\.\s*(januar\w*|februar\w*|mare?c\w*|april\w*|maj\w*|junij\w*|julij\w*|avgust\w*|septemb\w*|oktob\w*|novemb\w*|decemb\w*)(?:\s+(\d{4})\b)?/giu,
   quantity: /(?<![\d,.])(\d+(?:[.,]\d+)?)\s*(kg|dag|g|ml|cl|dl|l|kos(?:ov|a|i)?)(?![\p{L}\d])/giu,
+  // R7-1: "za 5 oseb", "pet oseb", "4 porcije": a number of people (digits or a count word).
+  persons: /(?<![\p{L}\d,.])(\d{1,3}|\p{L}+)\s+(?:oseb\p{L}*|ljud\p{L}*|porcij\p{L}*)/giu,
   count: /(?<![\d,.])(\d+)\s+(izdel\w*|ponudb\w*|artikl\w*|zadet\w*|katalog\w*|letak\w*|možnost\w*|moznost\w*)/giu,
   // stran 6 · strani: 6 · str. 6 · stran št. 6 · 6. stran
   page: /\b(?:stran(?:i|eh|ema)?|str\.)\s*:?\s*(?:št\.\s*)?(\d{1,3})\b|(?<![\d,.])(\d{1,3})\.\s*stran\w*/giu,
@@ -114,6 +117,10 @@ export function extractClaims(sentence: string): Claim[] {
   take(RE.moneyBare, (m) => ({ kind: "money", raw: m[0].trim(), value: Number(m[1]) * 100 + Number(m[2]) }));
   // Pages before counts, so "na strani 19 kataloga" is page 19, not a count of 19 catalogs.
   take(RE.page, (m) => ({ kind: "page", raw: m[0], value: m[1] ?? m[2] }));
+  take(RE.persons, (m) => {
+    const n = /^\d+$/.test(m[1]) ? Number(m[1]) : COUNT_WORDS[m[1].toLowerCase()];
+    return n ? { kind: "persons", raw: m[0], value: n } : null;
+  });
   take(RE.count, (m) => ({ kind: "count", raw: m[0], value: Number(m[1]) }));
   return claims;
 }
@@ -154,6 +161,9 @@ export function validateSentence(sentence: string, ledger: TurnLedger, previous?
       case "count":
         if (!ledger.hasCount(c.value as number)) out.push({ ...c, reason: "število ni v rezultatih orodij" });
         break;
+      case "persons":
+        if (!ledger.knowsPersons(c.value as number)) out.push({ ...c, reason: "števila oseb uporabnik ni navedel in ga ne vrne orodje" });
+        break;
       case "page":
         if (!ledger.hasPage(String(c.value))) out.push({ ...c, reason: "stran ni v rezultatih orodij" });
         break;
@@ -163,6 +173,8 @@ export function validateSentence(sentence: string, ledger: TurnLedger, previous?
     }
   }
   out.push(...falseAbsence(sentence, claims, ledger));
+  out.push(...falseCategoryAbsence(sentence, ledger));
+  if (hasMoneyClaim) out.push(...rangeViolations(sentence, ledger, previous));
   if (ledger.catalogMode === "archive") {
     const w = archiveCurrentness(sentence);
     if (w) out.push({ kind: "currentness", raw: w, value: w, reason: "arhivska ponudba ne velja več – ne piši, da je trenutna / v akciji zdaj" });
@@ -223,6 +235,23 @@ function falseAbsence(sentence: string, claims: Claim[], ledger: TurnLedger): Vi
     }
   }
   return out;
+}
+
+/**
+ * R7-5c: »Ni v katalogih.« / »Sladkarij ni v ponudbi.« while the tools found products of the category the user asked
+ * for: a false denial. Repaired, or dropped for the composed answer of what was found. An expired-offer clause (»ni
+ * več«, »ni veljavnega kataloga«, »v akciji«) is no denial of the category.
+ */
+function falseCategoryAbsence(sentence: string, ledger: TurnLedger): Violation[] {
+  const hits = ledger.categoryHits;
+  if (!hits) return [];
+  for (const clause of sentence.split(ABSENCE_CLAUSE_RE)) {
+    const m = clause ? ABSENCE_RE.exec(clause) : null;
+    if (!m || ABSENCE_EXCUSE_RE.test(clause) || !deniesCategory(clause, hits.categories, hits.stems)) continue;
+    const reason = `orodja so našla ${hits.count} izdelkov iz kategorije »${hits.categories.join(", ")}« – ne trdi, da jih ni; predstavi najdene`;
+    return [{ kind: "absence", raw: m[0], value: m[0], index: sentence.indexOf(m[0]), reason }];
+  }
+  return [];
 }
 
 // ---------------------------------------------------------------- context dates
@@ -486,6 +515,144 @@ export function archiveCurrentness(sentence: string): string | null {
   return null;
 }
 
+// ---------------------------------------------------------------- price ranges (R7-5a)
+
+/** An amount inside a range: "0,55 €", "€ 0,55", "0,55 EUR", "0,59" (the currency may sit on the other end only). */
+const RANGE_AMT = String.raw`(?:€\s*)?\d{1,4}(?:,\d{2})?(?:\s*(?:€|eur(?:o|a|i|ov)?(?![\p{L}])|evr\p{L}*))?`;
+/** »med X in Y«, »od X do Y«, »X–Y«. */
+const RANGE_RE = new RegExp(
+  String.raw`(?<![\p{L}\d])(?:med|od)\s+(${RANGE_AMT})\s+(?:in|do)\s+(${RANGE_AMT})|(?<![\p{L}\d,.])(${RANGE_AMT})\s*[–—-]\s*(${RANGE_AMT})`,
+  "giu",
+);
+/** A range of savings / totals, not of prices. */
+const RANGE_NOT_PRICES_RE = /(?<![\p{L}\d])(razlik\p{L}*|prihran\p{L}*|privar[čc]\p{L}*|popust\p{L}*|skupaj|skupn\p{L}*|vsota|proračun\p{L}*|proracun\p{L}*|budžet\p{L}*|budzet\p{L}*)(?![\p{L}\d])/iu;
+/** Regular prices: »redne cene so med …«, »(sicer 0,69–0,79 €)«. */
+const RANGE_REGULAR_RE = /(?<![\p{L}\d])(redn\p{L}*|sicer|brez\s+kartice|PC)(?![\p{L}\d])/u;
+/** »Ostale / preostale / druge …«: the products not named before. */
+const RANGE_REST_RE = /(?<![\p{L}\d])(ostal\p{L}*|preostal\p{L}*|drug\p{L}*)(?![\p{L}\d])/iu;
+const RANGE_CLAUSE_START_RE = /[,;:(\n•]/g;
+const BANNER_WORDS = new Set(["spar", "despar", "interspar", "eurospar", "mega"]);
+
+type RangeHit = { aStart: number; aEnd: number; bStart: number; bEnd: number; a: number; b: number; fix: [number, number] | null; ok: boolean };
+
+const rangeAmount = (raw: string): { cents: number; money: boolean; currency: boolean } | null => {
+  const m = /(\d{1,4})(?:,(\d{2}))?/.exec(raw);
+  if (!m) return null;
+  const currency = /€|eur|evr/i.test(raw);
+  return { cents: Number(m[1]) * 100 + Number(m[2] ?? 0), money: currency || m[2] !== undefined, currency };
+};
+
+/**
+ * The products a range speaks of, in the clause that holds it: the products it names, else the products of a brand it
+ * names (»poslastice Molly«), narrowed by a name word that only some of them have (»poslastice«).
+ */
+function rangeSet(clause: string, ledger: TurnLedger): string[] {
+  const priced = ledger.pricedProductIds();
+  const named = [...mentionPositions(clause, ledger, priced).keys()];
+  if (named.length >= 2) return named;
+  const brandOf = (id: string) => foldWords(getProduct(id)?.brand ?? "").join("");
+  const words = [...clause.matchAll(/[\p{L}]+/gu)].map((m) => ({ raw: m[0], w: foldWords(m[0]).join("") }));
+  const brandWords = new Set(
+    words
+      .filter((x) => x.w.length >= 4 && /^\p{Lu}/u.test(x.raw) && !BANNER_WORDS.has(x.w))
+      .filter((x) => priced.some((id) => brandOf(id) && wordMatches(x.w, brandOf(id))))
+      .map((x) => x.w),
+  );
+  if (!brandWords.size) return named;
+  let set = priced.filter((id) => [...brandWords].some((w) => wordMatches(w, brandOf(id))));
+  for (const x of words) {
+    if (x.w.length < 4 || brandWords.has(x.w)) continue;
+    const some = set.filter((id) => nameTokens(getProduct(id)?.name ?? "").some((t) => wordMatches(x.w, t)));
+    if (some.length && some.length < set.length) set = some;
+  }
+  return set;
+}
+
+/** Every price range of the sentence, whether it is the named products' lowest–highest price, and the true one. */
+function priceRanges(sentence: string, ledger: TurnLedger, previous?: string): RangeHit[] {
+  const out: RangeHit[] = [];
+  RANGE_RE.lastIndex = 0;
+  for (const m of sentence.matchAll(RANGE_RE)) {
+    const at = m.index ?? 0;
+    const aRaw = m[1] ?? m[3];
+    const bRaw = m[2] ?? m[4];
+    const A = rangeAmount(aRaw);
+    const B = rangeAmount(bRaw);
+    if (!A || !B || !A.money || !B.money || !(A.currency || B.currency)) continue;
+    const aStart = at + m[0].indexOf(aRaw);
+    const bStart = at + m[0].lastIndexOf(bRaw);
+    const aEnd = aStart + aRaw.length;
+    const bEnd = bStart + bRaw.length;
+    // Unit prices (»0,55–1,19 €/kg«) and per-unit amounts are not shelf prices.
+    if (PER_UNIT_AFTER_RE.test(sentence.slice(bEnd)) || PER_UNIT_AFTER_RE.test(sentence.slice(aEnd))) continue;
+    const starts = [0, ...[...sentence.slice(0, at).matchAll(RANGE_CLAUSE_START_RE)].map((s) => (s.index ?? 0) + 1)];
+    let from = starts[starts.length - 1];
+    let clause = sentence.slice(from, bEnd);
+    if (RANGE_NOT_PRICES_RE.test(clause)) continue;
+    if ([A.cents, B.cents].some((c) => ledger.isTotal(c) && !ledger.hasMoney(c))) continue;
+    let set = rangeSet(clause, ledger);
+    // »Poslastice Molly: 0,59–1,19 €«: the colon introduces the range; its subject is before it.
+    if (set.length < 2 && starts.length > 1 && sentence[from - 1] === ":") {
+      const wider = sentence.slice(starts[starts.length - 2], bEnd);
+      const widerSet = rangeSet(wider, ledger);
+      if (widerSet.length >= 2 && !RANGE_NOT_PRICES_RE.test(wider)) {
+        from = starts[starts.length - 2];
+        clause = wider;
+        set = widerSet;
+      }
+    }
+    if (set.length < 2) continue;
+    const span = (ids: string[], label: "price" | "regular"): [number, number] | null => {
+      const cents = ledger.facts.filter((f) => f.kind === "price" && f.label === label && ids.includes(f.productId)).map((f) => (f as { cents: number }).cents);
+      return cents.length ? [Math.min(...cents), Math.max(...cents)] : null;
+    };
+    const sets = [set];
+    if (previous && RANGE_REST_RE.test(clause)) {
+      const before = new Set(mentionPositions(previous, ledger, ledger.pricedProductIds()).keys());
+      const rest = set.filter((id) => !before.has(id));
+      if (rest.length && rest.length < set.length) sets.unshift(rest);
+    }
+    const regular = RANGE_REGULAR_RE.test(sentence.slice(Math.max(0, from - 1), bEnd));
+    const candidates: [number, number][] = [];
+    for (const ids of sets) for (const label of regular ? (["regular", "price"] as const) : (["price", "regular"] as const)) {
+      const s = span(ids, label);
+      if (s) candidates.push(s);
+    }
+    if (!candidates.length) continue;
+    const ok = candidates.some(([lo, hi]) => lo === A.cents && hi === B.cents);
+    const fix = candidates[0][0] < candidates[0][1] ? candidates[0] : null;
+    out.push({ aStart, aEnd, bStart, bEnd, a: A.cents, b: B.cents, fix, ok });
+  }
+  return out;
+}
+
+const formatCents = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStart(2, "0")}`;
+
+/**
+ * R7-5a: a range claim »med X in Y« / »od X do Y« / »X–Y« over named products says X is their lowest price and Y their
+ * highest. A wrong end is replaced by the verified one; a range that cannot be repaired is left for the validator.
+ */
+export function repairRanges(sentence: string, ledger: TurnLedger, previous?: string): string {
+  if (!/\d/.test(sentence) || !/[-–—]|med|od/i.test(sentence)) return sentence;
+  const hits = priceRanges(sentence, ledger, previous).filter((h) => !h.ok && h.fix);
+  let out = sentence;
+  for (const h of hits.reverse()) {
+    const sub = (s: number, e: number, cents: number) => {
+      const raw = out.slice(s, e);
+      out = out.slice(0, s) + raw.replace(/\d{1,4}(?:,\d{2})?/, formatCents(cents)) + out.slice(e);
+    };
+    sub(h.bStart, h.bEnd, h.fix![1]);
+    sub(h.aStart, h.aEnd, h.fix![0]);
+  }
+  return out;
+}
+
+function rangeViolations(sentence: string, ledger: TurnLedger, previous?: string): Violation[] {
+  return priceRanges(sentence, ledger, previous)
+    .filter((h) => !h.ok)
+    .map((h) => ({ kind: "money" as const, raw: sentence.slice(h.aStart, h.bEnd).trim(), value: h.a, index: h.aStart, reason: "razpon cen ne ustreza izdelkom" }));
+}
+
 // ---------------------------------------------------------------- price ↔ product binding
 
 /** The SPAR loyalty card (»kartica SPAR plus«, »s kartico SPAR Plus«, »SPAR plus«): a price condition, not a brand. */
@@ -536,6 +703,14 @@ function productMentions(text: string, ledger: TurnLedger, ids?: readonly string
     // R4-4: a word the catalog's names use for several brands is a descriptor, not a brand: "Heineken Svetlo" is not
     // "Svetlo pivo Tuborg" (»svetlo« is also in "Pivo Laško Zlatorog svetlo").
     if (catalogBrandsOfWord(word.w) > 1) return [];
+    // R7-4: a word of another priced product's brand names that brand, not a name it merely shares a stem with:
+    // »Vinska« in "Cviček PTP, Vinska klet Colnar" is not "Vino Refošk" (»vin-«). A brand word that is itself a priced
+    // product's name word ("Scotty" in "Briketi za pse Scotty") stays a brand-like word (R4-4).
+    if (
+      priced.some((id) => foldWords(getProduct(id)?.brand ?? "").includes(word.w) && !(tokensOf.get(id) ?? []).includes(word.w)) &&
+      !priced.some((id) => (tokensOf.get(id) ?? []).includes(word.w))
+    )
+      return [];
     const owners = priced.filter((id) => (tokensOf.get(id) ?? []).some((t) => wordMatches(word.w, t)));
     const brandOfId = (id: string) => foldWords(getProduct(id)?.brand ?? "").join("");
     if (owners.length !== 1) {
@@ -550,6 +725,15 @@ function productMentions(text: string, ledger: TurnLedger, ids?: readonly string
     if (!brand || !wordMatches(word.w, brand)) return owners;
     return priced.filter((id) => id === owners[0] || brandOfId(id) === brand);
   };
+  // R7-4: one-word aliases that are also name words ("cviček", "refošk"); a shared category alias ("vino") names no one.
+  const oneWordAliases = new Map(priced.map((id) => [id, (getProduct(id)?.aliases ?? []).map((a) => foldWords(a)).filter((a) => a.length === 1).map((a) => a[0])]));
+  // Only to tell compared products apart (≥ 2 priced), and only as an inflection of the alias itself ("cvička", not the
+  // looser stem of »mlečnih« for "mleko"): a lone product's one word stays unnamed as before ("Za 15 € lahko kupiš sopek").
+  const aliasForm = (w: string, a: string) => a.length >= 4 && w.startsWith(a.slice(0, Math.max(4, a.length - 2))) && w.length <= a.length + 3;
+  const ownWord = (w: string, productId: string): boolean =>
+    priced.length >= 2 &&
+    (oneWordAliases.get(productId) ?? []).some((a) => (tokensOf.get(productId) ?? []).includes(a) && aliasForm(w, a)) &&
+    !priced.some((id) => id !== productId && [...(tokensOf.get(id) ?? []), ...(oneWordAliases.get(id) ?? [])].some((t) => wordMatches(w, t)));
   for (const productId of priced) {
     const tokens = tokensOf.get(productId) ?? [];
     if (!tokens.length) continue;
@@ -583,8 +767,9 @@ function productMentions(text: string, ledger: TurnLedger, ids?: readonly string
         out.push({ productId, index: words[i].index, end, hits: hit.size });
         // Skip past this mention so one name is one mention.
         while (i + 1 < words.length && tokens.some((t) => wordMatches(words[i + 1].w, t))) i++;
-      } else if (brandOf(words[i]).includes(productId)) {
-        // A brand alone ("Perwoll stane 15,99 €") names its product with one word.
+      } else if (brandOf(words[i]).includes(productId) || ownWord(words[i].w, productId)) {
+        // A brand alone ("Perwoll stane 15,99 €") names its product with one word; so does a name word the catalog
+        // lists as the product's own one-word name, used by no other priced product ("cviček" for "Cviček PTP").
         out.push({ productId, index: words[i].index, end: words[i].end, hits: 1 });
       }
     }
