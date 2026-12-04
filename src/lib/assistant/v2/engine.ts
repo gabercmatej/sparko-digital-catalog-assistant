@@ -30,7 +30,7 @@ import { basketLines, existingLinesOf, hideAlternativesReference, runOrchestrato
 import { buildContext, buildMessages, buildSystem, type PrefetchSummary } from "./prompt";
 import { defaultSessionStore } from "./sessionStore";
 import { createUpdateSessionTool, type SessionHandle } from "./sessionTool";
-import { applyFollowUp, brandFollowUp, carriedAspect, chatQuery, contentWords, currentPackCents, describeKnownOffer, dietNoneHint, dietRelaxedHint, dietRelaxedNote, emptyState, interpretFollowUp, listBasketLines, listRequestItems, normalizeState, PAGE_SIZE, recordShown, rememberQuery, saysNotDiet, seenProductIds, statesDiet, stripDietWords, type Diet, type FollowUp } from "./state";
+import { applyFollowUp, brandFollowUp, carriedAspect, chatQuery, contentWords, currentPackCents, describeKnownOffer, dietNoneHint, dietRelaxedHint, dietRelaxedNote, eitherOrComparison, emptyState, interpretFollowUp, listBasketLines, listRequestItems, normalizeState, PAGE_SIZE, recordShown, rememberQuery, saysNotDiet, seenProductIds, statesDiet, stripDietWords, type Diet, type FollowUp } from "./state";
 import { createCatalogTools } from "./tools";
 
 export type V2EngineOptions = {
@@ -497,13 +497,13 @@ function composeBasket(data: BasketData, misses: string[]): Composed {
  * R7-5g: the open list's total when the answer to "skupaj" does not state it (null when it does, or with fewer than two
  * priced lines). Lines and total are price_basket's; nothing is added here.
  */
-export function basketTotalNote(data: BasketData, released: string): string | null {
+export function basketTotalNote(data: BasketData, released: string, archive = false): string | null {
   if (!data?.lines || data.lines.length < 2) return null;
   const said = new Set([...released.matchAll(/(\d+)[,.](\d{2})(?!\d)/g)].map((m) => Number(m[1]) * 100 + Number(m[2])));
   if (said.has(data.total_cents)) return null;
   const items = data.lines.map((l) => `${l.packs > 1 ? `${l.packs}x ` : ""}${l.name} ${formatPrice(l.line_cents)}`);
   const sum = data.lines.length <= 4 ? `${items.join(" + ")} = ${formatPrice(data.total_cents)}` : formatPrice(data.total_cents);
-  return `Skupaj za ves seznam: ${sum}.${data.partial ? " Vsota ne vključuje postavk brez veljavne ponudbe." : ""}`;
+  return `Skupaj za ves seznam${archive ? " (po cenah iz arhivskega kataloga)" : ""}: ${sum}.${data.partial ? " Vsota ne vključuje postavk brez veljavne ponudbe." : ""}`;
 }
 
 type OfferRow = { offer_id: string; status: string; price_cents: number; valid_from: string; valid_to: string };
@@ -628,23 +628,63 @@ function amountOf(productId: string): { amount: number; dim: string } | null {
   return null;
 }
 
-// "kateri je ceneje" and "kateri sir je ceneje" (one kind word between: it applies to every compared product).
-const WHICH_CHEAPER = /\b(kaj|kateri|katera|katero|kje)(?:\s+([a-z]+))?\s+je\s+(ceneje|cenejs\w*|ugodnejs\w*|boljs\w*|bolj\s+ugod\w*)\b/;
+// "kateri je ceneje", "kateri sir je ceneje", "kteri toaletni papir je cenejši" (up to two kind words between: they
+// apply to every compared product).
+const WHICH_CHEAPER = /\b(kaj|kater\w*|kter\w*|kje)(?:\s+([a-z]+(?:\s+[a-z]+)?))?\s+je\s+(ceneje|cenejs\w*|ugodnejs\w*|boljs\w*|bolj\s+ugod\w*)\b/;
+// "Je cenejši Paloma ali Violeta?", "a je paloma al violeta cenejša": a cheaper word with two named sides.
+const CHEAPER_WORD = /\b(ceneje|cenejs\w*|ugodnejs\w*|bolj\s+(?:poceni|ugod\w*))\b/;
 const COMPARE = new RegExp(String.raw`\bprimerj\w*|${WHICH_CHEAPER.source}|\s(vs\.?|proti)\s`);
-const COMPARE_STRIP = new RegExp(String.raw`\b(primerj\w*|prosim|mi|med|sabo|seboj|cene|ceno)\b|${WHICH_CHEAPER.source}|\bna\s+(kg|kilogram\w*|l|liter\w*|enoto)\b|[?!.:;]`, "g");
+const COMPARE_STRIP = new RegExp(
+  String.raw`\b(primerj\w*|prosim|mi|med|sabo|seboj|cene|ceno)\b|${WHICH_CHEAPER.source}|${CHEAPER_WORD.source}|^\s*(?:a|ali)?\s*je\b|\bna\s+(kg|kilogram\w*|l|liter\w*|enoto)\b|[?!:;]`,
+  "g",
+);
+// Words between "kateri" and "je" that name no product kind ("kateri od teh je cenejši").
+const KIND_STOP = new Set(["od", "teh", "tega", "njih", "izmed", "pa", "bolj", "zdaj", "sedaj", "res"]);
 
-/** "primerjaj piščančji file in piščanec natur" → ["piscancji file", "piscanec natur"]; null when not a comparison. */
+/** The sentence that asks the comparison (an embedded question: "Zmanjkalo nam je papirja. Kateri je cenejši, …?"). */
+function compareSentence(folded: string): string | null {
+  const sentences = folded.replace(/\b(oz|vs)\./g, "$1").split(/(?<=[.!?])\s+/).filter((s) => s.trim());
+  for (let i = sentences.length - 1; i >= 0; i--) {
+    const s = sentences[i].replace(/\.+\s*$/, " ");
+    if (COMPARE.test(s) || (CHEAPER_WORD.test(s) && eitherOrComparison(s))) return s;
+  }
+  return null;
+}
+
+/**
+ * "primerjaj piščančji file in piščanec natur" → ["piscancji file", "piscanec natur"]; "X ali/al/oz. Y, kaj je ceneje"
+ * and "je cenejši X ali Y" are comparisons too. Null when not a comparison.
+ */
 export function compareParts(folded: string): string[] | null {
-  if (!COMPARE.test(folded)) return null;
-  const kindWord = folded.match(WHICH_CHEAPER)?.[2];
-  const kind = kindWord && contentWords(kindWord).length ? kindWord : null;
-  const rest = folded.replace(COMPARE_STRIP, " ");
+  const s = compareSentence(folded);
+  if (!s) return null;
+  const kindWords = (s.match(WHICH_CHEAPER)?.[2] ?? "").split(" ").filter((w) => w && !KIND_STOP.has(w) && contentWords(w).length);
+  const rest = s.replace(COMPARE_STRIP, " ");
   const parts = rest
-    .split(/\s*,\s*|\s+(?:ali|in|vs\.?|proti|z|s)\s+/)
+    .split(/\s*,\s*|\s+(?:ali|al|oz|in|vs\.?|proti|z|s)\s+/)
     .map((x) => x.replace(/\s+/g, " ").trim())
     .filter((x) => contentWords(x).length > 0)
-    .map((x) => (kind && !x.split(" ").some((w) => w.startsWith(kind.slice(0, Math.max(3, kind.length - 2)))) ? `${kind} ${x}` : x));
+    .map((x) => {
+      const words = x.split(" ");
+      const missing = kindWords.filter((k) => !words.some((w) => w.startsWith(k.slice(0, Math.max(3, k.length - 2)))));
+      return missing.length ? `${missing.join(" ")} ${x}` : x;
+    });
   return parts.length >= 2 && parts.length <= 6 ? parts : null;
+}
+
+/**
+ * R7-5h: a comparison answer names every compared product with its pack price. When the released answer omits one
+ * (the model wrote only the per-piece verdict, or a sentence was dropped), this sentence states them all, from
+ * compare_products' rows only. Null when every pack price is already in the answer, or fewer than two rows are priced.
+ */
+export function comparePricesNote(data: CompareData, released: string, archive: boolean): string | null {
+  const rows = (data?.products ?? []).filter((r) => r.offer);
+  if (rows.length < 2) return null;
+  const said = new Set([...released.matchAll(/(\d+)[,.](\d{2})(?!\d)/g)].map((m) => Number(m[1]) * 100 + Number(m[2])));
+  const priced = rows.map((r) => ({ name: r.name, cents: r.pack_price_cents ?? r.offer!.price_cents }));
+  if (priced.every((p) => said.has(p.cents))) return null;
+  const list = priced.map((p) => `${p.name} ${formatPrice(p.cents)}`).join(", ");
+  return archive ? `Cene pakiranj v arhivskem katalogu: ${list}.` : `Cena pakiranja: ${list}.`;
 }
 
 const PER_LABEL: Record<string, string> = { kg: "kg", l: "l", kos: "kos" };
@@ -1618,7 +1658,12 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       // R7-5g: "koliko bo skupaj" on an open list: the answer states the list's new total (price_basket's, never the
       // model's sum); the model sometimes prices only the item just named.
       if (!fixed && mode === "live" && outcome?.status === "live" && fu.basket?.includeBasket && pre?.tool === "price_basket" && pre.result.ok) {
-        const note = basketTotalNote(pre.result.data as BasketData, outcome.released);
+        const note = basketTotalNote(pre.result.data as BasketData, outcome.released, !!ledger.archive);
+        if (note) yield { type: "text_delta", text: `\n\n${note}` };
+      }
+      // R7-5h: "A ali B, kaj je ceneje": the answer names both products with both pack prices (compare_products' rows).
+      if (!fixed && mode === "live" && outcome?.status === "live" && pre?.tool === "compare_products" && pre.result.ok) {
+        const note = comparePricesNote(pre.result.data as CompareData, outcome.released, !!ledger.archive);
         if (note) yield { type: "text_delta", text: `\n\n${note}` };
       }
 

@@ -3,8 +3,8 @@ import { TurnLedger } from "@/lib/assistant/v2/ledger";
 import { repairRanges, validateText } from "@/lib/assistant/v2/validator";
 import { StreamGate } from "@/lib/assistant/v2/stream";
 import { getTool } from "@/lib/assistant/v2/tools";
-import { brandFollowUp, chatQuery, contentWords, emptyState, rememberQuery } from "@/lib/assistant/v2/state";
-import { basketTotalNote, createV2Engine, withSessionCap } from "@/lib/assistant/v2/engine";
+import { brandFollowUp, chatQuery, contentWords, emptyState, fold, rememberQuery } from "@/lib/assistant/v2/state";
+import { basketTotalNote, compareParts, comparePricesNote, createV2Engine, withSessionCap } from "@/lib/assistant/v2/engine";
 import { dropRepeatedOpening, type ModelClient } from "@/lib/assistant/v2/orchestrator";
 import { InMemorySessionStore } from "@/lib/assistant/v2/sessionStore";
 import { UNRESOLVED_REFERENT_NONE_SHOWN_TEXT } from "@/lib/assistant/v2/fallback";
@@ -163,6 +163,23 @@ describe("R7-5f one clarification opening, ending with the question", () => {
   });
 });
 
+const textClient = (text: string): ModelClient => ({
+  messages: {
+    stream() {
+      const usage = { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+      const message = { id: "m", type: "message", role: "assistant", model: "fake", content: [{ type: "text", text, citations: null }], stop_reason: "end_turn", stop_sequence: null, usage };
+      async function* events() {
+        yield { type: "message_start", message: { ...message, content: [], usage: { ...usage, output_tokens: 0 } } };
+        yield { type: "content_block_start", index: 0, content_block: { type: "text", text: "", citations: null } };
+        yield { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } };
+        yield { type: "content_block_stop", index: 0 };
+        yield { type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 5 } };
+      }
+      return { [Symbol.asyncIterator]: () => events(), finalMessage: async () => message, abort: () => {} };
+    },
+  },
+}) as unknown as ModelClient;
+
 describe("R7-5g »koliko bo skupaj« on an open list states the list's new total", () => {
   const SVEZE = "sveze-mleko-spar-3-5-pet-1l-4426"; // 1,19 €
   const TRAJNO = "trajno-pomursko-mleko-3-5-1l-4426"; // 0,99 €
@@ -181,22 +198,6 @@ describe("R7-5g »koliko bo skupaj« on an open list states the list's new total
       },
     };
   };
-  const textClient = (text: string): ModelClient => ({
-    messages: {
-      stream() {
-        const usage = { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
-        const message = { id: "m", type: "message", role: "assistant", model: "fake", content: [{ type: "text", text, citations: null }], stop_reason: "end_turn", stop_sequence: null, usage };
-        async function* events() {
-          yield { type: "message_start", message: { ...message, content: [], usage: { ...usage, output_tokens: 0 } } };
-          yield { type: "content_block_start", index: 0, content_block: { type: "text", text: "", citations: null } };
-          yield { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } };
-          yield { type: "content_block_stop", index: 0 };
-          yield { type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 5 } };
-        }
-        return { [Symbol.asyncIterator]: () => events(), finalMessage: async () => message, abort: () => {} };
-      },
-    },
-  }) as unknown as ModelClient;
   const turn = async (state: SessionState, answer: string) => {
     const store = new InMemorySessionStore();
     await store.put("u", "c", { ...state, v: 1 }, null);
@@ -210,7 +211,7 @@ describe("R7-5g »koliko bo skupaj« on an open list states the list's new total
   it("the model priced only the milk: the engine adds milk 1,19 € + eggs 4,99 € = 6,18 €", async () => {
     const out = await turn(listState(SVEZE), "Eno sveže mleko 3,5 % m. m. (1 l) stane 1,19 €.");
     expect(out).toContain("1,19 €");
-    expect(out).toMatch(/Skupaj za ves seznam: .*1,19 € \+ .*4,99 € = 6,18 €\./);
+    expect(out).toMatch(/Skupaj za ves seznam \(po cenah iz arhivskega kataloga\): .*1,19 € \+ .*4,99 € = 6,18 €\./);
   });
 
   it("the milk line was trajno: the sveže milk replaces it (6,18 €, not 7,17 €)", async () => {
@@ -231,5 +232,53 @@ describe("R7-5g »koliko bo skupaj« on an open list states the list's new total
     expect(basketTotalNote(data, "Skupaj 6.18 EUR.")).toBeNull();
     expect(basketTotalNote({ ...(data as object), lines: [line("A", 119)] } as never, "A stane 1,19 €.")).toBeNull();
     expect(basketTotalNote(data, "A stane 1,19 €.")).toBe("Skupaj za ves seznam: A 1,19 € + B 4,99 € = 6,18 €.");
+  });
+});
+
+describe("R7-5d/h »A ali/al B, kaj je ceneje« is a comparison that names both products with both pack prices", () => {
+  const PALOMA = "paloma-deluxe-toaletni-papir-10-1-4426"; // 4,69 €
+  const VIOLETA = "violeta-toaletni-papir-strong-soft-mega0826"; // 5,39 €
+  const ask = async (text: string, answer: string, now: string) => {
+    const engine = createV2Engine({ client: textClient(answer), sessionStore: new InMemorySessionStore(), log: () => {} });
+    const events: EngineEvent[] = [];
+    for await (const e of engine.run({ userId: "u", conversationId: "c", turnId: "t", text, history: [], spPlus: true, savedProductIds: [], now: new Date(now) })) events.push(e);
+    return events.flatMap((e) => (e.type === "text_delta" ? [e.text] : [])).join("");
+  };
+
+  it("compareParts: two kind words, kter-, al / oz., a cheaper word with two sides, an embedded question", () => {
+    expect(compareParts(fold("Kateri toaletni papir je cenejši, Paloma ali Violeta?"))).toEqual(["toaletni papir paloma", "toaletni papir violeta"]);
+    expect(compareParts(fold("Kteri toaletn papir je cenejsi, paloma al violeta?"))).toEqual(["toaletn papir paloma", "toaletn papir violeta"]);
+    expect(compareParts(fold("paloma al violeta wc papir, kaj je ceneje"))).toEqual(["paloma", "violeta wc papir"]);
+    expect(compareParts(fold("sveze al trajno mleko, kaj je ceneje"))).toEqual(["sveze", "trajno mleko"]);
+    expect(compareParts(fold("Je cenejši toaletni papir Paloma ali Violeta?"))).toEqual(["toaletni papir paloma", "violeta"]);
+    expect(compareParts(fold("Zmanjkalo nam je toaletnega papirja. Kateri je cenejši, Paloma ali Violeta?"))).toEqual(["paloma", "violeta"]);
+    expect(compareParts(fold("Paloma oz. Violeta, kaj je ceneje?"))).toEqual(["paloma", "violeta"]);
+    expect(compareParts(fold("Kateri od teh je cenejši, Paloma ali Violeta?"))).toEqual(["paloma", "violeta"]);
+    // Not comparisons: one side, a superlative, no cheaper word.
+    expect(compareParts(fold("Kateri od teh je najcenejši?"))).toBeNull();
+    expect(compareParts(fold("Katero pivo je najcenejše?"))).toBeNull();
+    expect(compareParts(fold("Imate pivo ali sok?"))).toBeNull();
+  });
+
+  it("the model gave only the per-piece verdict: both pack prices are added (4,69 € and 5,39 €)", async () => {
+    const out = await ask("Kateri toaletni papir je cenejši, Paloma ali Violeta?", "Na kos je cenejša Violeta.", "2026-10-30T10:00:00+01:00");
+    expect(out).toContain("4,69 €");
+    expect(out).toContain("5,39 €");
+    expect(out).toMatch(/Paloma[^.]*4,69 €[^.]*Violeta[^.]*5,39 €|Violeta[^.]*5,39 €[^.]*Paloma[^.]*4,69 €/);
+  });
+
+  it("»paloma al violeta wc papir, kaj je ceneje« is compared the same way", async () => {
+    const out = await ask("paloma al violeta wc papir, kaj je ceneje", "Cenejša je Paloma.", "2026-10-30T10:00:00+01:00");
+    expect(out).toContain("4,69 €");
+    expect(out).toContain("5,39 €");
+  });
+
+  it("comparePricesNote: every pack price said → nothing; archive wording in archive mode", () => {
+    const row = (product_id: string, name: string, cents: number) => ({ product_id, name, pack_price_cents: cents, offer: { offer_id: `o-${product_id}`, price_cents: cents } });
+    const data = { products: [row(PALOMA, "Paloma", 469), row(VIOLETA, "Violeta", 539)] } as never;
+    expect(comparePricesNote(data, "Paloma stane 4,69 €, Violeta 5,39 €.", false)).toBeNull();
+    expect(comparePricesNote(data, "Paloma stane 4,69 €.", false)).toBe("Cena pakiranja: Paloma 4,69 €, Violeta 5,39 €.");
+    expect(comparePricesNote(data, "", true)).toBe("Cene pakiranj v arhivskem katalogu: Paloma 4,69 €, Violeta 5,39 €.");
+    expect(comparePricesNote({ products: [row(PALOMA, "Paloma", 469)] } as never, "", false)).toBeNull();
   });
 });
