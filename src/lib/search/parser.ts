@@ -70,6 +70,11 @@ export type ParseOptions = {
   brands?: readonly string[];
   /** A bare "do 5" (no currency) is a budget only when the conversation is already about money. */
   bareNumberIsBudget?: boolean;
+  /**
+   * Folded words printed in the catalog (name, brand, line, aliases). A word found here is a real word and is never
+   * read as a misspelt brand. Without it only the dictionary guards apply.
+   */
+  vocabulary?: { has(word: string): boolean };
 };
 
 const NUM = String.raw`(\d+(?:[.,]\d+)?)`;
@@ -137,24 +142,40 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
     else uninterpreted.push(m[0].trim());
   });
 
-  // 6. brand (longest lexicon entry found as a whole-word sequence).
-  const remaining = ` ${wordTokens(text).join(" ")} `;
-  let brand: string | null = null;
-  for (const b of [...(options.brands ?? [])].sort((x, y) => y.length - x.length)) {
-    if (b.length >= 2 && remaining.includes(` ${b} `)) {
-      brand = b;
-      break;
+  // 6. brand (longest lexicon entry found as a whole-word sequence). Only when the query names no brand as typed: a
+  // word one edit away from exactly one brand word ("nescafee" → nescafe) is read as that brand word, if it is not
+  // itself a brand word, a catalog word or a dictionary word (a real brand, "milka", is never turned into another
+  // one), and only when the corrected words then form a whole brand entry.
+  const lexWords = lexiconWords(options.brands ?? []);
+  const sortedBrands = [...(options.brands ?? [])].sort((x, y) => y.length - x.length);
+  const findBrand = (words: string[]) => {
+    const remaining = ` ${words.join(" ")} `;
+    return sortedBrands.find((b) => b.length >= 2 && remaining.includes(` ${b} `)) ?? null;
+  };
+  const brandFix = new Map<string, string>();
+  let brand = findBrand(wordTokens(text));
+  if (brand === null) {
+    for (const w of wordTokens(text)) {
+      const fix = brandTypoFix(w, lexWords, options.vocabulary);
+      if (fix) brandFix.set(w, fix);
+    }
+    if (brandFix.size > 0) {
+      brand = findBrand(wordTokens(text).map((w) => brandFix.get(w) ?? w));
+      const inBrand = new Set(brand ? brand.split(" ") : []);
+      for (const [w, fix] of brandFix) if (!inBrand.has(fix)) brandFix.delete(w);
     }
   }
 
   // 7. words. Words of the detected brand are never typo-matched ("persil" must not hit "perilo").
   const brandWords = new Set(brand ? brand.split(" ") : []);
-  const lexWords = lexiconWords(options.brands ?? []);
   // Purpose modifiers: a content word after "za" / "h" / "k", once a head word was seen ("hrana za pse"). Without a
   // head ("kaj za žar", "nekaj za otroke") the word after "za" is the request itself.
   let sawHead = false;
   let afterFor = false;
-  for (const w of wordTokens(text)) {
+  for (const typed of wordTokens(text)) {
+    // A misspelt brand word is matched as the brand word; text stays what the user typed, correction says the fix.
+    const brandCorrection = brandFix.get(typed) ?? null;
+    const w = brandCorrection ?? typed;
     if (/^\d+$/.test(w)) {
       uninterpreted.push(w);
       continue;
@@ -174,7 +195,7 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
     // A long unknown word one substituted / swapped letter away from a produce word is that word misspelt
     // ("lomarance" → "pomarance"): it is read as the produce word, category restriction included, instead of
     // typo-matching a flavour ("pomaranča" in a juice). Same length only, so "jagodni" / "breskov" stay themselves.
-    let correction: string | null = null;
+    let correction: string | null = brandCorrection;
     if (!known && !PRODUCE_STEMS[s] && !lexWords.has(w) && s.length >= 6) {
       const fix = Object.keys(PRODUCE_STEMS).find((k) => k.length === s.length && editDistance(k, s, 1) <= 1);
       if (fix) {
@@ -194,14 +215,14 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
     if (terms.some((t) => t.kind === "word" && t.stem === s)) continue;
     const variant = VARIANT_STEMS.has(s) || VARIANT_STEMS.has(w);
     const requiredCategory = PRODUCE_STEMS[s] ?? synStems.map((k) => PRODUCE_STEMS[k]).find(Boolean) ?? null;
-    const noFuzzy = syn.length > 0 || occ.length > 0 || category !== null || brandWords.has(w) || requiredCategory !== null;
+    const noFuzzy = syn.length > 0 || occ.length > 0 || category !== null || brandWords.has(w) || requiredCategory !== null || brandCorrection !== null;
     const intentWord = categories.length > 1 || !!INTENT_CATEGORIES[s];
     const modifier = afterFor;
     afterFor = false;
     sawHead = true;
     terms.push({
       kind: "word",
-      text: w,
+      text: typed,
       stem: s,
       alt,
       category,
@@ -217,6 +238,29 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
   }
 
   return { raw, folded, terms, brand, budgetCents, intent, ignored, uninterpreted };
+}
+
+/**
+ * The single brand word a misspelt query word stands for ("nescafee" → "nescafe"), or null. Only words of 5+ letters
+ * that are not brand words, catalog words, stopwords or dictionary words; the brand word must be 5+ letters, share the
+ * first letter, be one edit away, and be the only such brand word (two candidates = no guess).
+ */
+function brandTypoFix(w: string, lexWords: ReadonlySet<string>, vocab: ParseOptions["vocabulary"]): string | null {
+  if (w.length < 5 || !/^[a-z]+$/.test(w) || lexWords.has(w) || STOPWORDS.has(w) || vocab?.has(w)) return null;
+  const s = stem(w);
+  // Diminutives of dictionary words too: "pivko" is a small beer, not the brand Pivka.
+  for (const k of [w, s, ...diminutiveBases(s)]) {
+    if (SYNONYMS[k] || OCCASIONS[k] || CATEGORY_WORDS[k] || INTENT_CATEGORIES[k] || PRODUCE_STEMS[k]) return null;
+  }
+  let found: string | null = null;
+  for (const lw of lexWords) {
+    if (lw.length < 5 || lw[0] !== w[0] || Math.abs(lw.length - w.length) > 1) continue;
+    if (editDistance(lw, w, 1) <= 1) {
+      if (found !== null) return null;
+      found = lw;
+    }
+  }
+  return found;
 }
 
 const lexWordCache = new WeakMap<readonly string[], Set<string>>();

@@ -16,7 +16,8 @@ const zod = z.strictObject({
   sort: z.enum(SORTS).nullish().transform((v) => v ?? "relevance"),
   // Not in the strict schema (grammar size): missing = auto, i.e. current offers, or in archive mode the latest
   // archived offers. An explicit "current" keeps the empty no_current_catalog answer in archive mode.
-  scope: z.enum(SCOPES).nullish().transform((v) => v ?? "auto"),
+  // "auto" is accepted too, so parse(parse(x)) equals parse(x) (the orchestrator may hand a parsed input back).
+  scope: z.enum([...SCOPES, "auto"]).nullish().transform((v) => v ?? "auto"),
   include_restricted: z.boolean().nullish().transform((v) => v ?? true),
   limit: z.int().min(1).max(30).nullish().transform((v) => v ?? 10),
   offset: z.int().min(0).max(500).nullish().transform((v) => v ?? 0),

@@ -3,7 +3,7 @@ import type { LedgerFact, ToolContext } from "@/lib/assistant/v2/contracts";
 import type { CatalogRepository, OfferView } from "@/lib/catalog/repository";
 import { basketTotals, linePrice, productContent, type PricedLine } from "@/lib/pricing";
 import type { Product } from "@/lib/types";
-import { archiveMark, defineTool, err, ok, pickOffer, upcomingHint } from "./common";
+import { archiveMark, defineTool, err, ok, perPerson, pickOffer, upcomingHint, type PerPerson } from "./common";
 import { resolveIngredient, type IngredientHit } from "./ingredients";
 import { s } from "./schema";
 
@@ -125,6 +125,8 @@ export type BasketData = {
   budget: BasketBudget | null;
   /** Null when no servings were given. */
   servings: BasketServings | null;
+  /** total_cents split across the servings / persons (half up to whole cents); null when no servings were given. */
+  per_person: PerPerson | null;
   /** True when some lines could not be priced: totals then cover only the priced lines. */
   partial: boolean;
   /** Free-text ingredients with no current product that IS the ingredient (also listed in unpriced). */
@@ -344,7 +346,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
   }
   let servings: BasketServings | null = null;
   if (input.servings !== null) {
-    servings = { servings: input.servings, per_serving_cents: Math.floor((totals.totalCents * 2 + input.servings) / (2 * input.servings)), rounding: "half_up_to_cent" };
+    servings = { servings: input.servings, per_serving_cents: perPerson(totals.totalCents, input.servings)!.cents, rounding: "half_up_to_cent" };
     facts.push({ kind: "count", ref: "basket_servings", value: input.servings });
     facts.push({ kind: "total", ref: "basket_per_serving", cents: servings.per_serving_cents, label: "total" });
   }
@@ -359,6 +361,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     valid_through: validThrough,
     budget,
     servings,
+    per_person: input.servings !== null ? perPerson(totals.totalCents, input.servings) : null,
     partial: unpriced.length > 0,
     missing,
     cheaper_swaps: swaps,
@@ -377,7 +380,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
 export const priceBasketSpec = {
   name: "price_basket" as const,
   description:
-    "Price a basket of 1-30 lines {product_id, packs 1-99, grams} with the offers valid today. grams > 0 (e.g. 1,5 kg = 1500) prices by weight: line.weight {mode by_weight: price_per_kg_cents × grams; mode whole_packs: packs rounded up to cover the weight, covered_grams}. A line {product_id: 'basket'} adds the other lines to the user's current shopping list: every list line is priced again (line.origin existing / added / both with existing_packs; existing.applied false = no list was available, say so). Returns per-line unit/line/regular cents, total_cents, regular_total_cents and savings_cents (null when any regular price is unknown), unpriced lines with reasons, requires (SPAR plus, coupon, conditions, store restrictions) and valid_through (earliest valid_to). Optional budget_cents (0 = none) returns budget {within, over_by_cents, remaining_cents}; optional servings (0 = none) returns per_serving_cents. partial = some lines unpriced (totals exclude them: say so). A line given as an ingredient name is resolved only to a product that IS that ingredient (line.resolved_from, match, other_matches); otherwise it is listed in missing {query, reason}: say it is missing, never substitute. Over budget: budget.over_budget and cheaper_swaps {query, product_id, name, line_cents, saves_cents} to propose. unavailable when no line can be priced. Lines/swaps with archived: true marks a past price from the latest (expired) catalog: say so, never present it as valid now.",
+    "Price a basket of 1-30 lines {product_id, packs 1-99, grams} with the offers valid today. grams > 0 (e.g. 1,5 kg = 1500) prices by weight: line.weight {mode by_weight: price_per_kg_cents × grams; mode whole_packs: packs rounded up to cover the weight, covered_grams}. A line {product_id: 'basket'} adds the other lines to the user's current shopping list: every list line is priced again (line.origin existing / added / both with existing_packs; existing.applied false = no list was available, say so). Returns per-line unit/line/regular cents, total_cents, regular_total_cents and savings_cents (null when any regular price is unknown), unpriced lines with reasons, requires (SPAR plus, coupon, conditions, store restrictions) and valid_through (earliest valid_to). Optional budget_cents (0 = none) returns budget {within, over_by_cents, remaining_cents}; optional servings (0 = none) returns per_serving_cents and per_person {cents, total_cents, count}: quote it, never divide yourself. partial = some lines unpriced (totals exclude them: say so). A line given as an ingredient name is resolved only to a product that IS that ingredient (line.resolved_from, match, other_matches); otherwise it is listed in missing {query, reason}: say it is missing, never substitute. Over budget: budget.over_budget and cheaper_swaps {query, product_id, name, line_cents, saves_cents} to propose. unavailable when no line can be priced. Lines/swaps with archived: true marks a past price from the latest (expired) catalog: say so, never present it as valid now.",
   inputSchema,
   zod,
   run,

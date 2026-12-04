@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { LedgerFact, ToolContext } from "@/lib/assistant/v2/contracts";
 import { dedupeByIdentity, type CatalogRepository, type OfferView } from "@/lib/catalog/repository";
 import { allKnowledge, getKnowledge } from "@/lib/catalog/knowledge";
-import { stem } from "@/lib/search/normalize";
+import { fold, stem, wordTokens } from "@/lib/search/normalize";
 import { packPrice, unitPrice } from "@/lib/pricing";
 import { brandLexicon, parseQuery, type ParsedQuery } from "@/lib/search/parser";
 import { droppedTerms, rankProducts, type SearchHit, type VariantMatch } from "@/lib/search/ranker";
@@ -157,7 +157,25 @@ export type SearchData = {
    * It means "not in the indexed SPAR catalogs", never "not sold in stores".
    */
   not_in_catalog: boolean;
+  /**
+   * Folded brand the query named (from the catalog's brand / line words; a one-edit typo is read as that brand, see
+   * did_you_mean), or null.
+   */
+  brand: string | null;
+  /**
+   * True when the query named a brand but no result row carries it (brand, line or name): the rows are other brands
+   * ("pralni prašek Persil" while Persil is not on offer → Dash, Ariel). Say the brand is not on offer; never present
+   * the rows as that brand.
+   */
+  brand_unmatched: boolean;
 };
+
+const phrase = (s: string | null | undefined) => (s ? ` ${wordTokens(fold(s)).join(" ")} ` : " ");
+/** The product carries the folded brand: in its brand, line or name, as whole words. */
+export function carriesBrand(p: Pick<Product, "brand" | "line" | "name">, brand: string): boolean {
+  const b = ` ${brand} `;
+  return [p.brand, p.line, p.name].some((f) => phrase(f).includes(b));
+}
 
 /** Earliest upcoming offer of a product (status upcoming), or null. */
 async function pickUpcoming(repo: CatalogRepository, productId: string, asOf: string): Promise<OfferView | null> {
@@ -178,7 +196,7 @@ function lexicon(products: readonly Product[]): string[] {
 
 async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogRepository) {
   const products = await repo.listProducts();
-  const parsed = parseQuery(input.query, { brands: lexicon(products) });
+  const parsed = parseQuery(input.query, { brands: lexicon(products), vocabulary: vocabulary(products) });
   const hits = rankProducts(products, parsed);
 
   // Before the first catalog nothing can be shown; in archive mode the latest expired catalogs answer (status expired).
@@ -371,6 +389,8 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     suggest_clarification: clarification !== null,
     clarification,
     not_in_catalog: notInCatalog,
+    brand: parsed.brand,
+    brand_unmatched: parsed.brand !== null && ![...rows, ...overRows].some((r) => carriesBrand(r.hit.product, parsed.brand!)),
   };
   const shown = [...page, ...overRows];
   return ok(
