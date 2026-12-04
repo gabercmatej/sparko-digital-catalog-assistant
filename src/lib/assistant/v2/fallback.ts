@@ -72,6 +72,35 @@ const ACTION_TEXT: Record<ChatAction["type"], (name: string) => string> = {
   open_leaflet: (n) => `Odpiram letak z izdelkom ${n}.`,
 };
 
+/** "Kislo mleko 3,2 % m. m., 180 g (Zelene Doline)": catalog name, pack and brand (no price, no offer data). */
+export function actionProductLabel(p: { name: string; brand?: string | null; packSize?: string | null }): string {
+  const pack = p.packSize?.trim() && !p.name.includes(p.packSize.trim()) ? `, ${p.packSize.trim()}` : "";
+  const brand = p.brand?.trim() && !p.name.toLowerCase().includes(p.brand.trim().toLowerCase()) ? ` (${p.brand.trim()})` : "";
+  return `${p.name}${pack}${brand}`;
+}
+
+const DONE_TEXT: Record<ChatAction["type"], (label: string) => string> = {
+  save: (l) => `${l} sem dodal v Moj katalog.`,
+  remove: (l) => `${l} sem odstranil iz Mojega kataloga.`,
+  open_leaflet: (l) => `Odpiram letak z izdelkom ${l}.`,
+};
+
+/**
+ * R6-2: the confirmation of the actions a turn carried out, for a live answer that ended with no text (the model wrote
+ * only directives). Built from the executed actions and the catalog product only; null when no action names a
+ * catalog product (the caller then answers with the deterministic fallback).
+ */
+export function actionsDoneText(actions: ChatAction[], product: (id: string) => { name: string; brand?: string | null; packSize?: string | null } | undefined): string | null {
+  const lines: string[] = [];
+  for (const a of actions) {
+    const p = product(a.productId);
+    if (!p) continue;
+    const line = DONE_TEXT[a.type](actionProductLabel(p));
+    if (!lines.includes(line)) lines.push(line);
+  }
+  return lines.length ? lines.join(" ") : null;
+}
+
 const MAX_CARDS = 5;
 
 type Hint = { next_catalog?: { title?: unknown; valid_from?: unknown; valid_to?: unknown } | null };

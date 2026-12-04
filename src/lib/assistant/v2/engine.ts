@@ -16,7 +16,7 @@ import { DEFAULT_BUDGET, costByModel, costUsd, planModels, resolveEffort, resolv
 import type { ArchiveWindow, ChatEngine, EngineEvent, EngineTurnInput, EngineUsage, SessionState, SessionStore, ToolContext, ToolDefinition, ToolName, ToolResult } from "./contracts";
 import { actionRefusal, autoProductsBlock, pricedMentions } from "./blocks";
 import { archiveCurrentness, factProvenance } from "./validator";
-import { ARCHIVE_UNAVAILABLE_TEXT, buildFallback, expiredText, longDate, nextCatalogText, type Composed, type FallbackReason, type Shown } from "./fallback";
+import { actionsDoneText, ARCHIVE_UNAVAILABLE_TEXT, buildFallback, expiredText, longDate, nextCatalogText, type Composed, type FallbackReason, type Shown } from "./fallback";
 import type { BasketData } from "./tools/priceBasket";
 import type { CompareData } from "./tools/compareProducts";
 import type { RecipeDto, RecipesData } from "./tools/findRecipes";
@@ -1493,6 +1493,24 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
         contextProductIds = prov.ids;
       }
 
+      // Invariant: a turn never ends without user-visible answer text. The model can answer with directives only
+      // (cards and/or an action, no prose); the gate then releases nothing although the outcome is "live".
+      // A succeeded action is confirmed deterministically from the action + catalog name (no price); otherwise
+      // the turn takes the deterministic fallback. Either way the empty answer is recorded in the trace.
+      let cardsOnlyShown: { productId: string; offerId: string }[] = [];
+      if (!fixed && outcome?.status === "live" && !outcome.released.trim()) {
+        const done = actionsDoneText(outcome.actions, getProduct);
+        if (done) {
+          yield { type: "text_delta", text: done };
+          outcome.trace.dropped.push("empty answer text (engine confirmed the action)");
+          outcome = { ...outcome, released: done };
+        } else {
+          outcome.trace.dropped.push("empty answer text (deterministic fallback)");
+          cardsOnlyShown = outcome.shown;
+          outcome = { ...outcome, status: "fallback", reason: "unavailable" };
+        }
+      }
+
       let fallbackSaid = "";
       if (!fixed && (!outcome || outcome.status === "fallback")) {
         mode = "fallback";
@@ -1505,8 +1523,17 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
         fallbackSaid = fb.text;
         if (!releasedText) {
           yield { type: "text_delta", text: fb.text };
-          for (const b of fb.blocks) yield { type: "block", block: b };
-          for (const a of fb.actions ?? []) yield { type: "action", action: a };
+          // A directives-only answer already streamed its cards/actions: do not show the same card or action twice.
+          const shownOffers = new Set((outcome?.blocks ?? []).flatMap((b) => (b.type === "products" ? b.offerIds : [])));
+          const doneActions = new Set((outcome?.actions ?? []).map((a) => `${a.type}:${a.productId}`));
+          for (const b of fb.blocks) {
+            if (b.type !== "products" || !shownOffers.size) yield { type: "block", block: b };
+            else {
+              const offerIds = b.offerIds.filter((id) => !shownOffers.has(id));
+              if (offerIds.length) yield { type: "block", block: { ...b, offerIds } };
+            }
+          }
+          for (const a of fb.actions ?? []) if (!doneActions.has(`${a.type}:${a.productId}`)) yield { type: "action", action: a };
           const prov = withProvenance(fb.contextProductIds, fb.text, ledger, fb.blocks);
           for (const block of prov.recipeBlocks) yield { type: "block", block };
           contextProductIds = prov.ids;
@@ -1559,7 +1586,9 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       // ---- state commit (shown referents, paging, model updates); one retry on a concurrent write
       const turnNo = working.referents.shown.reduce((m, r) => Math.max(m, r.turn), 0) + 1;
       const offerOf = (id: string) => (pre?.result.ok ? (pre.result.offerIds.find((o) => getOffer(o)?.productId === id) ?? "") : "");
-      const shown = outcome?.status === "live" ? outcome.shown : fallbackShown ?? contextProductIds.map((id) => ({ productId: id, offerId: offerOf(id) }));
+      const baseShown = outcome?.status === "live" ? outcome.shown : fallbackShown ?? contextProductIds.map((id) => ({ productId: id, offerId: offerOf(id) }));
+      // The cards a directives-only answer already showed stay referents ("dodaj prvega") next to the fallback's.
+      const shown = [...cardsOnlyShown, ...baseShown.filter((s) => !cardsOnlyShown.some((c) => c.productId === s.productId))];
       const finalize = (s: SessionState): SessionState => {
         let next = recordShown(s, shown.filter((x) => x.offerId), turnNo);
         const lastSearch = outcome?.searches[outcome.searches.length - 1];

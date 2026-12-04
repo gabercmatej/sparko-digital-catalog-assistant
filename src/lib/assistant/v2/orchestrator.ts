@@ -216,6 +216,18 @@ function withLoopBreakpoint(messages: Anthropic.MessageParam[]): Anthropic.Messa
   return out;
 }
 
+/** Diagnostics (SPARKO_V2_LOG_RAW=1): what one model call returned, block by block, before the gate. */
+export function rawSummary(message: Anthropic.Message): string {
+  const parts = message.content.map((b) => {
+    if (b.type === "text") return `text=${JSON.stringify(b.text)}`;
+    if (b.type === "thinking") return `thinking(${b.thinking.length} chars)`;
+    if (b.type === "redacted_thinking") return "redacted_thinking";
+    if (b.type === "tool_use") return `tool_use=${b.name}`;
+    return b.type;
+  });
+  return `stop=${message.stop_reason} out=${message.usage.output_tokens} [${parts.join(" | ")}]`;
+}
+
 /** Dates (YYYY-MM-DD) anywhere in a tool error hint — e.g. next_catalog.valid_from — become ledger facts. */
 function hintDates(hint: unknown, out: string[] = [], depth = 0): string[] {
   if (depth > 4 || hint === null || hint === undefined) return out;
@@ -451,6 +463,7 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
         return { message: null, violation, aborted: true };
       }
       const message = await stream.finalMessage();
+      if (process.env.SPARKO_V2_LOG_RAW === "1") console.info(`[chat-v2 raw] ${rawSummary(message)}`);
       const r = gate.endBlock();
       yield* emit(r);
       account();
