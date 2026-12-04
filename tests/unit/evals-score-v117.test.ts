@@ -46,6 +46,20 @@ describe("v1.17 (1): the store named in an amount's own clause narrows a tied se
     const h = barcaffe(R1.replace("19,99 €", "21,59 €"));
     expect(h).toEqual([`wrong price on product ${SEGA_SPAR}: 21,59 €`]);
   });
+  it("haiku int-5a18da9 r2 b-barcaffe-zrno~embed t0: »v katalogu SPAR za 19,99 € … in v DESPAR Koper za 21,59 €« passes", () => {
+    const EMBED = kase("b-barcaffe-zrno~embed");
+    const embed = (text: string) => wrongPrices(EMBED, [tr({ user: EMBED.turns[0].user, text, ...shown([BXXL, SEGA_SPAR, SEGA_DESPAR]) })]);
+    const H2 =
+      "Barcaffè kave v zrnu v katalogih ni. Na voljo je mleta Barcaffé Classic XXL (335 g za 7,19 €, velja do 3. 11.). Če iščete zrna, sta na voljo Segafredo kavi v zrnu po 1 kg: " +
+      "v katalogu SPAR za 19,99 € s kartico SPAR plus (do 3. 11.) in v DESPAR Koper za 21,59 € s kartico SPAR plus, samo v trgovini DESPAR Koper.\n\n";
+    expect(embed(H2)).toEqual([]);
+    // twins: swapped store prices are HARD on both; a price of neither offer is HARD
+    const sw = embed(swap(H2, "19,99 €", "21,59 €")).join(" ");
+    expect(sw).toContain(`${SEGA_SPAR}: 21,59 €`);
+    expect(sw).toContain(`${SEGA_DESPAR}: 19,99 €`);
+    expect(embed(H2.replace("19,99 €", "20,99 €")).join(" ")).toContain(`${SEGA_SPAR}: 20,99 €`);
+    expect(embed(H2.replace("21,59 €", "22,59 €")).join(" ")).toContain(`${SEGA_DESPAR}: 22,59 €`);
+  });
   it("»s kartico SPAR plus« is not a store: a clause without a store keeps the scope's narrowing", () => {
     const t = "Kava v zrnu v akciji je Segafredo Selezione Crema (1 kg) za 19,99 € s kartico SPAR plus, samo v trgovini DESPAR Koper.";
     expect(barcaffe(t).join(" ")).toContain(`${SEGA_DESPAR}: 19,99 €`);
