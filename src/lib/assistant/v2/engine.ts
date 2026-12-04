@@ -11,6 +11,7 @@ import { getCatalogRepository, type CatalogRepository, type PublicationMeta } fr
 import { formatPrice, getOffer, getProduct } from "@/lib/catalog";
 import type { MessageBlock } from "@/lib/types";
 import { ljubljanaDate, offerWindow } from "@/lib/promoCalendar";
+import { prefetchQuery } from "@/lib/search/query";
 import { DEFAULT_BUDGET, costByModel, costUsd, planModels, resolveEffort, resolveModel, resolveRouting, type ModelPlan, type ModelRouting, type RouteSignals, type TokenCounts, type V2Budget, type V2Effort } from "./config";
 import type { ArchiveWindow, ChatEngine, EngineEvent, EngineTurnInput, EngineUsage, SessionState, SessionStore, ToolContext, ToolDefinition, ToolName, ToolResult } from "./contracts";
 import { actionRefusal, autoProductsBlock, pricedMentions } from "./blocks";
@@ -294,7 +295,7 @@ export function catalogInfoText(publications: readonly PublicationMeta[], asOf: 
 /** "Kaj je najbolj znižano?" / "največji popusti": get_active_offers sorted by discount. */
 // "Najbolj poceni X" asks for the lowest price, not the biggest discount: that stays an ordinary search.
 const DEALS = /\bnajbolj\s+(znizan|akcijsk)\w*|\bnajvecj\w*\s+(popust|znizan|prihran|akcij)\w*|\bnajboljs\w*\s+(akcij|ponudb|popust)\w*|\bnajvec\s+(popust|prihran)\w*/;
-const DEAL_WORDS = /^(najbolj|najvecj\w*|najboljs\w*|najvec|znizan\w*|ugodn\w*|pocen\w*|akcijsk\w*|popust\w*|prihran\w*|akcij\w*|ponudb\w*|trenutn\w*|teden\w*|tednu|danes|zdaj|sedaj|kaj|kateri\w*|katere|izdelk\w*|stvar\w*|vec|ima\w*|so|je|ta|ta|ki|pokazi|vse|what|whats|any|this|week|today|now|current\w*|sale|deals?|offers?|discount\w*|best|show)$/;
+const DEAL_WORDS = /^(najbolj|najvecj\w*|najboljs\w*|najvec|znizan\w*|ugodn\w*|pocen\w*|akcijsk\w*|popust\w*|prihran\w*|akcij\w*|ponudb\w*|trenutn\w*|teden\w*|tedn\w*|vikend\w*|velja\w*|danes|zdaj|zdej|sedaj|sedej|kaj|kateri\w*|katere|izdelk\w*|stvar\w*|vec|ima\w*|so|je|ta|ta|ki|pokazi|vse|what|whats|any|this|week|today|now|current\w*|sale|deals?|offers?|discount\w*|best|show)$/;
 /**
  * Archive mode: "kaj je ta teden v akciji?" / "what's on sale this week?" asks for the offer list too. Nothing is
  * current, so the answer is the latest archived offers sorted by discount (the model would otherwise guess a category).
@@ -690,7 +691,10 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
   // latest archived offers, said plainly). An unknown category word falls through to the ordinary search.
   const archiveDeals = !!archive && ARCHIVE_DEALS.test(folded) && !MEAL.test(folded) && !compareParts(folded);
   if ((DEALS.test(folded) || archiveDeals) && !fu.basket && !fu.cheaper && !fu.focus) {
-    const category = contentWords(text).filter((w) => !DEAL_WORDS.test(foldText(w))).join(" ");
+    // The category comes from the sentence that asks for deals ("Planiram nakup za vikend. Kaj je v akciji?").
+    const isDeals = (s: string) => DEALS.test(foldText(s)) || (!!archive && ARCHIVE_DEALS.test(foldText(s)));
+    const dealText = text.split(/(?<=[.!?])\s+/).find(isDeals) ?? text;
+    const category = contentWords(dealText).filter((w) => !DEAL_WORDS.test(foldText(w))).join(" ");
     // The scope is explicit: the tool's own "auto" is resolved by the model-facing path, not by run().
     const input = { category, banner: filters.banner, sort: "discount", scope: archive ? "latest_archive" : "current", include_restricted: true, limit: PAGE_SIZE, offset: 0 };
     const result = await runTool(byName("get_active_offers"), input, ctx);
@@ -927,7 +931,8 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
   if (fu.unresolvedReferent) return null;
   // A message with no new product words ("naj bo brez laktoze", "do 5 €") re-runs the last query with the new
   // constraints; any new product word ("vino do 5 €") is a new search (the tool parses the budget from the text).
-  const query = fu.noNewQuery && state.referents.lastQuery ? state.referents.lastQuery : text.trim().slice(0, 200);
+  // A new search gets the message's content words (greetings and chat filler dropped, structure words kept).
+  const query = fu.noNewQuery && state.referents.lastQuery ? state.referents.lastQuery : prefetchQuery(text);
   const p = await search(query, 0);
   if (!p || !p.result.ok || p.expiredOnly || archive) return p;
   // Current hits that do not name everything asked for ("sveže mleko SPAR 3,5" outside its week → other milks), while

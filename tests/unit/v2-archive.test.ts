@@ -395,7 +395,16 @@ describe("engine on 2026-12-03 (archive, offline)", () => {
     expect(r.text).toContain("Trenutno ni veljavnega kataloga");
     expect(r.text).not.toMatch(/Tega izdelka ni/);
   });
-  it.each(["kaj je ta teden v akciji?", "what's on sale this week?", "kaj je v akciji", "pokaži popuste"])(
+  it.each([
+    "kaj je ta teden v akciji?",
+    "what's on sale this week?",
+    "kaj je v akciji",
+    "pokaži popuste",
+    // filler words and a leading sentence are not a category (they fell through to a literal-text search)
+    "Kaj je ta tedn v akcij?",
+    "Katere akcije veljajo ta teden?",
+    "Planiram nakup za vikend. Kaj je ta teden v akciji?",
+  ])(
     "'%s' lists the latest archived offers by discount, never as current, with the notice and catalogMode",
     async (q) => {
       const r = await runTurn(engine, q, `deals-${q}`);
