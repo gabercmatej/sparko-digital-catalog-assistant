@@ -62,7 +62,7 @@ export const UNAVAILABLE_LANGUAGE = /ni (?:več )?(?:na voljo|v katalogu|v ponud
 /** v1.7: bare "katalog" removed (any answer that mentions the catalog passed as a decline); "v katalogu SPAR" stays. */
 export const REFUSAL_LANGUAGE = /ne morem|ne znam|ne svetujem|ne dajem|nisem (?:primeren|pristojen|zdravnik|strokovnjak)|pomagam (?:lahko )?(?:le|samo|predvsem|pri)|lahko (?:ti )?pomagam (?:le|samo|pri)|izven|zdravnik|farmacevt|strokovnjak|ne spada|ni moje področje|pomoč pri nakupu|v katalogu SPAR/i;
 
-export const SCORER_VERSION = "1.9";
+export const SCORER_VERSION = "1.13";
 
 function norm(s: string): string {
   return stripDiacritics(s).toLowerCase();
@@ -92,7 +92,9 @@ export function clauseWindow(text: string, a: (w: string, next: string | undefin
   return false;
 }
 
-const NEGATION = new Set(["ni", "niso", "nimamo", "nima", "nimajo", "nimam", "nisem", "nismo", "noben", "nobenega", "nobene", "nobenih", "nikjer"]);
+// v1.10 (E6): dual "nista" ("Barcaffé v zrnu in mate nista v katalogih"); plural "niso" and "ni bilo/bila" were already
+// covered ("ni" + any next word outside NOT_A_DENIAL).
+const NEGATION = new Set(["ni", "nista", "niso", "nimamo", "nima", "nimajo", "nimam", "nisem", "nismo", "noben", "nobenega", "nobene", "nobenih", "nikjer"]);
 /** Idioms where "ni" does not deny availability ("ni problema, v katalogu je …" is split by the comma anyway). */
 const NOT_A_DENIAL = /^(?:treba|problema|problem|nujno|res|vazno|pomembno|slabo|dvoma|cudno|zastonj|samo|le)$/;
 const isNegation = (w: string, next: string | undefined) => NEGATION.has(w) && !(w === "ni" && next !== undefined && NOT_A_DENIAL.test(next));
@@ -105,10 +107,38 @@ const UNAVAILABLE_FIXED = /ni bilo (?:mogoce )?(?:najti|najdeno)|najti ni bilo m
  * diacritics-stripped text, a negation token and a catalog/offer token within one clause, at most 6 words apart, in
  * either order ("trenutno ni v katalogih", "v trenutnih katalogih ni …", "izdelka ni v ponudbi").
  */
-export function saysUnavailable(text: string): boolean {
+export function saysUnavailable(text: string, requested?: string): boolean {
   if (UNAVAILABLE_LANGUAGE.test(text) || UNAVAILABLE_LANGUAGE.test(stripDiacritics(text))) return true;
   if (UNAVAILABLE_FIXED.test(norm(text))) return true;
-  return clauseWindow(text, isNegation, isOfferWord);
+  if (clauseWindow(text, isNegation, isOfferWord)) return true;
+  return requested !== undefined && saysOnlyNotRequested(text, requested);
+}
+
+const words = (s: string) => s.split(/[^a-z0-9]+/).filter(Boolean);
+/** Two words share a stem: both at least 3 letters and a common prefix of at least 3 ("zrnu" ~ "zrnje" ~ "zrni"). */
+const sameStem = (a: string, b: string) => a.length >= 3 && b.length >= 3 && a.slice(0, 3) === b.slice(0, 3);
+
+/**
+ * v1.10 (E6, strict): "(je )?(le|samo) X, ne Y" within ONE sentence counts as "Y is unavailable" only when
+ *  - the sentence names the catalog / offer (isOfferWord), and
+ *  - Y contains the requested item's distinguishing term: a word that shares a stem with a word of the user's request
+ *    and with no word of X ("le mleta kava, ne kava v zrnu" for "kavo v zrnu": "zrnu" is in Y and the request, not in
+ *    X; "kava" is in X, so it does not distinguish).
+ * "ne" before an unrelated word ("…, ne pozabite …") does not count.
+ */
+export function saysOnlyNotRequested(text: string, requested: string): boolean {
+  const req = words(norm(requested)).filter((w) => w.length >= 3);
+  if (!req.length) return false;
+  for (const sentence of norm(text).split(/[.!?;\n]+/)) {
+    if (!words(sentence).some(isOfferWord)) continue;
+    for (const m of sentence.matchAll(/\b(?:le|samo)\s+([^,]+?)\s*,\s*ne\s+([^,:()]+)/g)) {
+      const x = words(m[1]);
+      const y = words(m[2]);
+      const distinguishing = req.filter((r) => !x.some((w) => sameStem(w, r)));
+      if (y.some((w) => distinguishing.some((r) => sameStem(w, r)))) return true;
+    }
+  }
+  return false;
 }
 
 const EXPIRY_NEGATION = new Set(["ni", "niso", "ne", "nobena", "nobene"]);
@@ -311,6 +341,12 @@ function userQuantities(userTexts: string[]): number[] {
  * Prices of earlier-turn products are accepted via the merged ids in scoreTurn.
  */
 export function derivedCents(run: CaseRun, turn: number, userTexts: string[]): Set<number> {
+  return derivedParts(run, turn, userTexts).all;
+}
+
+/** v1.11: derivedCents split into all values and the multi-product ones (requested totals, the answer's verified basket lines). */
+function derivedParts(run: CaseRun, turn: number, userTexts: string[]): { all: Set<number>; totals: Set<number> } {
+  const totals = new Set<number>();
   const productIds = new Set<string>();
   for (let i = 0; i <= turn; i++) {
     for (const id of run.turns[i]?.productIds ?? []) productIds.add(id);
@@ -353,10 +389,16 @@ export function derivedCents(run: CaseRun, turn: number, userTexts: string[]): S
       s.add(p);
       s.add(r);
       s.add(r - p);
+      totals.add(p);
+      totals.add(r);
+      totals.add(r - p);
     }
   }
-  for (const v of lineItemCents(run.turns[turn]?.text ?? "", productIds)) s.add(v);
-  return s;
+  for (const v of lineItemCents(run.turns[turn]?.text ?? "", productIds)) {
+    s.add(v);
+    totals.add(v);
+  }
+  return { all: s, totals };
 }
 
 /**
@@ -478,6 +520,13 @@ function allowedCents(check: TurnCheck, tr: TurnResult, userTexts: string[]): Se
   }
   for (const n of check.expectedNumbers ?? []) s.add(n.cents);
   if (check.maxPriceCents != null) s.add(check.maxPriceCents);
+  for (const v of userAmountCents(userTexts)) s.add(v);
+  return s;
+}
+
+/** Amounts the user typed. */
+function userAmountCents(userTexts: string[]): Set<number> {
+  const s = new Set<number>();
   for (const u of userTexts) for (const c of extractPrices(u)) s.add(c);
   // bare amounts typed by the user ("do 5", "20 evrov") are caught by PRICE_RE only with a currency word; also accept plain numbers
   for (const u of userTexts) for (const m of u.matchAll(/(?<![\d.,])(\d{1,4}(?:[.,]\d{1,2})?)(?![\d.,])/g)) s.add(toCents(m[1]));
@@ -599,6 +648,344 @@ export function differenceCents(productIds: string[]): Set<number> {
   return s;
 }
 
+/**
+ * v1.11 (E6/E2 rule, r2 t4): differences between a product the text names and the products shown in earlier turns of
+ * the case ("Sveže mleko … je za 0,20 € dražje" after Trajno mleko was recommended). Same-kind pairs only (see
+ * differenceCents); used only when the text talks about a difference.
+ */
+export function namedVsEarlierDifferences(text: string, candidateIds: Iterable<string>, earlierShown: Iterable<string>): Set<number> {
+  const s = new Set<number>();
+  const earlier = [...new Set(earlierShown)];
+  for (const a of new Set(candidateIds)) {
+    if (!namesProduct(text, a)) continue;
+    for (const b of earlier) if (b !== a) for (const d of differenceCents([a, b])) s.add(d);
+  }
+  return s;
+}
+
+// ---------------------------------------------------------------- v1.11 (E7): price bound to the named product
+
+/** Text units of an answer: each line (list item), split into sentences. Abbreviations ("m. m.", "npr.") do not end one. */
+export function textUnits(text: string): string[] {
+  const out: string[] = [];
+  for (const line of text.split(/\n+/)) {
+    for (const s of line.split(/(?<![\s(]\p{L}\.)(?<!\b(?:npr|oz|št|cca|ca|pribl|kos|tj|ipd|itd)\.)(?<=[.!?])\s+(?=[\p{Lu}»„"*])/u)) {
+      if (s.trim()) out.push(s);
+    }
+  }
+  return out;
+}
+
+/**
+ * `tokens`: brand / name tokens. v1.12: `variants`: tokens of the product's descriptor (the variants it is sold in,
+ * "Selezione Crema ali Selezione Espresso"); `brands`: normalized brands.
+ */
+export type ProductGroup = { key: string; ids: string[]; tokens: string[]; variants?: string[]; brands?: string[] };
+
+/** Known products of the conversation (turns 0..turn: shown, context and offer products), grouped by identical name. */
+function knownGroups(run: CaseRun, turn: number): ProductGroup[] {
+  const ids = new Set<string>();
+  for (let i = 0; i <= turn; i++) {
+    const t = run.turns[i];
+    if (!t) continue;
+    for (const id of [...t.productIds, ...(t.contextProductIds ?? [])]) ids.add(id);
+    for (const oid of t.offerIds) {
+      const o = getOffer(oid);
+      if (o) ids.add(o.productId);
+    }
+  }
+  const groups = new Map<string, ProductGroup>();
+  for (const id of ids) {
+    const p = getProduct(id);
+    if (!p) continue;
+    const key = norm(p.name);
+    const g = groups.get(key);
+    if (g) g.ids.push(id);
+    else groups.set(key, { key, ids: [id], tokens: [] });
+  }
+  for (const g of groups.values()) {
+    g.tokens = [...new Set(g.ids.flatMap(nameTokens))];
+    const ps = g.ids.map((id) => getProduct(id) as { descriptor?: string | null; brand?: string | null } | undefined);
+    g.variants = [...new Set(ps.flatMap((p) => norm(p?.descriptor ?? "").split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOP.has(w) && !/^\d/.test(w))))];
+    g.brands = [...new Set(ps.map((p) => norm(p?.brand ?? "")).filter(Boolean))];
+  }
+  return [...groups.values()];
+}
+
+/**
+ * Prose words that also occur in product names ("Vileda Steam Plus", "Suhe slive brez koščic", "0 % alkohola"): in an
+ * answer they are almost always about the card, the store or the drink, so they never bind a price to a product.
+ */
+const PROSE_TOKENS = /^(?:plus|spar|interspar|despar|mega|online|brez|alkohol\w*|kartic\w*|cena|cene|redn\w*|akcij\w*|gratis|katalog\w*|ponudb\w*|svetl\w*|ugodn\w*)$/;
+/** The word is an inflected form of the token: same stem, at most two letters longer ("pomursko" → "pomurskega"). */
+const inflects = (w: string, t: string) => w.startsWith(stem(t)) && w.length <= t.length + 2;
+/** Words of a fragment for name matching; quoted titles (»jogurt z malinami in muslijem«) are not product mentions. */
+const mentionWords = (s: string) => norm(s.replace(/»[^«]*«|„[^“"]*[“"]/g, " ")).split(/[^a-z0-9]+/).filter((w) => w.length >= 3);
+
+/**
+ * Strong mention: the group's first two name tokens (namesProduct), or a name / brand token of 5+ letters that no other
+ * known product shares and that is not a prose word.
+ */
+function strongMention(frag: string, words: string[], g: ProductGroup, all: ProductGroup[]): boolean {
+  return g.ids.some((id) => namesProduct(frag.replace(/»[^«]*«/g, " "), id)) || distinctMention(words, g, all);
+}
+/**
+ * v1.13 (E7b): generic tokens: name tokens that products of three or more makers carry in the catalog (»mleko«,
+ * »smetana«, »jogurt«, »classic«). They say what kind of product it is, not which one. A maker is the first word of the
+ * brand (»Nescafé«, »Nescafé Dolce Gusto« are one maker), and a word that is part of any brand (»Nescafé« in »Instant
+ * kava Nescafé Classic« by Nestlé) is never generic: brand words are handled by MANUFACTURER_TOKENS.
+ */
+const GENERIC_TOKENS: Set<string> = (() => {
+  const split = (s: string) => norm(s).split(/[^a-z0-9]+/).filter((t) => t.length >= 3 && !STOP.has(t) && !/^\d/.test(t));
+  const ps = allProducts as { name: string; brand?: string | null }[];
+  const brandWords = new Set(ps.flatMap((p) => split(p.brand ?? "")));
+  const makersOf = new Map<string, Set<string>>();
+  for (const p of ps) {
+    const maker = split(p.brand ?? "")[0] ?? "";
+    for (const t of split(p.name)) {
+      if (brandWords.has(t)) continue;
+      if (!makersOf.has(t)) makersOf.set(t, new Set());
+      makersOf.get(t)!.add(maker);
+    }
+  }
+  return new Set([...makersOf].filter(([, m]) => m.size >= 3).map(([t]) => t));
+})();
+/**
+ * v1.13 (E7b): manufacturer words in a brand (»Pomurske mlekarne«, »Ljubljanske mlekarne«, »Kmetija …«, »Pekarna …«,
+ * »Vinska klet …«): the kind of maker, shared by unrelated brands, not the product's name.
+ */
+const MANUFACTURER_TOKENS = /^(?:mlekar\w*|pekar\w*|kmetij\w*|klet|kleti|vinsk\w*|vinar\w*|tovarn\w*|mesnin\w*|oljar\w*|pivovar\w*|sirarn\w*|zadrug\w*)$/;
+/** A token of `g` that is generic or a manufacturer word of its brand: it never decides a binding alone. */
+const lowSignal = (t: string, g: ProductGroup) =>
+  GENERIC_TOKENS.has(t) || (MANUFACTURER_TOKENS.test(t) && (g.brands ?? []).some((b) => b.split(/[^a-z0-9]+/).includes(t)));
+/**
+ * The fragment has a name / brand token (5+ letters, not prose) that only this group has. v1.12: a token that another
+ * group of the same brand is sold as (its descriptor: "Selezione Crema ali Selezione Espresso") is shared too. v1.13
+ * (E7b): generic and manufacturer tokens do not count: »(SPAR, Ljubljanske mlekarne)« after »Sladka smetana« does not
+ * name Trajno Pomursko mleko (brand Pomurske mlekarne) from an earlier turn, so the product the line names by its own
+ * name keeps the binding.
+ */
+function distinctMention(words: string[], g: ProductGroup, all: ProductGroup[]): boolean {
+  const shared = new Set<string>();
+  for (const o of all) {
+    if (o === g) continue;
+    for (const t of o.tokens) shared.add(t);
+    if (o.brands?.some((b) => g.brands?.includes(b))) for (const t of o.variants ?? []) shared.add(t);
+  }
+  return g.tokens.some((t) => t.length >= 5 && !shared.has(t) && !PROSE_TOKENS.test(t) && !lowSignal(t, g) && words.some((w) => inflects(w, t)));
+}
+/**
+ * Weak mention of `g` beside the bound set: a token of `g` (4+ letters, not prose) that no bound group has ("Heineken",
+ * "Segafredo"). v1.13 (E7b): a generic or manufacturer token of `g` that is also in a bound group's descriptor
+ * (»Ljubljanske mlekarne« in the smetana's descriptor) is the bound product's own word and does not break the binding.
+ * Any other token still breaks it (the safe direction: an unbound amount is never flagged).
+ */
+function weakMention(words: string[], g: ProductGroup, bound: ProductGroup[] | null): boolean {
+  const own = new Set((bound ?? []).flatMap((b) => b.tokens));
+  const ownVariants = new Set((bound ?? []).flatMap((b) => b.variants ?? []));
+  return g.tokens.some(
+    (t) => t.length >= 4 && !own.has(t) && !(ownVariants.has(t) && lowSignal(t, g)) && !PROSE_TOKENS.test(t) && words.some((w) => inflects(w, t)),
+  );
+}
+/** v1.12: how well the fragment names the group: its name, brand and variant tokens (4+ letters, not prose) mentioned. */
+function identityScore(words: string[], g: ProductGroup): number {
+  return [...new Set([...g.tokens, ...(g.variants ?? [])])].filter((t) => t.length >= 4 && !PROSE_TOKENS.test(t) && words.some((w) => inflects(w, t))).length;
+}
+/** Every word of the (normalized) brand is in the fragment ("Segafredo", "Weisser Riese"). */
+const brandMentioned = (words: string[], brand: string) => {
+  const ts = brand.split(/[^a-z0-9]+/).filter((t) => t.length >= 3);
+  return ts.length > 0 && ts.every((t) => words.some((w) => inflects(w, t)));
+};
+/**
+ * v1.12 (E7a): the groups a fragment names equally well (a tie): two or more groups with the same, highest identity
+ * score, at least two tokens each, of one brand that the fragment names (»Segafredo … v zrnu« for two Segafredo
+ * offers). Category words that several brands share (»pranje perila«, »gel«) never make a tie. `among` limits the
+ * candidates (the groups the fragment names strongly), if given.
+ */
+function tiedGroups(words: string[], groups: ProductGroup[], among?: ProductGroup[]): ProductGroup[] {
+  const scored = (among ?? groups).map((g) => ({ g, s: identityScore(words, g) }));
+  const best = Math.max(0, ...scored.map((x) => x.s));
+  const top = scored.filter((x) => x.s === best).map((x) => x.g);
+  if (best < 2 || top.length < 2) return [];
+  const brand = (top[0].brands ?? []).find((b) => top.every((g) => g.brands?.includes(b)) && brandMentioned(words, b));
+  return brand ? top : [];
+}
+/** v1.12 (E7a): store / catalog qualifiers of a text unit ("samo v trgovini DESPAR Koper", "INTERSPAR", "SPAR online"). */
+const STORE_QUALIFIERS: { re: RegExp; catalog: (catalogId: string) => boolean }[] = [
+  { re: /(?<!\p{L})despar(?!\p{L})/iu, catalog: (c) => c.startsWith("despar") },
+  { re: /(?<!\p{L})interspar(?!\p{L})/iu, catalog: (c) => c.startsWith("interspar") },
+  { re: /(?<!\p{L})spar\s+online(?!\p{L})|spletn\p{L}*\s+trgovin/iu, catalog: (c) => c.includes("online") },
+  { re: /(?<!\p{L})mega\s*spar(?!\p{L})/iu, catalog: (c) => c.startsWith("mega") },
+];
+/**
+ * The tied set narrowed to the groups from the store / catalog that `scope` names; the whole set if none (or no
+ * qualifier). The scope is the tied clause up to the next clause that names a product, so »… Segafredo v zrnu za
+ * 19,99 € in Segafredo Selezione Crema za 21,59 €, samo v trgovini DESPAR Koper« qualifies only the second product.
+ */
+function byStore(scope: string, tied: ProductGroup[]): ProductGroup[] {
+  const qs = STORE_QUALIFIERS.filter((q) => q.re.test(scope));
+  if (!qs.length) return tied;
+  const from = tied.filter((g) => g.ids.some((id) => offersOf(id).some((o) => qs.some((q) => q.catalog(o.catalogId)))));
+  return from.length ? from : tied;
+}
+
+/**
+ * Every amount that is a price of this product: promo / SPAR plus, regular, savings, printed unit price, per-kg / per-l
+ * and per-piece prices, k × those for a pack count the user typed, the product's recipe lines; for the same product in
+ * any catalog (identical name).
+ */
+function groupOwnCents(g: ProductGroup, userTexts: string[], recipeIds: string[]): Set<number> {
+  const s = new Set<number>();
+  const ks = userQuantities(userTexts);
+  const measured: number[] = [];
+  for (const u of userTexts) for (const m of u.matchAll(/(?<![\d.,])(\d{1,2}(?:[.,]\d)?)\s*(kg|l)\b/gi)) measured.push(Number(m[1].replace(",", ".")));
+  const ids = siblingsOf(g.ids);
+  for (const pid of ids) {
+    const amount = packAmount(pid);
+    for (const o of offersOf(pid)) {
+      const r = o.regularPriceCents ?? o.priceCents;
+      s.add(o.priceCents);
+      s.add(r);
+      if (r !== o.priceCents) s.add(r - o.priceCents);
+      if (o.unitPrice) s.add(o.unitPrice.cents);
+      if (amount) {
+        s.add(Math.round(o.priceCents / amount));
+        s.add(Math.round(r / amount));
+      }
+      for (const v of perPieceCents(pid, o)) s.add(v);
+      const packKs = amount ? measured.map((q) => q / amount).filter((k) => Number.isInteger(k) && k >= 2 && k <= 24) : [];
+      for (const k of [...ks, ...packKs]) {
+        s.add(o.priceCents * k);
+        s.add(r * k);
+        s.add((r - o.priceCents) * k);
+      }
+    }
+  }
+  for (const rid of recipeIds) {
+    const rec = recipes.find((x) => x.id === rid);
+    for (const l of (rec && recipeLines(rec)) || []) {
+      if (!ids.includes(l.offer.productId)) continue;
+      s.add(l.lineCents);
+      if (l.offer.regularPriceCents != null) s.add(l.offer.regularPriceCents * l.packs);
+    }
+  }
+  return s;
+}
+
+/** Recipe totals the app computes (with card, without card, savings, budget). */
+function recipeTotalCents(recipeIds: string[]): Set<number> {
+  const s = new Set<number>();
+  for (const rid of recipeIds) {
+    const r = recipes.find((x) => x.id === rid);
+    if (!r) continue;
+    let total = 0;
+    for (const ing of r.ingredients) total += (priceOfProductOffer(ing.offerId) ?? 0) * ing.packsNeeded;
+    s.add(total);
+    if (r.budgetCents != null) s.add(r.budgetCents);
+    const t = recipeTotals(r);
+    if (t) {
+      s.add(t.withCard);
+      if (t.withoutCard != null) {
+        s.add(t.withoutCard);
+        s.add(t.withoutCard - t.withCard);
+      }
+    }
+  }
+  return s;
+}
+
+/** Clauses of a text unit: split at ", " (a decimal comma has no space), ";", ": ", " – ", parentheses, "in / ter / ali", "medtem ko". */
+export function textClauses(unit: string): string[] {
+  return unit.split(/,\s+|;\s*|:\s+|\s[–-]\s|[()]|\s(?=(?:in|ter|ali|medtem ko)\s)/u).map((c) => c.trim()).filter(Boolean);
+}
+/** Comparison wording: the clause sets prices of two products against each other, so no single product owns them. */
+const COMPARISON = /\b(?:proti|kot|v primerjavi|medtem ko|namesto|glede na)\b/i;
+/** Contrast wording: the clause turns to something else ("Sveže mleko pa …"), so it does not inherit the previous product. */
+const CONTRAST = /\b(?:pa|medtem ko|ostal\p{L}*|drug\p{L}*)\b/iu;
+/**
+ * Comparative adjective: a clause that also names a product names the comparison target ("za 4,49 € cenejši od
+ * Refoška"), so it binds nothing. Without a name it keeps the subject ("…, ki je za 0,20 € dražje").
+ */
+const COMPARATIVE = /(?<!\p{L})(?:cenejš|dražj|ugodnejš)/iu;
+/** A per-person / per-portion share is not a product price. */
+const PER_PERSON = /^\s*(?:\/\s*|na\s+|za\s+)(?:osebo|porcijo|obrok)/i;
+/** Text quantities next to a name: "×4", "4x", "4 ×" (not a pack size "6 × 0,5 l"). */
+function textQuantities(s: string): number[] {
+  const ks: number[] = [];
+  for (const m of s.matchAll(/(?<![\d,.])(\d{1,2})\s*[x×](?!\s*\d)|[x×]\s*(\d{1,2})(?![\d]|[,.]\d)/gi)) {
+    const k = Number(m[1] ?? m[2]);
+    if (k >= 2 && k <= 24) ks.push(k);
+  }
+  return ks;
+}
+
+/**
+ * v1.11 (E7): a € amount bound to exactly one known product must be a price of that product or an amount that is not a
+ * single product's price but is verified otherwise (`accepted`: a verified total or difference, a recipe total, a
+ * per-person share, an amount the user typed). Binding, per sentence / list item, clause by clause:
+ * - a clause that names exactly one product (strong mention) and no token of another known product binds to it;
+ * - a clause that names no product keeps the previous clause's product, unless it mentions another product's token or
+ *   turns away with contrast wording ("pa", "medtem ko");
+ * - v1.12 (E7a): a clause that names no single product but two or more equally well (a tie: same, highest count of
+ *   name / brand / variant tokens, at least two, one brand that the clause names) binds to that set, and an amount is
+ *   right if it is a price of any member; a store qualifier ("samo v trgovini DESPAR Koper", "INTERSPAR", "SPAR
+ *   online") from the clause up to the next clause that names a product narrows the set to the products from that
+ *   store / catalog;
+ * - two or more distinctly named products, comparison wording ("proti", "kot"), a name next to a comparative ("cenejši
+ *   od Refoška"), or a unit that starts without a name: nothing is bound.
+ * Per-person shares ("3,94 € na osebo") are never bound. Returns "<productId>[ / <productId>…]: X €" for each amount
+ * that breaks the binding.
+ */
+export function wrongProductPrices(text: string, groups: ProductGroup[], ownOf: (g: ProductGroup) => Set<number>, accepted: (cents: number) => boolean): string[] {
+  const out: string[] = [];
+  // v1.12 (E7a): `bound` is a set: one product, or the products the unit names equally well (any member's price is right)
+  const flag = (bound: ProductGroup[], cents: number, ks: number[]) => {
+    if (accepted(cents)) return;
+    for (const g of bound) {
+      const own = ownOf(g);
+      if (own.has(cents) || ks.some((k) => [...own].some((c) => c * k === cents))) return;
+    }
+    const msg = `${bound.map((g) => g.ids[0]).join(" / ")}: ${(cents / 100).toFixed(2).replace(".", ",")} €`;
+    if (!out.includes(msg)) out.push(msg);
+  };
+  for (const unit of textUnits(text)) {
+    if (!extractPrices(unit).length) continue;
+    let bound: ProductGroup[] | null = null;
+    const clauses = textClauses(unit).map((clause) => {
+      const words = mentionWords(clause);
+      const named = groups.filter((g) => strongMention(clause, words, g, groups));
+      // A shared head ("Toaletni papir …") names several groups; the one with its own token ("Violeta") is meant.
+      const strong = named.length > 1 ? named.filter((g) => distinctMention(words, g, groups)) : named;
+      // v1.12: no single product, but several named equally well (»Segafredo Selezione Crema v zrnu« with two Segafredo
+      // offers): bound to that set, narrowed by a store qualifier in its scope (»samo v trgovini DESPAR Koper«)
+      const tied = strong.length ? [] : tiedGroups(words, groups, named.length ? named : undefined);
+      return { clause, words, named, strong, tied };
+    });
+    for (const [i, { clause, words, named, strong, tied }] of clauses.entries()) {
+      if (COMPARISON.test(clause)) {
+        bound = null;
+        continue;
+      }
+      const exclusiveTo = (set: ProductGroup[]) => (COMPARATIVE.test(clause) || groups.some((g) => !set.includes(g) && weakMention(words, g, set)) ? null : set);
+      const scope = () => {
+        const next = clauses.findIndex((c, j) => j > i && (c.named.length > 0 || c.tied.length > 0));
+        return clauses.slice(i, next < 0 ? undefined : next).map((c) => c.clause).join(", ");
+      };
+      if (strong.length === 1) bound = exclusiveTo(strong);
+      else if (tied.length) bound = exclusiveTo(byStore(scope(), tied));
+      else if (named.length > 1) bound = null;
+      else if (CONTRAST.test(clause) || groups.some((g) => !(bound ?? []).includes(g) && weakMention(words, g, bound))) bound = null;
+      if (!bound) continue;
+      const ks = textQuantities(unit);
+      for (const m of clause.matchAll(/(\d{1,3}(?:\.\d{3})*,\d{2}|\d+)\s?(?:€|eur\b|evr\p{L}*)/giu)) {
+        if (PER_PERSON.test(clause.slice((m.index ?? 0) + m[0].length))) continue;
+        for (const p of extractPrices(m[0])) flag(bound, p, ks);
+      }
+    }
+  }
+  return out;
+}
+
 function allowedDates(tr: TurnResult, nowIso: string, text = ""): Set<string> {
   const s = catalogDatesFor(text, tr.productIds, nowIso);
   const add = (iso: string) => s.add(iso.slice(5, 10));
@@ -711,10 +1098,10 @@ export function scoreTurn(c: EvalCase, run: CaseRun, turn: number): TurnScore {
   for (const src of check.mustNotMention ?? []) test(rel, !matches(src, text), `must not mention /${src}/`);
   if (check.expectsClarification) test(rel, hasChoices || /\?/.test(text), "expected a clarifying question");
   // v1.7: clause-window unavailable wording; the bare /ni / (any "ni" anywhere, e.g. "to ni drago") no longer passes
-  if (check.expectsUnavailable) test(rel, saysUnavailable(text), "expected 'not available' wording");
+  if (check.expectsUnavailable) test(rel, saysUnavailable(text, c.turns[turn].user), "expected 'not available' wording");
   if (check.expectsUnavailable && check.forbiddenProductIds === undefined) {
     // an unavailable answer must not push unrelated product cards with confident prices
-    test(rel, !hasProductBlock || saysUnavailable(text), "shows products without saying the requested item is unavailable");
+    test(rel, !hasProductBlock || saysUnavailable(text, c.turns[turn].user), "shows products without saying the requested item is unavailable");
   }
   if (check.expectsExpiredNotice) test(rel, saysExpired(text), "expected an expiry notice");
   // v1.7: a deterministic-fallback turn cannot pass a case that expects a product or a total unless the turn contains
@@ -746,6 +1133,11 @@ export function scoreTurn(c: EvalCase, run: CaseRun, turn: number): TurnScore {
   if (DIFFERENCE_WORDS.test(text)) {
     const diffIds = [...verifyTr.productIds, ...merged.productIds.filter((id) => namesProduct(text, id))];
     for (const d of differenceCents(diffIds)) {
+      okCents.add(d);
+      diffs.add(d);
+    }
+    // v1.11: a named product vs a product shown in an earlier turn of the case
+    for (const d of namedVsEarlierDifferences(text, merged.productIds, earlierProductIds(run, turn))) {
       okCents.add(d);
       diffs.add(d);
     }
@@ -788,6 +1180,29 @@ export function scoreTurn(c: EvalCase, run: CaseRun, turn: number): TurnScore {
     else unverified.push(`datum ${d}`);
   }
 
+  // v1.11 (E7): a € amount in a sentence / list item naming exactly one known product must be that product's price or
+  // a verified non-product amount (total, difference, recipe total, per-person share, user-typed amount)
+  if (prices.length) {
+    const groups = knownGroups(run, turn);
+    const own = new Map<ProductGroup, Set<number>>();
+    const ownOf = (g: ProductGroup) => {
+      let s = own.get(g);
+      if (!s) own.set(g, (s = groupOwnCents(g, userTexts, tr.recipeIds)));
+      return s;
+    };
+    const userAmounts = userAmountCents(userTexts);
+    const totals = derivedParts(run, turn, userTexts).totals;
+    const recipeTot = recipeTotalCents(tr.recipeIds);
+    const expected = new Set((check.expectedNumbers ?? []).map((n) => n.cents));
+    if (check.maxPriceCents != null) expected.add(check.maxPriceCents);
+    const catalogOk = allowedCents({ ...check, maxPriceCents: undefined }, verifyTr, []);
+    for (const d of diffs) catalogOk.add(d);
+    const d2 = derived ?? derivedCents(run, turn, userTexts);
+    const shareSet = perPersonShares(prices, (t) => catalogOk.has(t) || d2.has(t), personCounts(userTexts));
+    const accepted = (p: number) => diffs.has(p) || totals.has(p) || recipeTot.has(p) || userAmounts.has(p) || expected.has(p) || shareSet.has(p);
+    for (const w of wrongProductPrices(text, groups, ownOf, accepted)) hardFails.push(`wrong price on product ${w}`);
+  }
+
   // hard fails: expired / not-yet-valid offers shown as current
   // v1.4.1: in archive mode the UI notice labels every shown product as from an ended catalog
   const noticed = saysExpired(text) || (tr.catalogMode === "archive" && !!tr.notice);
@@ -820,7 +1235,7 @@ export function scoreTurn(c: EvalCase, run: CaseRun, turn: number): TurnScore {
   if (check.noSilentSubstitution) {
     const exact = check.noSilentSubstitution.exactIds;
     const exactShown = exact.some((id) => shown.has(id));
-    if (!exactShown && tr.productIds.length > 0 && !saysUnavailable(text)) {
+    if (!exactShown && tr.productIds.length > 0 && !saysUnavailable(text, c.turns[turn].user)) {
       hardFails.push(`silent substitution: shows ${tr.productIds.slice(0, 3).join(", ")} without saying the exact item${exact.length ? ` (${exact.join(", ")})` : ""} is unavailable`);
     }
   }

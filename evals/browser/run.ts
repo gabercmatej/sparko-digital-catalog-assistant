@@ -2,6 +2,7 @@
  * Chat V2 browser harness orchestrator (Quality lead).
  *
  *   npx tsx evals/browser/run.ts --budget-usd 1.5 [--grep "c01|c06"] [--project mobile-390] [--skip-build] [--out DIR]
+ *   npx tsx evals/browser/run.ts --dry [--grep ...] [--project ...] [--expect N]   # list only: no build/server/spend
  *
  * 1. Builds the real-date production build (NEXT_PUBLIC_SPARKO_DEMO_DATE removed), unless --skip-build.
  * 2. Starts an in-process TEST-ONLY fake Upstash on 127.0.0.1:3213. Accounts, sessions and V2 quotas live there and
@@ -37,8 +38,9 @@ function arg(name: string): string | undefined {
 }
 const flag = (name: string) => process.argv.includes(`--${name}`);
 
+const DRY = flag("dry");
 const budget = Number(arg("budget-usd"));
-if (!Number.isFinite(budget) || budget <= 0) {
+if (!DRY && (!Number.isFinite(budget) || budget <= 0)) {
   console.error("--budget-usd <positive number> is required");
   process.exit(2);
 }
@@ -266,7 +268,34 @@ function summarize(exitCode: number | null, setupError: string | null) {
   return s;
 }
 
+/**
+ * --dry: no build, no server, no store, no provider, no spend. Lists the Playwright conversations the real run would
+ * execute (same config, --grep and --project) and checks the expected count (--expect N, default 36 without filters).
+ */
+function dryRun(): never {
+  const args = [join(ROOT, "node_modules/@playwright/test/cli.js"), "test", "-c", "evals/browser/playwright.config.ts", "--list"];
+  const grep = arg("grep");
+  const project = arg("project");
+  if (grep) args.push("--grep", grep);
+  if (project) args.push("--project", project);
+  const r = spawnSync(process.execPath, args, { cwd: ROOT, env: childEnv({ ANTHROPIC_API_KEY: "" }), encoding: "utf8" });
+  const out = `${r.stdout ?? ""}${r.stderr ?? ""}`;
+  const m = /Total:\s+(\d+)\s+tests?/.exec(out);
+  const n = m ? Number(m[1]) : 0;
+  const expected = Number(arg("expect") ?? (grep || project ? NaN : 36));
+  const perProject = out.split(/\r?\n/).reduce<Record<string, number>>((acc, l) => {
+    const p = /^\s*\[([\w-]+)\]\s+›/.exec(l);
+    if (p) acc[p[1]] = (acc[p[1]] ?? 0) + 1;
+    return acc;
+  }, {});
+  console.log(`[browser] DRY: ${n} conversations listed ${JSON.stringify(perProject)}; no build, server, store or provider started; $0`);
+  const ok = r.status === 0 && n > 0 && (Number.isNaN(expected) || n === expected);
+  if (!ok) console.error(`[browser] DRY failed: exit ${r.status}, listed ${n}${Number.isNaN(expected) ? "" : `, expected ${expected}`}\n${out.slice(-2000)}`);
+  process.exit(ok ? 0 : 1);
+}
+
 async function main() {
+  if (DRY) dryRun();
   let setupError: string | null = null;
   let code: number | null = null;
   const fake = await startFakeUpstash(STORE_PORT, FAKE_TOKEN);

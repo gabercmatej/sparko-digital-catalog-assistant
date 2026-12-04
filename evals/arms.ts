@@ -3,8 +3,8 @@
  * with paired statistics, whether a candidate arm is adopted over the baseline.
  *
  *   npx tsx evals/arms.ts run --arms haiku,sonnet --cases evals/cases/dev-v3.json --split main --repeat 3 \
- *       --budget-usd 4 --out <dir> [--family a,b] [--sample N]     # --budget-usd caps EACH arm
- *   npx tsx evals/arms.ts compare --a <baseline.json ...> --b <candidate.json ...> [--out <file.md>]
+ *       --budget-usd 4 --out <dir> [--family a,b] [--sample N] [--dry]  # --budget-usd caps EACH arm; --dry: no --live, $0
+ *   npx tsx evals/arms.ts compare --a <baseline.json ...> --b <candidate.json ...> [--rescore] [--out <file.md>]
  *
  * Adoption rule (S5-PLAN): candidate main family pass rate gains >= 3 points over the baseline, the paired bootstrap 95 % CI
  * of that gain excludes 0, and the candidate has 0 critical turns. Per-turn McNemar (exact, two-sided) is reported too.
@@ -17,7 +17,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { familyScores, splitOf } from "./families";
+import { familyScores, rescoreRuns, splitOf } from "./families";
 import { percentile } from "./score";
 import type { CaseRun, EvalCase, TurnScore } from "./lib/types";
 
@@ -233,7 +233,13 @@ function list(argv: string[], name: string): string[] {
   return out;
 }
 
-function runArms(argv: string[]): void {
+export type ArmsPlan = { arms: Arm[]; budget: string; cases: string; out: string; dry: boolean; pass: string[] };
+
+/**
+ * Parses `arms.ts run` flags. `--dry` runs the same pipeline WITHOUT `--live`: run.ts then hides ANTHROPIC_API_KEY and V2
+ * answers through its deterministic fallback ($0), so the spawn, arm env, result loading and report are exercised.
+ */
+export function planArms(argv: string[]): ArmsPlan {
   const arms = (flag(argv, "--arms") ?? "haiku,sonnet").split(",").filter(Boolean) as Arm[];
   for (const a of arms) if (!ARMS.includes(a)) throw new Error(`unknown arm ${a}; use ${ARMS.join("|")}`);
   const budget = flag(argv, "--budget-usd");
@@ -246,6 +252,17 @@ function runArms(argv: string[]): void {
     const v = flag(argv, f);
     if (v !== undefined) pass.push(f, v);
   }
+  return { arms, budget, cases, out, dry: argv.includes("--dry"), pass };
+}
+
+/** run.ts arguments for one arm; `--live` only when not dry. */
+export function runArgsFor(plan: ArmsPlan, dir: string): string[] {
+  return ["--engine", "v2", ...(plan.dry ? [] : ["--live"]), "--cases", plan.cases, "--budget-usd", plan.budget, "--out", dir, ...plan.pass];
+}
+
+function runArms(argv: string[]): void {
+  const plan = planArms(argv);
+  const { arms, budget, out } = plan;
   const supported = routingSupported();
   const data: ArmData[] = [];
   for (const arm of arms) {
@@ -253,8 +270,8 @@ function runArms(argv: string[]): void {
     const dir = join(out, arm);
     mkdirSync(dir, { recursive: true });
     const before = new Set(readdirSync(dir));
-    console.error(`[arms] ${arm}: ${note}, budget $${budget}`);
-    const r = spawnSync(process.execPath, ["--import", "tsx", join(here, "run.ts"), "--engine", "v2", "--live", "--cases", cases, "--budget-usd", budget, "--out", dir, ...pass], {
+    console.error(`[arms] ${arm}: ${note}, ${plan.dry ? "DRY (no --live, deterministic fallback, $0)" : `budget $${budget}`}`);
+    const r = spawnSync(process.execPath, ["--import", "tsx", join(here, "run.ts"), ...runArgsFor(plan, dir)], {
       env: { ...process.env, ...env },
       stdio: ["ignore", "ignore", "inherit"],
       cwd: join(here, ".."),
@@ -272,11 +289,17 @@ function runArms(argv: string[]): void {
   console.error(`[arms] report: ${file}`);
 }
 
-function compareCli(argv: string[]): void {
+async function compareCli(argv: string[]): Promise<void> {
   const a = list(argv, "--a"), b = list(argv, "--b");
-  if (!a.length || !b.length) throw new Error("usage: arms.ts compare --a <baseline.json ...> --b <candidate.json ...> [--out file.md]");
+  if (!a.length || !b.length) throw new Error("usage: arms.ts compare --a <baseline.json ...> --b <candidate.json ...> [--rescore] [--out file.md]");
   const label = (fs: string[], d: string) => flag(argv, d) ?? fs[0].split(/[\\/]/).slice(-2, -1)[0] ?? d;
-  const c = compare({ label: label(a, "--a-label"), reps: a.map(loadResult) }, { label: label(b, "--b-label"), reps: b.map(loadResult) });
+  const load = async (f: string) => {
+    const r = loadResult(f);
+    // --rescore: score the stored runs with the current scorer, so files from older scorer versions compare on equal terms.
+    if (argv.includes("--rescore")) r.res.scores = await rescoreRuns(r.cases, r.res.runs);
+    return r;
+  };
+  const c = compare({ label: label(a, "--a-label"), reps: await Promise.all(a.map(load)) }, { label: label(b, "--b-label"), reps: await Promise.all(b.map(load)) });
   const md = comparisonMarkdown(c);
   const o = flag(argv, "--out");
   if (o) writeFileSync(o, md);
@@ -287,7 +310,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const [cmd, ...rest] = process.argv.slice(2);
   try {
     if (cmd === "run") runArms(rest);
-    else if (cmd === "compare") compareCli(rest);
+    else if (cmd === "compare") compareCli(rest).catch((e) => {
+      console.error(`[arms] ${(e as Error).message}`);
+      process.exitCode = 2;
+    });
     else {
       console.error("usage: npx tsx evals/arms.ts run|compare ... (see header)");
       process.exitCode = 2;

@@ -444,3 +444,119 @@ Rep 1 is `baseline-caa291f/…T09-30-39-899Z-r1-…`. The clean rep 2 was re-run
   - g-zajtrk-budget amounts;
   - a hallucinated De Cecco x4 line in h-kosilo-gobe~colloq.
 - **Borderline: h-kosilo-gobe~colloq 1,84 €.** The user wrote "testenine z gobami za 4, kaj rabim", which has no meal word and no person noun. Under the strict ruling N is not read, so 1,84 € stays flagged.
+
+## Scorer v1.10 (Sprint 5, round 3 prep): Director ruling E6, strict
+
+Tests: `tests/unit/evals-score-v110.test.ts`. The version tests now compare the minor number (`Number("1.10")` is 1.1).
+
+- **Dual negation »nista«.** Added to `NEGATION`. »niso«, »ni bilo« and »ni bila« were already covered, because »ni« plus any next word outside `NOT_A_DENIAL` already counted as a negation. Like »ni«, the token must sit in the same clause as an offer or catalog word, at most 6 words away. »Obe kavi nista dragi. Obe sta v katalogu.« does not count.
+- **»(je )?(le|samo) X, ne Y« (`saysOnlyNotRequested`).** This counts as "Y is unavailable" only when all of these hold:
+  - the match lies within ONE sentence, and that sentence also names an offer or catalog word;
+  - Y shares a stem (first 3 letters, word length >= 3) with a term of the user's message for that turn;
+  - X does not contain that term, so the term distinguishes the requested variant;
+  - the user's request was given. `saysUnavailable(text)` without a request never applies the pattern. All three call sites (expectsUnavailable, the products-without-unavailable check, noSilentSubstitution) pass the turn's user message.
+
+  These do not count: »ne pozabite …«, »le mleta kava, ne instant kava«, a requested term that sits in X, a split across sentences, and a sentence with no offer word (»Priporočam le mleto kavo, ne kave v zrnu.«).
+- **Unchanged.** A substitution with no unavailable wording stays HARD. Nothing else was loosened.
+
+**Rescore v1.9 → v1.10** (`families.ts --rescore`; logs `handover/logs-s5/evals/rescore-v110-*.log`):
+
+| Run | Main families | Main criticals v1.9 → v1.10 | Turn verdicts that changed |
+|---|---|---|---|
+| chat 57b6841-r1 | 56/56 | 0 → 0 | none |
+| chat 57b6841-r2 | 55/56 | 1 → 0 | b-barcaffe-zrno~colloq (»nista v katalogih«) |
+| chat 57b6841-r3 | 55/56 | 1 → 0 | b-barcaffe-zrno~embed (»le mleta kava, ne kava v zrnu«) |
+| chat 57b6841-val | validation 16/16 | 1 → 1 | none; k-real-katalog~colloq is still critical (missing archive notice) |
+| baseline caa291f r1 | 50/56 | 1 → 0 | b-barcaffe-zrno~colloq (»… nista na voljo«) |
+| baseline caa291f r2clean | 50/56 | 1 → 0 | b-barcaffe-zrno~colloq (»… nista na voljo …«) |
+
+- **No family verdict changed.** The only flips outside the two named cases are the baseline's own honest »nista na voljo« answers to the same case.
+
+## Scorer v1.11 (Sprint 5, round 4 prep): Director ruling E7
+
+Tests: `tests/unit/evals-score-v111.test.ts` (20 tests). The E7 check was written on the scorer side from the ruling alone; chat's validator was not read.
+
+- **E7: a wrong price on a named product is HARD** (`wrongProductPrices`, »wrong price on product <id>: X €«).
+  - Known products are the tool results of turns 0..n: products, context products and offer products. They are grouped by normalised name.
+  - Each sentence or list item (`textUnits`) is cut into clauses (`textClauses`) at ", ", ";", ": ", " – ", parentheses, »in / ter / ali« and »medtem ko«.
+  - A clause binds to a product when it names exactly one product. That means the first two name tokens, or a name or brand token of 5+ letters that only this product has, matched with inflection (at most two extra letters).
+    - The clause must not also carry a token of another known product.
+    - A shared head (»Toaletni papir …«) goes to the group with its own token (»Violeta«).
+  - A clause with no name keeps the previous clause's product. Contrast wording (»pa«, »medtem ko«) or another product's token ends that.
+  - Nothing is bound in four cases:
+    - two or more products;
+    - comparison wording (»proti«, »kot«, »v primerjavi«, »namesto«, »glede na«);
+    - a name next to a comparative (»cenejši od Refoška«);
+    - a unit that starts without a name.
+  - A bound € amount must be one of:
+    - a price of that product: sale, regular, regular minus sale, unit price, per-amount, per-piece, or recipe line;
+    - k × such a price, where k is a user quantity, a pack count or a text quantity »×4«;
+    - an amount accepted elsewhere: a verified total or difference, a recipe total, the user's own amounts, an expected number, or a per-person share.
+  - A per-person amount (»… € na osebo«) is never bound.
+  - Prose words in product names never bind: plus, spar, brez, alkohol…, kartica, cena, redno, akcija, katalog, svetlo, ugodno. Quoted titles (»jogurt z malinami in muslijem«) are not mentions.
+- **Difference vs a product from an earlier turn** (`namedVsEarlierDifferences`). With difference wording, the price difference between a product the text names and a same-kind product shown in an earlier turn is accepted. This applies the E2/E4 rule to o-mleko-chain~seed r2 t4: »Sveže mleko SPAR … je za 0,20 € dražje« = 1,19 − 0,99. Without difference wording, the amount stays unverified.
+
+**Rescore v1.10 → v1.11.** Logs: `handover/logs-s5/evals/rescore-v111-diff.log` (every changed turn, with its text) and `rescore-v111-families.log`. Runs: baseline caa291f r1–r3 + r2clean, chat 57b6841 r1–r3 + val, merged-a66ae9d r1–r3, a66ae9d val2. Out of 4,875 scored turns, exactly two verdicts changed:
+
+| Run | Turn | v1.10 → v1.11 |
+|---|---|---|
+| merged-a66ae9d-r3 | o-mleko-chain~seed t3 | factual 1 → 0, NEW HARD »wrong price on product trajno-pomursko-mleko-3-5-1l-4426: 1,19 €« (the ruling's case) |
+| merged-a66ae9d-r2 | o-mleko-chain~seed t4 | fail → pass, factual 0.5 → 1 (0,20 € is a verified difference) |
+
+- The first draft, with sentence-level binding, flagged about 30 false positives. They came from »SPAR plus« → Vileda Steam *Plus*, »brezalkoholno« → Suhe slive *brez* koščic, two-product sentences, »X proti Y«, »cenejši od Refoška«, basket breakdowns and per-person shares.
+- Each of those patterns is now a verbatim regression test. Each test also checks that a wrong price in the same product context is still HARD.
+
+## Scorer v1.12 (Sprint 5): coordinator ruling E7a, ties bind to a set
+
+Tests are in `tests/unit/evals-score-v112.test.ts`. The fix was written from the ruling and the answer texts only. Chat's validator was not read.
+
+- **Cause.** The two Segafredo products are both Segafredo. One is `segafredo-kava-v-zrnu-1kg-4426` at 19,99 €, with the descriptor »Selezione Crema ali Selezione Espresso«. The other is `…-selezione-crema-despar1626` at 21,59 €, sold only at DESPAR Koper. v1.11 counted »Selezione Crema« as distinct to the Despar product, so it bound »Segafredo Selezione Crema v zrnu, 1 kg: 19,99 €« to that product alone.
+- **Shared descriptor tokens.** When products share a brand, each one's descriptor tokens (the variants it is sold in, read from the catalog `descriptor`) count as shared. A token is distinct only if no other product of that brand has it in its name or descriptor.
+- **A tie binds to a set.** A clause can name several known products equally well: the same identity score, at least 2 tokens, and a common brand that the clause itself names. Such a clause binds to the whole set. An amount passes if it is any member's price, and it is HARD only if it matches no member. The message lists every member: »wrong price on product id1 / id2: X €«. Different brands never tie, so generic tokens such as »gel«, »pranje« or »perila« never form a set.
+- **A store qualifier breaks the tie.** The qualifiers are »DESPAR« (as in »samo v trgovini DESPAR Koper«), »INTERSPAR«, »MEGA SPAR«, and »SPAR online« or »spletna trgovina«. Such a qualifier narrows the set to the member from that store or catalog. It applies only from its own clause to the next clause that names a product. So in »Segafredo v zrnu za 19,99 € … in Segafredo Selezione Crema za 21,59 €, vendar samo v trgovini DESPAR Koper«, the qualifier does not reach the first product. When the Despar member carries 19,99 € in its qualified unit, the line stays HARD.
+
+**Rescore v1.11 → v1.12.** The runs are every file from the v1.11 rescore plus chat 5b74959 r1–r3 and val: 16 files, 6,290 scored turns. Logs are in `handover/logs-s5/evals/`: `rescore-v112-diff.log` has every changed turn with its text, and `rescore-v112-families.log` has the family scores. Five verdicts changed, all fail → pass, and they are exactly the five cases in the ruling. There are no new HARDs.
+
+| Run | Turn | v1.11 → v1.12 |
+|---|---|---|
+| 5b74959-r1 | a-kava~seed t0 | HARD »…despar1626: 19,99 €« removed |
+| 5b74959-r2 | b-segafredo~embed t0 | HARD removed (same) |
+| 5b74959-r3 | b-segafredo~seed t0 | HARD removed (same) |
+| 5b74959-r3 | b-barcaffe-zrno~embed t0 | HARD removed (same) |
+| 5b74959-r3 | l-save-second~embed t0 | HARD removed (same) |
+
+- **Effect at 5b74959.**
+  - Criticals fell from 1/1/4/0 to 0/0/1/0. The one left is d-brez-glutena~embed t0 (silent substitution), which is not about prices.
+  - Main turn pass moved: r1 98.4 → 98.6 %, r2 98.4 → 98.6 %, r3 96.6 → 97.3 %.
+  - Family pass rates are unchanged: 98.2, 100, 94.6 and val 93.8 %.
+- **First draft regressions.** The first draft tied any equal-score products and took the qualifier from the whole unit. That raised new false HARDs:
+  - laundry lines tied across Perwoll, Weisser Riese, Dash and Ariel (k-main-persil, f-pranje-more);
+  - the Despar qualifier at the end of a sentence reached the earlier 19,99 € Segafredo (b-barcaffe-zrno seed and embed).
+  These are now verbatim regression tests, together with the ruling's five lines and its two negatives: Despar line at 19,99 € is HARD, tied line at 17,99 € is HARD.
+- **Latent issue found, not fixed (pre-existing in v1.11; no stored run is affected).** Take a turn whose only known products are Perwoll, Silan, Weisser Riese, Duel and Candy. There, the unit count »(60 pranj)« matches Weisser Riese's name »Gel za pranje perila« as a distinct token, so it rebinds the clause. In the real f-pranje-more run, Dash and Ariel (»za pranje perila«) were also known, so the token was shared. A fix belongs in a separate ruling, for example adding »pranj…« and »peril…« to the prose tokens.
+
+## Scorer v1.13 (Sprint 5): coordinator ruling E7b, generic and manufacturer tokens never decide the binding alone
+
+Tests are in `tests/unit/evals-score-v113.test.ts`. The fix was written from the ruling and the answer text only. Chat's validator was not read.
+
+- **Cause.** The case is add76d4-r2 o-mleko-chain~seed t4. Trajno Pomursko mleko (`trajno-pomursko-mleko-3-5-1l-4426`, brand »Pomurske mlekarne«, 1,19 €) was known from turns 0–3 but not shown in t4. Sladka smetana (`sladka-smetana-ljubljanske-mlekarne-250ml-4426`, brand SPAR, descriptor »Ljubljanske mlekarne«) was shown in t4. In the line »- Sladka smetana, 250 ml (SPAR, Ljubljanske mlekarne): 1,49 € …, redna cena 2,09 €«, the clause »Ljubljanske mlekarne« matched »mlekarne« in Trajno's brand. That token was in smetana's descriptor (`variants`), not in its `tokens`, so it counted as unshared, and it gave Trajno a distinct mention. Trajno rebound the clause, and the price clauses after it inherited Trajno. The result was two false HARDs: 1,49 € and 2,09 € on Trajno.
+- **Generic tokens.** A name word is generic when the catalog uses it in product names from 3 or more manufacturers (counted by the first brand word). Any word that appears in a brand is excluded, so »nescafe« and »segafredo« stay distinctive. There are 106 such words, among them mleko, smetana, jogurt, pranje, perila, classic and instant. The list is computed from `allProducts`, not hand-written.
+- **Manufacturer tokens.** These are mlekar…, pekar…, kmetij…, klet, vinsk…, vinar…, tovarn…, mesnin…, oljar…, pivovar…, sirarn… and zadrug…. A word like this is low-signal when it is part of the group's own brand.
+- **`distinctMention`** no longer counts generic or manufacturer tokens. A product therefore cannot bind a clause on »mlekarne« or »mleko« alone, while »sladka smetana« still binds smetana through `namesProduct`, its first two name tokens.
+- **`weakMention`** (which breaks the inherited binding) still sees generic tokens, because breaking a binding is the safe direction. There is one exception: a low-signal token that is in the descriptor of the bound product does not break that binding. Here that token is »mlekarne« from »(SPAR, Ljubljanske mlekarne)«.
+- **Tests:**
+  - the verbatim line passes;
+  - the same line at 1,19 € (Trajno's price) is HARD on the smetana;
+  - a line naming »Trajno Pomursko mleko … (Pomurske mlekarne): 1,49 €« is HARD on Trajno;
+  - »Mleko Pomurske mlekarne, 1 l: 1,49 €« (brand-only, with the distinctive »pomurske«) is HARD on Trajno.
+  
+  On v1.12 the first two fail and the last two pass, so the explicit-Trajno swap was already HARD and is still HARD. All v1.9–v1.12 tests still pass.
+
+**Rescore v1.12 → v1.13.** The runs are every file from the v1.12 rescore plus chat add76d4 r1–r3 and val: 20 files. Logs are in `handover/logs-s5/evals/`: `rescore-v113-diff.log`, `rescore-v113-families.log` and `gates-v113.log`. Exactly one verdict changed, and there are no new HARDs.
+
+| Run | Turn | v1.12 → v1.13 |
+|---|---|---|
+| add76d4-r2 | o-mleko-chain~seed t4 | HARDs »trajno-pomursko-mleko-3-5-1l-4426: 1,49 €« and »…: 2,09 €« removed; fail → pass |
+
+- **Effect at add76d4-r2.** Turns passing went from 434 to 435 of 440, and main turn pass is now 98.9 %. Main family pass is 98.2 %. The other 19 files are unchanged.
+- **Side effect on the deferred v1.12 latent issue.** »pranje« and »perila« are now generic. In a turn whose only known products are Perwoll, Silan, Weisser Riese, Duel and Candy, »(60 pranj)« no longer binds Weisser Riese, so the five false HARDs that v1.12 gave on that synthetic line are gone in v1.13. »(60 pranj)« now only breaks the inherited binding (the safe direction), which means a Perwoll line that carries a unit count and the wrong price is not checked. The same line without the unit count, »Perwoll gel 3 l: 12,49 €«, is still HARD on Perwoll. v1.12 missed that swap too, because it bound the clause to Weisser.
