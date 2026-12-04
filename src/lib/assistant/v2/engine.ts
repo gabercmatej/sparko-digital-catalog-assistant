@@ -20,6 +20,7 @@ import { ARCHIVE_UNAVAILABLE_TEXT, buildFallback, expiredText, longDate, nextCat
 import type { BasketData } from "./tools/priceBasket";
 import type { CompareData } from "./tools/compareProducts";
 import type { RecipeDto, RecipesData } from "./tools/findRecipes";
+import { hideFuzzyNameGuesses } from "./guesses";
 import { offerValidOn, packCentsOf, todayOffer, TurnLedger } from "./ledger";
 import { basketLines, existingLinesOf, hideAlternativesReference, runOrchestrator, type LoopUsage, type ModelClient, type OrchestratorOutcome, type RepairOutcome } from "./orchestrator";
 import { buildContext, buildMessages, buildSystem, type PrefetchSummary } from "./prompt";
@@ -1137,6 +1138,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
         if (!x.result.ok) continue;
         ledger.addResult(x.result);
         hideAlternativesReference(x.tool, x.result, ledger);
+        hideFuzzyNameGuesses(x.tool, x.result, ledger);
       }
       for (const p of publications) {
         if (p.historical) continue;

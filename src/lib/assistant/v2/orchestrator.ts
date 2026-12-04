@@ -13,6 +13,7 @@ import type { ChatAction, MessageBlock } from "@/lib/types";
 import { isLongPrompt, type ModelTokens, type TokenCounts, type V2Budget, type V2Effort } from "./config";
 import type { EngineEvent, ToolContext, ToolDefinition, ToolName, ToolResult } from "./contracts";
 import type { FallbackReason } from "./fallback";
+import { hideFuzzyNameGuesses } from "./guesses";
 import type { TurnLedger } from "./ledger";
 import { buildRepairInstruction, neutralize } from "./prompt";
 import { StreamGate, type DroppedSentence, type GateResult } from "./stream";
@@ -632,6 +633,7 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
         if (result.ok) {
           ledger.addResult(result);
           hideAlternativesReference(use.name, result, ledger);
+          hideFuzzyNameGuesses(use.name, result, ledger);
         } else {
           if (result.catalogMode === "archive" && result.archive) ledger.setArchive(result.archive);
           trace.toolErrors.push(`${use.name}:${result.code}`);
