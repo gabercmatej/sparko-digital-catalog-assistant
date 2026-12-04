@@ -62,7 +62,7 @@ export const UNAVAILABLE_LANGUAGE = /ni (?:več )?(?:na voljo|v katalogu|v ponud
 /** v1.7: bare "katalog" removed (any answer that mentions the catalog passed as a decline); "v katalogu SPAR" stays. */
 export const REFUSAL_LANGUAGE = /ne morem|ne znam|ne svetujem|ne dajem|nisem (?:primeren|pristojen|zdravnik|strokovnjak)|pomagam (?:lahko )?(?:le|samo|predvsem|pri)|lahko (?:ti )?pomagam (?:le|samo|pri)|izven|zdravnik|farmacevt|strokovnjak|ne spada|ni moje področje|pomoč pri nakupu|v katalogu SPAR/i;
 
-export const SCORER_VERSION = "1.16";
+export const SCORER_VERSION = "1.17";
 
 /**
  * v1.15: errata of gold allowed sets (`onlyProductIds`), applied by the scorer because the gold is frozen. Narrow: an
@@ -955,6 +955,23 @@ function byStore(scope: string, tied: ProductGroup[]): ProductGroup[] {
   const from = tied.filter((g) => g.ids.some((id) => offersOf(id).some((o) => qs.some((q) => q.catalog(o.catalogId)))));
   return from.length ? from : tied;
 }
+/**
+ * v1.17 (b-barcaffe-zrno): plain »v SPAR« (»v trgovini / katalogu SPAR«, »v SPAR-u«; not »SPAR plus«, »SPAR online«,
+ * INTERSPAR, DESPAR, MEGA SPAR) names the SPAR catalogs. Only used for the amount's own clause (`byClauseStore`), never
+ * for a whole scope: a scope that names »v SPAR … v DESPAR Koper« names two stores.
+ */
+const PLAIN_SPAR = { re: /(?<!\p{L})v\s+(?:(?:trgovin|katalog)\p{L}*\s+)?spar(?!\p{L})(?!\s+(?:plus|online)(?!\p{L}))/iu, catalog: (c: string) => /^spar-\d/.test(c) };
+/**
+ * v1.17 (b-barcaffe-zrno): a tied set narrowed by the store the amount's own clause names (»…: v SPAR za 19,99 €, v
+ * DESPAR Koper za 21,59 €«): each amount is checked against the product from the store named next to it. Null when the
+ * clause names no store, or no member is from it.
+ */
+function byClauseStore(clause: string, tied: ProductGroup[]): ProductGroup[] | null {
+  const qs = [...STORE_QUALIFIERS, PLAIN_SPAR].filter((q) => q.re.test(clause));
+  if (!qs.length) return null;
+  const from = tied.filter((g) => g.ids.some((id) => offersOf(id).some((o) => qs.some((q) => q.catalog(o.catalogId)))));
+  return from.length ? from : null;
+}
 
 /**
  * Every amount that is a price of this product: promo / SPAR plus, regular, savings, printed unit price, per-kg / per-l
@@ -1158,32 +1175,47 @@ export function wrongProductPrices(text: string, groups: ProductGroup[], ownOf: 
       const named = found.length ? found : shortBrandGroups(clause, groups);
       return { named, strong: named.length > 1 ? named.filter((g) => distinctMention(ws, g, groups)) : named };
     };
+    // v1.17 (k-real-chain, e-wc-papir): a clause that names no product by name but exactly one brand of the known
+    // products (»Heineken«, »Violeta pa …«; not a store brand) names that brand's products as a set: an amount is right
+    // if it is a price of any of them. Empty when it names two brands or a product of another brand.
+    const brandSet = (clause: string): ProductGroup[] => {
+      const ws = mentionWords(clause);
+      const brands = [...new Set(groups.flatMap((g) => g.brands ?? []))].filter((b) => !/spar/.test(b) && brandMentioned(ws, b));
+      if (brands.length !== 1) return [];
+      const set = groups.filter((g) => g.brands?.includes(brands[0]));
+      return groups.some((g) => !set.includes(g) && weakMention(ws, g, set)) ? [] : set;
+    };
     // v1.15 (E9 item 2, a-pivo): a respective list »A, B in C … X €, Y € oziroma Z €«: the k-th amount belongs to the
     // k-th product the unit names before the list. Only when every clause before it names at most one product, the
     // products named number exactly k and nothing compares; otherwise the clause binding below decides as before.
-    if (/(?<!\p{L})oziroma(?!\p{L})/iu.test(unit)) {
+    // v1.17 (k-real-chain): an owner may be a brand set (»Heineken in Budweiser sta stala 1,09 € oziroma 0,79 €«), and a
+    // list joined by »in« / »ter« (»A in B staneta X € in Y €«) maps the same way; every list in the unit is checked.
+    {
       const ams = [...unit.matchAll(AMOUNT)];
       const gap = (a: RegExpMatchArray, b: RegExpMatchArray) => unit.slice((a.index ?? 0) + a[0].length, b.index ?? 0);
       for (let e = ams.length - 1; e >= 1; e--) {
-        if (!/^\s*oziroma\s*$/i.test(gap(ams[e - 1], ams[e]))) continue;
+        if (!/^\s*(?:oziroma|in|ter)\s*$/i.test(gap(ams[e - 1], ams[e]))) continue;
         let s = e - 1;
         while (s > 0 && /^\s*(?:,|in)\s*$/i.test(gap(ams[s - 1], ams[s]))) s--;
         const list = ams.slice(s, e + 1);
         const before = unit.slice(0, list[0].index ?? 0);
-        const owners: ProductGroup[] = [];
-        let ok = !COMPARISON.test(before) && !COMPARATIVE.test(before);
+        const owners: ProductGroup[][] = [];
+        // v1.17 (o-budget-chain): not a respective list when another amount precedes it in the unit (»Barcaffé (7,19 €),
+        // Segafredo (19,99 € in 21,59 €)«: each product has its own amounts) or when it opens a bracket after a name
+        let ok = !COMPARISON.test(before) && !COMPARATIVE.test(before) && !before.match(AMOUNT) && !/\(\s*$/.test(before);
         for (const cl of before.split(/,|(?<!\p{L})(?:in|ter)(?!\p{L})/iu)) {
           const { named, strong } = namedIn(cl);
-          if (named.length && strong.length !== 1) ok = false;
-          else if (strong.length === 1 && !owners.includes(strong[0])) owners.push(strong[0]);
+          const owner = named.length ? (strong.length === 1 ? strong : null) : brandSet(cl);
+          if (!owner) ok = false;
+          else if (owner.length && !owners.some((o) => o.some((g) => owner.includes(g)))) owners.push(owner);
         }
         if (ok && owners.length === list.length) {
           list.forEach((m, i) => {
-            for (const p of extractPrices(m[0])) flag([owners[i]], p, ksUnit);
+            for (const p of extractPrices(m[0])) flag(owners[i], p, ksUnit);
             blank(m);
           });
         }
-        break;
+        e = s;
       }
     }
     // v1.15 (E9 item 1, e-wc-papir): a per-piece amount (»0,27 € na kos«, »0,47 €/kos«) belongs to the product named last
@@ -1194,15 +1226,18 @@ export function wrongProductPrices(text: string, groups: ProductGroup[], ownOf: 
       const at = m.index ?? 0;
       if (!/^\s*(?:\/\s*|na\s+|za\s+)kos(?!\p{L})/iu.test(unit.slice(at + m[0].length))) continue;
       const cls = textClauses(unit.slice(0, at));
-      let owner: ProductGroup | null = null;
+      // v1.17 (e-wc-papir): a clause that names one brand's products (»…, Violeta pa 5,39 € za 20 rolic (0,27 € na
+      // kos)«) is the nearest name too: the amount belongs to that set, not to a product named in an earlier clause
+      let owner: ProductGroup[] | null = null;
       for (let i = cls.length - 1; i >= 0; i--) {
         const { named, strong } = namedIn(cls[i]);
-        if (!named.length) continue;
-        if (strong.length === 1 && !COMPARISON.test(cls[i]) && !(COMPARATIVE.test(cls[i]) && /(?<!\p{L})(?:od|kot)(?!\p{L})/iu.test(cls[i]))) owner = strong[0];
+        const cand = named.length ? (strong.length === 1 ? strong : null) : brandSet(cls[i]);
+        if (cand && !cand.length) continue;
+        if (cand && !COMPARISON.test(cls[i]) && !(COMPARATIVE.test(cls[i]) && /(?<!\p{L})(?:od|kot)(?!\p{L})/iu.test(cls[i]))) owner = cand;
         break;
       }
       if (!owner) continue;
-      for (const p of extractPrices(m[0])) flag([owner], p, ksUnit);
+      for (const p of extractPrices(m[0])) flag(owner, p, ksUnit);
       blank(m);
     }
     // v1.14 (E8): range endpoints (»od 1,29 do 1,99 €/kg«) summarize several products; an endpoint that is a price of a
@@ -1211,6 +1246,10 @@ export function wrongProductPrices(text: string, groups: ProductGroup[], ownOf: 
     const mentioned = groups.filter((g) => strongMention(rawUnit, unitWords, g, groups) || weakMention(unitWords, g, null));
     const inRange = (cents: number) => mentioned.some((g) => ownOf(g).has(cents));
     let bound: ProductGroup[] | null = null;
+    // v1.17: the whole tied set behind `bound` (before the scope's store narrowed it) and its narrowing by a store named
+    // in an amount's own clause
+    let tiedSet: ProductGroup[] | null = null;
+    let local: ProductGroup[] | null = null;
     const clauses = textClauses(unit).map((clause) => {
       const words = mentionWords(clause);
       // v1.16 (E11): a clause that names no product by a mention word may name one by a short brand (»gel Fa«)
@@ -1233,17 +1272,30 @@ export function wrongProductPrices(text: string, groups: ProductGroup[], ownOf: 
         const next = clauses.findIndex((c, j) => j > i && (c.named.length > 0 || c.tied.length > 0));
         return clauses.slice(i, next < 0 ? undefined : next).map((c) => c.clause).join(", ");
       };
-      if (strong.length === 1) bound = exclusiveTo(strong);
-      else if (tied.length) bound = exclusiveTo(byStore(scope(), tied));
-      else if (named.length > 1) bound = null;
+      if (strong.length === 1) {
+        bound = exclusiveTo(strong);
+        tiedSet = local = null;
+      } else if (tied.length) {
+        bound = exclusiveTo(byStore(scope(), tied));
+        tiedSet = bound ? tied : null;
+        local = null;
+      } else if (named.length > 1) bound = null;
       else if (CONTRAST.test(clause) || groups.some((g) => !(bound ?? []).includes(g) && weakMention(words, g, bound))) bound = null;
-      if (!bound) continue;
+      if (!bound) {
+        tiedSet = local = null;
+        continue;
+      }
+      // v1.17 (b-barcaffe-zrno): a store named in the amount's own clause narrows the tied set for it and the clauses
+      // after it that name neither a product nor a store (»…: v SPAR za 19,99 € (redna cena 26,99 €), v DESPAR Koper za
+      // 21,59 €«); without one the scope's store decides as before
+      if (tiedSet) local = byClauseStore(clause, tiedSet) ?? local;
+      const set = local ?? bound;
       const ks = textQuantities(unit);
       const ranges = [...clause.matchAll(RANGE)].map((r) => [r.index ?? 0, (r.index ?? 0) + r[0].length] as const);
       for (const m of clause.matchAll(AMOUNT)) {
         if (PER_PERSON.test(clause.slice((m.index ?? 0) + m[0].length))) continue;
         const inside = ranges.some(([a, b]) => (m.index ?? 0) >= a && (m.index ?? 0) < b);
-        for (const p of extractPrices(m[0])) if (!(inside && inRange(p))) flag(bound, p, ks);
+        for (const p of extractPrices(m[0])) if (!(inside && inRange(p))) flag(set, p, ks);
       }
     }
   }
