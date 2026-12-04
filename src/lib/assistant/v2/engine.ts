@@ -24,7 +24,7 @@ import { basketLines, existingLinesOf, hideAlternativesReference, runOrchestrato
 import { buildContext, buildMessages, buildSystem, type PrefetchSummary } from "./prompt";
 import { defaultSessionStore } from "./sessionStore";
 import { createUpdateSessionTool, type SessionHandle } from "./sessionTool";
-import { applyFollowUp, contentWords, currentPackCents, emptyState, interpretFollowUp, normalizeState, PAGE_SIZE, recordShown, rememberQuery, type FollowUp } from "./state";
+import { applyFollowUp, contentWords, currentPackCents, describeKnownOffer, emptyState, interpretFollowUp, normalizeState, PAGE_SIZE, recordShown, rememberQuery, type FollowUp } from "./state";
 import { createCatalogTools } from "./tools";
 
 export type V2EngineOptions = {
@@ -1136,7 +1136,14 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       // Products of earlier answers: known (may be named), but only today's offer carries a price (incl. the unit price
       // per kg/l). An offer that expired with no current replacement adds the product without any price or offer.
       if (working.referents.shown.length) ledger.addResult({ facts: [], productIds: working.referents.shown.map((r) => r.productId), offerIds: [] });
-      for (const r of working.referents.shown) ledger.addKnownOffer(r.productId, r.offerId);
+      // S5 Change 4: the same seeded facts go into <kontekst> (pack, price, unit price, status), so "katero se najbolj
+      // splača?" / "do 2 evra" / "prvega" are answered from the shown results instead of a fresh search.
+      const shownDetails: Record<string, string> = {};
+      const onList = new Set((working.basket?.lines ?? []).map((l) => l.productId));
+      for (const r of working.referents.shown) {
+        const known = ledger.addKnownOffer(r.productId, r.offerId);
+        shownDetails[r.productId] = describeKnownOffer(r, known, { archive: !!known && ledger.inArchive(known.offerId), onList: onList.has(r.productId) });
+      }
       if (fu.focus) {
         ledger.addKnownOffer(fu.focus.productId, fu.focus.offerId);
         ledger.addResult({ facts: [], productIds: [fu.focus.productId], offerIds: [] });
@@ -1210,6 +1217,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
           prefetch: pre ? summarize(pre, ledger.archive) : null,
           spPlus: input.spPlus,
           archive: ledger.archive,
+          shownDetails,
         });
         const gen = runOrchestrator({
           client,

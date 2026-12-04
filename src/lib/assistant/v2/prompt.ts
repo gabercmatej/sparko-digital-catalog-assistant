@@ -94,6 +94,8 @@ export type TurnContext = {
   spPlus: boolean;
   /** Archive mode: the expired catalogs answers draw on (null / absent in current mode). */
   archive?: ArchiveWindow | null;
+  /** Shown products' ledger facts (productId → pack · price · unit price · status), from describeKnownOffer. */
+  shownDetails?: Record<string, string>;
 };
 
 const MONTH_DAY = (iso: string) => formatDate(iso);
@@ -127,7 +129,7 @@ export function buildContext(ctx: TurnContext): string {
   const parts: string[] = [`as_of: ${ctx.asOf} (${formatDate(ctx.asOf)}, Europe/Ljubljana)`];
   parts.push(`SPAR plus kartica: ${ctx.spPlus ? "da" : "ne"}`);
   parts.push(renderPublications(ctx.asOf, ctx.publications, ctx.nextCatalog, ctx.archive ?? null));
-  const state = renderStateForPrompt(ctx.state);
+  const state = renderStateForPrompt(ctx.state, ctx.shownDetails);
   if (state) parts.push(`Stanje pogovora:\n${state}`);
   if (ctx.hints.length) parts.push(`Namigi za to sporočilo:\n${ctx.hints.map((h) => `- ${h}`).join("\n")}`);
   if (ctx.prefetch) {

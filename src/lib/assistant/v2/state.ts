@@ -6,9 +6,10 @@
  *    model; the model still decides what to answer and can refine the state with the update_session tool;
  *  - renderStateForPrompt: compact Slovenian summary for the per-turn context.
  */
-import { formatPrice, getOffer, getProduct } from "@/lib/catalog";
+import { formatDate, formatPrice, getOffer, getProduct } from "@/lib/catalog";
 import { allKnowledge, valueOf } from "@/lib/catalog/knowledge";
-import { packPrice } from "@/lib/pricing";
+import { packPrice, unitPrice } from "@/lib/pricing";
+import { offerWindow } from "@/lib/promoCalendar";
 import type { Referent, SessionState } from "./contracts";
 
 export type Constraints = SessionState["constraints"];
@@ -503,14 +504,56 @@ export function rememberQuery(state: SessionState, query: string, offset = 0): S
 
 const DIET_LABEL: Record<Diet, string> = { vegetarian: "vegetarijansko", vegan: "vegansko", lactose_free: "brez laktoze", gluten_free: "brez glutena" };
 
-/** Compact Slovenian rendering for the per-turn context (not cached). Empty string when there is nothing to say. */
-export function renderStateForPrompt(state: SessionState): string {
+/**
+ * S5 Change 4 — one shown product's facts for the per-turn context: pack, price (as the offer prints it), regular price,
+ * discount, unit price and status. `known` is what the turn ledger seeded for it (TurnLedger.addKnownOffer: the same
+ * offer, today's replacement, or null when it expired with nothing in its place), so every number rendered here is a
+ * ledger fact and may be quoted again without a new tool call ("katero se najbolj splača?").
+ */
+export function describeKnownOffer(
+  shown: { productId: string; offerId: string },
+  known: { productId: string; offerId: string } | null,
+  opts: { archive?: boolean; onList?: boolean } = {},
+): string {
+  const p = getProduct(shown.productId);
+  const parts: string[] = [];
+  const pack = p?.packSize || (p?.quantity ? `${p.quantity.amount} ${p.quantity.unit}` : "");
+  if (pack) parts.push(pack);
+  const o = known ? getOffer(known.offerId) : undefined;
+  const kp = known ? getProduct(known.productId) : undefined;
+  if (!known || !o || !kp) {
+    parts.push("ponudba je potekla, cena ni znana");
+  } else {
+    const per = o.priceUnit === "kg" ? "/kg" : o.priceUnit === "100g" ? "/100 g" : "";
+    let price = `cena ${formatPrice(o.priceCents)}${per}`;
+    if (o.regularPriceCents !== null) price += `, redno ${formatPrice(o.regularPriceCents)}${per}`;
+    if (o.discountPercent !== null) price += `, -${o.discountPercent} %`;
+    parts.push(price);
+    const u = unitPrice(o, kp);
+    if (u && !(o.priceUnit === "kg" && u.per === "kg" && u.cents === o.priceCents)) parts.push(`${formatPrice(u.cents)}/${u.per}`);
+    if (o.conditions.spPlusRequired) parts.push("s kartico SPAR plus");
+    const w = offerWindow(o);
+    parts.push(opts.archive ? `arhivska ponudba${w ? ` (do ${formatDate(w.to)})` : ""}` : `velja${w ? ` do ${formatDate(w.to)}` : ""}`);
+    if (known.offerId !== shown.offerId) parts.push(`zdaj offerId ${known.offerId}${known.productId !== shown.productId ? `, productId ${known.productId}` : ""}`);
+  }
+  if (opts.onList) parts.push("na seznamu");
+  return parts.join(" · ");
+}
+
+/**
+ * Compact Slovenian rendering for the per-turn context (not cached). Empty string when there is nothing to say.
+ * `shownDetails` (productId → describeKnownOffer line) adds each shown product's ledger facts.
+ */
+export function renderStateForPrompt(state: SessionState, shownDetails?: Record<string, string>): string {
   const lines: string[] = [];
   const c = state.constraints;
   if (state.goal) lines.push(`Cilj pogovora: ${state.goal.kind} — ${state.goal.summary}`);
   if (state.referents.shown.length) {
-    const items = state.referents.shown.map((r) => `#${r.ordinal} ${getProduct(r.productId)?.name ?? r.productId} (productId ${r.productId}, offerId ${r.offerId})`);
-    lines.push(`Prej prikazani izdelki: ${items.join("; ")}`);
+    const items = state.referents.shown.map((r) => {
+      const d = shownDetails?.[r.productId];
+      return `#${r.ordinal} ${getProduct(r.productId)?.name ?? r.productId} (productId ${r.productId}, offerId ${r.offerId})${d ? ` — ${d}` : ""}`;
+    });
+    lines.push(shownDetails ? `Prej prikazani izdelki (cene so dejstva; za primerjavo jih uporabi brez novega iskanja):\n${items.map((i) => `- ${i}`).join("\n")}` : `Prej prikazani izdelki: ${items.join("; ")}`);
   }
   if (state.referents.focusProductId) lines.push(`Izdelek v fokusu: ${getProduct(state.referents.focusProductId)?.name ?? state.referents.focusProductId} (productId ${state.referents.focusProductId})`);
   if (state.referents.lastQuery) lines.push(`Zadnje iskanje: "${state.referents.lastQuery}" (offset ${state.referents.lastOffset ?? 0})`);
