@@ -152,6 +152,18 @@ describe("topic scope of constraints and focus", () => {
     expect(next.referents.shown.map((r) => r.productId)).toEqual([WINE]);
   });
 
+  it("'bio' is read as the organic diet and stays within its topic only", () => {
+    expect(interpretFollowUp("imate bio jajca?", emptyState()).constraints.diet).toEqual(["organic"]);
+    expect(interpretFollowUp("ekološko mleko", emptyState()).constraints.diet).toEqual(["organic"]);
+    expect(contentWords("bio jajca")).toEqual(["jajca"]);
+    const organic = { ...wineTopic(), constraints: { ...wineTopic().constraints, diet: ["vegan" as const, "organic" as const] } };
+    expect(applyFollowUp(organic, interpretFollowUp("Kaj pa kava?", organic)).constraints.diet).toEqual(["vegan"]);
+    expect(applyFollowUp(organic, interpretFollowUp("pa kava brez glutena", organic)).constraints.diet).toEqual(["vegan", "gluten_free"]);
+    expect(applyFollowUp(organic, interpretFollowUp("pa bio kava", organic)).constraints.diet).toEqual(["vegan", "organic"]);
+    expect(applyFollowUp(organic, interpretFollowUp("rdeče vino?", organic)).constraints.diet).toEqual(["vegan", "organic"]);
+    expect(renderStateForPrompt({ ...emptyState(), constraints: { diet: ["organic"] } })).toContain("bio");
+  });
+
   it("a new topic with its own budget keeps only the new budget", () => {
     const next = applyFollowUp(wineTopic(), interpretFollowUp("pa kava do 8 €", wineTopic()));
     expect(next.constraints.budgetCents).toBe(800);

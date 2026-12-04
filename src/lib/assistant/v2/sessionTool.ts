@@ -11,7 +11,7 @@ import { resolveOrdinal } from "./state";
 export type SessionHandle = { get(): SessionState; set(next: SessionState): void };
 
 const GOALS = ["product_search", "price_check", "comparison", "meal_plan", "list_edit", "other"] as const;
-const DIETS = ["vegetarian", "vegan", "lactose_free", "gluten_free"] as const;
+const DIETS = ["vegetarian", "vegan", "lactose_free", "gluten_free", "organic"] as const;
 const BANNERS = ["spar", "interspar", "despar", "spar-online"] as const;
 const CLEARABLE = ["goal", "budget", "servings", "diet", "exclude", "pack", "banner", "focus"] as const;
 
@@ -57,7 +57,7 @@ const Input = z.object({
   goal_summary: z.string().max(400).nullable(),
   budget_eur: z.number().positive().max(10_000).nullable(),
   servings: z.number().int().min(1).max(100).nullable(),
-  diet: z.array(z.enum(DIETS)).max(4).nullable(),
+  diet: z.array(z.enum(DIETS)).max(DIETS.length).nullable(),
   exclude_terms: z.array(z.string().min(1).max(60)).max(20).nullable(),
   exclude_product_ids: z.array(z.string().min(1).max(120)).max(50).nullable(),
   prefer_larger_pack: z.boolean().nullable(),

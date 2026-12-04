@@ -143,6 +143,7 @@ const DIETS: [RegExp, Diet][] = [
   [/\bbrez\s+gluten\w*|\bbrezgluten/, "gluten_free"],
   [/\bvegan\w*/, "vegan"],
   [/\bvegetarijan\w*|\bbrez\s+mes\w*/, "vegetarian"],
+  [/\bbio\b|\beko\b|\bekolos\w*|\bbiolos\w*/, "organic"],
 ];
 /** "brez X" where X is not a diet word or a card/condition word → exclusion term. */
 const EXCLUDE = /\b(?:brez|ne\s+maram|nocem|ne\s+zelim|izkljuci)\s+([a-z]{3,})/g;
@@ -478,6 +479,9 @@ export function interpretFollowUp(text: string, state: SessionState): FollowUp {
   }
 
   if (offTopic && !out.focus && !out.more && !out.basket && !REFERENT.test(f)) out.newTopic = true;
+  // "bio" is a wish for one kind of product ("bio jajca"), not a diet of the user: a new topic drops it unless repeated.
+  const diet = out.constraints.diet ?? state.constraints.diet;
+  if (out.newTopic && diet?.includes("organic") && !diets.includes("organic")) out.constraints.diet = diet.filter((d) => d !== "organic");
   return out;
 }
 
@@ -502,7 +506,7 @@ export function rememberQuery(state: SessionState, query: string, offset = 0): S
 
 // ---------------------------------------------------------------- prompt rendering
 
-const DIET_LABEL: Record<Diet, string> = { vegetarian: "vegetarijansko", vegan: "vegansko", lactose_free: "brez laktoze", gluten_free: "brez glutena" };
+const DIET_LABEL: Record<Diet, string> = { vegetarian: "vegetarijansko", vegan: "vegansko", lactose_free: "brez laktoze", gluten_free: "brez glutena", organic: "bio" };
 
 /**
  * S5 Change 4 — one shown product's facts for the per-turn context: pack, price (as the offer prints it), regular price,

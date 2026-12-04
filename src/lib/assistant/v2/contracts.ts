@@ -83,7 +83,7 @@ export type SessionState = {
   constraints: {
     budgetCents?: number;
     servings?: number;
-    diet?: ("vegetarian" | "vegan" | "lactose_free" | "gluten_free")[];
+    diet?: ("vegetarian" | "vegan" | "lactose_free" | "gluten_free" | "organic")[];
     excludeTerms?: string[];
     excludeProductIds?: string[];
     preferLargerPack?: boolean;
