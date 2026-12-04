@@ -1485,7 +1485,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       }
       // Products of earlier answers: known (may be named), but only today's offer carries a price (incl. the unit price
       // per kg/l). An offer that expired with no current replacement adds the product without any price or offer.
-      if (working.referents.shown.length) ledger.addResult({ facts: [], productIds: working.referents.shown.map((r) => r.productId), offerIds: [] });
+      if (working.referents.shown.length) ledger.addResult({ facts: [], productIds: working.referents.shown.map((r) => r.productId), offerIds: [] }, { context: true });
       // S5 Change 4: the same seeded facts go into <kontekst> (pack, price, unit price, status), so "katero se najbolj
       // splača?" / "do 2 evra" / "prvega" are answered from the shown results instead of a fresh search.
       const shownDetails: Record<string, string> = {};

@@ -22,8 +22,20 @@ export type DirectiveOutcome =
   | { kind: "action"; action: ChatAction }
   | { kind: "dropped"; reason: string; action?: "save" | "remove" | "leaflet" };
 
-/** Parse one directive body (text between ⟦ and ⟧) against the ledger. */
-export function resolveDirective(body: string, ledger: TurnLedger): DirectiveOutcome {
+/** Does the text name the product (any significant word of its name, inflected)? */
+function namesProduct(text: string, productId: string): boolean {
+  const tokens = nameTokens(getProduct(productId)?.name ?? "").filter((t) => t.length >= 4);
+  if (!tokens.length) return false;
+  const words = foldWords(text);
+  return tokens.some((t) => words.some((w) => wordMatches(w, t)));
+}
+
+/**
+ * Parse one directive body (text between ⟦ and ⟧) against the ledger. `before` is the answer text released ahead of
+ * the directive: a product of an earlier answer that this turn's searches did not find gets a card only when the
+ * answer names it (»Drugo vprašanje: kaj je za mačke?« never shows the coffee of the turn before).
+ */
+export function resolveDirective(body: string, ledger: TurnLedger, before = ""): DirectiveOutcome {
   const m = /^\s*([a-z_]+)\s*:\s*([\s\S]*)$/i.exec(body);
   if (!m) return { kind: "dropped", reason: "malformed" };
   const name = m[1].toLowerCase();
@@ -33,14 +45,19 @@ export function resolveDirective(body: string, ledger: TurnLedger): DirectiveOut
     const [idsPart, layoutPart] = arg.split("|");
     const layout = layoutPart?.trim().toLowerCase() === "card" ? "card" : "list";
     const shown: { productId: string; offerId: string }[] = [];
+    let stale = false;
     for (const raw of idsPart.split(/[,\s]+/)) {
       const id = raw.trim();
       if (!id) continue;
       const r = ledger.resolve(id);
+      if (r && ledger.staleContext(r.productId) && !namesProduct(before, r.productId)) {
+        stale = true;
+        continue;
+      }
       if (r && ledger.displayable(r.productId, r.offerId) && !shown.some((s) => s.productId === r.productId)) shown.push(r);
       if (shown.length >= MAX_PRODUCTS_PER_BLOCK) break;
     }
-    if (!shown.length) return { kind: "dropped", reason: "no known ids" };
+    if (!shown.length) return { kind: "dropped", reason: stale ? "earlier topic" : "no known ids" };
     return { kind: "block", block: { type: "products", offerIds: shown.map((s) => s.offerId), layout }, shown };
   }
 
