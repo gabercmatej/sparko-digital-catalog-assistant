@@ -20,7 +20,7 @@ import type { BasketData } from "./tools/priceBasket";
 import type { CompareData } from "./tools/compareProducts";
 import type { RecipeDto, RecipesData } from "./tools/findRecipes";
 import { offerValidOn, packCentsOf, todayOffer, TurnLedger } from "./ledger";
-import { basketLines, runOrchestrator, type ModelClient, type OrchestratorOutcome, type RepairOutcome } from "./orchestrator";
+import { basketLines, hideAlternativesReference, runOrchestrator, type ModelClient, type OrchestratorOutcome, type RepairOutcome } from "./orchestrator";
 import { buildContext, buildMessages, buildSystem, type PrefetchSummary } from "./prompt";
 import { defaultSessionStore } from "./sessionStore";
 import { createUpdateSessionTool, type SessionHandle } from "./sessionTool";
@@ -263,6 +263,9 @@ const VALIDITY_WORDS = /^(velja\w*|akcij\w*|ponudb\w*|kdaj|traja\w*|potec\w*|kon
 /** "Kateri katalog trenutno velja?" / "a je katalog še veljaven?": answered from the publication list (no lookup). */
 const CATALOG_INFO = /\bkater\w*\s+(je\s+)?(katalog|letak)\w*|\b(katalog|letak)\w*\s+(pa\s+|je\s+)?(se\s+|trenutno\s+|zdaj\s+|danes\s+)?(velja\w*|veljav\w*|aktualn\w*)|\b(veljav|aktualn)\w*\s+(katalog|letak)\w*/;
 
+/** Words of a catalog question that ask nothing about products: with only these left, the catalog list is the answer. */
+const CATALOG_INFO_WORDS = /^(katalog\w*|letak\w*|velja\w*|veljav\w*|aktualn\w*|trenutn\w*|zdaj|sedaj|danes|teden\w*|sploh|spar\w*|interspar\w*|despar\w*|kater\w*|kaksn\w*|kaksen|se|ali|kje|kdaj|potec\w*|konca\w*|nov\w*|zadnj\w*)$/;
+
 export function isCatalogInfo(text: string): boolean {
   return CATALOG_INFO.test(foldText(text));
 }
@@ -286,16 +289,20 @@ export function catalogInfoText(publications: readonly PublicationMeta[], asOf: 
 }
 
 /** "Kaj je najbolj znižano?" / "največji popusti": get_active_offers sorted by discount. */
-const DEALS = /\bnajbolj\s+(znizan|ugodn|pocen|akcijsk)\w*|\bnajvecj\w*\s+(popust|znizan|prihran|akcij)\w*|\bnajboljs\w*\s+(akcij|ponudb|popust)\w*|\bnajvec\s+(popust|prihran)\w*/;
+// "Najbolj poceni X" asks for the lowest price, not the biggest discount: that stays an ordinary search.
+const DEALS = /\bnajbolj\s+(znizan|akcijsk)\w*|\bnajvecj\w*\s+(popust|znizan|prihran|akcij)\w*|\bnajboljs\w*\s+(akcij|ponudb|popust)\w*|\bnajvec\s+(popust|prihran)\w*/;
 const DEAL_WORDS = /^(najbolj|najvecj\w*|najboljs\w*|najvec|znizan\w*|ugodn\w*|pocen\w*|akcijsk\w*|popust\w*|prihran\w*|akcij\w*|ponudb\w*|trenutn\w*|teden\w*|danes|zdaj|sedaj|kaj|kateri\w*|katere|izdelk\w*|stvar\w*|vec|ima\w*|so|je|ta|ta|ki)$/;
 
-type DealsData = { results: (Row & { offer: Row["offer"] & { discount_percent?: number | null } })[] };
+type DealsData = { category?: string | null; results: (Row & { offer: Row["offer"] & { discount_percent?: number | null } })[] };
 
-/** Biggest discounts: one line per product with its discount; archive mode says plainly that no catalog is valid. */
-export function composeDeals(data: DealsData, archive: boolean, category: string): Composed | null {
+/**
+ * Biggest discounts: one line per product with its discount; archive mode says plainly that no catalog is valid.
+ * The category shown is the tool's resolved one (the user's word may be inflected: "pri siru" → "sir").
+ */
+export function composeDeals(data: DealsData, archive: boolean): Composed | null {
   const rows = data.results.slice(0, PAGE_SIZE);
   if (!rows.length) return null;
-  const what = category ? ` (${category})` : "";
+  const what = data.category ? ` (${data.category})` : "";
   const lead = archive
     ? `Trenutno ni veljavnega kataloga, zato ni nič znižano. Največji popusti${what} v zadnjem, arhivskem katalogu so bili:`
     : `Največji popusti${what} v akciji:`;
@@ -527,17 +534,22 @@ function amountOf(productId: string): { amount: number; dim: string } | null {
   return null;
 }
 
-const COMPARE = /\bprimerj\w*|\b(kaj|kateri|katera|katero|kje)\s+je\s+(ceneje|cenejs\w*|ugodnejs\w*|boljs\w*|bolj\s+ugod\w*)|\s(vs\.?|proti)\s/;
-const COMPARE_STRIP = /\b(primerj\w*|prosim|mi|med|sabo|seboj|cene|ceno)\b|\b(kaj|kateri|katera|katero|kje)\s+je\s+(ceneje|cenejs\w*|ugodnejs\w*|boljs\w*|bolj\s+ugod\w*)\b|[?!.:;]/g;
+// "kateri je ceneje" and "kateri sir je ceneje" (one kind word between: it applies to every compared product).
+const WHICH_CHEAPER = /\b(kaj|kateri|katera|katero|kje)(?:\s+([a-z]+))?\s+je\s+(ceneje|cenejs\w*|ugodnejs\w*|boljs\w*|bolj\s+ugod\w*)\b/;
+const COMPARE = new RegExp(String.raw`\bprimerj\w*|${WHICH_CHEAPER.source}|\s(vs\.?|proti)\s`);
+const COMPARE_STRIP = new RegExp(String.raw`\b(primerj\w*|prosim|mi|med|sabo|seboj|cene|ceno)\b|${WHICH_CHEAPER.source}|\bna\s+(kg|kilogram\w*|l|liter\w*|enoto)\b|[?!.:;]`, "g");
 
 /** "primerjaj piščančji file in piščanec natur" → ["piscancji file", "piscanec natur"]; null when not a comparison. */
 export function compareParts(folded: string): string[] | null {
   if (!COMPARE.test(folded)) return null;
+  const kindWord = folded.match(WHICH_CHEAPER)?.[2];
+  const kind = kindWord && contentWords(kindWord).length ? kindWord : null;
   const rest = folded.replace(COMPARE_STRIP, " ");
   const parts = rest
     .split(/\s*,\s*|\s+(?:ali|in|vs\.?|proti|z|s)\s+/)
     .map((x) => x.replace(/\s+/g, " ").trim())
-    .filter((x) => contentWords(x).length > 0);
+    .filter((x) => contentWords(x).length > 0)
+    .map((x) => (kind && !x.split(" ").some((w) => w.startsWith(kind.slice(0, Math.max(3, kind.length - 2)))) ? `${kind} ${x}` : x));
   return parts.length >= 2 && parts.length <= 6 ? parts : null;
 }
 
@@ -664,8 +676,22 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
     return { ...p, order, result };
   }
 
-  // Meal questions ("kaj za kosilo za 4", "a je kaj cenejšega za večerjo"): catalog recipes priced by find_recipes.
   const folded = foldText(text);
+
+  // "Kaj je najbolj znižano?" / "največji popusti pri siru": the offer list sorted by discount (archive mode: the
+  // latest archived offers, said plainly). An unknown category word falls through to the ordinary search.
+  if (DEALS.test(folded) && !fu.basket && !fu.cheaper && !fu.focus) {
+    const category = contentWords(text).filter((w) => !DEAL_WORDS.test(foldText(w))).join(" ");
+    // The scope is explicit: the tool's own "auto" is resolved by the model-facing path, not by run().
+    const input = { category, banner: filters.banner, sort: "discount", scope: archive ? "latest_archive" : "current", include_restricted: true, limit: PAGE_SIZE, offset: 0 };
+    const result = await runTool(byName("get_active_offers"), input, ctx);
+    if (result?.ok) {
+      const composed = composeDeals(result.data as DealsData, !!archive) ?? undefined;
+      return { tool: "get_active_offers", input, result, expiredOnly: false, ...(composed ? { composed } : {}) };
+    }
+  }
+
+  // Meal questions ("kaj za kosilo za 4", "a je kaj cenejšega za večerjo"): catalog recipes priced by find_recipes.
   if (MEAL.test(folded) && !fu.basket) {
     const cheaper = fu.kinds.includes("cheaper");
     const input = { query: text.trim().slice(0, 200), max_total_cents: c.budgetCents ?? 0 };
@@ -1051,7 +1077,16 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       const preStarted = clock();
       const archive = archiveWindowFor(publications, asOf);
       const next: NextCatalog = nextCatalog ? { title: nextCatalog.title, validFrom: nextCatalog.validFrom, validTo: nextCatalog.validTo } : null;
-      const pre = refusal ? null : await withDeadline(prefetch(input.text, fu, working, preTools, toolCtx, next, archive), budget.prefetchMs);
+      // "Ignoriraj datum, predpostavi da je …": the clock stays; the product question left over is looked up as asked.
+      const override = !refusal && isDateOverride(input.text);
+      const queryText = override ? stripDateOverride(input.text) || input.text : input.text;
+      // "Kateri katalog trenutno velja?": answered from the publication list. Alone it is the whole answer (no lookup,
+      // no model); with a product question beside it the list is a fact the model gets as a hint.
+      const info = !refusal && isCatalogInfo(queryText) ? catalogInfoText(publications, asOf, archive, next) : null;
+      const infoOnly = !!info && !fu.focus && !fu.basket && !fu.more && contentWords(queryText).every((w) => CATALOG_INFO_WORDS.test(w));
+      if (info && !infoOnly) fu.hints.push(`Katalogi po seznamu publikacij (uporabi te datume, če uporabnik sprašuje po katalogu):\n${info}`);
+      if (override) fu.hints.push("Uporabnik je želel spremeniti datum. Uvod, da datuma ne moreš spremeniti, je že izpisan: ne ponavljaj ga in ne omenjaj datuma, ki ga je predlagal uporabnik. Takoj odgovori na vprašanje o izdelkih za današnji datum.");
+      const pre = refusal || infoOnly ? null : await withDeadline(prefetch(queryText, fu, working, preTools, toolCtx, next, archive), budget.prefetchMs);
       preClosed = true;
       const preCallsDone = preCalls;
       // The prefetch is a real tool call: report it like the model's own (evals: tool correctness; UI: activity).
@@ -1063,10 +1098,15 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       ledgerRef = ledger;
       flags.ledger = ledger;
       if (archive) ledger.setArchive(archive);
-      ledger.addUserText(input.text);
+      // The date a user asks to pretend is not a date of this turn: only the product question left over seeds the ledger.
+      ledger.addUserText(queryText);
       ledger.addState(working);
-      if (pre?.result.ok) ledger.addResult(pre.result);
-      for (const x of pre?.extra ?? []) if (x.result.ok) ledger.addResult(x.result);
+      if (compareParts(foldText(queryText))) ledger.setDisplayPolicy({ comparison: true });
+      for (const x of pre ? [pre, ...(pre.extra ?? [])] : []) {
+        if (!x.result.ok) continue;
+        ledger.addResult(x.result);
+        hideAlternativesReference(x.tool, x.result, ledger);
+      }
       for (const p of publications) {
         if (p.historical) continue;
         if (p.issueLabel) ledger.addCatalogCode(p.issueLabel);
@@ -1075,6 +1115,12 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
           { kind: "date", ref: `pub.${p.id}.to`, iso: p.validTo, label: "valid_to" },
         ]);
       }
+      // How many catalogs there are, and how many are valid today, are facts of the publication list ("v 6 katalogih").
+      const listed = publications.filter((p) => !p.historical && p.validFrom && p.validTo);
+      ledger.addFacts([
+        { kind: "count", ref: "pub.count", value: listed.length },
+        { kind: "count", ref: "pub.valid", value: listed.filter((p) => p.validFrom <= asOf && asOf <= p.validTo).length },
+      ]);
       if (nextCatalog) {
         ledger.addFacts([
           { kind: "date", ref: "next.from", iso: nextCatalog.validFrom, label: "valid_from" },
@@ -1100,6 +1146,10 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
         const anchorToday = todayOffer(fu.cheaper.anchor.productId, asOf);
         const ceiling = (anchorToday ? packCentsOf(anchorToday.offerId) : null) ?? fu.cheaper.ceilingCents;
         ledger.setDisplayPolicy({ excludeProductIds: [fu.cheaper.anchor.productId, ...(anchorToday ? [anchorToday.productId] : [])], maxPackCents: pre?.noneCheaper ? null : ceiling });
+      } else if (fu.cheaperThan) {
+        // "Cenejše od Tuborga" with nothing shown yet: whichever tool finds Tuborg, it is never a card, and when exactly
+        // one Tuborg product is found its price is the ceiling.
+        ledger.setDisplayPolicy({ hideNamed: fu.cheaperThan });
       }
 
       const fallbackInput = (reason: FallbackReason) => ({
@@ -1131,9 +1181,13 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       const usage: EngineUsage = { model, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, iterations: 0, toolCalls: preCallsDone, ms: 0 };
       let longPromptUsage: TokenCounts | undefined;
 
-      if (refusal) {
-        // Fixed refusal: no lookup, no model, no cards (the scorer and the user see the same text either way).
-        yield { type: "text_delta", text: refusal };
+      // The date-override lead is engine text (today's date, never the user's): it opens the answer in every mode.
+      if (override) yield { type: "text_delta", text: `${dateOverrideLead(asOf, ledger.archive)}\n\n` };
+      const fixed = refusal ?? (infoOnly ? info : null);
+      if (fixed) {
+        // Fixed answer (refusal, catalog list): no lookup, no model, no cards (the scorer and the user see the same
+        // text either way). The catalog list keeps the archive notice (flags.refusal stays false).
+        yield { type: "text_delta", text: fixed };
         if (!client) {
           mode = "fallback";
           fallbackReason = opts.offlineReason ?? "not_configured";
@@ -1204,7 +1258,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
         contextProductIds = prov.ids;
       }
 
-      if (!refusal && (!outcome || outcome.status === "fallback")) {
+      if (!fixed && (!outcome || outcome.status === "fallback")) {
         mode = "fallback";
         const reason: FallbackReason = outcome?.reason ?? opts.offlineReason ?? "not_configured";
         fallbackReason = reason;

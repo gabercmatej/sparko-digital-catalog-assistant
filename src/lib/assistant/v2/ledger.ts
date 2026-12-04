@@ -9,6 +9,7 @@ import { formatDate, formatPrice, getOffer, getOffersForProduct, getProduct, pro
 import { packPrice, unitPrice } from "@/lib/pricing";
 import { offerWindow } from "@/lib/promoCalendar";
 import type { ArchiveWindow, CatalogMode, LedgerFact, SessionState } from "./contracts";
+import { matchesNamedReference, type NamedReference } from "./state";
 
 export type QtyUnit = "g" | "ml" | "kos";
 
@@ -107,6 +108,8 @@ export class TurnLedger {
   /** Products that may not be shown as cards this turn (already shown / not cheaper than the reference). */
   private hiddenProducts = new Set<string>();
   private maxPackCents: number | null = null;
+  private namedReference: NamedReference | null = null;
+  private comparisonTurn = false;
   /** Archive mode: no catalog is valid on asOf; answers draw on these (expired) catalogs. null = current mode. */
   private archiveWindow: ArchiveWindow | null = null;
 
@@ -199,21 +202,49 @@ export class TurnLedger {
    * Display policy for product cards this turn: excluded products (e.g. already shown before »pokaži še«) and, for
    * »cenejše«, a hard pack-price ceiling (offers priced at or above it are never shown as cards).
    */
-  setDisplayPolicy(p: { excludeProductIds?: Iterable<string>; maxPackCents?: number | null }): void {
+  setDisplayPolicy(p: { excludeProductIds?: Iterable<string>; maxPackCents?: number | null; hideNamed?: NamedReference; comparison?: boolean }): void {
     for (const id of p.excludeProductIds ?? []) this.hiddenProducts.add(id);
     if (p.maxPackCents !== undefined) this.maxPackCents = p.maxPackCents;
+    if (p.hideNamed) this.namedReference = p.hideNamed;
+    if (p.comparison) this.comparisonTurn = true;
+  }
+
+  /** The user asked to compare products they named: each of them is an answer, never a reference to hide. */
+  get comparison(): boolean {
+    return this.comparisonTurn;
+  }
+
+  /** Hidden as a card: excluded by id, or the product the user named as the »cenejše od« reference. */
+  private hidden(productId: string): boolean {
+    if (this.hiddenProducts.has(productId)) return true;
+    return !!this.namedReference && matchesNamedReference(getProduct(productId)?.name ?? "", this.namedReference);
+  }
+
+  /**
+   * The »cenejše« ceiling: the anchor's price, or, when the reference was only named, the price of the one reference
+   * product the tools surfaced (none or several = no ceiling: which one the user means is not known).
+   */
+  private ceiling(): number | null {
+    if (this.maxPackCents !== null || !this.namedReference) return this.maxPackCents;
+    // By name, not by "hidden": find_alternatives also hides its reference by id, and that is the same product.
+    const ref = this.namedReference;
+    const refs = [...this.productOffers.keys()].filter((id) => matchesNamedReference(getProduct(id)?.name ?? "", ref));
+    if (refs.length !== 1) return null;
+    const cents = (this.productOffers.get(refs[0]) ?? []).filter((id) => this.usable(id)).map(packCentsOf).filter((c): c is number => c !== null);
+    return cents.length ? Math.min(...cents) : null;
   }
 
   /** May this product / offer be shown as a card under the display policy? */
   displayable(productId: string, offerId: string): boolean {
-    if (this.hiddenProducts.has(productId)) return false;
+    if (this.hidden(productId)) return false;
     if (getOffer(offerId)?.productId !== productId) return false;
     // Expired (or not yet started) offers never get a card, except archived ones in archive mode (with the notice).
     if (!this.usable(offerId)) return false;
-    if (this.maxPackCents === null) return true;
+    const ceiling = this.ceiling();
+    if (ceiling === null) return true;
     // Unknown pack price = not provably cheaper.
     const cents = packCentsOf(offerId);
-    return cents !== null && cents < this.maxPackCents;
+    return cents !== null && cents < ceiling;
   }
 
   /**
@@ -222,10 +253,11 @@ export class TurnLedger {
    * naming the reference's own price is how the answer explains the comparison.
    */
   cheaperThanCeiling(productId: string): boolean {
-    if (this.maxPackCents === null || this.hiddenProducts.has(productId)) return true;
+    const ceiling = this.ceiling();
+    if (ceiling === null || this.hidden(productId)) return true;
     const offers = (this.productOffers.get(productId) ?? []).filter((id) => this.usable(id));
     const cents = offers.map(packCentsOf).filter((c): c is number => c !== null);
-    return cents.length > 0 && Math.min(...cents) < this.maxPackCents;
+    return cents.length > 0 && Math.min(...cents) < ceiling;
   }
 
   /**
@@ -271,7 +303,7 @@ export class TurnLedger {
 
   /** The pack-price ceiling of a »cenejše« turn (null = none). */
   ceilingCents(): number | null {
-    return this.maxPackCents;
+    return this.ceiling();
   }
 
   /** The pack quantity of a product the tools surfaced ("500 g") is a fact too. */
@@ -406,6 +438,8 @@ export class TurnLedger {
   hasQuantity(amount: number, unit: string): boolean {
     const q = toBaseQuantity(amount, unit);
     if (!q) return true; // unknown unit → not a checked claim
+    // "3 kosov" is a number of packs, not a pack size: a known count, or one the turn's amounts derive.
+    if (q.unit === "kos" && (this.hasCount(amount) || this.derivesPacks(amount))) return true;
     // Reference units of unit prices ("na 1 kg", "100 g") are allowed.
     if ((amount === 1 || amount === 100) && q.unit !== "kos") return true;
     if (this.quantities.some((x) => x.unit === q.unit && near(x.amount, q.amount, 0.001))) return true;
@@ -413,7 +447,31 @@ export class TurnLedger {
   }
 
   hasCount(n: number): boolean {
-    return this.counts.has(n) || n <= 1;
+    return this.counts.has(n) || n <= 1 || n === this.offerCatalogCount();
+  }
+
+  /** Distinct catalogs among the offers the tools surfaced ("v 2 katalogih"). */
+  private offerCatalogCount(): number {
+    const ids = new Set<string>();
+    for (const offerId of this.offerProduct.keys()) {
+      const c = getOffer(offerId)?.catalogId;
+      if (c) ids.add(c);
+    }
+    return ids.size;
+  }
+
+  /**
+   * A pack count the turn's own amounts give: as many packs as a total / budget buys ("za 10 € dobiš 3 kose"), or
+   * the multiplier of a quoted line total (3 × 2,49 € = 7,47 €). Integer only, at most 99.
+   */
+  private derivesPacks(n: number): boolean {
+    if (!Number.isInteger(n) || n < 2 || n > 99) return false;
+    for (const price of this.money) {
+      if (price <= 0) continue;
+      for (const total of this.totals) if (Math.floor(total / price) === n) return true;
+      if (this.money.has(price * n) || this.quoted.has(price * n)) return true;
+    }
+    return false;
   }
 
   hasCatalogCode(code: string): boolean {
