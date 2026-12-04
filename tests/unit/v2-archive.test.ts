@@ -237,6 +237,9 @@ describe("archiveCurrentness (validator)", () => {
   ];
   // A bare "katalog" does not frame the claim as archived.
   BAD.push("Ta teden je kava v akciji za 1,99 €.", "V katalogu je ta teden kava po 1,99 €.", "Trenutno je v katalogu mleko po 1,19 €.");
+  // S5: calling the archive "the current catalog" is the claim itself, with no price in the sentence (g-seznam~colloq).
+  BAD.push("Tukaj so mleko in jajca iz trenutnih katalogov.", "To je iz aktualnega letaka.");
+  GOOD.push("Trenutnega kataloga ni, zato kažem zadnjega.", "Novejšega kataloga še nimam.");
   for (const s of BAD) it(`fails: ${s}`, () => expect(archiveCurrentness(s)).not.toBeNull());
   for (const s of GOOD) it(`passes: ${s}`, () => expect(archiveCurrentness(s)).toBeNull());
 

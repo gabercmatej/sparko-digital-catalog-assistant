@@ -75,6 +75,8 @@ export type BasketFollowUp = {
   pick?: "rank" | "cheapest";
   /** Price the open list lines too ("koliko je skupaj?"). */
   includeBasket: boolean;
+  /** List line (n) the message refines ("mleko" on the list → "vzamem sveže mleko"): left out, the new choice replaces it. */
+  replaceLine?: number;
 };
 
 export type FollowUp = {
@@ -293,6 +295,33 @@ function basketItems(text: string): (BasketItemQuery & { counted: boolean })[] {
   return out;
 }
 
+/**
+ * The products the user names when composing a list ("Napiši mi seznam: mleko in jajca", "dej mi seznam, mleko pa
+ * jajca"): one query per item after the word "seznam"; null when the message composes no list of at least two items.
+ */
+export function listRequestItems(text: string): string[] | null {
+  const f = fold(text);
+  const m = /\bseznam\w*/.exec(f);
+  if (!m) return null;
+  const items = basketItems(f.slice(m.index + m[0].length)).map((i) => i.query);
+  return items.length >= 2 ? items : null;
+}
+
+/**
+ * The list the user composed, as basket lines: each named item → the first shown product whose name fits every word
+ * of it. Null unless every item has its own product (a partial list would make a later "skupaj" wrong).
+ */
+export function listBasketLines(items: string[], shown: readonly { productId: string }[]): NonNullable<SessionState["basket"]>["lines"] | null {
+  const lines: NonNullable<SessionState["basket"]>["lines"] = [];
+  for (const item of items) {
+    const words = contentWords(item);
+    const hit = shown.find((r) => !lines.some((l) => l.productId === r.productId) && words.every((w) => nameMatches(getProduct(r.productId)?.name ?? "", [w])));
+    if (!hit) return null;
+    lines.push({ n: lines.length + 1, productId: hit.productId, packs: 1, status: "to_buy", item });
+  }
+  return lines.length ? lines : null;
+}
+
 function readBasketFollowUp(text: string, f: string, state: SessionState, focus: Referent | undefined): BasketFollowUp | undefined {
   const total = TOTAL_Q.test(f);
   const n = packCount(f);
@@ -315,6 +344,23 @@ function readBasketFollowUp(text: string, f: string, state: SessionState, focus:
     const packs = /\bse\b/.test(f) ? line[0].packs + (n ?? 1) : (n ?? line[0].packs);
     out.referent = { productId: line[0].productId, offerId, packs };
     out.includeBasket = true;
+    return out;
+  }
+  // "mleko" on the user's list, then "vzamem eno sveže mleko": the user picks which milk; that choice replaces the
+  // line (a shown product that fits every word, else a search), and the rest of the list stays in the total.
+  const refined = ADD_Q.test(f) && items.length <= 1 && words.length && !/\bse\b/.test(f)
+    ? toBuy.filter((l) => l.item && contentWords(l.item).every((iw) => words.some((w) => nameMatches(w, [iw]))))
+    : [];
+  if (refined.length === 1) {
+    out.includeBasket = true;
+    out.replaceLine = refined[0].n;
+    const packs = n ?? refined[0].packs;
+    const pickShown = shown.find((r) => words.every((w) => nameMatches(getProduct(r.productId)?.name ?? "", [w])));
+    if (pickShown) out.referent = { productId: pickShown.productId, offerId: pickShown.offerId, packs };
+    else {
+      out.addQuery = { query: words.join(" "), packs };
+      out.pick = "rank";
+    }
     return out;
   }
   if (items.length >= 2 && counted >= 1) {

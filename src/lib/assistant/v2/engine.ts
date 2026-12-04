@@ -26,7 +26,7 @@ import { basketLines, existingLinesOf, hideAlternativesReference, runOrchestrato
 import { buildContext, buildMessages, buildSystem, type PrefetchSummary } from "./prompt";
 import { defaultSessionStore } from "./sessionStore";
 import { createUpdateSessionTool, type SessionHandle } from "./sessionTool";
-import { applyFollowUp, contentWords, currentPackCents, describeKnownOffer, emptyState, interpretFollowUp, normalizeState, PAGE_SIZE, recordShown, rememberQuery, type FollowUp } from "./state";
+import { applyFollowUp, contentWords, currentPackCents, describeKnownOffer, emptyState, interpretFollowUp, listBasketLines, listRequestItems, normalizeState, PAGE_SIZE, recordShown, rememberQuery, type FollowUp } from "./state";
 import { createCatalogTools } from "./tools";
 
 export type V2EngineOptions = {
@@ -865,7 +865,7 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
   if (fu.basket) {
     const lines: { product_id: string; packs: number }[] = [];
     const extra: Prefetch[] = [];
-    if (fu.basket.includeBasket) for (const l of state.basket?.lines ?? []) if (l.status === "to_buy") lines.push({ product_id: l.productId, packs: l.packs });
+    if (fu.basket.includeBasket) for (const l of state.basket?.lines ?? []) if (l.status === "to_buy" && l.n !== fu.basket.replaceLine) lines.push({ product_id: l.productId, packs: l.packs });
     if (fu.basket.referent) lines.push({ product_id: fu.basket.referent.productId, packs: fu.basket.referent.packs });
     const misses: string[] = [];
     const pick = fu.basket.pick ?? "cheapest";
@@ -1243,7 +1243,11 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
           asOf,
           publications,
           nextCatalog,
-          state: working,
+          // A refined line ("vzamem sveže mleko" for the list's "mleko") is replaced by this turn's pick: the model must
+          // not see the old product as still on the list.
+          state: fu.basket?.replaceLine && working.basket
+            ? { ...working, basket: { lines: working.basket.lines.filter((l) => l.n !== fu.basket?.replaceLine) } }
+            : working,
           hints: fu.hints,
           prefetch: pre ? summarize(pre, ledger.archive) : null,
           spPlus: input.spPlus,
@@ -1377,6 +1381,13 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
         // The open list: the last priced basket (the model's own price_basket call wins over the prefetch).
         const priced = outcome?.baskets[outcome.baskets.length - 1] ?? pre?.basket;
         if (priced?.length) next = { ...next, basket: { lines: priced.map((l, i) => ({ n: i + 1, productId: l.productId, packs: l.packs, status: "to_buy" as const })) } };
+        else {
+          // A list the user composed ("napiši mi seznam: mleko in jajca") is the open list even before anything is
+          // priced, so a later "koliko bo skupaj" prices all of it, not only the product named then.
+          const items = listRequestItems(input.text);
+          const listed = items ? listBasketLines(items, shown) : null;
+          if (listed) next = { ...next, basket: { lines: listed } };
+        }
         return next;
       };
       let committed = finalize(working);

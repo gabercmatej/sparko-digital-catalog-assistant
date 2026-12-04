@@ -92,7 +92,8 @@ export type SessionState = {
   /** lastOffset = index of the next search result not yet shown for lastQuery. */
   referents: { shown: Referent[]; focusProductId?: string; lastQuery?: string; lastOffset?: number };
   /** Written by the engine from price_basket lines (quantity / total follow-ups). */
-  basket: { lines: { n: number; productId: string; packs: number; status: "to_buy" | "have_at_home" | "removed" }[] } | null;
+  /** `item` = the user's own word for a line of a list they composed ("mleko"), so "vzamem sveže mleko" refines it. */
+  basket: { lines: { n: number; productId: string; packs: number; status: "to_buy" | "have_at_home" | "removed"; item?: string }[] } | null;
   summary: string;
 };
 

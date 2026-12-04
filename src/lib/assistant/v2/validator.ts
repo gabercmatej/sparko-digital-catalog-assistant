@@ -423,6 +423,8 @@ const PAST_RE = /(?<![\p{L}\d])(bil[aoie]?|stal[aoi]?|veljal[aoi]?|trajal[aoi]?|
 const CLAUSE_SPLIT_RE = /[,;:()–—]|\s-\s|(?<![\p{L}\d])(?=(?:ker|ampak|toda|vendar|zato|a|in|pa|kjer|ko|če|ce)\s)/iu;
 /** Words that make it an offer / price claim. */
 const OFFER_RE = /(?<![\p{L}\d])(akcij\p{L}*|ponudb\p{L}*|ponuja\p{L}*|popust\p{L}*|zni[zž]an\p{L}*|prodaj\p{L}*|stane|stanej\p{L}*|stal\p{L}*|cen[aeiou]?|cenej\p{L}*|velja\p{L}*|na\s+voljo|kupi\p{L}*|dobi[sš]\p{L}*|poceni)(?![\p{L}\d])|€|%/iu;
+/** A present-tense word naming the catalog itself ("iz trenutnih katalogov", "aktualni letak"). */
+const CURRENT_CATALOG_RE = /(?<![\p{L}\d])(trenutn\p{L}*|aktualn\p{L}*|dana[sš]nj\p{L}*)\s+(katalog\p{L}*|letak\p{L}*)(?![\p{L}\d])/iu;
 /** A negation makes it the honest archive statement ("trenutno ni veljavnega kataloga", "cene niso več aktualne"). */
 const NEGATION_RE = /(?<![\p{L}\d])(ni|niso|nima|nimajo|ne\s+velja\p{L}*|nobe\p{L}*|ne\s+obstaja\p{L}*)(?![\p{L}\d])/iu;
 
@@ -441,7 +443,8 @@ export function archiveCurrentness(sentence: string): string | null {
     const hit = strong ?? weak;
     if (!hit) continue;
     // The claim's span: this clause, else forward to the first clause that names the offer, else back to one before it.
-    let span: string[] | null = null;
+    // "iz trenutnih katalogov" / "aktualni katalog" is itself the claim: it calls the archive current, with or without a price.
+    let span: string[] | null = CURRENT_CATALOG_RE.test(clauses[i]) ? [clauses[i]] : null;
     for (let j = i; j < clauses.length && !span; j++) if (OFFER_RE.test(clauses[j])) span = clauses.slice(i, j + 1);
     for (let j = i - 1; j >= 0 && !span; j--) if (OFFER_RE.test(clauses[j])) span = clauses.slice(j, i + 1);
     if (!span) continue;
