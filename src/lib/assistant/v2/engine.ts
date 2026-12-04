@@ -26,7 +26,7 @@ import { basketLines, existingLinesOf, hideAlternativesReference, runOrchestrato
 import { buildContext, buildMessages, buildSystem, type PrefetchSummary } from "./prompt";
 import { defaultSessionStore } from "./sessionStore";
 import { createUpdateSessionTool, type SessionHandle } from "./sessionTool";
-import { applyFollowUp, contentWords, currentPackCents, describeKnownOffer, emptyState, interpretFollowUp, listBasketLines, listRequestItems, normalizeState, PAGE_SIZE, recordShown, rememberQuery, type FollowUp } from "./state";
+import { applyFollowUp, contentWords, currentPackCents, describeKnownOffer, dietRelaxedHint, dietRelaxedNote, emptyState, interpretFollowUp, listBasketLines, listRequestItems, normalizeState, PAGE_SIZE, recordShown, rememberQuery, saysNotDiet, type Diet, type FollowUp } from "./state";
 import { createCatalogTools } from "./tools";
 
 export type V2EngineOptions = {
@@ -99,6 +99,8 @@ type Prefetch = {
   hideIds?: string[];
   /** "Cenejše" found nothing below the reference: the closest options are shown without the price ceiling. */
   noneCheaper?: boolean;
+  /** A diet carried over from an earlier turn left nothing: the search ran without it (the answer must say so). */
+  dietRelaxed?: Diet[];
 };
 
 type ResultRow = { product_id?: string; offer?: { offer_id?: string } | null };
@@ -650,10 +652,10 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
     exclude_terms: c.excludeTerms?.length ? c.excludeTerms : [],
     banner: c.banner ?? "all",
   };
-  const search = async (query: string, offset: number, limit = PAGE_SIZE, maxPriceCents?: number): Promise<Prefetch | null> => {
+  const search = async (query: string, offset: number, limit = PAGE_SIZE, maxPriceCents?: number, diet: Diet[] = filters.diet): Promise<Prefetch | null> => {
     const cap = maxPriceCents && maxPriceCents > 0 ? (filters.max_price_cents > 0 ? Math.min(filters.max_price_cents, maxPriceCents) : maxPriceCents) : filters.max_price_cents;
     // Archive mode: nothing is current, so the archived offers ARE the answer (not an "expired only" fallback).
-    const input: Record<string, unknown> = { query, ...filters, max_price_cents: cap, include_expired: !!archive, limit, offset };
+    const input: Record<string, unknown> = { query, ...filters, diet, max_price_cents: cap, include_expired: !!archive, limit, offset };
     const result = await runTool(byName("search_products"), input, ctx);
     if (!result) return null;
     if (!archive && !result.ok && result.code === "unavailable") {
@@ -665,12 +667,22 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
     }
     return { tool: "search_products", input, result, expiredOnly: false };
   };
+  // Same topic, no new product words, and a diet carried over from an earlier turn that leaves nothing ("Pa brez
+  // laktoze?" → none; "Naj bo do 2 evra."): the user has heard there is none and goes on with the topic. Search without
+  // the diet; the turn then tells the model, and the answer must say, that what is shown does NOT meet it. A diet said
+  // in this turn is never dropped (that turn answers "ni"), nor on a new topic.
+  const carried = !fu.kinds.includes("diet") && filters.diet.length ? filters.diet : null;
+  const relaxed = async (p: Prefetch | null, query: string, offset: number, limit?: number): Promise<Prefetch | null> => {
+    if (!carried || (p && rowsOf(p.result).length)) return p;
+    const q = await search(query, offset, limit, undefined, []);
+    return q && rowsOf(q.result).length ? { ...q, dietRelaxed: carried } : p;
+  };
 
   const shownIds = new Set(state.referents.shown.map((r) => r.productId));
 
   // "Pokaži še druge": the next ranked results after what was already consumed, never a product shown before.
   if (fu.more) {
-    const p = await search(fu.more.query, fu.more.offset, 20);
+    const p = await relaxed(await search(fu.more.query, fu.more.offset, 20), fu.more.query, fu.more.offset, 20);
     if (!p || !p.result.ok) return p;
     const order = p.result.productIds;
     const excluded = new Set([...shownIds, ...(c.excludeProductIds ?? [])]);
@@ -934,8 +946,9 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
   // constraints; any new product word ("vino do 5 €") is a new search (the tool parses the budget from the text).
   // A new search gets the message's content words (greetings and chat filler dropped, structure words kept).
   const query = fu.noNewQuery && state.referents.lastQuery ? state.referents.lastQuery : prefetchQuery(text);
-  const p = await search(query, 0);
-  if (!p || !p.result.ok || p.expiredOnly || archive) return p;
+  const first = await search(query, 0);
+  const p = fu.noNewQuery && state.referents.lastQuery ? await relaxed(first, query, 0) : first;
+  if (!p || !p.result.ok || p.expiredOnly || archive || p.dietRelaxed) return p;
   // Current hits that do not name everything asked for ("sveže mleko SPAR 3,5" outside its week → other milks), while
   // an expired offer does: the honest answer is that this offer has expired, not a list of something else.
   const words = contentWords(query);
@@ -1180,6 +1193,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       if (fu.more) ledger.setDisplayPolicy({ excludeProductIds: [...working.referents.shown.map((r) => r.productId), ...(working.constraints.excludeProductIds ?? [])] });
       if (pre?.hideIds?.length) ledger.setDisplayPolicy({ excludeProductIds: pre.hideIds });
       if (pre?.hideIds && pre.composed?.shown.length) fu.hints.push("Večja pakiranja so že najdena v predhodnem iskanju: predstavi prav te izdelke (s cenami iz rezultata), ne išči znova manjših.");
+      if (pre?.dietRelaxed?.length) fu.hints.push(dietRelaxedHint(pre.dietRelaxed));
       if (pre?.noneCheaper) fu.hints.push("Cenejše možnosti od izbranega izdelka ni: to jasno povej in pokaži najbližje možnosti iz rezultata (niso cenejše).");
       else if (fu.cheaper && pre?.result.ok && pre.result.productIds.length) fu.hints.push("Cenejše možnosti so že najdene v predhodnem iskanju: predstavi jih (s cenami iz rezultata). Ne trdi, da cenejših ni, in ne zoži iskanja.");
       if (fu.cheaper) {
@@ -1310,6 +1324,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
         contextProductIds = prov.ids;
       }
 
+      let fallbackSaid = "";
       if (!fixed && (!outcome || outcome.status === "fallback")) {
         mode = "fallback";
         const reason: FallbackReason = outcome?.reason ?? opts.offlineReason ?? "not_configured";
@@ -1318,6 +1333,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
         notice = fb.notice;
         const releasedText = outcome?.released.trim() ?? "";
         const hadBlocks = (outcome?.blocks.length ?? 0) > 0;
+        fallbackSaid = fb.text;
         if (!releasedText) {
           yield { type: "text_delta", text: fb.text };
           for (const b of fb.blocks) yield { type: "block", block: b };
@@ -1363,6 +1379,12 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
             contextProductIds = prov.ids;
           }
         }
+      }
+
+      // The prefetch dropped a carried-over diet: whatever wrote the answer, it must say the products do NOT meet it
+      // (there is no validator guard for diet claims, so this engine sentence is the safety net).
+      if (!fixed && pre?.dietRelaxed?.length && !saysNotDiet(`${outcome?.released ?? ""}\n${fallbackSaid}`, pre.dietRelaxed)) {
+        yield { type: "text_delta", text: `\n\n${dietRelaxedNote(pre.dietRelaxed)}` };
       }
 
       // ---- state commit (shown referents, paging, model updates); one retry on a concurrent write

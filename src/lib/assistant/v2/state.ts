@@ -161,6 +161,21 @@ const DIETS: [RegExp, Diet][] = [
   [/\bvegetarijan\w*|\bbrez\s+mes\w*/, "vegetarian"],
   [/\bbio\b|\beko\b|\bekolos\w*|\bbiolos\w*/, "organic"],
 ];
+/**
+ * The user lets a diet go: "z laktozo", "ni treba brez laktoze", "potem pa navadno", "navadno mleko". "Navadno" alone
+ * drops the "brez X" diets (lactose / gluten free) only; vegan, vegetarian and bio need their own words.
+ */
+const NOT_NEEDED = String.raw`(?:ni\s+(?:treba|nujno|potrebno|pomembno)|ne\s+rabi\w*|ne\s+potrebuje\w*|ne\s+(?:rabim|potrebujem))\s+(?:da\s+je\s+|da\s+so\s+|biti\s+|bit\s+)?`;
+const PLAIN = /\b(?:potem\s+pa|pa\s+kar|kar|raje|vseeno|lahko\s+tudi|tudi|samo|pa)\s+navadn\w*|\bnavadn\w*\s+(?:mlek|jogurt|sir|skut|smetan|kruh|testenin|mok|kefir|maslo|pecivo)\w*|^\s*navadn\w*\s*[.!]?\s*$/;
+/** "(potem pa) navadno" that names no product ("… navadno." / "navadno, do 2 €"): not a product word for contentWords. */
+const PLAIN_BARE = /(?:^|\b(?:potem\s+pa|pa\s+kar|kar|raje|vseeno|lahko\s+tudi|tudi|samo|pa)\s+)navadn\w*(?=\s*(?:[.,;!?]|$))/g;
+const DIET_DROPS: [RegExp, Diet][] = [
+  [new RegExp(String.raw`\bz\s+laktoz\w*|${NOT_NEEDED}brez\s+laktoz|${PLAIN.source}`), "lactose_free"],
+  [new RegExp(String.raw`\bz\s+gluten\w*|${NOT_NEEDED}brez\s+gluten|${PLAIN.source}`), "gluten_free"],
+  [new RegExp(String.raw`\bz\s+mes\w*|${NOT_NEEDED}(?:vegetarijan|brez\s+mes)`), "vegetarian"],
+  [new RegExp(String.raw`${NOT_NEEDED}vegan`), "vegan"],
+  [new RegExp(String.raw`${NOT_NEEDED}(?:bio|eko)`), "organic"],
+];
 /** "brez X" where X is not a diet word or a card/condition word → exclusion term. */
 const EXCLUDE = /\b(?:brez|ne\s+maram|nocem|ne\s+zelim|izkljuci)\s+([a-z]{3,})/g;
 const NOT_EXCLUDABLE = /^(laktoz|gluten|mes|kartic|spar|pogoj|kupon|popust)/;
@@ -192,7 +207,10 @@ const FILLER = new Set(
     "zdaj sedaj zdej " +
     // "Which" (incl. colloquial kero/ktero) and "pays off most / best value": a ranking of what is shown, not a product.
     "katere katerega kero kera keri kere kerega ktero ktera kteri ktere kterega najbolj najbol splaca splaci splacajo izplaca " +
-    "najugodnejse najugodnejsi najugodnejsa najugodnejso najcenejse najcenejsi najcenejsa najcenejso"
+    "najugodnejse najugodnejsi najugodnejsa najugodnejso najcenejse najcenejsi najcenejsa najcenejso " +
+    // Letting a diet go ("v redu, potem pa navadno", "ni treba brez laktoze", "lahko tudi z laktozo").
+    // ("navadno" itself is stripped by contentWords only when it names no product: "navadni jogurt" is a product.)
+    "redu potem nato treba nujno potrebno pomembno laktozo laktoza glutenom"
   ).split(/\s+/),
 );
 
@@ -200,7 +218,7 @@ const FILLER = new Set(
 export function contentWords(text: string): string[] {
   let f = fold(text).replace(BUDGET, " ").replace(new RegExp(CHEAPER.source, "g"), " ").replace(new RegExp(SAME.source, "g"), " ");
   for (const [re] of DIETS) f = f.replace(new RegExp(re.source, "g"), " ");
-  f = f.replace(new RegExp(EXCLUDE.source, "g"), " ");
+  f = f.replace(new RegExp(EXCLUDE.source, "g"), " ").replace(PLAIN_BARE, " ");
   return f
     .split(/[^a-z]+/)
     .filter((w) => w.length >= 3 && !FILLER.has(w));
@@ -490,6 +508,14 @@ export function interpretFollowUp(text: string, state: SessionState): FollowUp {
     out.constraints.diet = [...new Set([...(state.constraints.diet ?? []), ...diets])];
     out.hints.push(`Prehranske omejitve: ${out.constraints.diet.join(", ")} (preveri na izdelku; če podatka ni, to povej).`);
   }
+  // The user lets a diet go ("potem pa navadno", "lahko tudi z laktozo"): the next search is without it.
+  const held = out.constraints.diet ?? state.constraints.diet ?? [];
+  const dropped = DIET_DROPS.filter(([re, d]) => held.includes(d) && re.test(f)).map(([, d]) => d);
+  if (dropped.length) {
+    out.kinds.push("diet");
+    out.constraints.diet = held.filter((d) => !dropped.includes(d));
+    out.hints.push(`Uporabnik ne želi več omejitve »${dropped.map((d) => DIET_LABEL[d]).join(", ")}«: išči brez nje.`);
+  }
 
   // Exclusions ("brez arašidov", "ne maram čebule").
   const excl: string[] = [];
@@ -571,6 +597,34 @@ export function rememberQuery(state: SessionState, query: string, offset = 0): S
 // ---------------------------------------------------------------- prompt rendering
 
 const DIET_LABEL: Record<Diet, string> = { vegetarian: "vegetarijansko", vegan: "vegansko", lactose_free: "brez laktoze", gluten_free: "brez glutena", organic: "bio" };
+
+/** The diet's own word in an answer (folded). */
+const DIET_WORD: Record<Diet, string> = { vegetarian: String.raw`vegetarijan\w*`, vegan: String.raw`vegan\w*`, lactose_free: String.raw`laktoz\w*`, gluten_free: String.raw`gluten\w*`, organic: String.raw`(?:bio|eko)\w*` };
+const NEGATION = String.raw`(?:\bni\b|\bniso\b|\bnima\w*|\bne\b|\bnisem\b|\bnobe\w*|\bnavadn\w*)`;
+
+/**
+ * A search that dropped a diet carried over from an earlier turn (nothing met it): the answer must say plainly that the
+ * products shown do NOT meet it. True when the folded answer has the diet's word next to a negation in one sentence.
+ */
+export function saysNotDiet(answer: string, diets: readonly Diet[]): boolean {
+  const f = fold(answer);
+  return diets.every((d) => {
+    const w = DIET_WORD[d];
+    return new RegExp(String.raw`${NEGATION}[^.!?\n]{0,80}\b${w}|\b${w}[^.!?\n]{0,60}${NEGATION}`).test(f);
+  });
+}
+
+/** The engine's note when the answer did not say it (see saysNotDiet). */
+export function dietRelaxedNote(diets: readonly Diet[]): string {
+  const labels = diets.map((d) => `»${DIET_LABEL[d]}«`).join(" in ");
+  return `Izdelkov z oznako ${labels} med ponudbami ni, zato so prikazani izdelki brez te omejitve – te oznake nimajo.`;
+}
+
+/** Hint for the model when the prefetch dropped a carried-over diet. */
+export function dietRelaxedHint(diets: readonly Diet[]): string {
+  const labels = diets.map((d) => DIET_LABEL[d]).join(", ");
+  return `Izdelkov z omejitvijo »${labels}« med ponudbami ni, zato je predhodno iskanje izvedeno BREZ te omejitve. Prikazani izdelki NISO ${labels}: to v odgovoru jasno povej in jih nikoli ne opiši kot ${labels}.`;
+}
 
 /**
  * S5 Change 4 — one shown product's facts for the per-turn context: pack, price (as the offer prints it), regular price,
