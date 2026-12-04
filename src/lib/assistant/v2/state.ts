@@ -139,7 +139,21 @@ const CHEAPER = /\b(ceneje|cenejs\w*|cenejsi\w*|pocenej\w*|bolj\s+poceni|manj\s+
 const SAME = /\b(enak\w*|isto|podobn\w*|tak\w*\s+kot)\b/;
 const LARGER = /\b(vecj\w*|vec)\s+(pakiranj\w*|embalaz\w*|kolicin\w*)|\bvecj\w*\b/;
 const SMALLER = /\bmanjs\w*\s+(pakiranj\w*|embalaz\w*|kolicin\w*)/;
-const BUDGET = /(?:\bdo\b|\bnajvec\b|\bmax\w*\b|\bproracun\w*\b|\bbudget\b|\bpod\b)\s*(?:je\s+|od\s+)?(\d{1,4}(?:[.,]\d{1,2})?)\s*(?:€|eur\w*|evr\w*)/;
+/** Euro amounts in words ("do dveh evrov"), folded; the inflected forms a budget phrase takes. */
+const EURO_WORDS: Record<string, number> = {
+  en: 1, ena: 1, eno: 1, enega: 1, enem: 1,
+  dva: 2, dve: 2, dveh: 2, dvema: 2,
+  tri: 3, trije: 3, treh: 3, tremi: 3,
+  stiri: 4, stirih: 4, stirje: 4,
+  pet: 5, petih: 5, sest: 6, sestih: 6, sedem: 7, sedmih: 7, osem: 8, osmih: 8, devet: 9, devetih: 9,
+  deset: 10, desetih: 10, petnajst: 15, petnajstih: 15, dvajset: 20, dvajsetih: 20, trideset: 30, tridesetih: 30,
+  petdeset: 50, petdesetih: 50, sto: 100, stotih: 100,
+};
+const EURO_WORD_RE = Object.keys(EURO_WORDS).sort((a, b) => b.length - a.length).join("|");
+// Unit: €, eur*, evr*, and the slang "jurj" ("do 2 jurja" = 2 €).
+const BUDGET = new RegExp(
+  String.raw`(?:\bdo\b|\bnajvec\b|\bmax\w*\b|\bproracun\w*\b|\bbudget\b|\bpod\b)\s*(?:je\s+|od\s+)?(\d{1,4}(?:[.,]\d{1,2})?|(?:${EURO_WORD_RE})\b)\s*(?:€|eur\w*|evr\w*|jur(?:j\w*)?\b)`,
+);
 const DIETS: [RegExp, Diet][] = [
   [/\bbrez\s+laktoz\w*|\blaktoz\w*\s+free|\bbrezlaktoz/, "lactose_free"],
   [/\bbrez\s+gluten\w*|\bbrezgluten/, "gluten_free"],
@@ -152,6 +166,7 @@ const EXCLUDE = /\b(?:brez|ne\s+maram|nocem|ne\s+zelim|izkljuci)\s+([a-z]{3,})/g
 const NOT_EXCLUDABLE = /^(laktoz|gluten|mes|kartic|spar|pogoj|kupon|popust)/;
 
 function parseEuroCents(raw: string): number {
+  if (Object.hasOwn(EURO_WORDS, raw)) return EURO_WORDS[raw] * 100;
   const [eur, dec = ""] = raw.replace(",", ".").split(".");
   return Number(eur) * 100 + Number((dec + "00").slice(0, 2));
 }
@@ -174,7 +189,10 @@ const FILLER = new Set(
     "koliko stane stanejo stal stala stalo stali skupaj skupno skupni znese znesek placam taksen taksna taksno taksni taksne taksnih takih " +
     "teh tej bom bos bomo dodaj dodam kupi kupim vzemi vzamem rabim potrebujem ena eno dva dve tri stiri pet sest sedem osem devet deset " +
     "kos kosa kosov komad komada kom moznost izbira izbiro alternativa alternativo alternative kaksna kaksne kaksnega kaksni kaksnih " +
-    "zdaj sedaj zdej"
+    "zdaj sedaj zdej " +
+    // "Which" (incl. colloquial kero/ktero) and "pays off most / best value": a ranking of what is shown, not a product.
+    "katere katerega kero kera keri kere kerega ktero ktera kteri ktere kterega najbolj najbol splaca splaci splacajo izplaca " +
+    "najugodnejse najugodnejsi najugodnejsa najugodnejso najcenejse najcenejsi najcenejsa najcenejso"
   ).split(/\s+/),
 );
 
