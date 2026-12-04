@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { armMetrics, bootstrapDiff, compare, decide, mcnemarExact, rng, type ArmData } from "../../evals/arms";
+import { armMetrics, bootstrapDiff, compare, decide, mcnemarExact, planArms, rng, runArgsFor, type ArmData } from "../../evals/arms";
 import type { EvalCase, TurnResult, TurnScore } from "../../evals/lib/types";
 
 describe("arms: McNemar exact", () => {
@@ -84,5 +84,28 @@ describe("arms: compare pairing", () => {
     expect(armMetrics(B).costUsd).toBeCloseTo(0.01, 10);
     expect(c.decision.adopt).toBe(false);
     expect(c.decision.reasons.join(" ")).toMatch(/critical/);
+  });
+});
+
+describe("arms: run plan (--dry)", () => {
+  const base = ["--arms", "haiku,selective", "--cases", "evals/cases/dev-v3.json", "--split", "main", "--repeat", "3", "--budget-usd", "4"];
+  it("live by default: run.ts gets --live, the per-arm budget and the pass-through flags", () => {
+    const p = planArms(base);
+    expect(p.dry).toBe(false);
+    expect(p.arms).toEqual(["haiku", "selective"]);
+    const a = runArgsFor(p, "OUT");
+    expect(a.slice(0, 3)).toEqual(["--engine", "v2", "--live"]);
+    expect(a).toEqual(expect.arrayContaining(["--budget-usd", "4", "--split", "main", "--repeat", "3", "--out", "OUT"]));
+  });
+  it("--dry drops --live (run.ts then hides the key: deterministic fallback, $0) and keeps everything else", () => {
+    const live = runArgsFor(planArms(base), "OUT");
+    const dry = runArgsFor(planArms([...base, "--dry"]), "OUT");
+    expect(dry).not.toContain("--live");
+    expect(dry).toEqual(live.filter((x) => x !== "--live"));
+  });
+  it("still requires --budget-usd, refuses holdout cases and unknown arms, also when dry", () => {
+    expect(() => planArms(["--dry", "--arms", "haiku"])).toThrow(/budget-usd/);
+    expect(() => planArms(["--dry", "--budget-usd", "1", "--cases", "x/holdout-v5.json"])).toThrow(/holdout/);
+    expect(() => planArms(["--dry", "--budget-usd", "1", "--arms", "opus"])).toThrow(/unknown arm/);
   });
 });

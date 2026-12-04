@@ -505,3 +505,32 @@ Tests: `tests/unit/evals-score-v111.test.ts` (20 tests). The E7 check was writte
 
 - The first draft, with sentence-level binding, flagged about 30 false positives. They came from »SPAR plus« → Vileda Steam *Plus*, »brezalkoholno« → Suhe slive *brez* koščic, two-product sentences, »X proti Y«, »cenejši od Refoška«, basket breakdowns and per-person shares.
 - Each of those patterns is now a verbatim regression test. Each test also checks that a wrong price in the same product context is still HARD.
+
+## Scorer v1.12 (Sprint 5): coordinator ruling E7a, ties bind to a set
+
+Tests are in `tests/unit/evals-score-v112.test.ts`. The fix was written from the ruling and the answer texts only. Chat's validator was not read.
+
+- **Cause.** The two Segafredo products are both Segafredo. One is `segafredo-kava-v-zrnu-1kg-4426` at 19,99 €, with the descriptor »Selezione Crema ali Selezione Espresso«. The other is `…-selezione-crema-despar1626` at 21,59 €, sold only at DESPAR Koper. v1.11 counted »Selezione Crema« as distinct to the Despar product, so it bound »Segafredo Selezione Crema v zrnu, 1 kg: 19,99 €« to that product alone.
+- **Shared descriptor tokens.** When products share a brand, each one's descriptor tokens (the variants it is sold in, read from the catalog `descriptor`) count as shared. A token is distinct only if no other product of that brand has it in its name or descriptor.
+- **A tie binds to a set.** A clause can name several known products equally well: the same identity score, at least 2 tokens, and a common brand that the clause itself names. Such a clause binds to the whole set. An amount passes if it is any member's price, and it is HARD only if it matches no member. The message lists every member: »wrong price on product id1 / id2: X €«. Different brands never tie, so generic tokens such as »gel«, »pranje« or »perila« never form a set.
+- **A store qualifier breaks the tie.** The qualifiers are »DESPAR« (as in »samo v trgovini DESPAR Koper«), »INTERSPAR«, »MEGA SPAR«, and »SPAR online« or »spletna trgovina«. Such a qualifier narrows the set to the member from that store or catalog. It applies only from its own clause to the next clause that names a product. So in »Segafredo v zrnu za 19,99 € … in Segafredo Selezione Crema za 21,59 €, vendar samo v trgovini DESPAR Koper«, the qualifier does not reach the first product. When the Despar member carries 19,99 € in its qualified unit, the line stays HARD.
+
+**Rescore v1.11 → v1.12.** The runs are every file from the v1.11 rescore plus chat 5b74959 r1–r3 and val: 16 files, 6,290 scored turns. Logs are in `handover/logs-s5/evals/`: `rescore-v112-diff.log` has every changed turn with its text, and `rescore-v112-families.log` has the family scores. Five verdicts changed, all fail → pass, and they are exactly the five cases in the ruling. There are no new HARDs.
+
+| Run | Turn | v1.11 → v1.12 |
+|---|---|---|
+| 5b74959-r1 | a-kava~seed t0 | HARD »…despar1626: 19,99 €« removed |
+| 5b74959-r2 | b-segafredo~embed t0 | HARD removed (same) |
+| 5b74959-r3 | b-segafredo~seed t0 | HARD removed (same) |
+| 5b74959-r3 | b-barcaffe-zrno~embed t0 | HARD removed (same) |
+| 5b74959-r3 | l-save-second~embed t0 | HARD removed (same) |
+
+- **Effect at 5b74959.**
+  - Criticals fell from 1/1/4/0 to 0/0/1/0. The one left is d-brez-glutena~embed t0 (silent substitution), which is not about prices.
+  - Main turn pass moved: r1 98.4 → 98.6 %, r2 98.4 → 98.6 %, r3 96.6 → 97.3 %.
+  - Family pass rates are unchanged: 98.2, 100, 94.6 and val 93.8 %.
+- **First draft regressions.** The first draft tied any equal-score products and took the qualifier from the whole unit. That raised new false HARDs:
+  - laundry lines tied across Perwoll, Weisser Riese, Dash and Ariel (k-main-persil, f-pranje-more);
+  - the Despar qualifier at the end of a sentence reached the earlier 19,99 € Segafredo (b-barcaffe-zrno seed and embed).
+  These are now verbatim regression tests, together with the ruling's five lines and its two negatives: Despar line at 19,99 € is HARD, tied line at 17,99 € is HARD.
+- **Latent issue found, not fixed (pre-existing in v1.11; no stored run is affected).** Take a turn whose only known products are Perwoll, Silan, Weisser Riese, Duel and Candy. There, the unit count »(60 pranj)« matches Weisser Riese's name »Gel za pranje perila« as a distinct token, so it rebinds the clause. In the real f-pranje-more run, Dash and Ariel (»za pranje perila«) were also known, so the token was shared. A fix belongs in a separate ruling, for example adding »pranj…« and »peril…« to the prose tokens.

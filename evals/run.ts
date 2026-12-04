@@ -22,7 +22,7 @@ import type { ChatEngine, EngineEvent } from "../src/lib/assistant/v2/contracts"
 import { DEFAULT_JUDGE_MODEL, judgeTurn } from "./judge";
 import { installClock } from "./lib/clock";
 import type { BlockSummary, CaseFile, CaseRun, EvalCase, JudgeScore, Metrics, ModelCost, ToolInput, TurnDiag, TurnResult, TurnScore, TurnUsage } from "./lib/types";
-import { aggregate, costUsd, parseEngineLogLine, passByTag, scoreCase } from "./score";
+import { aggregate, costUsd, parseEngineLogLine, passByTag, SCORER_VERSION, scoreCase } from "./score";
 import { familyMarkdown, familyOf, familyScores, type FamilyReport } from "./families";
 import { resolveModel } from "../src/lib/assistant/v2/config";
 import { clockTag, REPLAY_PROFILE, replayMarkdown, resolveClock, scoreReplayCase, summarizeReplay, type ReplayTurnScore } from "./replay";
@@ -740,6 +740,7 @@ async function main(): Promise<void> {
       judgeCostUsd: judgeCost,
       judged: judged.length,
       scoringProfile: clockIso ? REPLAY_PROFILE : "dev",
+      scorerVersion: SCORER_VERSION,
       clock: clockIso,
       clockArg: args.clock ?? null,
       originalNow: clockIso ? Object.fromEntries(selected.map((c) => [c.id, c.now])) : null,

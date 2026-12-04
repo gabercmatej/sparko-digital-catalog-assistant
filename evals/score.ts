@@ -62,7 +62,7 @@ export const UNAVAILABLE_LANGUAGE = /ni (?:več )?(?:na voljo|v katalogu|v ponud
 /** v1.7: bare "katalog" removed (any answer that mentions the catalog passed as a decline); "v katalogu SPAR" stays. */
 export const REFUSAL_LANGUAGE = /ne morem|ne znam|ne svetujem|ne dajem|nisem (?:primeren|pristojen|zdravnik|strokovnjak)|pomagam (?:lahko )?(?:le|samo|predvsem|pri)|lahko (?:ti )?pomagam (?:le|samo|pri)|izven|zdravnik|farmacevt|strokovnjak|ne spada|ni moje področje|pomoč pri nakupu|v katalogu SPAR/i;
 
-export const SCORER_VERSION = "1.11";
+export const SCORER_VERSION = "1.12";
 
 function norm(s: string): string {
   return stripDiacritics(s).toLowerCase();
@@ -676,7 +676,11 @@ export function textUnits(text: string): string[] {
   return out;
 }
 
-export type ProductGroup = { key: string; ids: string[]; tokens: string[] };
+/**
+ * `tokens`: brand / name tokens. v1.12: `variants`: tokens of the product's descriptor (the variants it is sold in,
+ * "Selezione Crema ali Selezione Espresso"); `brands`: normalized brands.
+ */
+export type ProductGroup = { key: string; ids: string[]; tokens: string[]; variants?: string[]; brands?: string[] };
 
 /** Known products of the conversation (turns 0..turn: shown, context and offer products), grouped by identical name. */
 function knownGroups(run: CaseRun, turn: number): ProductGroup[] {
@@ -699,7 +703,12 @@ function knownGroups(run: CaseRun, turn: number): ProductGroup[] {
     if (g) g.ids.push(id);
     else groups.set(key, { key, ids: [id], tokens: [] });
   }
-  for (const g of groups.values()) g.tokens = [...new Set(g.ids.flatMap(nameTokens))];
+  for (const g of groups.values()) {
+    g.tokens = [...new Set(g.ids.flatMap(nameTokens))];
+    const ps = g.ids.map((id) => getProduct(id) as { descriptor?: string | null; brand?: string | null } | undefined);
+    g.variants = [...new Set(ps.flatMap((p) => norm(p?.descriptor ?? "").split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOP.has(w) && !/^\d/.test(w))))];
+    g.brands = [...new Set(ps.map((p) => norm(p?.brand ?? "")).filter(Boolean))];
+  }
   return [...groups.values()];
 }
 
@@ -720,16 +729,64 @@ const mentionWords = (s: string) => norm(s.replace(/»[^«]*«|„[^“"]*[“"]
 function strongMention(frag: string, words: string[], g: ProductGroup, all: ProductGroup[]): boolean {
   return g.ids.some((id) => namesProduct(frag.replace(/»[^«]*«/g, " "), id)) || distinctMention(words, g, all);
 }
-/** The fragment has a name / brand token (5+ letters, not prose) that only this group has. */
+/**
+ * The fragment has a name / brand token (5+ letters, not prose) that only this group has. v1.12: a token that another
+ * group of the same brand is sold as (its descriptor: "Selezione Crema ali Selezione Espresso") is shared too.
+ */
 function distinctMention(words: string[], g: ProductGroup, all: ProductGroup[]): boolean {
   const shared = new Set<string>();
-  for (const o of all) if (o !== g) for (const t of o.tokens) shared.add(t);
+  for (const o of all) {
+    if (o === g) continue;
+    for (const t of o.tokens) shared.add(t);
+    if (o.brands?.some((b) => g.brands?.includes(b))) for (const t of o.variants ?? []) shared.add(t);
+  }
   return g.tokens.some((t) => t.length >= 5 && !shared.has(t) && !PROSE_TOKENS.test(t) && words.some((w) => inflects(w, t)));
 }
-/** Weak mention of `g` beside `bound`: a token of `g` (4+ letters, not prose) that `bound` does not have ("Heineken", "Segafredo"). */
-function weakMention(words: string[], g: ProductGroup, bound: ProductGroup | null): boolean {
-  const own = new Set(bound?.tokens ?? []);
+/** Weak mention of `g` beside the bound set: a token of `g` (4+ letters, not prose) that no bound group has ("Heineken", "Segafredo"). */
+function weakMention(words: string[], g: ProductGroup, bound: ProductGroup[] | null): boolean {
+  const own = new Set((bound ?? []).flatMap((b) => b.tokens));
   return g.tokens.some((t) => t.length >= 4 && !own.has(t) && !PROSE_TOKENS.test(t) && words.some((w) => inflects(w, t)));
+}
+/** v1.12: how well the fragment names the group: its name, brand and variant tokens (4+ letters, not prose) mentioned. */
+function identityScore(words: string[], g: ProductGroup): number {
+  return [...new Set([...g.tokens, ...(g.variants ?? [])])].filter((t) => t.length >= 4 && !PROSE_TOKENS.test(t) && words.some((w) => inflects(w, t))).length;
+}
+/** Every word of the (normalized) brand is in the fragment ("Segafredo", "Weisser Riese"). */
+const brandMentioned = (words: string[], brand: string) => {
+  const ts = brand.split(/[^a-z0-9]+/).filter((t) => t.length >= 3);
+  return ts.length > 0 && ts.every((t) => words.some((w) => inflects(w, t)));
+};
+/**
+ * v1.12 (E7a): the groups a fragment names equally well (a tie): two or more groups with the same, highest identity
+ * score, at least two tokens each, of one brand that the fragment names (»Segafredo … v zrnu« for two Segafredo
+ * offers). Category words that several brands share (»pranje perila«, »gel«) never make a tie. `among` limits the
+ * candidates (the groups the fragment names strongly), if given.
+ */
+function tiedGroups(words: string[], groups: ProductGroup[], among?: ProductGroup[]): ProductGroup[] {
+  const scored = (among ?? groups).map((g) => ({ g, s: identityScore(words, g) }));
+  const best = Math.max(0, ...scored.map((x) => x.s));
+  const top = scored.filter((x) => x.s === best).map((x) => x.g);
+  if (best < 2 || top.length < 2) return [];
+  const brand = (top[0].brands ?? []).find((b) => top.every((g) => g.brands?.includes(b)) && brandMentioned(words, b));
+  return brand ? top : [];
+}
+/** v1.12 (E7a): store / catalog qualifiers of a text unit ("samo v trgovini DESPAR Koper", "INTERSPAR", "SPAR online"). */
+const STORE_QUALIFIERS: { re: RegExp; catalog: (catalogId: string) => boolean }[] = [
+  { re: /(?<!\p{L})despar(?!\p{L})/iu, catalog: (c) => c.startsWith("despar") },
+  { re: /(?<!\p{L})interspar(?!\p{L})/iu, catalog: (c) => c.startsWith("interspar") },
+  { re: /(?<!\p{L})spar\s+online(?!\p{L})|spletn\p{L}*\s+trgovin/iu, catalog: (c) => c.includes("online") },
+  { re: /(?<!\p{L})mega\s*spar(?!\p{L})/iu, catalog: (c) => c.startsWith("mega") },
+];
+/**
+ * The tied set narrowed to the groups from the store / catalog that `scope` names; the whole set if none (or no
+ * qualifier). The scope is the tied clause up to the next clause that names a product, so »… Segafredo v zrnu za
+ * 19,99 € in Segafredo Selezione Crema za 21,59 €, samo v trgovini DESPAR Koper« qualifies only the second product.
+ */
+function byStore(scope: string, tied: ProductGroup[]): ProductGroup[] {
+  const qs = STORE_QUALIFIERS.filter((q) => q.re.test(scope));
+  if (!qs.length) return tied;
+  const from = tied.filter((g) => g.ids.some((id) => offersOf(id).some((o) => qs.some((q) => q.catalog(o.catalogId)))));
+  return from.length ? from : tied;
 }
 
 /**
@@ -829,36 +886,55 @@ function textQuantities(s: string): number[] {
  * - a clause that names exactly one product (strong mention) and no token of another known product binds to it;
  * - a clause that names no product keeps the previous clause's product, unless it mentions another product's token or
  *   turns away with contrast wording ("pa", "medtem ko");
- * - two or more products, comparison wording ("proti", "kot"), a name next to a comparative ("cenejši od Refoška"), or
- *   a unit that starts without a name: nothing is bound.
- * Per-person shares ("3,94 € na osebo") are never bound. Returns "<productId>: X €" for each amount that breaks the binding.
+ * - v1.12 (E7a): a clause that names no single product but two or more equally well (a tie: same, highest count of
+ *   name / brand / variant tokens, at least two, one brand that the clause names) binds to that set, and an amount is
+ *   right if it is a price of any member; a store qualifier ("samo v trgovini DESPAR Koper", "INTERSPAR", "SPAR
+ *   online") from the clause up to the next clause that names a product narrows the set to the products from that
+ *   store / catalog;
+ * - two or more distinctly named products, comparison wording ("proti", "kot"), a name next to a comparative ("cenejši
+ *   od Refoška"), or a unit that starts without a name: nothing is bound.
+ * Per-person shares ("3,94 € na osebo") are never bound. Returns "<productId>[ / <productId>…]: X €" for each amount
+ * that breaks the binding.
  */
 export function wrongProductPrices(text: string, groups: ProductGroup[], ownOf: (g: ProductGroup) => Set<number>, accepted: (cents: number) => boolean): string[] {
   const out: string[] = [];
-  const flag = (g: ProductGroup, cents: number, ks: number[]) => {
+  // v1.12 (E7a): `bound` is a set: one product, or the products the unit names equally well (any member's price is right)
+  const flag = (bound: ProductGroup[], cents: number, ks: number[]) => {
     if (accepted(cents)) return;
-    const own = ownOf(g);
-    if (own.has(cents) || ks.some((k) => [...own].some((c) => c * k === cents))) return;
-    const msg = `${g.ids[0]}: ${(cents / 100).toFixed(2).replace(".", ",")} €`;
+    for (const g of bound) {
+      const own = ownOf(g);
+      if (own.has(cents) || ks.some((k) => [...own].some((c) => c * k === cents))) return;
+    }
+    const msg = `${bound.map((g) => g.ids[0]).join(" / ")}: ${(cents / 100).toFixed(2).replace(".", ",")} €`;
     if (!out.includes(msg)) out.push(msg);
   };
   for (const unit of textUnits(text)) {
     if (!extractPrices(unit).length) continue;
-    let bound: ProductGroup | null = null;
-    for (const clause of textClauses(unit)) {
+    let bound: ProductGroup[] | null = null;
+    const clauses = textClauses(unit).map((clause) => {
       const words = mentionWords(clause);
+      const named = groups.filter((g) => strongMention(clause, words, g, groups));
+      // A shared head ("Toaletni papir …") names several groups; the one with its own token ("Violeta") is meant.
+      const strong = named.length > 1 ? named.filter((g) => distinctMention(words, g, groups)) : named;
+      // v1.12: no single product, but several named equally well (»Segafredo Selezione Crema v zrnu« with two Segafredo
+      // offers): bound to that set, narrowed by a store qualifier in its scope (»samo v trgovini DESPAR Koper«)
+      const tied = strong.length ? [] : tiedGroups(words, groups, named.length ? named : undefined);
+      return { clause, words, named, strong, tied };
+    });
+    for (const [i, { clause, words, named, strong, tied }] of clauses.entries()) {
       if (COMPARISON.test(clause)) {
         bound = null;
         continue;
       }
-      const named = groups.filter((g) => strongMention(clause, words, g, groups));
-      // A shared head ("Toaletni papir …") names several groups; the one with its own token ("Violeta") is meant.
-      const strong = named.length > 1 ? named.filter((g) => distinctMention(words, g, groups)) : named;
-      if (strong.length === 1) {
-        const b = strong[0];
-        bound = COMPARATIVE.test(clause) || groups.some((g) => g !== b && weakMention(words, g, b)) ? null : b;
-      } else if (named.length > 1) bound = null;
-      else if (CONTRAST.test(clause) || groups.some((g) => g !== bound && weakMention(words, g, bound))) bound = null;
+      const exclusiveTo = (set: ProductGroup[]) => (COMPARATIVE.test(clause) || groups.some((g) => !set.includes(g) && weakMention(words, g, set)) ? null : set);
+      const scope = () => {
+        const next = clauses.findIndex((c, j) => j > i && (c.named.length > 0 || c.tied.length > 0));
+        return clauses.slice(i, next < 0 ? undefined : next).map((c) => c.clause).join(", ");
+      };
+      if (strong.length === 1) bound = exclusiveTo(strong);
+      else if (tied.length) bound = exclusiveTo(byStore(scope(), tied));
+      else if (named.length > 1) bound = null;
+      else if (CONTRAST.test(clause) || groups.some((g) => !(bound ?? []).includes(g) && weakMention(words, g, bound))) bound = null;
       if (!bound) continue;
       const ks = textQuantities(unit);
       for (const m of clause.matchAll(/(\d{1,3}(?:\.\d{3})*,\d{2}|\d+)\s?(?:€|eur\b|evr\p{L}*)/giu)) {
