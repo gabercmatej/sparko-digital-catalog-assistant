@@ -127,7 +127,22 @@ export type EngineEvent =
   | { type: "done"; mode: "live" | "fallback"; notice?: string; contextProductIds: string[]; usage?: EngineUsage; catalogMode?: CatalogMode; archive?: ArchiveWindow }
   | { type: "error"; code: "bad_request" | "rate_limited" | "server_error"; message: string };
 
-export type EngineUsage = { model: string; inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; iterations: number; toolCalls: number; ms: number };
+/**
+ * `model` is the turn's most expensive model (a cost estimate from the totals is then an upper bound); `byModel` splits
+ * the tokens and list-price cost per model, and `costUsd` is their exact sum (S5 Change 8: routed turns mix models).
+ */
+export type EngineUsage = {
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  iterations: number;
+  toolCalls: number;
+  ms: number;
+  costUsd?: number;
+  byModel?: Record<string, { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; costUsd: number }>;
+};
 
 export interface ChatEngine {
   readonly id: "v1" | "v2";

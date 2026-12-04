@@ -83,7 +83,7 @@ function tool(name: ToolDefinition["name"], run: ToolDefinition["run"]): ToolDef
 
 const ctx: ToolContext = { userId: "u1", conversationId: "c1", turnId: "t1", asOf: "2026-10-30", spPlus: false, savedProductIds: [] };
 
-async function drive(client: ModelClient, opts: { tools?: ToolDefinition[]; budget?: Partial<V2Budget>; now?: () => number; startedAt?: number; existingLines?: { product_id: string; packs: number }[] | null } = {}) {
+async function drive(client: ModelClient, opts: { tools?: ToolDefinition[]; budget?: Partial<V2Budget>; now?: () => number; startedAt?: number; existingLines?: { product_id: string; packs: number }[] | null; repairModel?: string } = {}) {
   const ledger = new TurnLedger("2026-10-30");
   const events: EngineEvent[] = [];
   const gen = runOrchestrator({
@@ -96,6 +96,7 @@ async function drive(client: ModelClient, opts: { tools?: ToolDefinition[]; budg
     system: [{ type: "text", text: "system" }],
     messages: [{ role: "user", content: "Koliko stane sopek nageljnov?" }],
     existingLines: opts.existingLines,
+    repairModel: opts.repairModel,
     startedAt: opts.startedAt ?? Date.now(),
     now: opts.now,
   });
@@ -252,6 +253,32 @@ describe("runOrchestrator", () => {
     expect(repair.tool_choice).toEqual({ type: "none" });
     expect(repair.max_tokens).toBe(DEFAULT_BUDGET.repairMaxTokens);
     expect(outcome.trace.stopReasons).toContain("repair:end_turn");
+  });
+
+  it("S5 Change 8: the repair call runs on repairModel and tokens are split by model", async () => {
+    const f = fakeClient([
+      { blocks: [toolUse("a")], stop_reason: "tool_use" },
+      { blocks: [text("Našel sem sopek. Stane 2,49 €. Več ne vem.")], stop_reason: "end_turn" },
+      { blocks: [text("Stane 3,99 €.")], stop_reason: "end_turn" },
+    ]);
+    const { outcome } = await drive(f.client, { repairModel: "claude-sonnet-5-5" });
+    expect(f.calls.map((c) => c.model)).toEqual(["claude-haiku-5-5", "claude-haiku-5-5", "claude-sonnet-5-5"]);
+    const by = outcome.usage.byModel!;
+    expect(Object.keys(by).sort()).toEqual(["claude-haiku-5-5", "claude-sonnet-5-5"]);
+    expect(by["claude-haiku-5-5"].inputTokens).toBe(20);
+    expect(by["claude-sonnet-5-5"].inputTokens).toBe(10);
+    expect(by["claude-haiku-5-5"].inputTokens + by["claude-sonnet-5-5"].inputTokens).toBe(outcome.usage.inputTokens);
+  });
+
+  it("without repairModel every call stays on the loop model", async () => {
+    const f = fakeClient([
+      { blocks: [toolUse("a")], stop_reason: "tool_use" },
+      { blocks: [text("Našel sem sopek. Stane 2,49 €. Več ne vem.")], stop_reason: "end_turn" },
+      { blocks: [text("Stane 3,99 €.")], stop_reason: "end_turn" },
+    ]);
+    const { outcome } = await drive(f.client);
+    expect(new Set(f.calls.map((c) => c.model))).toEqual(new Set(["claude-haiku-5-5"]));
+    expect(Object.keys(outcome.usage.byModel!)).toEqual(["claude-haiku-5-5"]);
   });
 
   it("falls back to rejected when both repairs also violate", async () => {

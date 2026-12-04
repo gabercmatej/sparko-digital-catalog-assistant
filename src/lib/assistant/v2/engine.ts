@@ -11,7 +11,7 @@ import { getCatalogRepository, type CatalogRepository, type PublicationMeta } fr
 import { formatPrice, getOffer, getProduct } from "@/lib/catalog";
 import type { MessageBlock } from "@/lib/types";
 import { ljubljanaDate, offerWindow } from "@/lib/promoCalendar";
-import { DEFAULT_BUDGET, costUsd, resolveEffort, resolveModel, type TokenCounts, type V2Budget, type V2Effort } from "./config";
+import { DEFAULT_BUDGET, costByModel, costUsd, planModels, resolveEffort, resolveModel, resolveRouting, type ModelPlan, type ModelRouting, type RouteSignals, type TokenCounts, type V2Budget, type V2Effort } from "./config";
 import type { ArchiveWindow, ChatEngine, EngineEvent, EngineTurnInput, EngineUsage, SessionState, SessionStore, ToolContext, ToolDefinition, ToolName, ToolResult } from "./contracts";
 import { actionRefusal, autoProductsBlock, pricedMentions } from "./blocks";
 import { archiveCurrentness, factProvenance } from "./validator";
@@ -20,7 +20,7 @@ import type { BasketData } from "./tools/priceBasket";
 import type { CompareData } from "./tools/compareProducts";
 import type { RecipeDto, RecipesData } from "./tools/findRecipes";
 import { offerValidOn, packCentsOf, todayOffer, TurnLedger } from "./ledger";
-import { basketLines, existingLinesOf, hideAlternativesReference, runOrchestrator, type ModelClient, type OrchestratorOutcome, type RepairOutcome } from "./orchestrator";
+import { basketLines, existingLinesOf, hideAlternativesReference, runOrchestrator, type LoopUsage, type ModelClient, type OrchestratorOutcome, type RepairOutcome } from "./orchestrator";
 import { buildContext, buildMessages, buildSystem, type PrefetchSummary } from "./prompt";
 import { defaultSessionStore } from "./sessionStore";
 import { createUpdateSessionTool, type SessionHandle } from "./sessionTool";
@@ -28,7 +28,10 @@ import { applyFollowUp, contentWords, currentPackCents, describeKnownOffer, empt
 import { createCatalogTools } from "./tools";
 
 export type V2EngineOptions = {
+  /** Base model (default CHAT_V2_MODEL, else Haiku 5.5). */
   model?: string;
+  /** Model routing (default CHAT_V2_MODEL_ROUTING, else `haiku` = every call on the base model). */
+  routing?: ModelRouting;
   effort?: V2Effort;
   /** Model client (tests inject a fake). Default: the Anthropic SDK when ANTHROPIC_API_KEY is set. */
   client?: ModelClient | null;
@@ -986,6 +989,22 @@ function requiredCards(fu: FollowUp, pre: Prefetch | null, outcome: Orchestrator
   return { block: { type: "products", offerIds: add.map((m) => m.offerId), layout: add.length === 1 ? "card" : "list" }, shown: add };
 }
 
+/**
+ * Routing signals of a turn (S5 Change 8), from state and the follow-up reading only:
+ * stateful = the message refines, picks from or acts on products shown earlier (not a new topic);
+ * planning = a meal plan / recipe, servings or a quantity-and-total (basket) question.
+ */
+export function routeSignals(
+  base: SessionState,
+  working: SessionState,
+  fu: Pick<FollowUp, "kinds" | "focus" | "action" | "more" | "basket" | "unresolvedReferent" | "newTopic">,
+  pre: { tool: string; recipeId?: string | null } | null,
+): RouteSignals {
+  const stateful = base.referents.shown.length > 0 && !fu.newTopic && (fu.kinds.length > 0 || !!fu.focus || !!fu.action || !!fu.more || fu.unresolvedReferent);
+  const planning = working.goal?.kind === "meal_plan" || !!fu.basket || working.constraints.servings != null || !!pre?.recipeId || pre?.tool === "price_basket";
+  return { stateful, planning };
+}
+
 async function withDeadline<T>(p: Promise<T>, ms: number): Promise<T | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -1002,7 +1021,8 @@ function defaultClient(): ModelClient | null {
 }
 
 export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
-  const model = opts.model ?? resolveModel();
+  const baseModel = opts.model ?? resolveModel();
+  const routing = opts.routing ?? resolveRouting();
   const effort = opts.effort ?? resolveEffort();
   const budget: V2Budget = { ...DEFAULT_BUDGET, ...(opts.budget ?? {}) };
   const clock = opts.now ?? Date.now;
@@ -1190,9 +1210,13 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       let fallbackReason: FallbackReason | undefined;
       let contextProductIds: string[] = [];
       let fallbackShown: { productId: string; offerId: string }[] | undefined;
+      // Model routing (CHAT_V2_MODEL_ROUTING): decided from state and the follow-up reading, never from a classifier.
+      const plan: ModelPlan = planModels(routing, baseModel, routeSignals(base, working, fu, pre));
+      const model = plan.loop;
       // toolCalls starts with the prefetch's calls (the live loop adds the model's own after Object.assign below).
       const usage: EngineUsage = { model, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, iterations: 0, toolCalls: preCallsDone, ms: 0 };
       let longPromptUsage: TokenCounts | undefined;
+      let modelTokens: LoopUsage["byModel"];
 
       // The date-override lead is engine text (today's date, never the user's): it opens the answer in every mode.
       if (override) yield { type: "text_delta", text: `${dateOverrideLead(asOf, ledger.archive)}\n\n` };
@@ -1222,6 +1246,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
         const gen = runOrchestrator({
           client,
           model,
+          repairModel: plan.repair,
           effort,
           // The prefetch already spent part of the per-turn tool-call cap.
           budget: { ...budget, maxToolCalls: Math.max(0, budget.maxToolCalls - preCallsDone) },
@@ -1242,9 +1267,10 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
           }
           yield step.value;
         }
-        const { longPrompt, ...loopUsage } = outcome.usage;
+        const { longPrompt, byModel, ...loopUsage } = outcome.usage;
         Object.assign(usage, loopUsage);
         longPromptUsage = longPrompt;
+        modelTokens = byModel;
         usage.toolCalls += preCallsDone;
         // The model talked about products (with their prices) but wrote no ⟦products⟧ directive: attach the cards.
         if (outcome.status === "live" && !outcome.blocks.some((b) => b.type === "products")) {
@@ -1356,9 +1382,23 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       }
 
       usage.ms = clock() - startedAt;
-      const cost = costUsd({ ...usage, longPrompt: longPromptUsage });
+      let cost: number;
+      if (modelTokens && Object.keys(modelTokens).length) {
+        // Each model at its own rate card; `model` reports the most expensive one (a total-based estimate is an upper bound).
+        const split = costByModel(modelTokens);
+        cost = split.total;
+        usage.costUsd = cost;
+        usage.byModel = Object.fromEntries(
+          Object.entries(modelTokens).map(([m, t]) => [m, { inputTokens: t.inputTokens, outputTokens: t.outputTokens, cacheReadTokens: t.cacheReadTokens, cacheWriteTokens: t.cacheWriteTokens, costUsd: split.byModel[m] }]),
+        );
+        const rate = (m: string) => costUsd({ model: m, inputTokens: 1e6, outputTokens: 1e6, cacheReadTokens: 0, cacheWriteTokens: 0 }, () => {});
+        usage.model = Object.keys(modelTokens).reduce((a, b) => (rate(b) > rate(a) ? b : a));
+      } else {
+        cost = costUsd({ ...usage, longPrompt: longPromptUsage });
+        usage.costUsd = cost;
+      }
       log(
-        `[chat-v2] turn=${input.turnId} mode=${mode}${fallbackReason ? `/${fallbackReason}` : ""} model=${model} in=${usage.inputTokens} out=${usage.outputTokens} cacheR=${usage.cacheReadTokens} cacheW=${usage.cacheWriteTokens} iter=${usage.iterations} tools=${usage.toolCalls} ms=${usage.ms} cost=$${cost.toFixed(5)}${put === "conflict" ? " state=conflict" : ""}${outcome?.trace.violations.length ? ` violations=${outcome.trace.violations.length} [${outcome.trace.violations.slice(0, 4).join(" | ")}]` : ""}${outcome ? ` stops=${outcome.trace.stopReasons.join(",")}${outcome.trace.repaired ? ` repaired=${outcome.trace.repairOutcome ?? "?"}` : ""}${outcome.trace.toolErrors.length ? ` errors=[${outcome.trace.toolErrors.slice(0, 4).join(" | ")}]` : ""}${outcome.trace.dropped.length ? ` dropped=${outcome.trace.dropped.length} [${outcome.trace.dropped.slice(0, 3).map((d) => d.slice(0, 120)).join(" | ")}]` : ""}` : ""}`,
+        `[chat-v2] turn=${input.turnId} mode=${mode}${fallbackReason ? `/${fallbackReason}` : ""} model=${model}${routing !== "haiku" ? ` route=${routing}/${plan.reason}${usage.byModel && Object.keys(usage.byModel).length > 1 ? ` split=[${Object.entries(usage.byModel).map(([m, b]) => `${m}:$${b.costUsd.toFixed(5)}`).join(" ")}]` : ""}` : ""} in=${usage.inputTokens} out=${usage.outputTokens} cacheR=${usage.cacheReadTokens} cacheW=${usage.cacheWriteTokens} iter=${usage.iterations} tools=${usage.toolCalls} ms=${usage.ms} cost=$${cost.toFixed(5)}${put === "conflict" ? " state=conflict" : ""}${outcome?.trace.violations.length ? ` violations=${outcome.trace.violations.length} [${outcome.trace.violations.slice(0, 4).join(" | ")}]` : ""}${outcome ? ` stops=${outcome.trace.stopReasons.join(",")}${outcome.trace.repaired ? ` repaired=${outcome.trace.repairOutcome ?? "?"}` : ""}${outcome.trace.toolErrors.length ? ` errors=[${outcome.trace.toolErrors.slice(0, 4).join(" | ")}]` : ""}${outcome.trace.dropped.length ? ` dropped=${outcome.trace.dropped.length} [${outcome.trace.dropped.slice(0, 3).map((d) => d.slice(0, 120)).join(" | ")}]` : ""}` : ""}`,
       );
       if (opts.onTrace) {
         const t = outcome?.trace;

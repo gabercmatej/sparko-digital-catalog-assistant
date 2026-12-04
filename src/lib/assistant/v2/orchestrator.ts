@@ -10,7 +10,7 @@
  */
 import type Anthropic from "@anthropic-ai/sdk";
 import type { ChatAction, MessageBlock } from "@/lib/types";
-import { isLongPrompt, type TokenCounts, type V2Budget, type V2Effort } from "./config";
+import { isLongPrompt, type ModelTokens, type TokenCounts, type V2Budget, type V2Effort } from "./config";
 import type { EngineEvent, ToolContext, ToolDefinition, ToolName, ToolResult } from "./contracts";
 import type { FallbackReason } from "./fallback";
 import type { TurnLedger } from "./ledger";
@@ -35,6 +35,8 @@ export type ModelClient = {
 export type OrchestratorInput = {
   client: ModelClient;
   model: string;
+  /** Model of the repair call (default: `model`; CHAT_V2_MODEL_ROUTING=selective repairs on Sonnet). */
+  repairModel?: string;
   effort?: V2Effort;
   budget: V2Budget;
   tools: ToolDefinition[];
@@ -58,6 +60,8 @@ export type LoopUsage = {
   toolCalls: number;
   /** The part of the counts above from calls whose prompt was on the long rate card (config isLongPrompt). */
   longPrompt?: TokenCounts;
+  /** The same counts split by the model that made each call. */
+  byModel?: Record<string, ModelTokens>;
 };
 
 /**
@@ -391,12 +395,17 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
       usage.cacheReadTokens += c.cacheReadTokens;
       usage.cacheWriteTokens += c.cacheWriteTokens;
       usage.outputTokens += c.outputTokens;
+      const add = (to: TokenCounts) => {
+        to.inputTokens += c.inputTokens;
+        to.cacheReadTokens += c.cacheReadTokens;
+        to.cacheWriteTokens += c.cacheWriteTokens;
+        to.outputTokens += c.outputTokens;
+      };
+      const per = ((usage.byModel ??= {})[params.model] ??= { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 });
+      add(per);
       if (isLongPrompt(c)) {
-        const l = (usage.longPrompt ??= { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 });
-        l.inputTokens += c.inputTokens;
-        l.cacheReadTokens += c.cacheReadTokens;
-        l.cacheWriteTokens += c.cacheWriteTokens;
-        l.outputTokens += c.outputTokens;
+        add((usage.longPrompt ??= { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }));
+        add((per.longPrompt ??= { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }));
       }
     };
     try {
@@ -487,6 +496,7 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
     repaired.push({ role: last.role, content: lastContent });
     const params = baseParams(0, { type: "none" }, budget.repairMaxTokens);
     params.messages = repaired;
+    if (input.repairModel) params.model = input.repairModel;
     const gate = new StreamGate(ledger, { drop: true });
     gates.push(gate);
     const held: EngineEvent[] = [];
