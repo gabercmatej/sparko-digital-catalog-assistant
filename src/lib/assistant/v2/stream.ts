@@ -9,7 +9,7 @@ import type { ChatAction, MessageBlock } from "@/lib/types";
 import type { EngineEvent } from "./contracts";
 import { DIRECTIVE_CLOSE, DIRECTIVE_OPEN, resolveDirective } from "./blocks";
 import type { TurnLedger } from "./ledger";
-import { mentionPositions, sentenceEnd, validateSentence, type Violation } from "./validator";
+import { BUDGET_GAP_RE, mentionPositions, sentenceEnd, validateSentence, type Violation } from "./validator";
 
 /** A directive longer than this without its closing bracket is treated as plain text (and dropped). */
 const MAX_DIRECTIVE = 400;
@@ -232,7 +232,8 @@ export class StreamGate {
       }
       if (end < 0) break;
       const relistIds = this.ledger.noRelistIds;
-      if (relistIds.length && open !== 0 && NUMBER_MARKER_RE.test(this.buf.slice(0, end)) && !this.buf.slice(0, end).includes("\n")) {
+      const capped = this.ledger.budgetCapCents !== null;
+      if ((relistIds.length || capped) && open !== 0 && NUMBER_MARKER_RE.test(this.buf.slice(0, end)) && !this.buf.slice(0, end).includes("\n")) {
         // »1. « | »Sveže mleko …«: judge the numbered item whole.
         const stop = open > 0 ? open : this.buf.length;
         const next = sentenceEnd(this.buf.slice(0, stop), end);
@@ -248,10 +249,12 @@ export class StreamGate {
         if (sentence.trim()) this.dropped.push(`${sentence.trim()} (rest of a removed list line)`);
         continue;
       }
-      if (relistIds.length && LIST_ITEM_RE.test(sentence) && this.relists(sentence, relistIds)) {
+      const leftOut = (relistIds.length || capped) && LIST_ITEM_RE.test(sentence) ? this.leftOut(sentence, relistIds) : null;
+      if (leftOut) {
         // R4-3: »pokaži še« lists only what is new; a line naming only an already shown product is left out.
+        // R5-2: under the user's carried price cap, a line naming only products above it is left out too.
         this.buf = this.buf.slice(end);
-        this.dropped.push(`${sentence.trim()} (already shown)`);
+        this.dropped.push(`${sentence.trim()} (${leftOut})`);
         this.relistDropped = true;
         if (!sentence.includes("\n")) this.skipLine = true;
         continue;
@@ -288,10 +291,17 @@ export class StreamGate {
     return { out };
   }
 
-  /** The line names an already shown product and nothing else the policy allows (R4-3). */
-  private relists(line: string, ids: string[]): boolean {
+  /**
+   * Why this list line is left out, or null: it names only products the policy does not list again (already shown, R4-3)
+   * or above the user's carried price cap (R5-2). A line that itself says the product exceeds the budget stays.
+   */
+  private leftOut(line: string, ids: string[]): string | null {
     const named = [...mentionPositions(line, this.ledger, [...new Set([...ids, ...this.ledger.pricedProductIds()])]).keys()];
-    return named.some((id) => ids.includes(id)) && named.every((id) => ids.includes(id));
+    if (!named.length) return null;
+    const over = (id: string) => this.ledger.overBudget(id) && !ids.includes(id);
+    if (!named.every((id) => ids.includes(id) || over(id))) return null;
+    if (!named.some(over)) return "already shown";
+    return BUDGET_GAP_RE.test(line) ? null : "over the budget";
   }
 
   /** After a left-out numbered line, the kept items are numbered 1, 2, … again (the user's »prvi« is the first shown). */

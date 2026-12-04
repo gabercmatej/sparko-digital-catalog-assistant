@@ -381,7 +381,7 @@ function derivedOwners(c: Claim, sentence: string, ctx: MoneyCtx, ledger: TurnLe
 }
 
 /** Wording of an amount over / under a budget: "nad", "čez", "presega", "manjka", "ostane", "več kot". */
-const BUDGET_GAP_RE = /(?<![\p{L}\d])(nad|čez|cez|preko|prese\p{L}*|prekora\p{L}*|več|vec|preveč|prevec|manjka\p{L}*|zmanjka\p{L}*|premalo|ostane\p{L}*|ostan\p{L}*|ostal\p{L}*|dodatn\p{L}*|doplač\p{L}*|doplac\p{L}*|razlik\p{L}*)(?![\p{L}\d])/iu;
+export const BUDGET_GAP_RE = /(?<![\p{L}\d])(nad|čez|cez|preko|prese\p{L}*|prekora\p{L}*|več|vec|preveč|prevec|manjka\p{L}*|zmanjka\p{L}*|premalo|ostane\p{L}*|ostan\p{L}*|ostal\p{L}*|dodatn\p{L}*|doplač\p{L}*|doplac\p{L}*|razlik\p{L}*)(?![\p{L}\d])/iu;
 
 function multipleOf(a: number, mults: number[], prices: { cents: number; label: string }[]): boolean {
   return prices.some((f) => f.label === "price" && mults.some((n) => n * f.cents === a));
@@ -774,6 +774,8 @@ function moneyViolation(c: Claim, mentions: Mention[], ledger: TurnLedger, ctx: 
   if (bound.length && !owners.length) return "cena ne pripada izdelku";
   // »Cenejše«: a price in the text must belong to a product below the ceiling (or the reference itself).
   if (ledger.ceilingCents() !== null && owners.length && !owners.some((id) => ledger.cheaperThanCeiling(id))) return "izdelek ni cenejši";
+  // R5-2: under the user's carried price cap, a product priced above it is presented only as over the budget.
+  if (ledger.budgetCapCents !== null && owners.length && owners.every((id) => ledger.overBudget(id)) && !BUDGET_GAP_RE.test(sentence)) return "izdelek presega proračun";
   return null;
 }
 

@@ -125,6 +125,8 @@ export type FollowUp = {
    * topic's price cap, pack preference, excluded products and focus are dropped (diet, exclusions, banner stay).
    */
   newTopic?: boolean;
+  /** The user lifts the topic's price cap ("cena ni pomembna", "lahko je dražje"): budgetCents is cleared. */
+  liftBudget?: boolean;
 };
 
 /** Constraints that belong to one topic; diet, excluded ingredients and the store describe the user and persist. */
@@ -174,6 +176,9 @@ const EURO_UNIT = String.raw`\s*(?:€|eur\w*|evr\w*|jur(?:j\w*)?\b)`;
 const BUDGET = new RegExp(
   String.raw`(?:(?:\bdo\b|\bnajvec\b|\bmax\w*\b|\bproracun\w*\b|\bbudget\b|\bpod\b|\bimam\b(?:\s+(?:samo|le|se|kvecjemu))?|\b[zs]\b)\s*(?:je\s+|od\s+)?(\d{1,4}(?:[.,]\d{1,2})?|(?:${EURO_WORD_RE})\b)|\bza\s+(\d{1,3}|(?:${EURO_WORD_RE})\b)(?![.,]\d))${EURO_UNIT}`,
 );
+/** The user lifts the price cap of the topic (R5-2): "cena ni pomembna", "ne glede na ceno", "lahko je dražje". */
+const LIFT_BUDGET =
+  /\b(?:cena|proracun\w*|denar)\s+(?:mi\s+)?ni\s+(?:pomemb\w*|vazn\w*|problem)|\bne\s+glede\s+na\s+(?:ceno|proracun)|\bbrez\s+(?:cenovne\s+|denarne\s+)?omejit\w*|\bbrez\s+proracun\w*|\bni\s+(?:vazno|pomembno)\s*,?\s*koliko\s+stane|\blahko\s+(?:je\s+|so\s+)?(?:tudi\s+)?drazj\w*|\blahko\s+(?:tudi\s+)?stane(?:jo)?\s+(?:tudi\s+)?vec\b|\bpozabi\s+(?:na\s+)?(?:proracun|omejit\w*|ceno)|\b(?:odstrani|preklici|umakni)\s+(?:cenovno\s+)?omejit\w*/;
 const DIETS: [RegExp, Diet][] = [
   [/\bbre[sz]\s+laktoz\w*|\blaktoz\w*\s+free|\bbre[sz]laktoz/, "lactose_free"],
   [/\bbre[sz]\s+gluten\w*|\bbre[sz]gluten/, "gluten_free"],
@@ -547,6 +552,9 @@ export function interpretFollowUp(text: string, state: SessionState): FollowUp {
       out.constraints.budgetCents = cents;
       out.hints.push(`Proračun uporabnika: ${formatPrice(cents)}.`);
     }
+  } else if (LIFT_BUDGET.test(f)) {
+    out.liftBudget = true;
+    out.hints.push("Uporabnik je odpravil cenovno omejitev: pokaži izdelke ne glede na ceno.");
   }
 
   // Diet.
@@ -616,7 +624,9 @@ export function interpretFollowUp(text: string, state: SessionState): FollowUp {
     out.unresolvedReferent = true;
   }
 
-  if (offTopic && !out.focus && !out.more && !out.basket && !REFERENT.test(f)) out.newTopic = true;
+  // »Cena ni pomembna.« lifts the cap on the same topic: its own words name no new product.
+  const onlyLift = !!out.liftBudget && contentWords(f.replace(new RegExp(LIFT_BUDGET.source, "g"), " ")).filter((w) => !NOT_A_TOPIC.test(w)).length === 0;
+  if (offTopic && !onlyLift && !out.focus && !out.more && !out.basket && !REFERENT.test(f)) out.newTopic = true;
   // "bio" is a wish for one kind of product ("bio jajca"), not a diet of the user: a new topic drops it unless repeated.
   const diet = out.constraints.diet ?? state.constraints.diet;
   if (out.newTopic && diet?.includes("organic") && !diets.includes("organic")) out.constraints.diet = diet.filter((d) => d !== "organic");
@@ -632,6 +642,7 @@ export function applyFollowUp(state: SessionState, fu: FollowUp): SessionState {
     delete referents.focusProductId;
     delete referents.seen;
   }
+  if (fu.liftBudget) delete kept.budgetCents;
   const next: SessionState = { ...state, constraints: { ...kept, ...fu.constraints }, referents };
   if (fu.focus) next.referents.focusProductId = fu.focus.productId;
   if (fu.more) next.referents.lastOffset = fu.more.offset;

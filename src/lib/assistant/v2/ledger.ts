@@ -126,6 +126,8 @@ export class TurnLedger {
   /** »Pokaži še«: a list line that only re-lists an already shown product is left out of the answer (R4-3). */
   private noRelistTurn = false;
   private maxPackCents: number | null = null;
+  /** The user's price cap carried in the session (»naj bo do 2 evra«): inclusive, null = none. */
+  private budgetCap: number | null = null;
   private namedReference: NamedReference | null = null;
   private comparisonTurn = false;
   /** »Pa Milka?« after a chocolate question: the product words of the kind the cards must keep (null = any kind). */
@@ -222,8 +224,9 @@ export class TurnLedger {
    * Display policy for product cards this turn: excluded products (e.g. already shown before »pokaži še«) and, for
    * »cenejše«, a hard pack-price ceiling (offers priced at or above it are never shown as cards).
    */
-  setDisplayPolicy(p: { excludeProductIds?: Iterable<string>; maxPackCents?: number | null; hideNamed?: NamedReference; comparison?: boolean; kind?: string[]; noRelist?: boolean }): void {
+  setDisplayPolicy(p: { excludeProductIds?: Iterable<string>; maxPackCents?: number | null; hideNamed?: NamedReference; comparison?: boolean; kind?: string[]; noRelist?: boolean; budgetCents?: number | null }): void {
     for (const id of p.excludeProductIds ?? []) this.hiddenProducts.add(id);
+    if (p.budgetCents !== undefined) this.budgetCap = p.budgetCents && p.budgetCents > 0 ? p.budgetCents : null;
     if (p.noRelist) this.noRelistTurn = true;
     if (p.maxPackCents !== undefined) this.maxPackCents = p.maxPackCents;
     if (p.hideNamed) this.namedReference = p.hideNamed;
@@ -279,6 +282,11 @@ export class TurnLedger {
     if (getOffer(offerId)?.productId !== productId) return false;
     // Expired (or not yet started) offers never get a card, except archived ones in archive mode (with the notice).
     if (!this.usable(offerId)) return false;
+    // The carried price cap (inclusive): an offer above it, or of unknown pack price, is never a card.
+    if (this.budgetCap !== null) {
+      const pack = packCentsOf(offerId);
+      if (pack === null || pack > this.budgetCap) return false;
+    }
     const ceiling = this.ceiling();
     if (ceiling === null) return true;
     // Unknown pack price = not provably cheaper.
@@ -338,6 +346,22 @@ export class TurnLedger {
   /** An offer whose price may be presented this turn: valid today, or (archive mode) from the archived catalogs. */
   usable(offerId: string): boolean {
     return offerValidOn(offerId, this.asOf) || this.inArchive(offerId);
+  }
+
+  /** The user's carried price cap in cents (inclusive; null = none). */
+  get budgetCapCents(): number | null {
+    return this.budgetCap;
+  }
+
+  /**
+   * Over the carried cap: every usable offer of this product has a known pack price above it. A product with no known
+   * price is not called over budget here (it is simply not shown as a card).
+   */
+  overBudget(productId: string): boolean {
+    const cap = this.budgetCap;
+    if (cap === null) return false;
+    const cents = (this.productOffers.get(productId) ?? []).filter((id) => this.usable(id)).map(packCentsOf).filter((c): c is number => c !== null);
+    return cents.length > 0 && Math.min(...cents) > cap;
   }
 
   /** The pack-price ceiling of a »cenejše« turn (null = none). */

@@ -764,7 +764,16 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
     const sameKind = (id: string) => !qWords.length || qWords.some((q) => nameWords(names.get(id) ?? getProduct(id)?.name ?? "").some((n) => wordScore(q, n) > 0));
     const result = filterResult(p.result, (id) => !excluded.has(id) && sameKind(id), PAGE_SIZE);
     if (!rowsOf(result).length) {
-      const text = `Drugih ponudb za »${fu.more.query}« trenutno ni – vse, kar sem našel, sem ti že pokazal.`;
+      // R5-2: under the user's carried price cap, say whether the rest exists only above it (checked without the cap).
+      const cap = filters.max_price_cents;
+      let text = `Drugih ponudb za »${fu.more.query}« trenutno ni – vse, kar sem našel, sem ti že pokazal.`;
+      if (cap > 0) {
+        const all = await runTool(byName("search_products"), { ...p.input, max_price_cents: 0, offset: 0, limit: 20 }, ctx);
+        const unseenOver = all?.ok ? rowsOf(all).filter((r) => !excluded.has(r.product_id) && sameKind(r.product_id) && (packCentsOf(r.offer.offer_id) ?? 0) > cap) : [];
+        text = unseenOver.length
+          ? `Drugih izdelkov za »${fu.more.query}« do ${formatPrice(cap)} ni – tiste do ${formatPrice(cap)} sem ti že pokazal, ostali zadetki presegajo tvoj proračun ${formatPrice(cap)}.`
+          : `Drugih izdelkov za »${fu.more.query}« do ${formatPrice(cap)} trenutno ni – vse, kar sem našel, sem ti že pokazal.`;
+      }
       return { ...p, order, result, composed: { text, blocks: [], shown: [] } };
     }
     return { ...p, order, result };
@@ -1245,7 +1254,8 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       // update_session may focus only a product the user has seen or this turn's tools surfaced (the ledger knows those).
       let ledgerRef: TurnLedger | null = null;
       const allowFocus = (id: string) => working.referents.shown.some((r) => r.productId === id) || !!ledgerRef?.knowsProduct(id);
-      const tools: ToolDefinition[] = [...catalogTools, createUpdateSessionTool(handle, allowFocus) as unknown as ToolDefinition];
+      // R5-2: the user's carried price cap holds for the model's own searches too (an explicit max_price_cents stays).
+      const tools: ToolDefinition[] = [...catalogTools.map((t) => withSessionCap(t, () => (fu.basket || mealRequest(input.text) ? undefined : working.constraints.budgetCents))), createUpdateSessionTool(handle, allowFocus) as unknown as ToolDefinition];
       // Prefetch lookups are real tool calls: they count in usage.toolCalls and against the per-turn cap. After the
       // prefetch deadline a still-running lookup gets no further calls (its result would be discarded anyway).
       let preCalls = 0;
@@ -1343,6 +1353,13 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       // price on TODAY's offer (text and cards alike; the state's ceiling is the fallback when that is unknown).
       if (fu.more) ledger.setDisplayPolicy({ excludeProductIds: [...seenProductIds(working), ...(working.constraints.excludeProductIds ?? [])], noRelist: true });
       if (pre?.hideIds?.length) ledger.setDisplayPolicy({ excludeProductIds: pre.hideIds });
+      // R5-2: a price cap the user set on this topic stays in force (a new topic or lifting it clears it in the state).
+      const cap = working.constraints.budgetCents;
+      // A meal or basket budget is a total ("kosilo do 15 €"), not a price per product: no per-product cap there.
+      if (cap && cap > 0 && !fu.basket && !mealRequest(queryText)) {
+        ledger.setDisplayPolicy({ budgetCents: cap });
+        fu.hints.push(`Uporabnikova cenovna omejitev ${formatPrice(cap)} še velja: predstavi le izdelke do ${formatPrice(cap)}. Če so ustrezni izdelki le dražji, to izrecno povej (presegajo proračun).`);
+      }
       if (pre?.hideIds && pre.composed?.shown.length) fu.hints.push("Večja pakiranja so že najdena v predhodnem iskanju: predstavi prav te izdelke (s cenami iz rezultata), ne išči znova manjših.");
       if (pre?.dietRelaxed?.length) fu.hints.push(dietRelaxedHint(pre.dietRelaxed));
       if (pre?.noneCheaper) fu.hints.push("Cenejše možnosti od izbranega izdelka ni: to jasno povej in pokaži najbližje možnosti iz rezultata (niso cenejše).");
@@ -1623,6 +1640,24 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
 /** Drops every recipe card of a turn (see noRecipeCards): the prefetch's, the model's and the quoted-recipe ones. */
 export async function* withoutRecipeCards(events: AsyncIterable<EngineEvent>): AsyncGenerator<EngineEvent> {
   for await (const ev of events) if (!(ev.type === "block" && ev.block.type === "recipe")) yield ev;
+}
+
+/**
+ * R5-2: the model's search_products inherits the user's carried price cap when it passes none (0 / null); a cap the
+ * model passes itself is kept. Other tools are returned unchanged. The tool's own over_budget report then says when
+ * the only matches cost more.
+ */
+export function withSessionCap(tool: ToolDefinition, cap: () => number | null | undefined): ToolDefinition {
+  if (tool.name !== "search_products") return tool;
+  return {
+    ...tool,
+    run: async (value: unknown, ctx: ToolContext) => {
+      const c = cap();
+      const v = value as { max_price_cents?: unknown } | null;
+      const inherit = !!c && c > 0 && !!v && typeof v === "object" && !(typeof v.max_price_cents === "number" && v.max_price_cents > 0);
+      return await tool.run(inherit ? { ...v, max_price_cents: c } : value, ctx);
+    },
+  };
 }
 
 /** What the engine tells the archive notice about the turn (set by `turn` while it runs). */
