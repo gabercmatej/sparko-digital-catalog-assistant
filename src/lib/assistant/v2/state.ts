@@ -204,7 +204,7 @@ const FILLER = new Set(
     "koliko stane stanejo stal stala stalo stali skupaj skupno skupni znese znesek placam taksen taksna taksno taksni taksne taksnih takih " +
     "teh tej bom bos bomo dodaj dodam kupi kupim vzemi vzamem rabim potrebujem ena eno dva dve tri stiri pet sest sedem osem devet deset " +
     "kos kosa kosov komad komada kom moznost izbira izbiro alternativa alternativo alternative kaksna kaksne kaksnega kaksni kaksnih " +
-    "zdaj sedaj zdej " +
+    "zdaj sedaj zdej cem pocem " +
     // "Which" (incl. colloquial kero/ktero) and "pays off most / best value": a ranking of what is shown, not a product.
     "katere katerega kero kera keri kere kerega ktero ktera kteri ktere kterega najbolj najbol splaca splaci splacajo izplaca " +
     "najugodnejse najugodnejsi najugodnejsa najugodnejso najcenejse najcenejsi najcenejsa najcenejso " +
@@ -222,6 +222,17 @@ export function contentWords(text: string): string[] {
   return f
     .split(/[^a-z]+/)
     .filter((w) => w.length >= 3 && !FILLER.has(w));
+}
+
+/**
+ * A query without the words of the given diets ("mleko brez laktoze" → "mleko"), for a search that drops a carried
+ * diet: the diet words left in the text would still match only diet products. Unchanged when nothing else is left.
+ */
+export function stripDietWords(query: string, diets: readonly Diet[]): string {
+  let f = fold(query);
+  for (const [re, d] of DIETS) if (diets.includes(d)) f = f.replace(new RegExp(re.source, "g"), " ");
+  f = f.replace(/\s+/g, " ").trim();
+  return f || query;
 }
 
 /** Does a product name contain one of the message's content words (Slovene inflection: compare stems)? */

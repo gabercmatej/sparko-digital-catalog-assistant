@@ -9,7 +9,7 @@ import type { EngineEvent } from "@/lib/assistant/v2/contracts";
 import { createV2Engine } from "@/lib/assistant/v2/engine";
 import type { ModelClient, ModelStream } from "@/lib/assistant/v2/orchestrator";
 import { InMemorySessionStore } from "@/lib/assistant/v2/sessionStore";
-import { contentWords, dietRelaxedNote, emptyState, interpretFollowUp, rememberQuery, saysNotDiet } from "@/lib/assistant/v2/state";
+import { contentWords, dietRelaxedNote, emptyState, interpretFollowUp, rememberQuery, saysNotDiet, stripDietWords } from "@/lib/assistant/v2/state";
 import { getOffer } from "@/lib/catalog";
 
 const OCT30 = "2026-10-30T10:00:00+01:00";
@@ -86,6 +86,19 @@ describe("diet drop phrases (state)", () => {
   });
 });
 
+describe("stripDietWords / 'po čem'", () => {
+  it("drops only the given diets' words; keeps the query when nothing else is left", () => {
+    expect(stripDietWords("mleko brez laktoze", ["lactose_free"])).toBe("mleko");
+    expect(stripDietWords("Bio mleko brez laktoze", ["lactose_free"])).toBe("bio mleko");
+    expect(stripDietWords("brez laktoze", ["lactose_free"])).toBe("brez laktoze");
+  });
+
+  it("'po čem' / 'pocem' is not a product word", () => {
+    expect(contentWords("Po čem je mleko?")).toEqual(["mleko"]);
+    expect(contentWords("pocem mleko do 2 jurja")).toEqual(["mleko"]);
+  });
+});
+
 describe("saysNotDiet / dietRelaxedNote", () => {
   it("accepts an answer that says the products are not lactose-free", () => {
     expect(saysNotDiet("Mleka brez laktoze ni v ponudbi, tu so navadna mleka do 2 €.", ["lactose_free"])).toBe(true);
@@ -107,6 +120,15 @@ describe("carried diet in the engine (real catalog, no network)", () => {
     const say = chat(() => null);
     await say("mleko");
     await say("Pa brez laktoze?");
+    const t = await say("Naj bo do 2 evra.");
+    expect(t.offerIds.length).toBeGreaterThan(0);
+    for (const id of t.offerIds) expect(getOffer(id)?.priceCents ?? 0).toBeLessThanOrEqual(200);
+    expect(saysNotDiet(t.text, ["lactose_free"])).toBe(true);
+  });
+
+  it("the last query carries the diet words ('mleko brez laktoze'): the relaxed search drops them too", async () => {
+    const say = chat(() => null);
+    await say("mleko brez laktoze");
     const t = await say("Naj bo do 2 evra.");
     expect(t.offerIds.length).toBeGreaterThan(0);
     for (const id of t.offerIds) expect(getOffer(id)?.priceCents ?? 0).toBeLessThanOrEqual(200);

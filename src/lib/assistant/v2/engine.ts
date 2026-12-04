@@ -26,7 +26,7 @@ import { basketLines, existingLinesOf, hideAlternativesReference, runOrchestrato
 import { buildContext, buildMessages, buildSystem, type PrefetchSummary } from "./prompt";
 import { defaultSessionStore } from "./sessionStore";
 import { createUpdateSessionTool, type SessionHandle } from "./sessionTool";
-import { applyFollowUp, contentWords, currentPackCents, describeKnownOffer, dietRelaxedHint, dietRelaxedNote, emptyState, interpretFollowUp, listBasketLines, listRequestItems, normalizeState, PAGE_SIZE, recordShown, rememberQuery, saysNotDiet, type Diet, type FollowUp } from "./state";
+import { applyFollowUp, contentWords, currentPackCents, describeKnownOffer, dietRelaxedHint, dietRelaxedNote, emptyState, interpretFollowUp, listBasketLines, listRequestItems, normalizeState, PAGE_SIZE, recordShown, rememberQuery, saysNotDiet, stripDietWords, type Diet, type FollowUp } from "./state";
 import { createCatalogTools } from "./tools";
 
 export type V2EngineOptions = {
@@ -674,7 +674,8 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
   const carried = !fu.kinds.includes("diet") && filters.diet.length ? filters.diet : null;
   const relaxed = async (p: Prefetch | null, query: string, offset: number, limit?: number): Promise<Prefetch | null> => {
     if (!carried || (p && rowsOf(p.result).length)) return p;
-    const q = await search(query, offset, limit, undefined, []);
+    // The last query may carry the diet's own words ("mleko brez laktoze", from the model's search): drop them too.
+    const q = await search(stripDietWords(query, carried), offset, limit, undefined, []);
     return q && rowsOf(q.result).length ? { ...q, dietRelaxed: carried } : p;
   };
 
