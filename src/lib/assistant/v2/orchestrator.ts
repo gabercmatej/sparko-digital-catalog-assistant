@@ -358,6 +358,11 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
     }
   }
 
+  /** End of the model text: every gate resolves its queued action claims (a claim with no directive is never released). */
+  function* closeGates(): Generator<EngineEvent> {
+    for (const g of gates) yield* emit(g.end({ listChanged: baskets.length > 0 }));
+  }
+
   /**
    * One streamed model call through `gate`. Stops (aborts the HTTP stream) on the first violating sentence.
    * Usage is read from the stream events so an aborted call is still accounted for.
@@ -418,7 +423,7 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
             break;
           }
         } else if (ev.type === "content_block_stop") {
-          const r = gate.end();
+          const r = gate.endBlock();
           yield* emit(r);
           if (r.violation) {
             violation = r.violation;
@@ -432,7 +437,7 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
         return { message: null, violation, aborted: true };
       }
       const message = await stream.finalMessage();
-      const r = gate.end();
+      const r = gate.endBlock();
       yield* emit(r);
       account();
       if (r.violation) return { message, violation: r.violation, aborted: false };
@@ -501,6 +506,7 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
       gates.splice(gates.indexOf(gate), 1);
       throw e;
     }
+    for (const ev of emit(gate.end({ listChanged: baskets.length > 0 }))) held.push(ev);
     const stop = r.message?.stop_reason ?? (r.violation ? "aborted" : "?");
     trace.stopReasons.push(`repair:${stop}`);
     record(gate.violations, "repair");
@@ -538,6 +544,7 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
 
       if (stop === "refusal") {
         trace.refusal = true;
+        yield* closeGates();
         if (!released().trim()) {
           gate = new StreamGate(ledger);
           gates.push(gate);
@@ -549,6 +556,7 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
 
       if (stop === "max_tokens" || stop === "model_context_window_exceeded") {
         trace.truncated = true;
+        yield* closeGates();
         // The released part is valid; an empty answer degrades to the deterministic path.
         return hasAnswer() ? { status: "live", final: true } : { status: "fallback", reason: "unavailable", final: true };
       }
@@ -558,7 +566,10 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
         continue;
       }
 
-      if (stop !== "tool_use") return hasAnswer() ? { status: "live" } : { status: "fallback", reason: "unavailable" }; // end_turn / stop_sequence
+      if (stop !== "tool_use") {
+        yield* closeGates();
+        return hasAnswer() ? { status: "live" } : { status: "fallback", reason: "unavailable" }; // end_turn / stop_sequence
+      }
 
       // ---- tool calls
       const uses = msg.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
@@ -614,6 +625,7 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
       messages.push({ role: "user", content: toolResults });
     }
     // Ran out of iterations while the model still wanted tools.
+    yield* closeGates();
     return hasAnswer() ? { status: "live" } : { status: "fallback", reason: "timeout", final: true };
   }
 

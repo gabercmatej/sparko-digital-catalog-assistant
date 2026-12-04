@@ -29,6 +29,23 @@ const ACTION_REFUSED: Record<"save" | "remove" | "leaflet", string> = {
   leaflet: "Letaka za ta izdelek ne morem odpreti, ker ponudba ni veljavna.",
 };
 
+/** What the answer says instead when it reported an action that was never carried out (no directive). */
+const ACTION_MISSING: Record<"save" | "remove" | "leaflet", string> = {
+  save: "Izdelka še nisem shranil. Povej, katerega naj shranim, pa ga dodam v Moj katalog.",
+  remove: "Izdelka še nisem odstranil. Povej, katerega naj odstranim.",
+  leaflet: "Letaka še nisem odprl. Povej, za kateri izdelek ga želiš.",
+};
+
+/** "že shranjen" / "že sem ga dodal": a state from an earlier turn, not a report of this turn's action. */
+const ALREADY_RE = /(?<!\p{L})že(?!\p{L})/iu;
+
+/** Which action a claim reports, by its verb. */
+export function actionOfClaim(sentence: string): "save" | "remove" | "leaflet" {
+  if (/(?<!\p{L})odprl/iu.test(sentence)) return "leaflet";
+  if (/(?<!\p{L})(?:odstranil|izbrisal|umaknil|odstranjen|izbrisan)/iu.test(sentence)) return "remove";
+  return "save";
+}
+
 export type GateOutput =
   | { type: "text"; text: string }
   | { type: "block"; block: MessageBlock; shown: { productId: string; offerId: string }[] }
@@ -63,7 +80,11 @@ export class StreamGate {
   private pending: { text: string; claim: boolean }[] = [];
   private actionDone = false;
   private refused: "save" | "remove" | "leaflet" | null = null;
+  /** The action a claim reported although no directive for it came (set by `end`). */
+  private missing: "save" | "remove" | "leaflet" | null = null;
   private refusalSaid = false;
+  /** Whitespace to trim from the text right after a directive (until the first visible character arrives). */
+  private trimLead: RegExp | null = null;
 
   constructor(
     private readonly ledger: TurnLedger,
@@ -81,8 +102,11 @@ export class StreamGate {
     return this.drain(false);
   }
 
-  /** End of the model text: the remainder is the last sentence. */
-  end(): GateResult {
+  /**
+   * End of one text block: the remainder is its last sentence. An action claim still waiting for its directive stays
+   * queued (the directive may follow in a later block of the same turn); `end` resolves it.
+   */
+  endBlock(): GateResult {
     if (this.stopped) return { out: [] };
     const r = this.drain(true);
     if (!r.violation && this.held) {
@@ -90,8 +114,20 @@ export class StreamGate {
       this.dropped.push(`${this.held.trim()} (heading without list)`);
       this.held = "";
     }
-    // No action directive followed the claim: release as written (the prompt forbids claims without a directive).
-    if (!r.violation) this.flushPending(r.out, true);
+    return r;
+  }
+
+  /**
+   * End of the model text for this turn. A claim that no action directive followed is a false success report: it is
+   * replaced by one honest line — unless the session list changed this turn (`listChanged`: a price_basket result
+   * updated it), where "dodal sem na seznam" can be true without a directive.
+   */
+  end(opts: { listChanged?: boolean } = {}): GateResult {
+    const r = this.endBlock();
+    if (this.stopped || r.violation) return r;
+    const unbacked = this.actionDone || opts.listChanged ? [] : this.pending.filter((p) => p.claim && !ALREADY_RE.test(p.text));
+    if (unbacked.length) this.missing = actionOfClaim(unbacked[0].text);
+    this.flushPending(r.out, (p) => !unbacked.includes(p));
     return r;
   }
 
@@ -113,24 +149,29 @@ export class StreamGate {
     this.releaseText(text, out);
   }
 
-  /** Resolve queued text: keep claims when the action went through, drop them when it was refused. */
-  private flushPending(out: GateOutput[], keepClaims: boolean): void {
+  /** Resolve queued text: keep claims when the action went through, drop them when it was refused or never done. */
+  private flushPending(out: GateOutput[], keepClaims: boolean | ((p: { text: string; claim: boolean }) => boolean)): void {
     const queued = this.pending;
     this.pending = [];
     for (const p of queued) {
-      if (p.claim && !keepClaims) this.dropClaim(p.text, out);
+      const keep = typeof keepClaims === "function" ? keepClaims(p) : keepClaims;
+      if (p.claim && !keep) this.dropClaim(p.text, out);
       else this.releaseText(p.text, out);
     }
   }
 
-  /** A claim of a refused action never reaches the client; the answer says once that it could not be done. */
+  /**
+   * A claim of a refused (or never requested) action never reaches the client; the answer says once that it was not
+   * done.
+   */
   private dropClaim(text: string, out: GateOutput[]): void {
-    this.dropped.push(`${text.trim()} (claims a refused action)`);
-    if (this.refusalSaid || !this.refused) return;
+    const line = this.refused ? ACTION_REFUSED[this.refused] : this.missing ? ACTION_MISSING[this.missing] : null;
+    this.dropped.push(`${text.trim()} (claims a ${this.refused ? "refused" : "missing"} action)`);
+    if (this.refusalSaid || !line) return;
     this.refusalSaid = true;
     const sep = this.released && !/\s$/.test(this.released) ? " " : "";
     const tail = /\s+$/.exec(text)?.[0] ?? " ";
-    this.releaseText(`${sep}${ACTION_REFUSED[this.refused]}${tail}`, out);
+    this.releaseText(`${sep}${line}${tail}`, out);
   }
 
   private flushHeld(out: GateOutput[]): void {
@@ -155,7 +196,17 @@ export class StreamGate {
           break;
         }
         this.directive(this.buf.slice(1, close), out);
-        this.buf = this.buf.slice(close + 1).replace(/^[ \t]+/, "");
+        // After a directive, blank lines are kept only between text: none at the start, none doubled.
+        const before = this.released + this.pending.map((p) => p.text).join("") + this.held;
+        this.trimLead = !before.trim() || /\n[ \t]*\n\s*$/.test(before) ? /^\s+/ : /^[ \t]+/;
+        this.buf = this.buf.slice(close + 1);
+        continue;
+      }
+      if (this.trimLead) {
+        // The whitespace right after a directive may arrive in later deltas: trim until the first visible character.
+        this.buf = this.buf.replace(this.trimLead, "");
+        if (!this.buf) break;
+        this.trimLead = null;
         continue;
       }
       let end: number;
