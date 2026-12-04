@@ -83,7 +83,7 @@ function parse(raw: unknown): { ok: true; value: UpdateSessionInput } | { ok: fa
  * `allowFocus`: which product ids may become the focus (the engine passes "shown before or surfaced by a tool this
  * turn"). Without it any catalog product is accepted (unit tests, legacy callers).
  */
-export function applySessionUpdate(state: SessionState, input: UpdateSessionInput, allowFocus?: (productId: string) => boolean): { state: SessionState; error?: string; code?: "not_found" | "invalid_input" } {
+export function applySessionUpdate(state: SessionState, input: UpdateSessionInput, allowFocus?: (productId: string) => boolean, allowServings?: (n: number) => boolean): { state: SessionState; error?: string; code?: "not_found" | "invalid_input" } {
   const c = { ...state.constraints };
   const referents = { ...state.referents };
   let goal = state.goal;
@@ -103,7 +103,8 @@ export function applySessionUpdate(state: SessionState, input: UpdateSessionInpu
   if (input.goal_kind) goal = { kind: input.goal_kind, summary: (input.goal_summary ?? goal?.summary ?? "").slice(0, 200) };
   else if (input.goal_summary && goal) goal = { ...goal, summary: input.goal_summary.slice(0, 200) };
   if (input.budget_eur !== null) c.budgetCents = Math.round(input.budget_eur * 100);
-  if (input.servings !== null) c.servings = input.servings;
+  // R7-1: servings only from a number of people the user stated (never a budget: "za 5 jurjev" is 5 €).
+  if (input.servings !== null && (!allowServings || allowServings(input.servings))) c.servings = input.servings;
   if (input.diet !== null) c.diet = [...new Set(input.diet)];
   if (input.exclude_terms !== null) c.excludeTerms = [...new Set([...(c.excludeTerms ?? []), ...input.exclude_terms.map((t) => t.trim().toLowerCase()).filter(Boolean)])];
   if (input.exclude_product_ids !== null) {
@@ -136,7 +137,7 @@ export function applySessionUpdate(state: SessionState, input: UpdateSessionInpu
   return { state: { ...state, goal, constraints: c, referents, summary }, error, code };
 }
 
-export function createUpdateSessionTool(handle: SessionHandle, allowFocus?: (productId: string) => boolean): ToolDefinition<UpdateSessionInput, UpdateSessionOutput> {
+export function createUpdateSessionTool(handle: SessionHandle, allowFocus?: (productId: string) => boolean, allowServings?: (n: number) => boolean): ToolDefinition<UpdateSessionInput, UpdateSessionOutput> {
   return {
     name: "update_session",
     description:
@@ -147,7 +148,7 @@ export function createUpdateSessionTool(handle: SessionHandle, allowFocus?: (pro
       // The orchestrator passes the raw model input (the schema has no transforms, so parsing is idempotent).
       const parsed = parse(raw);
       if (!parsed.ok) return { ok: false, asOf: ctx.asOf, code: "invalid_input", message: parsed.message };
-      const { state, error, code } = applySessionUpdate(handle.get(), parsed.value, allowFocus);
+      const { state, error, code } = applySessionUpdate(handle.get(), parsed.value, allowFocus, allowServings);
       if (error) return { ok: false, asOf: ctx.asOf, code: code ?? "not_found", message: error };
       handle.set(state);
       const facts: LedgerFact[] = [];

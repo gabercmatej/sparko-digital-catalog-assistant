@@ -23,13 +23,14 @@ import type { RecipeDto, RecipesData } from "./tools/findRecipes";
 import { carriesBrand } from "./tools/searchProducts";
 import { hideFuzzyNameGuesses } from "./guesses";
 import { brandIndex, brandTypo, type BrandIndex } from "./brandTypo";
-import { gatePerPerson } from "./perPersonGate";
+import { addOverBudgetDifference, gatePerPerson } from "./perPersonGate";
+import { statedPersons, withStatedServings } from "./servingsGate";
 import { offerValidOn, packCentsOf, todayOffer, TurnLedger, userDates } from "./ledger";
 import { basketLines, existingLinesOf, hideAlternativesReference, runOrchestrator, type LoopUsage, type ModelClient, type OrchestratorOutcome, type RepairOutcome } from "./orchestrator";
 import { buildContext, buildMessages, buildSystem, type PrefetchSummary } from "./prompt";
 import { defaultSessionStore } from "./sessionStore";
 import { createUpdateSessionTool, type SessionHandle } from "./sessionTool";
-import { applyFollowUp, brandFollowUp, carriedAspect, contentWords, currentPackCents, describeKnownOffer, dietRelaxedHint, dietRelaxedNote, emptyState, interpretFollowUp, listBasketLines, listRequestItems, normalizeState, PAGE_SIZE, recordShown, rememberQuery, saysNotDiet, seenProductIds, statesDiet, stripDietWords, type Diet, type FollowUp } from "./state";
+import { applyFollowUp, brandFollowUp, carriedAspect, contentWords, currentPackCents, describeKnownOffer, dietNoneHint, dietRelaxedHint, dietRelaxedNote, emptyState, interpretFollowUp, listBasketLines, listRequestItems, normalizeState, PAGE_SIZE, recordShown, rememberQuery, saysNotDiet, seenProductIds, statesDiet, stripDietWords, type Diet, type FollowUp } from "./state";
 import { createCatalogTools } from "./tools";
 
 export type V2EngineOptions = {
@@ -104,6 +105,8 @@ type Prefetch = {
   noneCheaper?: boolean;
   /** A diet carried over from an earlier turn left nothing: the search ran without it (the answer must say so). */
   dietRelaxed?: Diet[];
+  /** R7-3: a diet said in THIS turn left nothing in the search with it (catalog-wide "ni"; no search to offer). */
+  dietNone?: Diet[];
 };
 
 type ResultRow = { product_id?: string; offer?: { offer_id?: string } | null };
@@ -1061,7 +1064,9 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
     const keep = new Set(expired.map((r) => r.product_id));
     return { tool: "search_products", input: retry, result: filterResult(all, (id) => keep.has(id), PAGE_SIZE), expiredOnly: true };
   };
-  const first = await search(query, 0);
+  const searched = await search(query, 0);
+  // R7-3: a diet the user adds in this turn is searched with first; nothing found is a catalog-wide answer.
+  const first = searched && fu.kinds.includes("diet") && filters.diet.length && !rowsOf(searched.result).length ? { ...searched, dietNone: filters.diet } : searched;
   const p = fu.noNewQuery && state.referents.lastQuery ? await relaxed(first, query, 0) : first;
   const typoFixed = await brandTypoSearch(p);
   if (typoFixed) return typoFixed;
@@ -1255,7 +1260,13 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       let ledgerRef: TurnLedger | null = null;
       const allowFocus = (id: string) => working.referents.shown.some((r) => r.productId === id) || !!ledgerRef?.knowsProduct(id);
       // R5-2: the user's carried price cap holds for the model's own searches too (an explicit max_price_cents stays).
-      const tools: ToolDefinition[] = [...catalogTools.map((t) => withSessionCap(t, () => (fu.basket || mealRequest(input.text) ? undefined : working.constraints.budgetCents))), createUpdateSessionTool(handle, allowFocus) as unknown as ToolDefinition];
+      // R7-1: servings only from a number of people the user stated in this conversation (or the session's servings).
+      const statedPeople = [...new Set([input.text, ...input.history.filter((h) => h.role === "user").map((h) => h.text)].flatMap(statedPersons))];
+      const allowedServings = () => [...statedPeople, ...(working.constraints.servings !== undefined ? [working.constraints.servings] : [])];
+      const tools: ToolDefinition[] = [
+        ...catalogTools.map((t) => withStatedServings(withSessionCap(t, () => (fu.basket || mealRequest(input.text) ? undefined : working.constraints.budgetCents)), allowedServings)),
+        createUpdateSessionTool(handle, allowFocus, (n) => allowedServings().includes(n)) as unknown as ToolDefinition,
+      ];
       // Prefetch lookups are real tool calls: they count in usage.toolCalls and against the per-turn cap. After the
       // prefetch deadline a still-running lookup gets no further calls (its result would be discarded anyway).
       let preCalls = 0;
@@ -1309,7 +1320,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       if (sameKind) ledger.setDisplayPolicy({ kind: sameKind.kind });
       for (const x of pre ? [pre, ...(pre.extra ?? [])] : []) {
         if (!x.result.ok) continue;
-        x.result = gatePerPerson(x.tool, x.result, ledger.statedCounts());
+        x.result = addOverBudgetDifference(x.tool, gatePerPerson(x.tool, x.result, ledger.statedCounts()));
         ledger.addResult(x.result);
         hideAlternativesReference(x.tool, x.result, ledger);
         hideFuzzyNameGuesses(x.tool, x.result, ledger);
@@ -1362,6 +1373,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       }
       if (pre?.hideIds && pre.composed?.shown.length) fu.hints.push("Večja pakiranja so že najdena v predhodnem iskanju: predstavi prav te izdelke (s cenami iz rezultata), ne išči znova manjših.");
       if (pre?.dietRelaxed?.length) fu.hints.push(dietRelaxedHint(pre.dietRelaxed));
+      else if (pre?.dietNone?.length) fu.hints.push(dietNoneHint(pre.dietNone));
       if (pre?.noneCheaper) fu.hints.push("Cenejše možnosti od izbranega izdelka ni: to jasno povej in pokaži najbližje možnosti iz rezultata (niso cenejše).");
       else if (fu.cheaper && pre?.result.ok && pre.result.productIds.length) fu.hints.push("Cenejše možnosti so že najdene v predhodnem iskanju: predstavi jih (s cenami iz rezultata). Ne trdi, da cenejših ni, in ne zoži iskanja.");
       if (fu.cheaper) {

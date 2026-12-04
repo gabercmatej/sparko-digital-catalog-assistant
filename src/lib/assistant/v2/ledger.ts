@@ -88,7 +88,7 @@ export function userDates(text: string, asOf: string): string[] {
   return [...out];
 }
 
-const COUNT_WORDS: Record<string, number> = { dva: 2, dve: 2, dvema: 2, dvoje: 2, tri: 3, trije: 3, trem: 3, troje: 3, štiri: 4, stiri: 4, štirje: 4, stirje: 4, štirim: 4, pet: 5, petim: 5, šest: 6, sest: 6, šestim: 6, sedem: 7, osem: 8, devet: 9, deset: 10, dvanajst: 12 };
+export const COUNT_WORDS: Record<string, number> = { dva: 2, dve: 2, dvema: 2, dvoje: 2, tri: 3, trije: 3, trem: 3, troje: 3, štiri: 4, stiri: 4, štirje: 4, stirje: 4, štirim: 4, pet: 5, petim: 5, šest: 6, sest: 6, šestim: 6, sedem: 7, osem: 8, devet: 9, deset: 10, dvanajst: 12 };
 
 export class TurnLedger {
   readonly facts: LedgerFact[] = [];
@@ -418,7 +418,8 @@ export class TurnLedger {
     const MONTH = "jan|feb|mar|apr|maj|jun|jul|avg|aug|sep|okt|oct|nov|dec";
     const countRe = new RegExp(`(?<![\\d,.])(?<!\\d\\.\\s{0,2})(\\d{1,2})(?![\\d]|[,.]\\d)(?!\\.\\s*(?:\\d|${MONTH}))(?!\\s*(?:€|eur|evr|jurj|%|odstot|cent|ct\\b))`, "giu");
     for (const m of text.matchAll(countRe)) this.userCounts.push(Number(m[1]));
-    for (const w of text.toLowerCase().match(/\p{L}+/gu) ?? []) if (COUNT_WORDS[w]) this.userWordCounts.push(COUNT_WORDS[w]);
+    // R7-1: a count word before money is the budget ("za pet jurjev", "pet evrov"), not a count.
+    for (const m of text.toLowerCase().matchAll(/(?<!\p{L})\p{L}+(?!\p{L})(?!\s*(?:€|eur|evr|jur|cent|odstot|%))/gu)) if (COUNT_WORDS[m[0]]) this.userWordCounts.push(COUNT_WORDS[m[0]]);
     // A limit or what the user has ("imam samo 5 evrov", "z 5 evri"); "za" only with whole euros ("za 5 jurjev"):
     // "za 1,19 €" names a price.
     const budget = /(?<!\p{L})(?:(?:do|pod|najve[čc]|budget\w*|prora[čc]un\w*|limit\w*|imam(?:\s+(?:samo|le|še|kvečjemu))?|[zs])\s*(?:je\s*|za\s*)?(\d{1,4}(?:[.,]\d{1,2})?)|za\s+(\d{1,3})(?![.,]\d))\s*(?:€|eur|evr|jur(?:j\p{L}*)?(?!\p{L}))/giu;
@@ -552,6 +553,15 @@ export class TurnLedger {
     if ((amount === 1 || amount === 100) && q.unit !== "kos") return true;
     if (this.quantities.some((x) => x.unit === q.unit && near(x.amount, q.amount, 0.001))) return true;
     return this.userNumbers.some((n) => near(n, amount));
+  }
+
+  /**
+   * R7-1: a number of people an answer may state: one the user stated (this turn or the session's servings) or the
+   * servings a tool priced for (a recipe's servings, the basket split). Never a budget the user typed.
+   */
+  knowsPersons(n: number): boolean {
+    if (n <= 1 || this.statedCounts().includes(n)) return true;
+    return this.facts.some((f) => f.kind === "count" && f.value === n && (f.ref.endsWith(":servings") || f.ref.endsWith(":recipe_servings") || f.ref === "basket_servings" || f.ref === "session.servings"));
   }
 
   hasCount(n: number): boolean {

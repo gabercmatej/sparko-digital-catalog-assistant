@@ -5,9 +5,9 @@
  */
 import { getOffer, getProduct, getRecipe, products as catalogProducts } from "@/lib/catalog";
 import { foldWords, nameTokens, wordMatches } from "./blocks";
-import { toBaseQuantity, type TurnLedger } from "./ledger";
+import { COUNT_WORDS, toBaseQuantity, type TurnLedger } from "./ledger";
 
-export type ClaimKind = "money" | "percent" | "date" | "quantity" | "count" | "page" | "catalog" | "currentness";
+export type ClaimKind = "money" | "percent" | "date" | "quantity" | "count" | "persons" | "page" | "catalog" | "currentness";
 /** `index` = position of the claim in the sentence (used to bind a price to the product named next to it). */
 export type Claim = { kind: ClaimKind; raw: string; value: number | string; unit?: string; index?: number };
 export type Violation = Claim & { reason: string };
@@ -50,6 +50,8 @@ const RE = {
   numDate: /(?<![\d,.])(\d{1,2})\.\s?(\d{1,2})\.(?:\s?(\d{4})\b)?/g,
   wordDate: /(?<![\d,.])(\d{1,2})\.\s*(januar\w*|februar\w*|mare?c\w*|april\w*|maj\w*|junij\w*|julij\w*|avgust\w*|septemb\w*|oktob\w*|novemb\w*|decemb\w*)(?:\s+(\d{4})\b)?/giu,
   quantity: /(?<![\d,.])(\d+(?:[.,]\d+)?)\s*(kg|dag|g|ml|cl|dl|l|kos(?:ov|a|i)?)(?![\p{L}\d])/giu,
+  // R7-1: "za 5 oseb", "pet oseb", "4 porcije": a number of people (digits or a count word).
+  persons: /(?<![\p{L}\d,.])(\d{1,3}|\p{L}+)\s+(?:oseb\p{L}*|ljud\p{L}*|porcij\p{L}*)/giu,
   count: /(?<![\d,.])(\d+)\s+(izdel\w*|ponudb\w*|artikl\w*|zadet\w*|katalog\w*|letak\w*|možnost\w*|moznost\w*)/giu,
   // stran 6 · strani: 6 · str. 6 · stran št. 6 · 6. stran
   page: /\b(?:stran(?:i|eh|ema)?|str\.)\s*:?\s*(?:št\.\s*)?(\d{1,3})\b|(?<![\d,.])(\d{1,3})\.\s*stran\w*/giu,
@@ -114,6 +116,10 @@ export function extractClaims(sentence: string): Claim[] {
   take(RE.moneyBare, (m) => ({ kind: "money", raw: m[0].trim(), value: Number(m[1]) * 100 + Number(m[2]) }));
   // Pages before counts, so "na strani 19 kataloga" is page 19, not a count of 19 catalogs.
   take(RE.page, (m) => ({ kind: "page", raw: m[0], value: m[1] ?? m[2] }));
+  take(RE.persons, (m) => {
+    const n = /^\d+$/.test(m[1]) ? Number(m[1]) : COUNT_WORDS[m[1].toLowerCase()];
+    return n ? { kind: "persons", raw: m[0], value: n } : null;
+  });
   take(RE.count, (m) => ({ kind: "count", raw: m[0], value: Number(m[1]) }));
   return claims;
 }
@@ -153,6 +159,9 @@ export function validateSentence(sentence: string, ledger: TurnLedger, previous?
         break;
       case "count":
         if (!ledger.hasCount(c.value as number)) out.push({ ...c, reason: "število ni v rezultatih orodij" });
+        break;
+      case "persons":
+        if (!ledger.knowsPersons(c.value as number)) out.push({ ...c, reason: "števila oseb uporabnik ni navedel in ga ne vrne orodje" });
         break;
       case "page":
         if (!ledger.hasPage(String(c.value))) out.push({ ...c, reason: "stran ni v rezultatih orodij" });

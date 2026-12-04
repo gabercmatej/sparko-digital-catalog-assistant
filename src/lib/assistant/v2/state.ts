@@ -747,6 +747,16 @@ export function dietRelaxedHint(diets: readonly Diet[]): string {
 }
 
 /**
+ * R7-3: hint when the turn ADDS a diet ("Pa brez laktoze?") and the prefetch search with it found nothing. The search
+ * was already run, so the answer says so for the whole catalog, names the closest products in one line (prices
+ * already shown are not repeated) and never offers to run that search.
+ */
+export function dietNoneHint(diets: readonly Diet[]): string {
+  const labels = diets.map((d) => DIET_LABEL[d]).join(", ");
+  return `Iskanje z omejitvijo »${labels}« je že izvedeno po vseh ponudbah v katalogu in ni našlo ničesar. Povej to za cel katalog (npr. »V katalogu ni <izdelka> z oznako ${labels}.«), ne le za prej prikazane izdelke, in ne preverjaj jih posamično. Nato v eni vrstici navedi najbližje možnosti (po imenu; cen, ki so že bile povedane, ne ponavljaj) z opombo, da niso ${labels}. Ne ponujaj iskanja, ki je že izvedeno.`;
+}
+
+/**
  * S5 Change 4 — one shown product's facts for the per-turn context: pack, price (as the offer prints it), regular price,
  * discount, unit price and status. `known` is what the turn ledger seeded for it (TurnLedger.addKnownOffer: the same
  * offer, today's replacement, or null when it expired with nothing in its place), so every number rendered here is a

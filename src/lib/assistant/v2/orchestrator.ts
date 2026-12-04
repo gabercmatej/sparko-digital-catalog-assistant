@@ -16,7 +16,7 @@ import type { FallbackReason } from "./fallback";
 import { hideFuzzyNameGuesses } from "./guesses";
 import type { TurnLedger } from "./ledger";
 import { buildRepairInstruction, neutralize } from "./prompt";
-import { gatePerPerson } from "./perPersonGate";
+import { addOverBudgetDifference, gatePerPerson } from "./perPersonGate";
 import { StreamGate, type DroppedSentence, type GateResult } from "./stream";
 import { countUnions, grammarWeight, STRICT_UNION_BUDGET, strictSchemaProblems } from "./tools/schema";
 
@@ -642,7 +642,7 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
       );
       const toolResults: Anthropic.ToolResultBlockParam[] = [];
       for (const { use, result: raw, ms, ran } of results) {
-        const result = gatePerPerson(use.name, raw, ledger.statedCounts());
+        const result = addOverBudgetDifference(use.name, gatePerPerson(use.name, raw, ledger.statedCounts()));
         if (ran) usage.toolCalls++;
         trace.toolInputs.push({ name: use.name, input: use.input, ok: result.ok });
         if (result.ok) {
