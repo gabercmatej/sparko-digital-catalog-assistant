@@ -488,13 +488,13 @@ type Mention = { productId: string; index: number; end: number; hits: number };
  * Products of this turn's ledger (with price facts) named in the sentence: ≥ min(2, name tokens) significant name
  * words within a short window. Same matching as the auto product cards (blocks.ts).
  */
-function productMentions(text: string, ledger: TurnLedger): Mention[] {
+function productMentions(text: string, ledger: TurnLedger, ids?: readonly string[]): Mention[] {
   // R4-1: the loyalty card (»s kartico SPAR plus«) is not the SPAR brand — it names no product.
   const sentence = text.replace(LOYALTY_CARD_RE, (m) => " ".repeat(m.length));
   const words = [...sentence.matchAll(/[\p{L}\d]+/gu)].map((m) => ({ w: foldWords(m[0]).join(""), index: m.index ?? 0, end: (m.index ?? 0) + m[0].length }));
   if (!words.length) return [];
   const out: Mention[] = [];
-  const priced = ledger.pricedProductIds();
+  const priced = ids ? [...ids] : ledger.pricedProductIds();
   const tokensOf = new Map(priced.map((id) => [id, nameTokens(getProduct(id)?.name ?? "")]));
   // A brand-like word: capitalised in the text, ≥ 4 letters, in the name of exactly one priced product ("Perwoll").
   const brandOf = (word: { w: string; index: number }): string | null => {
@@ -526,6 +526,21 @@ function productMentions(text: string, ledger: TurnLedger): Mention[] {
         out.push({ productId, index: words[i].index, end: words[i].end, hits: 1 });
       }
     }
+  }
+  return out;
+}
+
+/**
+ * Where each of the given products is first named in the text (same matching as the price checks); unnamed ones are
+ * absent. Overlapping names resolve to the one matched by the most words.
+ */
+export function mentionPositions(text: string, ledger: TurnLedger, ids: readonly string[]): Map<string, number> {
+  const mentions = productMentions(text, ledger, ids);
+  const out = new Map<string, number>();
+  for (const m of mentions) {
+    const better = mentions.some((o) => o !== m && o.index < m.end && o.end > m.index && o.hits > m.hits);
+    if (better) continue;
+    if (!out.has(m.productId) || m.index < out.get(m.productId)!) out.set(m.productId, m.index);
   }
   return out;
 }

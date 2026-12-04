@@ -16,6 +16,8 @@ export type Constraints = SessionState["constraints"];
 export type Diet = NonNullable<Constraints["diet"]>[number];
 
 export const MAX_SHOWN = 12;
+/** Products remembered as already seen on the topic (the "pokaži še" exclusion). */
+export const MAX_SEEN = 60;
 export const PAGE_SIZE = 5;
 
 export function emptyState(): SessionState {
@@ -30,24 +32,38 @@ export function normalizeState(s: SessionState | null | undefined): SessionState
     v: Number.isInteger(s.v) && s.v >= 0 ? s.v : 0,
     goal: s.goal ?? null,
     constraints: { ...(s.constraints ?? {}) },
-    referents: { ...e.referents, ...(s.referents ?? {}), shown: Array.isArray(s.referents?.shown) ? [...s.referents.shown] : [] },
+    referents: {
+      ...e.referents,
+      ...(s.referents ?? {}),
+      shown: Array.isArray(s.referents?.shown) ? [...s.referents.shown] : [],
+      ...(Array.isArray(s.referents?.seen) ? { seen: s.referents.seen.filter((x): x is string => typeof x === "string").slice(-MAX_SEEN) } : {}),
+    },
     basket: s.basket ?? null,
     summary: typeof s.summary === "string" ? s.summary : "",
   };
 }
 
-/** Replace the shown list with the products of the latest answer (ordinals follow display order). */
+/**
+ * Replace the shown list with the products of the latest answer (ordinals follow display order). The topic's `seen`
+ * list keeps every product shown so far (a new topic clears it in applyFollowUp).
+ */
 export function recordShown(state: SessionState, items: { productId: string; offerId: string }[], turn: number): SessionState {
-  const seen = new Set<string>();
+  const ids = new Set<string>();
   const shown: Referent[] = [];
   for (const it of items) {
-    if (seen.has(it.productId)) continue;
-    seen.add(it.productId);
+    if (ids.has(it.productId)) continue;
+    ids.add(it.productId);
     shown.push({ ordinal: shown.length + 1, productId: it.productId, offerId: it.offerId, turn });
     if (shown.length >= MAX_SHOWN) break;
   }
   if (!shown.length) return state;
-  return { ...state, referents: { ...state.referents, shown, focusProductId: shown.length === 1 ? shown[0].productId : state.referents.focusProductId } };
+  const seen = [...(state.referents.seen ?? []).filter((id) => !ids.has(id)), ...shown.map((r) => r.productId)].slice(-MAX_SEEN);
+  return { ...state, referents: { ...state.referents, shown, seen, focusProductId: shown.length === 1 ? shown[0].productId : state.referents.focusProductId } };
+}
+
+/** Every product the user has seen on the topic: the latest list and the earlier ones. */
+export function seenProductIds(state: SessionState): string[] {
+  return [...new Set([...(state.referents.seen ?? []), ...state.referents.shown.map((r) => r.productId)])];
 }
 
 /** Ordinal 1..n, or -1 for "zadnji". */
@@ -135,6 +151,8 @@ const ORDINALS: [RegExp, number][] = [
 ];
 
 const MORE = /\b(pokazi|prikazi|daj|nasteji|predlagaj)\b.*\b(se|vec|ostale|druge|naslednje)\b|\bse\s+(druge|drugih|kaj|vec|ostale|kak)|\b(druge|drugih|ostale|naslednje)\s+(izdelk|moznost|zadet|ponudb)|\bnaslednj\w*\s+stran|\bse\s+kaj\b/;
+/** "Kaj podobnega še imate?", "še kej podobnega" — more of the same kind; "podobno kot X" names its own anchor (alternatives). */
+const MORE_SIMILAR = /\b(?:kaj|kej|nekaj|se)\s+(?:kaj\s+|kej\s+)?podobn\w*\b(?!\s+(?:kot|od)\b)/;
 const CHEAPER = /\b(ceneje|cenejs\w*|cenejsi\w*|pocenej\w*|bolj\s+poceni|manj\s+drag\w*)\b/;
 const SAME = /\b(enak\w*|isto|podobn\w*|tak\w*\s+kot)\b/;
 const LARGER = /\b(vecj\w*|vec)\s+(pakiranj\w*|embalaz\w*|kolicin\w*)|\bvecj\w*\b/;
@@ -469,7 +487,7 @@ export function interpretFollowUp(text: string, state: SessionState): FollowUp {
   }
 
   // "Pokaži še druge" → next page of the last query.
-  if (MORE.test(f) && !CHEAPER.test(f) && state.referents.lastQuery) {
+  if ((MORE.test(f) || MORE_SIMILAR.test(f)) && !CHEAPER.test(f) && state.referents.lastQuery) {
     const offset = state.referents.lastOffset ?? 0;
     out.kinds.push("more");
     out.more = { query: state.referents.lastQuery, offset };
@@ -603,6 +621,7 @@ export function applyFollowUp(state: SessionState, fu: FollowUp): SessionState {
   if (fu.newTopic) {
     for (const k of TOPIC_CONSTRAINTS) delete kept[k];
     delete referents.focusProductId;
+    delete referents.seen;
   }
   const next: SessionState = { ...state, constraints: { ...kept, ...fu.constraints }, referents };
   if (fu.focus) next.referents.focusProductId = fu.focus.productId;

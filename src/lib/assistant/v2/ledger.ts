@@ -123,6 +123,8 @@ export class TurnLedger {
 
   /** Products that may not be shown as cards this turn (already shown / not cheaper than the reference). */
   private hiddenProducts = new Set<string>();
+  /** »Pokaži še«: a list line that only re-lists an already shown product is left out of the answer (R4-3). */
+  private noRelistTurn = false;
   private maxPackCents: number | null = null;
   private namedReference: NamedReference | null = null;
   private comparisonTurn = false;
@@ -220,8 +222,9 @@ export class TurnLedger {
    * Display policy for product cards this turn: excluded products (e.g. already shown before »pokaži še«) and, for
    * »cenejše«, a hard pack-price ceiling (offers priced at or above it are never shown as cards).
    */
-  setDisplayPolicy(p: { excludeProductIds?: Iterable<string>; maxPackCents?: number | null; hideNamed?: NamedReference; comparison?: boolean; kind?: string[] }): void {
+  setDisplayPolicy(p: { excludeProductIds?: Iterable<string>; maxPackCents?: number | null; hideNamed?: NamedReference; comparison?: boolean; kind?: string[]; noRelist?: boolean }): void {
     for (const id of p.excludeProductIds ?? []) this.hiddenProducts.add(id);
+    if (p.noRelist) this.noRelistTurn = true;
     if (p.maxPackCents !== undefined) this.maxPackCents = p.maxPackCents;
     if (p.hideNamed) this.namedReference = p.hideNamed;
     if (p.comparison) this.comparisonTurn = true;
@@ -238,6 +241,11 @@ export class TurnLedger {
     const ofKind = (id: string) => nameMatches(getProduct(id)?.name ?? "", kind);
     if (ofKind(productId)) return false;
     return [...this.productOffers.keys()].some(ofKind);
+  }
+
+  /** Products excluded by id whose list lines are left out of the text (»pokaži še« turns only); empty otherwise. */
+  get noRelistIds(): string[] {
+    return this.noRelistTurn ? [...this.hiddenProducts] : [];
   }
 
   /** The user asked to compare products they named: each of them is an answer, never a reference to hide. */

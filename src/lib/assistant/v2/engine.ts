@@ -29,7 +29,7 @@ import { basketLines, existingLinesOf, hideAlternativesReference, runOrchestrato
 import { buildContext, buildMessages, buildSystem, type PrefetchSummary } from "./prompt";
 import { defaultSessionStore } from "./sessionStore";
 import { createUpdateSessionTool, type SessionHandle } from "./sessionTool";
-import { applyFollowUp, brandFollowUp, carriedAspect, contentWords, currentPackCents, describeKnownOffer, dietRelaxedHint, dietRelaxedNote, emptyState, interpretFollowUp, listBasketLines, listRequestItems, normalizeState, PAGE_SIZE, recordShown, rememberQuery, saysNotDiet, stripDietWords, type Diet, type FollowUp } from "./state";
+import { applyFollowUp, brandFollowUp, carriedAspect, contentWords, currentPackCents, describeKnownOffer, dietRelaxedHint, dietRelaxedNote, emptyState, interpretFollowUp, listBasketLines, listRequestItems, normalizeState, PAGE_SIZE, recordShown, rememberQuery, saysNotDiet, seenProductIds, stripDietWords, type Diet, type FollowUp } from "./state";
 import { createCatalogTools } from "./tools";
 
 export type V2EngineOptions = {
@@ -733,14 +733,13 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
     return q && rowsOf(q.result).length ? { ...q, dietRelaxed: carried } : p;
   };
 
-  const shownIds = new Set(state.referents.shown.map((r) => r.productId));
-
-  // "Pokaži še druge": the next ranked results after what was already consumed, never a product shown before.
+  // "Pokaži še druge": the next ranked results after what was already consumed, never a product shown before (on any
+  // earlier turn of the topic, not only the latest list).
   if (fu.more) {
     const p = await relaxed(await search(fu.more.query, fu.more.offset, 20), fu.more.query, fu.more.offset, 20);
     if (!p || !p.result.ok) return p;
     const order = p.result.productIds;
-    const excluded = new Set([...shownIds, ...(c.excludeProductIds ?? [])]);
+    const excluded = new Set([...seenProductIds(state), ...(c.excludeProductIds ?? [])]);
     // Only products of the same kind as the query ("pivo" → beers, not Pivka meat): any query word in the name.
     const qWords = contentWords(fu.more.query);
     const names = new Map(rowsOf(p.result).map((r) => [r.product_id, r.name]));
@@ -1321,7 +1320,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       }
       // Cards this turn: "pokaži še" never repeats what was shown; "cenejše" only strictly below the reference's pack
       // price on TODAY's offer (text and cards alike; the state's ceiling is the fallback when that is unknown).
-      if (fu.more) ledger.setDisplayPolicy({ excludeProductIds: [...working.referents.shown.map((r) => r.productId), ...(working.constraints.excludeProductIds ?? [])] });
+      if (fu.more) ledger.setDisplayPolicy({ excludeProductIds: [...seenProductIds(working), ...(working.constraints.excludeProductIds ?? [])], noRelist: true });
       if (pre?.hideIds?.length) ledger.setDisplayPolicy({ excludeProductIds: pre.hideIds });
       if (pre?.hideIds && pre.composed?.shown.length) fu.hints.push("Večja pakiranja so že najdena v predhodnem iskanju: predstavi prav te izdelke (s cenami iz rezultata), ne išči znova manjših.");
       if (pre?.dietRelaxed?.length) fu.hints.push(dietRelaxedHint(pre.dietRelaxed));
