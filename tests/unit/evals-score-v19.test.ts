@@ -80,7 +80,8 @@ describe("scorer v1.9 personCounts (E4.1)", () => {
 describe("scorer v1.9 perPersonShares (E4.1)", () => {
   it("divides only verified totals by stated counts", () => {
     const ok = (t: number) => t === 1017;
-    expect([...perPersonShares([1017, 999], ok, [4])]).toEqual([254]);
+    // v1.15: within 1 cent of T / N (10,17 / 4 = 2,5425 → 2,54 or 2,55); the unverified 9,99 is never divided
+    expect([...perPersonShares([1017, 999], ok, [4])].sort()).toEqual([254, 255]);
     expect(perPersonShares([1017], ok, []).size).toBe(0);
   });
 
