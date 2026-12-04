@@ -97,6 +97,8 @@ export class TurnLedger {
   private quoted = new Set<number>();
   private quantities: { amount: number; unit: QtyUnit }[] = [];
   private counts = new Set<number>();
+  /** Piece counts printed in an offer's text ("ob nakupu 3 kosov = 1 kos"): facts for "N kosov" only. */
+  private printedPieces = new Set<number>();
   private pages = new Set<string>();
   /** Catalog codes as 4 digits ("4426" = "44/26"). */
   private catalogCodes = new Set<string>();
@@ -337,6 +339,7 @@ export class TurnLedger {
       const v = Number(m[1].replace(",", "."));
       if (Number.isFinite(v)) this.addQuantity(v, m[2].toLowerCase());
     }
+    for (const m of text.matchAll(/(?<![\d,.])(\d{1,3})\s*kos\p{L}*/giu)) this.printedPieces.add(Number(m[1]));
   }
 
   /**
@@ -457,7 +460,7 @@ export class TurnLedger {
     const q = toBaseQuantity(amount, unit);
     if (!q) return true; // unknown unit → not a checked claim
     // "3 kosov" is a number of packs, not a pack size: a known count, or one the turn's amounts derive.
-    if (q.unit === "kos" && (this.hasCount(amount) || this.derivesPacks(amount))) return true;
+    if (q.unit === "kos" && (this.hasCount(amount) || this.derivesPacks(amount) || this.printedPieces.has(amount))) return true;
     // Reference units of unit prices ("na 1 kg", "100 g") are allowed.
     if ((amount === 1 || amount === 100) && q.unit !== "kos") return true;
     if (this.quantities.some((x) => x.unit === q.unit && near(x.amount, q.amount, 0.001))) return true;

@@ -82,6 +82,22 @@ describe("V2 engine: repair path", () => {
     expect(traces[0]).toMatchObject({ mode: "live", repaired: true, repairOutcome: "ok" });
   });
 
+  it("the search prefetch drops greetings and filler from the query", async () => {
+    const traces: V2TurnTrace[] = [];
+    await turn(scripted([{ text: "Poglej kartice spodaj.", stop: "end_turn" }]), "Živjo, a imate jogurt brez laktoze do 2 €?", traces);
+    const q = (traces[0].toolInputs.find((t) => t.name === "search_products")?.input as { query?: string } | undefined)?.query ?? "";
+    expect(q).toMatch(/jogurt brez laktoze/);
+    expect(q).not.toMatch(/živjo|imate/i);
+  });
+
+  it("a stretched greeting (»Zivjoo«) is small talk: nothing is looked up", async () => {
+    for (const text of ["Zivjoo", "hejjj!", "Živjooo :)"]) {
+      const traces: V2TurnTrace[] = [];
+      await turn(scripted([{ text: "Živjo! Kako ti lahko pomagam?", stop: "end_turn" }]), text, traces);
+      expect(traces[0].toolInputs, text).toEqual([]);
+    }
+  });
+
   it("a throwing trace sink never breaks the turn", async () => {
     const engine = createV2Engine({ client: scripted([{ text: "Živjo! Kako ti lahko pomagam?", stop: "end_turn" }]), sessionStore: new InMemorySessionStore(), log: () => {}, onTrace: () => { throw new Error("sink"); } });
     let done = false;

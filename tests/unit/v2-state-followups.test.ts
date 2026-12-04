@@ -88,6 +88,28 @@ describe("follow-up reading (round 3)", () => {
     expect(contentWords("in 1 zobno pasto, koliko je skupaj?")).toEqual(["zobno", "pasto"]);
   });
 
+  it("'kero se najbol splača' ranks what is shown: no product words, no new topic (o-mleko-chain colloq t1)", () => {
+    const s = rememberQuery(recordShown(emptyState(), [ref(OKI), ref(SKUTA)], 1), "mleko", PAGE_SIZE);
+    for (const q of ["kero se najbol splaca", "Ktero se najbolj splača?", "Katero je najugodnejše?"]) {
+      expect(contentWords(q)).toEqual([]);
+      const fu = interpretFollowUp(q, s);
+      expect(fu.noNewQuery).toBe(true);
+      expect(fu.newTopic).toBeUndefined();
+    }
+  });
+
+  it("a budget in words or slang is a budget, not a product ('Do dveh evrov.', 'do 2 jurja')", () => {
+    const s = rememberQuery(recordShown(emptyState(), [ref(OKI)], 1), "mleko", PAGE_SIZE);
+    for (const [q, cents] of [["Do dveh evrov.", 200], ["do 2 jurja", 200], ["Naj bo do 2 evraa", 200], ["pod pet evrov", 500], ["do 1,50 €", 150]] as const) {
+      const fu = interpretFollowUp(q, s);
+      expect(fu.constraints.budgetCents, q).toBe(cents);
+      expect(fu.noNewQuery, q).toBe(true);
+      expect(fu.basket, q).toBeUndefined();
+    }
+    // a number word without a currency is not a budget
+    expect(interpretFollowUp("do dveh", s).constraints.budgetCents).toBeUndefined();
+  });
+
   it("reads pack counts but not prices, weights or percentages", () => {
     expect(packCount("koliko stanejo 4 taksni?")).toBe(4);
     expect(packCount("dodaj dve mleki")).toBe(2);

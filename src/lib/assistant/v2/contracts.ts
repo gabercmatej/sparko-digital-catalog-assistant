@@ -69,6 +69,7 @@ export type ToolDefinition<I = unknown, O = unknown> = {
   inputSchema: Record<string, unknown>;
   /** zod parse of the raw model input; returns invalid_input on failure. */
   parse: (raw: unknown) => { ok: true; value: I } | { ok: false; message: string };
+  /** Takes the raw (validated) model input and parses it itself; parse()'s output is not always valid input again. */
   run: (input: I, ctx: ToolContext) => Promise<ToolResult<O>> | ToolResult<O>;
 };
 
@@ -82,7 +83,7 @@ export type SessionState = {
   constraints: {
     budgetCents?: number;
     servings?: number;
-    diet?: ("vegetarian" | "vegan" | "lactose_free" | "gluten_free")[];
+    diet?: ("vegetarian" | "vegan" | "lactose_free" | "gluten_free" | "organic")[];
     excludeTerms?: string[];
     excludeProductIds?: string[];
     preferLargerPack?: boolean;
@@ -91,7 +92,8 @@ export type SessionState = {
   /** lastOffset = index of the next search result not yet shown for lastQuery. */
   referents: { shown: Referent[]; focusProductId?: string; lastQuery?: string; lastOffset?: number };
   /** Written by the engine from price_basket lines (quantity / total follow-ups). */
-  basket: { lines: { n: number; productId: string; packs: number; status: "to_buy" | "have_at_home" | "removed" }[] } | null;
+  /** `item` = the user's own word for a line of a list they composed ("mleko"), so "vzamem sveže mleko" refines it. */
+  basket: { lines: { n: number; productId: string; packs: number; status: "to_buy" | "have_at_home" | "removed"; item?: string }[] } | null;
   summary: string;
 };
 
@@ -127,7 +129,22 @@ export type EngineEvent =
   | { type: "done"; mode: "live" | "fallback"; notice?: string; contextProductIds: string[]; usage?: EngineUsage; catalogMode?: CatalogMode; archive?: ArchiveWindow }
   | { type: "error"; code: "bad_request" | "rate_limited" | "server_error"; message: string };
 
-export type EngineUsage = { model: string; inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; iterations: number; toolCalls: number; ms: number };
+/**
+ * `model` is the turn's most expensive model (a cost estimate from the totals is then an upper bound); `byModel` splits
+ * the tokens and list-price cost per model, and `costUsd` is their exact sum (S5 Change 8: routed turns mix models).
+ */
+export type EngineUsage = {
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  iterations: number;
+  toolCalls: number;
+  ms: number;
+  costUsd?: number;
+  byModel?: Record<string, { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; costUsd: number }>;
+};
 
 export interface ChatEngine {
   readonly id: "v1" | "v2";

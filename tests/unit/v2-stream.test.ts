@@ -4,7 +4,7 @@ import { autoProductsBlock, resolveDirective, stripDirectives } from "@/lib/assi
 import { buildFallback, UNRESOLVED_REFERENT_TEXT } from "@/lib/assistant/v2/fallback";
 import { buildRepairInstruction } from "@/lib/assistant/v2/prompt";
 import { TurnLedger } from "@/lib/assistant/v2/ledger";
-import { isActionClaim, parseSse, StreamGate, toSse, type GateOutput } from "@/lib/assistant/v2/stream";
+import { actionOfClaim, isActionClaim, parseSse, StreamGate, toSse, type GateOutput } from "@/lib/assistant/v2/stream";
 
 const PID = "sopek-nageljnov-4426";
 const OID = "offer-sopek-nageljnov-4426";
@@ -164,6 +164,68 @@ describe("save / leaflet need a displayable product (F-9)", () => {
   });
 });
 
+describe("an action claim without its directive is never released (S5 Change 4)", () => {
+  const MILK = "sveze-mleko-spar-3-5-pet-1l-4426";
+  const current = () => {
+    const l = new TurnLedger("2026-10-30");
+    l.addKnownOffer(MILK, `offer-${MILK}`);
+    return l;
+  };
+
+  it("a claim with no directive by the end of the turn is replaced by one honest line; the rest stays", () => {
+    const g = new StreamGate(current(), { drop: true });
+    feed(g, "Dodal sem sveže mleko na tvoj seznam. Želiš še kaj?", 4);
+    expect(g.actions).toEqual([]);
+    expect(g.released).not.toMatch(/dodal sem/i);
+    expect(g.released).toContain("še nisem shranil");
+    expect(g.released).toContain("Želiš še kaj?");
+    expect(g.dropped.some((d) => d.includes("missing action"))).toBe(true);
+  });
+
+  it("a state from an earlier turn (»že«) and a list rebuilt by price_basket are not false claims", () => {
+    const a = new StreamGate(current(), { drop: true });
+    feed(a, "Sveže mleko je že shranjeno. Želiš še kaj?");
+    expect(a.released).toBe("Sveže mleko je že shranjeno. Želiš še kaj?");
+    const b = new StreamGate(current(), { drop: true });
+    b.push("Dodal sem ga na seznam. Želiš še kaj?");
+    b.end({ listChanged: true });
+    expect(b.released).toBe("Dodal sem ga na seznam. Želiš še kaj?");
+  });
+
+  it("a claim in one text block keeps waiting for a directive in a later block of the same turn", () => {
+    const g = new StreamGate(current(), { drop: true });
+    const out: GateOutput[] = [];
+    out.push(...g.push("Shranil sem ti sveže mleko. ").out);
+    out.push(...g.endBlock().out); // a tool call follows
+    expect(texts(out)).toBe("");
+    out.push(...g.push(`\n\n⟦save:${MILK}⟧ Želiš še kaj?`).out);
+    out.push(...g.end().out);
+    expect(g.actions).toEqual([{ type: "save", productId: MILK }]);
+    expect(g.released.replace(/\s+/g, " ")).toBe("Shranil sem ti sveže mleko. Želiš še kaj?");
+  });
+
+  it("actionOfClaim names the action by its verb", () => {
+    expect(actionOfClaim("Shranil sem ga.")).toBe("save");
+    expect(actionOfClaim("Dodala sem ga na seznam.")).toBe("save");
+    expect(actionOfClaim("Odstranil sem ga.")).toBe("remove");
+    expect(actionOfClaim("Odprl sem letak.")).toBe("leaflet");
+  });
+});
+
+describe("whitespace around directives", () => {
+  it("no blank lines at the start after a leading directive, even when they arrive in later chunks", () => {
+    const g = new StreamGate(ledger());
+    feed(g, `⟦products:${OID}⟧\n\nTole je sopek.`, 1);
+    expect(g.released).toBe("Tole je sopek.");
+  });
+
+  it("a card between paragraphs never doubles the blank line", () => {
+    const g = new StreamGate(ledger());
+    feed(g, `Prvi odstavek.\n\n⟦products:${OID}⟧\n\nDrugi odstavek.`, 3);
+    expect(g.released).toBe("Prvi odstavek.\n\nDrugi odstavek.");
+  });
+});
+
 describe("SSE framing", () => {
   it("round-trips events, including partial chunks", () => {
     const events: EngineEvent[] = [
@@ -233,5 +295,43 @@ describe("buildRepairInstruction", () => {
     const text = buildRepairInstruction("povzetek", "", "Stane 2,99 €.", ["znesek ni med dejstvi"], ["Vino Refošk: 3,59 €"]);
     expect(text).toContain("Dovoljene vrednosti");
     expect(text).toContain("- Vino Refošk: 3,59 €");
+    expect(text).not.toContain("arhivski");
+  });
+
+  it("in archive mode names the archive frame and forbids currentness words", () => {
+    const text = buildRepairInstruction("povzetek", "", "Ta teden je v akciji vino.", ["arhiv"], [], { validFrom: "2026-10-28", validTo: "2026-11-10" });
+    expect(text).toContain("od 2026-10-28 do 2026-11-10");
+    expect(text).toContain("»ta teden«");
+  });
+});
+
+describe("StreamGate drop mode", () => {
+  it("removes only the violating sentence and keeps streaming", () => {
+    const g = new StreamGate(ledger(), { drop: true });
+    const r = feed(g, "Sopek stane 3,99 €. Vino stane 9,99 €. Vino Refošk stane 3,59 €.");
+    expect(r.violation).toBeUndefined();
+    expect(texts(r.out)).toBe("Sopek stane 3,99 €. Vino Refošk stane 3,59 €.");
+    expect(g.violations).toHaveLength(1);
+    expect(g.violations[0]).toMatchObject({ sentence: "Vino stane 9,99 €. ", violations: [{ kind: "money", value: 999 }] });
+    expect(g.isStopped).toBe(false);
+  });
+
+  it("takes the rest of a list line with a removed sentence, not the next line", () => {
+    const g = new StreamGate(ledger(), { drop: true });
+    const r = feed(g, "Ponudba:\n- Vino stane 9,99 €. Odlično je.\n- Sopek stane 3,99 €.\nTo je vse.");
+    const t = texts(r.out);
+    expect(t).not.toContain("9,99");
+    expect(t).not.toContain("Odlično");
+    expect(t).toContain("- Sopek stane 3,99 €.");
+    expect(t).toContain("To je vse.");
+    expect(g.violations).toHaveLength(1);
+  });
+
+  it("stop mode is unchanged: the first violation stops the gate", () => {
+    const g = new StreamGate(ledger());
+    const r = feed(g, "Sopek stane 3,99 €. Vino stane 9,99 €. Vino Refošk stane 3,59 €.");
+    expect(r.violation).toBeDefined();
+    expect(g.violations).toHaveLength(0);
+    expect(texts(r.out).trim()).toBe("Sopek stane 3,99 €.");
   });
 });

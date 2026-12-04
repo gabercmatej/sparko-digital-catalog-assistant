@@ -6,9 +6,10 @@
  *    model; the model still decides what to answer and can refine the state with the update_session tool;
  *  - renderStateForPrompt: compact Slovenian summary for the per-turn context.
  */
-import { formatPrice, getOffer, getProduct } from "@/lib/catalog";
+import { formatDate, formatPrice, getOffer, getProduct } from "@/lib/catalog";
 import { allKnowledge, valueOf } from "@/lib/catalog/knowledge";
-import { packPrice } from "@/lib/pricing";
+import { packPrice, unitPrice } from "@/lib/pricing";
+import { offerWindow } from "@/lib/promoCalendar";
 import type { Referent, SessionState } from "./contracts";
 
 export type Constraints = SessionState["constraints"];
@@ -74,6 +75,8 @@ export type BasketFollowUp = {
   pick?: "rank" | "cheapest";
   /** Price the open list lines too ("koliko je skupaj?"). */
   includeBasket: boolean;
+  /** List line (n) the message refines ("mleko" on the list → "vzamem sveže mleko"): left out, the new choice replaces it. */
+  replaceLine?: number;
 };
 
 export type FollowUp = {
@@ -136,18 +139,49 @@ const CHEAPER = /\b(ceneje|cenejs\w*|cenejsi\w*|pocenej\w*|bolj\s+poceni|manj\s+
 const SAME = /\b(enak\w*|isto|podobn\w*|tak\w*\s+kot)\b/;
 const LARGER = /\b(vecj\w*|vec)\s+(pakiranj\w*|embalaz\w*|kolicin\w*)|\bvecj\w*\b/;
 const SMALLER = /\bmanjs\w*\s+(pakiranj\w*|embalaz\w*|kolicin\w*)/;
-const BUDGET = /(?:\bdo\b|\bnajvec\b|\bmax\w*\b|\bproracun\w*\b|\bbudget\b|\bpod\b)\s*(?:je\s+|od\s+)?(\d{1,4}(?:[.,]\d{1,2})?)\s*(?:€|eur\w*|evr\w*)/;
+/** Euro amounts in words ("do dveh evrov"), folded; the inflected forms a budget phrase takes. */
+const EURO_WORDS: Record<string, number> = {
+  en: 1, ena: 1, eno: 1, enega: 1, enem: 1,
+  dva: 2, dve: 2, dveh: 2, dvema: 2,
+  tri: 3, trije: 3, treh: 3, tremi: 3,
+  stiri: 4, stirih: 4, stirje: 4,
+  pet: 5, petih: 5, sest: 6, sestih: 6, sedem: 7, sedmih: 7, osem: 8, osmih: 8, devet: 9, devetih: 9,
+  deset: 10, desetih: 10, petnajst: 15, petnajstih: 15, dvajset: 20, dvajsetih: 20, trideset: 30, tridesetih: 30,
+  petdeset: 50, petdesetih: 50, sto: 100, stotih: 100,
+};
+const EURO_WORD_RE = Object.keys(EURO_WORDS).sort((a, b) => b.length - a.length).join("|");
+// Unit: €, eur*, evr*, and the slang "jurj" ("do 2 jurja" = 2 €).
+const BUDGET = new RegExp(
+  String.raw`(?:\bdo\b|\bnajvec\b|\bmax\w*\b|\bproracun\w*\b|\bbudget\b|\bpod\b)\s*(?:je\s+|od\s+)?(\d{1,4}(?:[.,]\d{1,2})?|(?:${EURO_WORD_RE})\b)\s*(?:€|eur\w*|evr\w*|jur(?:j\w*)?\b)`,
+);
 const DIETS: [RegExp, Diet][] = [
-  [/\bbrez\s+laktoz\w*|\blaktoz\w*\s+free|\bbrezlaktoz/, "lactose_free"],
-  [/\bbrez\s+gluten\w*|\bbrezgluten/, "gluten_free"],
+  [/\bbre[sz]\s+laktoz\w*|\blaktoz\w*\s+free|\bbre[sz]laktoz/, "lactose_free"],
+  [/\bbre[sz]\s+gluten\w*|\bbre[sz]gluten/, "gluten_free"],
   [/\bvegan\w*/, "vegan"],
   [/\bvegetarijan\w*|\bbrez\s+mes\w*/, "vegetarian"],
+  [/\bbio\b|\beko\b|\bekolos\w*|\bbiolos\w*/, "organic"],
+];
+/**
+ * The user lets a diet go: "z laktozo", "ni treba brez laktoze", "potem pa navadno", "navadno mleko". "Navadno" alone
+ * drops the "brez X" diets (lactose / gluten free) only; vegan, vegetarian and bio need their own words.
+ */
+const NOT_NEEDED = String.raw`(?:ni\s+(?:treba|nujno|potrebno|pomembno)|ne\s+rabi\w*|ne\s+potrebuje\w*|ne\s+(?:rabim|potrebujem))\s+(?:da\s+je\s+|da\s+so\s+|biti\s+|bit\s+)?`;
+const PLAIN = /\b(?:potem\s+pa|pa\s+kar|kar|raje|vseeno|lahko\s+tudi|tudi|samo|pa)\s+navadn\w*|\bnavadn\w*\s+(?:mlek|jogurt|sir|skut|smetan|kruh|testenin|mok|kefir|maslo|pecivo)\w*|^\s*navadn\w*\s*[.!]?\s*$/;
+/** "(potem pa) navadno" that names no product ("… navadno." / "navadno, do 2 €"): not a product word for contentWords. */
+const PLAIN_BARE = /(?:^|\b(?:potem\s+pa|pa\s+kar|kar|raje|vseeno|lahko\s+tudi|tudi|samo|pa)\s+)navadn\w*(?=\s*(?:[.,;!?]|$))/g;
+const DIET_DROPS: [RegExp, Diet][] = [
+  [new RegExp(String.raw`\bz\s+laktoz\w*|${NOT_NEEDED}brez\s+laktoz|${PLAIN.source}`), "lactose_free"],
+  [new RegExp(String.raw`\bz\s+gluten\w*|${NOT_NEEDED}brez\s+gluten|${PLAIN.source}`), "gluten_free"],
+  [new RegExp(String.raw`\bz\s+mes\w*|${NOT_NEEDED}(?:vegetarijan|brez\s+mes)`), "vegetarian"],
+  [new RegExp(String.raw`${NOT_NEEDED}vegan`), "vegan"],
+  [new RegExp(String.raw`${NOT_NEEDED}(?:bio|eko)`), "organic"],
 ];
 /** "brez X" where X is not a diet word or a card/condition word → exclusion term. */
 const EXCLUDE = /\b(?:brez|ne\s+maram|nocem|ne\s+zelim|izkljuci)\s+([a-z]{3,})/g;
 const NOT_EXCLUDABLE = /^(laktoz|gluten|mes|kartic|spar|pogoj|kupon|popust)/;
 
 function parseEuroCents(raw: string): number {
+  if (Object.hasOwn(EURO_WORDS, raw)) return EURO_WORDS[raw] * 100;
   const [eur, dec = ""] = raw.replace(",", ".").split(".");
   return Number(eur) * 100 + Number((dec + "00").slice(0, 2));
 }
@@ -170,7 +204,13 @@ const FILLER = new Set(
     "koliko stane stanejo stal stala stalo stali skupaj skupno skupni znese znesek placam taksen taksna taksno taksni taksne taksnih takih " +
     "teh tej bom bos bomo dodaj dodam kupi kupim vzemi vzamem rabim potrebujem ena eno dva dve tri stiri pet sest sedem osem devet deset " +
     "kos kosa kosov komad komada kom moznost izbira izbiro alternativa alternativo alternative kaksna kaksne kaksnega kaksni kaksnih " +
-    "zdaj sedaj zdej"
+    "zdaj sedaj zdej cem pocem kej imate imas imajo imamo " +
+    // "Which" (incl. colloquial kero/ktero) and "pays off most / best value": a ranking of what is shown, not a product.
+    "katere katerega kero kera keri kere kerega ktero ktera kteri ktere kterega najbolj najbol splaca splaci splacajo izplaca " +
+    "najugodnejse najugodnejsi najugodnejsa najugodnejso najcenejse najcenejsi najcenejsa najcenejso " +
+    // Letting a diet go ("v redu, potem pa navadno", "ni treba brez laktoze", "lahko tudi z laktozo").
+    // ("navadno" itself is stripped by contentWords only when it names no product: "navadni jogurt" is a product.)
+    "redu potem nato treba nujno potrebno pomembno laktozo laktoza glutenom"
   ).split(/\s+/),
 );
 
@@ -178,10 +218,21 @@ const FILLER = new Set(
 export function contentWords(text: string): string[] {
   let f = fold(text).replace(BUDGET, " ").replace(new RegExp(CHEAPER.source, "g"), " ").replace(new RegExp(SAME.source, "g"), " ");
   for (const [re] of DIETS) f = f.replace(new RegExp(re.source, "g"), " ");
-  f = f.replace(new RegExp(EXCLUDE.source, "g"), " ");
+  f = f.replace(new RegExp(EXCLUDE.source, "g"), " ").replace(PLAIN_BARE, " ");
   return f
     .split(/[^a-z]+/)
     .filter((w) => w.length >= 3 && !FILLER.has(w));
+}
+
+/**
+ * A query without the words of the given diets ("mleko brez laktoze" → "mleko"), for a search that drops a carried
+ * diet: the diet words left in the text would still match only diet products. Unchanged when nothing else is left.
+ */
+export function stripDietWords(query: string, diets: readonly Diet[]): string {
+  let f = fold(query);
+  for (const [re, d] of DIETS) if (diets.includes(d)) f = f.replace(new RegExp(re.source, "g"), " ");
+  f = f.replace(/\s+/g, " ").trim();
+  return f || query;
 }
 
 /** Does a product name contain one of the message's content words (Slovene inflection: compare stems)? */
@@ -227,6 +278,12 @@ export function cheaperReference(text: string): NamedReference | null {
   const brand = words.filter(isBrand);
   if (!brand.length) return null;
   return { brand, other: words.filter((w) => !brand.includes(w)) };
+}
+
+/** "sveže ali trajno mleko", "X al Y", "X proti Y": at least two named sides (product words on each). */
+export function eitherOrComparison(text: string): boolean {
+  const sides = fold(text).split(/\s+(?:ali|al|vs\.?|proti)\s+/);
+  return sides.length >= 2 && sides.every((s) => contentWords(s).length > 0);
 }
 
 /** Is this product the named reference? Every brand word matches, and at least half of the other words do. */
@@ -291,6 +348,33 @@ function basketItems(text: string): (BasketItemQuery & { counted: boolean })[] {
   return out;
 }
 
+/**
+ * The products the user names when composing a list ("Napiši mi seznam: mleko in jajca", "dej mi seznam, mleko pa
+ * jajca"): one query per item after the word "seznam"; null when the message composes no list of at least two items.
+ */
+export function listRequestItems(text: string): string[] | null {
+  const f = fold(text);
+  const m = /\bseznam\w*/.exec(f);
+  if (!m) return null;
+  const items = basketItems(f.slice(m.index + m[0].length)).map((i) => i.query);
+  return items.length >= 2 ? items : null;
+}
+
+/**
+ * The list the user composed, as basket lines: each named item → the first shown product whose name fits every word
+ * of it. Null unless every item has its own product (a partial list would make a later "skupaj" wrong).
+ */
+export function listBasketLines(items: string[], shown: readonly { productId: string }[]): NonNullable<SessionState["basket"]>["lines"] | null {
+  const lines: NonNullable<SessionState["basket"]>["lines"] = [];
+  for (const item of items) {
+    const words = contentWords(item);
+    const hit = shown.find((r) => !lines.some((l) => l.productId === r.productId) && words.every((w) => nameMatches(getProduct(r.productId)?.name ?? "", [w])));
+    if (!hit) return null;
+    lines.push({ n: lines.length + 1, productId: hit.productId, packs: 1, status: "to_buy", item });
+  }
+  return lines.length ? lines : null;
+}
+
 function readBasketFollowUp(text: string, f: string, state: SessionState, focus: Referent | undefined): BasketFollowUp | undefined {
   const total = TOTAL_Q.test(f);
   const n = packCount(f);
@@ -313,6 +397,23 @@ function readBasketFollowUp(text: string, f: string, state: SessionState, focus:
     const packs = /\bse\b/.test(f) ? line[0].packs + (n ?? 1) : (n ?? line[0].packs);
     out.referent = { productId: line[0].productId, offerId, packs };
     out.includeBasket = true;
+    return out;
+  }
+  // "mleko" on the user's list, then "vzamem eno sveže mleko": the user picks which milk; that choice replaces the
+  // line (a shown product that fits every word, else a search), and the rest of the list stays in the total.
+  const refined = ADD_Q.test(f) && items.length <= 1 && words.length && !/\bse\b/.test(f)
+    ? toBuy.filter((l) => l.item && contentWords(l.item).every((iw) => words.some((w) => nameMatches(w, [iw]))))
+    : [];
+  if (refined.length === 1) {
+    out.includeBasket = true;
+    out.replaceLine = refined[0].n;
+    const packs = n ?? refined[0].packs;
+    const pickShown = shown.find((r) => words.every((w) => nameMatches(getProduct(r.productId)?.name ?? "", [w])));
+    if (pickShown) out.referent = { productId: pickShown.productId, offerId: pickShown.offerId, packs };
+    else {
+      out.addQuery = { query: words.join(" "), packs };
+      out.pick = "rank";
+    }
     return out;
   }
   if (items.length >= 2 && counted >= 1) {
@@ -375,8 +476,12 @@ export function interpretFollowUp(text: string, state: SessionState): FollowUp {
     out.hints.push(`Uporabnik želi še druge zadetke za "${state.referents.lastQuery}" (naslednja stran od zadetka ${offset}); ne ponavljaj že prikazanih izdelkov.`);
   }
 
-  // "Enako, ampak ceneje" / "kaj cenejšega od skute?" → cheaper alternative to a known product; its price is a ceiling.
-  if (CHEAPER.test(f)) {
+  // "Kaj je cenejše, sveže ali trajno mleko?" compares the products it names: no reference, no ceiling (the either/or
+  // question is answered by both prices; a ceiling from an earlier focus rejected the very prices it asks for).
+  if (CHEAPER.test(f) && eitherOrComparison(text)) {
+    out.hints.push("Uporabnik primerja izdelke, ki jih imenuje v sporočilu (eden ali drugi): poišči vse in povej, kateri je cenejši, s cenami iz rezultata.");
+  } else if (CHEAPER.test(f)) {
+    // "Enako, ampak ceneje" / "kaj cenejšega od skute?" → cheaper alternative to a known product; its price is a ceiling.
     out.kinds.push("cheaper");
     const words = contentWords(text);
     const named = words.length ? shown.find((r) => nameMatches(getProduct(r.productId)?.name ?? "", words)) : undefined;
@@ -423,6 +528,14 @@ export function interpretFollowUp(text: string, state: SessionState): FollowUp {
     out.kinds.push("diet");
     out.constraints.diet = [...new Set([...(state.constraints.diet ?? []), ...diets])];
     out.hints.push(`Prehranske omejitve: ${out.constraints.diet.join(", ")} (preveri na izdelku; če podatka ni, to povej).`);
+  }
+  // The user lets a diet go ("potem pa navadno", "lahko tudi z laktozo"): the next search is without it.
+  const held = out.constraints.diet ?? state.constraints.diet ?? [];
+  const dropped = DIET_DROPS.filter(([re, d]) => held.includes(d) && re.test(f)).map(([, d]) => d);
+  if (dropped.length) {
+    out.kinds.push("diet");
+    out.constraints.diet = held.filter((d) => !dropped.includes(d));
+    out.hints.push(`Uporabnik ne želi več omejitve »${dropped.map((d) => DIET_LABEL[d]).join(", ")}«: išči brez nje.`);
   }
 
   // Exclusions ("brez arašidov", "ne maram čebule").
@@ -477,6 +590,9 @@ export function interpretFollowUp(text: string, state: SessionState): FollowUp {
   }
 
   if (offTopic && !out.focus && !out.more && !out.basket && !REFERENT.test(f)) out.newTopic = true;
+  // "bio" is a wish for one kind of product ("bio jajca"), not a diet of the user: a new topic drops it unless repeated.
+  const diet = out.constraints.diet ?? state.constraints.diet;
+  if (out.newTopic && diet?.includes("organic") && !diets.includes("organic")) out.constraints.diet = diet.filter((d) => d !== "organic");
   return out;
 }
 
@@ -494,6 +610,24 @@ export function applyFollowUp(state: SessionState, fu: FollowUp): SessionState {
   return next;
 }
 
+/** The previous question asked where a product is printed ("Na kateri strani je …", "Kje v katalogu najdem …"). */
+const PAGE_Q = /\bna\s+k\w*\s+strani\b|\bkje\s+(?:v|na)\s+(?:katalog|letak)\w*|\bkje\b.*\b(?:katalog|letak)\w*|\bstran\w*\s+(?:katalog|letak)\w*/;
+/** An elliptical follow-up that names only a new product: "Pa trajno mleko?", "In jogurt?", "Kaj pa maslo?", "Maslo pa?". */
+const ELLIPTIC = /^\s*(?:pa|in|kaj\s+pa|pa\s+se|in\s+pa|kaj\s+pa\s+je\s+(?:s|z))\s+\S|\s(?:pa|pa\s+se)\s*\??\s*$/;
+/** A follow-up that asks its own question keeps it ("Pa koliko stane maslo?"). */
+const OWN_QUESTION = /\b(koliko|kolk\w*|stane|cena|cen[aeiou]|kdaj|velja|do\s+kdaj|popust|akcij\w*|cenej\w*|primerjaj|recept\w*)\b/;
+
+/**
+ * The aspect an elliptical follow-up carries over from the previous user question. Today only "page": after
+ * "Na kateri strani je sveže mleko?", "Pa trajno mleko?" asks for the page of the UHT milk, not its price.
+ */
+export function carriedAspect(previousUser: string | undefined, text: string): "page" | null {
+  if (!previousUser) return null;
+  const f = fold(text);
+  if (!ELLIPTIC.test(f) || OWN_QUESTION.test(f) || MORE.test(f) || contentWords(text).length > 4) return null;
+  return PAGE_Q.test(fold(previousUser)) ? "page" : null;
+}
+
 /** Remember the query of a fresh product search (offset 0) so "pokaži še druge" can page through it. */
 export function rememberQuery(state: SessionState, query: string, offset = 0): SessionState {
   return { ...state, referents: { ...state.referents, lastQuery: query, lastOffset: offset } };
@@ -501,16 +635,86 @@ export function rememberQuery(state: SessionState, query: string, offset = 0): S
 
 // ---------------------------------------------------------------- prompt rendering
 
-const DIET_LABEL: Record<Diet, string> = { vegetarian: "vegetarijansko", vegan: "vegansko", lactose_free: "brez laktoze", gluten_free: "brez glutena" };
+const DIET_LABEL: Record<Diet, string> = { vegetarian: "vegetarijansko", vegan: "vegansko", lactose_free: "brez laktoze", gluten_free: "brez glutena", organic: "bio" };
 
-/** Compact Slovenian rendering for the per-turn context (not cached). Empty string when there is nothing to say. */
-export function renderStateForPrompt(state: SessionState): string {
+/** The diet's own word in an answer (folded). */
+const DIET_WORD: Record<Diet, string> = { vegetarian: String.raw`vegetarijan\w*`, vegan: String.raw`vegan\w*`, lactose_free: String.raw`laktoz\w*`, gluten_free: String.raw`gluten\w*`, organic: String.raw`(?:bio|eko)\w*` };
+const NEGATION = String.raw`(?:\bni\b|\bniso\b|\bnima\w*|\bne\b|\bnisem\b|\bnobe\w*|\bnavadn\w*)`;
+
+/**
+ * A search that dropped a diet carried over from an earlier turn (nothing met it): the answer must say plainly that the
+ * products shown do NOT meet it. True when the folded answer has the diet's word next to a negation in one sentence.
+ */
+export function saysNotDiet(answer: string, diets: readonly Diet[]): boolean {
+  const f = fold(answer);
+  return diets.every((d) => {
+    const w = DIET_WORD[d];
+    return new RegExp(String.raw`${NEGATION}[^.!?\n]{0,80}\b${w}|\b${w}[^.!?\n]{0,60}${NEGATION}`).test(f);
+  });
+}
+
+/** The engine's note when the answer did not say it (see saysNotDiet). */
+export function dietRelaxedNote(diets: readonly Diet[]): string {
+  const labels = diets.map((d) => `»${DIET_LABEL[d]}«`).join(" in ");
+  return `Izdelkov z oznako ${labels} med ponudbami ni, zato so prikazani izdelki brez te omejitve – te oznake nimajo.`;
+}
+
+/** Hint for the model when the prefetch dropped a carried-over diet. */
+export function dietRelaxedHint(diets: readonly Diet[]): string {
+  const labels = diets.map((d) => DIET_LABEL[d]).join(", ");
+  return `Izdelkov z omejitvijo »${labels}« med ponudbami ni, zato je predhodno iskanje izvedeno BREZ te omejitve. Prikazani izdelki NISO ${labels}: to v odgovoru jasno povej in jih nikoli ne opiši kot ${labels}.`;
+}
+
+/**
+ * S5 Change 4 — one shown product's facts for the per-turn context: pack, price (as the offer prints it), regular price,
+ * discount, unit price and status. `known` is what the turn ledger seeded for it (TurnLedger.addKnownOffer: the same
+ * offer, today's replacement, or null when it expired with nothing in its place), so every number rendered here is a
+ * ledger fact and may be quoted again without a new tool call ("katero se najbolj splača?").
+ */
+export function describeKnownOffer(
+  shown: { productId: string; offerId: string },
+  known: { productId: string; offerId: string } | null,
+  opts: { archive?: boolean; onList?: boolean } = {},
+): string {
+  const p = getProduct(shown.productId);
+  const parts: string[] = [];
+  const pack = p?.packSize || (p?.quantity ? `${p.quantity.amount} ${p.quantity.unit}` : "");
+  if (pack) parts.push(pack);
+  const o = known ? getOffer(known.offerId) : undefined;
+  const kp = known ? getProduct(known.productId) : undefined;
+  if (!known || !o || !kp) {
+    parts.push("ponudba je potekla, cena ni znana");
+  } else {
+    const per = o.priceUnit === "kg" ? "/kg" : o.priceUnit === "100g" ? "/100 g" : "";
+    let price = `cena ${formatPrice(o.priceCents)}${per}`;
+    if (o.regularPriceCents !== null) price += `, redno ${formatPrice(o.regularPriceCents)}${per}`;
+    if (o.discountPercent !== null) price += `, -${o.discountPercent} %`;
+    parts.push(price);
+    const u = unitPrice(o, kp);
+    if (u && !(o.priceUnit === "kg" && u.per === "kg" && u.cents === o.priceCents)) parts.push(`${formatPrice(u.cents)}/${u.per}`);
+    if (o.conditions.spPlusRequired) parts.push("s kartico SPAR plus");
+    const w = offerWindow(o);
+    parts.push(opts.archive ? `arhivska ponudba${w ? ` (do ${formatDate(w.to)})` : ""}` : `velja${w ? ` do ${formatDate(w.to)}` : ""}`);
+    if (known.offerId !== shown.offerId) parts.push(`zdaj offerId ${known.offerId}${known.productId !== shown.productId ? `, productId ${known.productId}` : ""}`);
+  }
+  if (opts.onList) parts.push("na seznamu");
+  return parts.join(" · ");
+}
+
+/**
+ * Compact Slovenian rendering for the per-turn context (not cached). Empty string when there is nothing to say.
+ * `shownDetails` (productId → describeKnownOffer line) adds each shown product's ledger facts.
+ */
+export function renderStateForPrompt(state: SessionState, shownDetails?: Record<string, string>): string {
   const lines: string[] = [];
   const c = state.constraints;
   if (state.goal) lines.push(`Cilj pogovora: ${state.goal.kind} — ${state.goal.summary}`);
   if (state.referents.shown.length) {
-    const items = state.referents.shown.map((r) => `#${r.ordinal} ${getProduct(r.productId)?.name ?? r.productId} (productId ${r.productId}, offerId ${r.offerId})`);
-    lines.push(`Prej prikazani izdelki: ${items.join("; ")}`);
+    const items = state.referents.shown.map((r) => {
+      const d = shownDetails?.[r.productId];
+      return `#${r.ordinal} ${getProduct(r.productId)?.name ?? r.productId} (productId ${r.productId}, offerId ${r.offerId})${d ? ` — ${d}` : ""}`;
+    });
+    lines.push(shownDetails ? `Prej prikazani izdelki (cene so dejstva; za primerjavo jih uporabi brez novega iskanja):\n${items.map((i) => `- ${i}`).join("\n")}` : `Prej prikazani izdelki: ${items.join("; ")}`);
   }
   if (state.referents.focusProductId) lines.push(`Izdelek v fokusu: ${getProduct(state.referents.focusProductId)?.name ?? state.referents.focusProductId} (productId ${state.referents.focusProductId})`);
   if (state.referents.lastQuery) lines.push(`Zadnje iskanje: "${state.referents.lastQuery}" (offset ${state.referents.lastOffset ?? 0})`);

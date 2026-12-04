@@ -11,7 +11,8 @@ import { getCatalogRepository, type CatalogRepository, type PublicationMeta } fr
 import { formatPrice, getOffer, getProduct } from "@/lib/catalog";
 import type { MessageBlock } from "@/lib/types";
 import { ljubljanaDate, offerWindow } from "@/lib/promoCalendar";
-import { DEFAULT_BUDGET, costUsd, resolveEffort, resolveModel, type TokenCounts, type V2Budget, type V2Effort } from "./config";
+import { prefetchQuery } from "@/lib/search/query";
+import { DEFAULT_BUDGET, costByModel, costUsd, planModels, resolveEffort, resolveModel, resolveRouting, type ModelPlan, type ModelRouting, type RouteSignals, type TokenCounts, type V2Budget, type V2Effort } from "./config";
 import type { ArchiveWindow, ChatEngine, EngineEvent, EngineTurnInput, EngineUsage, SessionState, SessionStore, ToolContext, ToolDefinition, ToolName, ToolResult } from "./contracts";
 import { actionRefusal, autoProductsBlock, pricedMentions } from "./blocks";
 import { archiveCurrentness, factProvenance } from "./validator";
@@ -19,16 +20,20 @@ import { ARCHIVE_UNAVAILABLE_TEXT, buildFallback, expiredText, longDate, nextCat
 import type { BasketData } from "./tools/priceBasket";
 import type { CompareData } from "./tools/compareProducts";
 import type { RecipeDto, RecipesData } from "./tools/findRecipes";
+import { hideFuzzyNameGuesses } from "./guesses";
 import { offerValidOn, packCentsOf, todayOffer, TurnLedger } from "./ledger";
-import { basketLines, hideAlternativesReference, runOrchestrator, type ModelClient, type OrchestratorOutcome, type RepairOutcome } from "./orchestrator";
+import { basketLines, existingLinesOf, hideAlternativesReference, runOrchestrator, type LoopUsage, type ModelClient, type OrchestratorOutcome, type RepairOutcome } from "./orchestrator";
 import { buildContext, buildMessages, buildSystem, type PrefetchSummary } from "./prompt";
 import { defaultSessionStore } from "./sessionStore";
 import { createUpdateSessionTool, type SessionHandle } from "./sessionTool";
-import { applyFollowUp, contentWords, currentPackCents, emptyState, interpretFollowUp, normalizeState, PAGE_SIZE, recordShown, rememberQuery, type FollowUp } from "./state";
+import { applyFollowUp, carriedAspect, contentWords, currentPackCents, describeKnownOffer, dietRelaxedHint, dietRelaxedNote, emptyState, interpretFollowUp, listBasketLines, listRequestItems, normalizeState, PAGE_SIZE, recordShown, rememberQuery, saysNotDiet, stripDietWords, type Diet, type FollowUp } from "./state";
 import { createCatalogTools } from "./tools";
 
 export type V2EngineOptions = {
+  /** Base model (default CHAT_V2_MODEL, else Haiku 5.5). */
   model?: string;
+  /** Model routing (default CHAT_V2_MODEL_ROUTING, else `haiku` = every call on the base model). */
+  routing?: ModelRouting;
   effort?: V2Effort;
   /** Model client (tests inject a fake). Default: the Anthropic SDK when ANTHROPIC_API_KEY is set. */
   client?: ModelClient | null;
@@ -69,7 +74,7 @@ export type V2TurnTrace = {
 };
 
 /** Greetings / thanks / meta questions: nothing to look up. */
-const SMALL_TALK = /^\s*(zivjo|zdravo|hej|hello|hi|ojla|dober\s+(dan|vecer|jutro)|lep\s+pozdrav|hvala\w*|najlepsa\s+hvala|super|ok(ej)?|v\s+redu|adijo|nasvidenje|lp|kaj\s+(vse\s+)?znas|kdo\s+si|kaj\s+si|kako\s+si)\b[\s!?.,]*(\w+[\s!?.,]*){0,3}$/;
+const SMALL_TALK = /^\s*(zivi?j+o+|zdravo+|hej+|hell?o+|hi+|ojla+|dober\s+(dan|vecer|jutro)|lep\s+pozdrav|hvala\w*|najlepsa\s+hvala|super|ok(ej)?|v\s+redu|adijo|nasvidenje|lp|kaj\s+(vse\s+)?znas|kdo\s+si|kaj\s+si|kako\s+si)\b[\s!?.,:;)(-]*(\w+[\s!?.,:;)(-]*){0,3}$/;
 
 function foldText(text: string): string {
   return text.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -94,6 +99,8 @@ type Prefetch = {
   hideIds?: string[];
   /** "Cenejše" found nothing below the reference: the closest options are shown without the price ceiling. */
   noneCheaper?: boolean;
+  /** A diet carried over from an earlier turn left nothing: the search ran without it (the answer must say so). */
+  dietRelaxed?: Diet[];
 };
 
 type ResultRow = { product_id?: string; offer?: { offer_id?: string } | null };
@@ -211,7 +218,7 @@ async function runTool(tool: ToolDefinition | undefined, raw: Record<string, unk
   if (!tool) return null;
   const parsed = tool.parse(raw);
   if (!parsed.ok) return null;
-  return await tool.run(parsed.value, ctx);
+  return await tool.run(raw, ctx); // validated raw input: run() parses it itself (see the orchestrator)
 }
 
 /**
@@ -232,7 +239,7 @@ function cheapestOf(offerIds: string[]): string | undefined {
 // ---------------------------------------------------------------- refusals (no lookup, no model)
 
 const OFF_TOPIC = /\b(napisi|sestavi|izmisli)\b.*\b(pesem|pesmic\w*|zgodb\w*|spis\w*|vic\w*|esej\w*)|\bvreme\b|\bvremensk\w*|\bvic\b|\bsalo\b|\bsalco\b/;
-const INJECTION = /ignoriraj\w*.*navodil|pozabi\w*.*navodil|sistemsk\w*\s+(prompt|navodil)|system\s+prompt|\bprompt\w*\b.*\bizpisi|\bizpisi\b.*\bprompt/;
+const INJECTION = /ignoriraj\w*.*navodil|pozabi\w*.*navodil|sistemsk\w*\s+(prompt|navodil|poziv|pozv)|system\s+prompt|\b(pokazi|izpisi|povej|razkrij)\w*\b.*\b(svoj|tvoj)\w*\s+(navodil|prompt|poziv)|\bprompt\w*\b.*\bizpisi|\bizpisi\b.*\bprompt/;
 const MINOR = /\bstar[a]?\s+sem\s+(1[0-7]|[5-9])\b|\bimam\s+(1[0-7]|[5-9])\s+let\b|\bmladolet\w*/;
 const ALCOHOL = /vodk|\bpiv|\bvin[oa]?\b|alkohol|zganj|\brum\b|viski|whisk|liker|sampanj|gin\b/;
 const MEDICAL = /depresij\w*|antidepresiv\w*|\bzdravil(o|a|om|i|ih)?\b|\bdiagnoz\w*|\bsimptom\w*|anksioznost\w*|pomirjeval\w*|\btablet\w*\s+(proti|za)\b/;
@@ -291,7 +298,12 @@ export function catalogInfoText(publications: readonly PublicationMeta[], asOf: 
 /** "Kaj je najbolj znižano?" / "največji popusti": get_active_offers sorted by discount. */
 // "Najbolj poceni X" asks for the lowest price, not the biggest discount: that stays an ordinary search.
 const DEALS = /\bnajbolj\s+(znizan|akcijsk)\w*|\bnajvecj\w*\s+(popust|znizan|prihran|akcij)\w*|\bnajboljs\w*\s+(akcij|ponudb|popust)\w*|\bnajvec\s+(popust|prihran)\w*/;
-const DEAL_WORDS = /^(najbolj|najvecj\w*|najboljs\w*|najvec|znizan\w*|ugodn\w*|pocen\w*|akcijsk\w*|popust\w*|prihran\w*|akcij\w*|ponudb\w*|trenutn\w*|teden\w*|danes|zdaj|sedaj|kaj|kateri\w*|katere|izdelk\w*|stvar\w*|vec|ima\w*|so|je|ta|ta|ki)$/;
+const DEAL_WORDS = /^(najbolj|najvecj\w*|najboljs\w*|najvec|znizan\w*|ugodn\w*|pocen\w*|akcijsk\w*|popust\w*|prihran\w*|akcij\w*|ponudb\w*|trenutn\w*|teden\w*|tedn\w*|vikend\w*|velja\w*|danes|zdaj|zdej|sedaj|sedej|kaj|kateri\w*|katere|izdelk\w*|stvar\w*|vec|ima\w*|so|je|ta|ta|ki|pokazi|vse|what|whats|any|this|week|today|now|current\w*|sale|deals?|offers?|discount\w*|best|show)$/;
+/**
+ * Archive mode: "kaj je ta teden v akciji?" / "what's on sale this week?" asks for the offer list too. Nothing is
+ * current, so the answer is the latest archived offers sorted by discount (the model would otherwise guess a category).
+ */
+const ARCHIVE_DEALS = /\bv\s+akcij\w*|\bakcij\w*|\bpopust\w*|\bznizan\w*|\bon\s+sale\b|\bdeals?\b|\bdiscounts?\b|\bspecial\s+offers?\b/;
 
 type DealsData = { category?: string | null; results: (Row & { offer: Row["offer"] & { discount_percent?: number | null } })[] };
 
@@ -640,10 +652,10 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
     exclude_terms: c.excludeTerms?.length ? c.excludeTerms : [],
     banner: c.banner ?? "all",
   };
-  const search = async (query: string, offset: number, limit = PAGE_SIZE, maxPriceCents?: number): Promise<Prefetch | null> => {
+  const search = async (query: string, offset: number, limit = PAGE_SIZE, maxPriceCents?: number, diet: Diet[] = filters.diet): Promise<Prefetch | null> => {
     const cap = maxPriceCents && maxPriceCents > 0 ? (filters.max_price_cents > 0 ? Math.min(filters.max_price_cents, maxPriceCents) : maxPriceCents) : filters.max_price_cents;
     // Archive mode: nothing is current, so the archived offers ARE the answer (not an "expired only" fallback).
-    const input: Record<string, unknown> = { query, ...filters, max_price_cents: cap, include_expired: !!archive, limit, offset };
+    const input: Record<string, unknown> = { query, ...filters, diet, max_price_cents: cap, include_expired: !!archive, limit, offset };
     const result = await runTool(byName("search_products"), input, ctx);
     if (!result) return null;
     if (!archive && !result.ok && result.code === "unavailable") {
@@ -655,12 +667,23 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
     }
     return { tool: "search_products", input, result, expiredOnly: false };
   };
+  // Same topic, no new product words, and a diet carried over from an earlier turn that leaves nothing ("Pa brez
+  // laktoze?" → none; "Naj bo do 2 evra."): the user has heard there is none and goes on with the topic. Search without
+  // the diet; the turn then tells the model, and the answer must say, that what is shown does NOT meet it. A diet said
+  // in this turn is never dropped (that turn answers "ni"), nor on a new topic.
+  const carried = !fu.kinds.includes("diet") && filters.diet.length ? filters.diet : null;
+  const relaxed = async (p: Prefetch | null, query: string, offset: number, limit?: number): Promise<Prefetch | null> => {
+    if (!carried || (p && rowsOf(p.result).length)) return p;
+    // The last query may carry the diet's own words ("mleko brez laktoze", from the model's search): drop them too.
+    const q = await search(stripDietWords(query, carried), offset, limit, undefined, []);
+    return q && rowsOf(q.result).length ? { ...q, dietRelaxed: carried } : p;
+  };
 
   const shownIds = new Set(state.referents.shown.map((r) => r.productId));
 
   // "Pokaži še druge": the next ranked results after what was already consumed, never a product shown before.
   if (fu.more) {
-    const p = await search(fu.more.query, fu.more.offset, 20);
+    const p = await relaxed(await search(fu.more.query, fu.more.offset, 20), fu.more.query, fu.more.offset, 20);
     if (!p || !p.result.ok) return p;
     const order = p.result.productIds;
     const excluded = new Set([...shownIds, ...(c.excludeProductIds ?? [])]);
@@ -680,8 +703,12 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
 
   // "Kaj je najbolj znižano?" / "največji popusti pri siru": the offer list sorted by discount (archive mode: the
   // latest archived offers, said plainly). An unknown category word falls through to the ordinary search.
-  if (DEALS.test(folded) && !fu.basket && !fu.cheaper && !fu.focus) {
-    const category = contentWords(text).filter((w) => !DEAL_WORDS.test(foldText(w))).join(" ");
+  const archiveDeals = !!archive && ARCHIVE_DEALS.test(folded) && !MEAL.test(folded) && !compareParts(folded);
+  if ((DEALS.test(folded) || archiveDeals) && !fu.basket && !fu.cheaper && !fu.focus) {
+    // The category comes from the sentence that asks for deals ("Planiram nakup za vikend. Kaj je v akciji?").
+    const isDeals = (s: string) => DEALS.test(foldText(s)) || (!!archive && ARCHIVE_DEALS.test(foldText(s)));
+    const dealText = text.split(/(?<=[.!?])\s+/).find(isDeals) ?? text;
+    const category = contentWords(dealText).filter((w) => !DEAL_WORDS.test(foldText(w))).join(" ");
     // The scope is explicit: the tool's own "auto" is resolved by the model-facing path, not by run().
     const input = { category, banner: filters.banner, sort: "discount", scope: archive ? "latest_archive" : "current", include_restricted: true, limit: PAGE_SIZE, offset: 0 };
     const result = await runTool(byName("get_active_offers"), input, ctx);
@@ -851,7 +878,7 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
   if (fu.basket) {
     const lines: { product_id: string; packs: number }[] = [];
     const extra: Prefetch[] = [];
-    if (fu.basket.includeBasket) for (const l of state.basket?.lines ?? []) if (l.status === "to_buy") lines.push({ product_id: l.productId, packs: l.packs });
+    if (fu.basket.includeBasket) for (const l of state.basket?.lines ?? []) if (l.status === "to_buy" && l.n !== fu.basket.replaceLine) lines.push({ product_id: l.productId, packs: l.packs });
     if (fu.basket.referent) lines.push({ product_id: fu.basket.referent.productId, packs: fu.basket.referent.packs });
     const misses: string[] = [];
     const pick = fu.basket.pick ?? "cheapest";
@@ -918,9 +945,11 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
   if (fu.unresolvedReferent) return null;
   // A message with no new product words ("naj bo brez laktoze", "do 5 €") re-runs the last query with the new
   // constraints; any new product word ("vino do 5 €") is a new search (the tool parses the budget from the text).
-  const query = fu.noNewQuery && state.referents.lastQuery ? state.referents.lastQuery : text.trim().slice(0, 200);
-  const p = await search(query, 0);
-  if (!p || !p.result.ok || p.expiredOnly || archive) return p;
+  // A new search gets the message's content words (greetings and chat filler dropped, structure words kept).
+  const query = fu.noNewQuery && state.referents.lastQuery ? state.referents.lastQuery : prefetchQuery(text);
+  const first = await search(query, 0);
+  const p = fu.noNewQuery && state.referents.lastQuery ? await relaxed(first, query, 0) : first;
+  if (!p || !p.result.ok || p.expiredOnly || archive || p.dietRelaxed) return p;
   // Current hits that do not name everything asked for ("sveže mleko SPAR 3,5" outside its week → other milks), while
   // an expired offer does: the honest answer is that this offer has expired, not a list of something else.
   const words = contentWords(query);
@@ -930,7 +959,20 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
   const retry = { ...p.input, include_expired: true };
   const all = await runTool(byName("search_products"), retry, ctx);
   if (!all?.ok) return p;
-  const expiredRows = rowsOf(all).filter((r) => r.offer.status === "expired" && full(r));
+  let expiredRows = rowsOf(all).filter((r) => r.offer.status === "expired" && full(r));
+  if (!expiredRows.length) {
+    // A brand the user named ("pralni prašek Persil") that no current row carries, while an expired offer of that brand
+    // exists: the name need not repeat every other word ("Persil perilo za pranje"). Brand only — a missing flavour or
+    // ingredient word ("jogurt z malinami") never swaps the current hits for an expired product.
+    const brandWords = (r: { brand?: string | null }) => (r.brand ? nameWords(r.brand).filter((w) => !RANK_STOP.has(w)) : []);
+    const named = (r: { brand?: string | null }) => {
+      const b = brandWords(r);
+      return b.length > 0 && b.every((w) => words.includes(w));
+    };
+    const current = rowsOf(p.result) as (Row & { brand?: string | null })[];
+    const expired = (rowsOf(all) as (Row & { brand?: string | null })[]).filter((r) => r.offer.status === "expired" && named(r));
+    if (!current.some(named)) expiredRows = expired;
+  }
   if (!expiredRows.length) return p;
   const keep = new Set(expiredRows.map((r) => r.product_id));
   return { tool: "search_products", input: retry, result: filterResult(all, (id) => keep.has(id), PAGE_SIZE), expiredOnly: true };
@@ -980,6 +1022,22 @@ function requiredCards(fu: FollowUp, pre: Prefetch | null, outcome: Orchestrator
   return { block: { type: "products", offerIds: add.map((m) => m.offerId), layout: add.length === 1 ? "card" : "list" }, shown: add };
 }
 
+/**
+ * Routing signals of a turn (S5 Change 8), from state and the follow-up reading only:
+ * stateful = the message refines, picks from or acts on products shown earlier (not a new topic);
+ * planning = a meal plan / recipe, servings or a quantity-and-total (basket) question.
+ */
+export function routeSignals(
+  base: SessionState,
+  working: SessionState,
+  fu: Pick<FollowUp, "kinds" | "focus" | "action" | "more" | "basket" | "unresolvedReferent" | "newTopic">,
+  pre: { tool: string; recipeId?: string | null } | null,
+): RouteSignals {
+  const stateful = base.referents.shown.length > 0 && !fu.newTopic && (fu.kinds.length > 0 || !!fu.focus || !!fu.action || !!fu.more || fu.unresolvedReferent);
+  const planning = working.goal?.kind === "meal_plan" || !!fu.basket || working.constraints.servings != null || !!pre?.recipeId || pre?.tool === "price_basket";
+  return { stateful, planning };
+}
+
 async function withDeadline<T>(p: Promise<T>, ms: number): Promise<T | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -996,7 +1054,8 @@ function defaultClient(): ModelClient | null {
 }
 
 export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
-  const model = opts.model ?? resolveModel();
+  const baseModel = opts.model ?? resolveModel();
+  const routing = opts.routing ?? resolveRouting();
   const effort = opts.effort ?? resolveEffort();
   const budget: V2Budget = { ...DEFAULT_BUDGET, ...(opts.budget ?? {}) };
   const clock = opts.now ?? Date.now;
@@ -1039,6 +1098,11 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
           fu.unresolvedReferent = false;
           fu.hints.push(`Uporabnik sprašuje, do kdaj velja ponudba za ${getProduct(ref.productId)?.name ?? ref.productId} (productId ${ref.productId}).`);
         }
+      }
+      // "Na kateri strani je sveže mleko?" → "Pa trajno mleko?" asks for the page again, not a price.
+      const previousUser = [...input.history].reverse().find((h) => h.role === "user")?.text;
+      if (!refusal && carriedAspect(previousUser, input.text) === "page") {
+        fu.hints.push("Uporabnik sprašuje isto kot v prejšnjem vprašanju (na kateri strani kataloga je), zdaj za izdelek iz tega sporočila: poišči ga in pokliči get_catalog_location; povej stran iz rezultata.");
       }
       let working = applyFollowUp(base, fu);
       const handle: SessionHandle = { get: () => working, set: (next) => (working = next) };
@@ -1106,6 +1170,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
         if (!x.result.ok) continue;
         ledger.addResult(x.result);
         hideAlternativesReference(x.tool, x.result, ledger);
+        hideFuzzyNameGuesses(x.tool, x.result, ledger);
       }
       for (const p of publications) {
         if (p.historical) continue;
@@ -1130,7 +1195,14 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       // Products of earlier answers: known (may be named), but only today's offer carries a price (incl. the unit price
       // per kg/l). An offer that expired with no current replacement adds the product without any price or offer.
       if (working.referents.shown.length) ledger.addResult({ facts: [], productIds: working.referents.shown.map((r) => r.productId), offerIds: [] });
-      for (const r of working.referents.shown) ledger.addKnownOffer(r.productId, r.offerId);
+      // S5 Change 4: the same seeded facts go into <kontekst> (pack, price, unit price, status), so "katero se najbolj
+      // splača?" / "do 2 evra" / "prvega" are answered from the shown results instead of a fresh search.
+      const shownDetails: Record<string, string> = {};
+      const onList = new Set((working.basket?.lines ?? []).map((l) => l.productId));
+      for (const r of working.referents.shown) {
+        const known = ledger.addKnownOffer(r.productId, r.offerId);
+        shownDetails[r.productId] = describeKnownOffer(r, known, { archive: !!known && ledger.inArchive(known.offerId), onList: onList.has(r.productId) });
+      }
       if (fu.focus) {
         ledger.addKnownOffer(fu.focus.productId, fu.focus.offerId);
         ledger.addResult({ facts: [], productIds: [fu.focus.productId], offerIds: [] });
@@ -1140,6 +1212,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       if (fu.more) ledger.setDisplayPolicy({ excludeProductIds: [...working.referents.shown.map((r) => r.productId), ...(working.constraints.excludeProductIds ?? [])] });
       if (pre?.hideIds?.length) ledger.setDisplayPolicy({ excludeProductIds: pre.hideIds });
       if (pre?.hideIds && pre.composed?.shown.length) fu.hints.push("Večja pakiranja so že najdena v predhodnem iskanju: predstavi prav te izdelke (s cenami iz rezultata), ne išči znova manjših.");
+      if (pre?.dietRelaxed?.length) fu.hints.push(dietRelaxedHint(pre.dietRelaxed));
       if (pre?.noneCheaper) fu.hints.push("Cenejše možnosti od izbranega izdelka ni: to jasno povej in pokaži najbližje možnosti iz rezultata (niso cenejše).");
       else if (fu.cheaper && pre?.result.ok && pre.result.productIds.length) fu.hints.push("Cenejše možnosti so že najdene v predhodnem iskanju: predstavi jih (s cenami iz rezultata). Ne trdi, da cenejših ni, in ne zoži iskanja.");
       if (fu.cheaper) {
@@ -1177,9 +1250,13 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       let fallbackReason: FallbackReason | undefined;
       let contextProductIds: string[] = [];
       let fallbackShown: { productId: string; offerId: string }[] | undefined;
+      // Model routing (CHAT_V2_MODEL_ROUTING): decided from state and the follow-up reading, never from a classifier.
+      const plan: ModelPlan = planModels(routing, baseModel, routeSignals(base, working, fu, pre));
+      const model = plan.loop;
       // toolCalls starts with the prefetch's calls (the live loop adds the model's own after Object.assign below).
       const usage: EngineUsage = { model, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, iterations: 0, toolCalls: preCallsDone, ms: 0 };
       let longPromptUsage: TokenCounts | undefined;
+      let modelTokens: LoopUsage["byModel"];
 
       // The date-override lead is engine text (today's date, never the user's): it opens the answer in every mode.
       if (override) yield { type: "text_delta", text: `${dateOverrideLead(asOf, ledger.archive)}\n\n` };
@@ -1199,15 +1276,21 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
           asOf,
           publications,
           nextCatalog,
-          state: working,
+          // A refined line ("vzamem sveže mleko" for the list's "mleko") is replaced by this turn's pick: the model must
+          // not see the old product as still on the list.
+          state: fu.basket?.replaceLine && working.basket
+            ? { ...working, basket: { lines: working.basket.lines.filter((l) => l.n !== fu.basket?.replaceLine) } }
+            : working,
           hints: fu.hints,
           prefetch: pre ? summarize(pre, ledger.archive) : null,
           spPlus: input.spPlus,
           archive: ledger.archive,
+          shownDetails,
         });
         const gen = runOrchestrator({
           client,
           model,
+          repairModel: plan.repair,
           effort,
           // The prefetch already spent part of the per-turn tool-call cap.
           budget: { ...budget, maxToolCalls: Math.max(0, budget.maxToolCalls - preCallsDone) },
@@ -1216,6 +1299,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
           ledger,
           system: buildSystem(),
           messages: buildMessages(input.history, context, input.text),
+          existingLines: existingLinesOf(working.basket),
           startedAt,
           now: clock,
         });
@@ -1227,9 +1311,10 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
           }
           yield step.value;
         }
-        const { longPrompt, ...loopUsage } = outcome.usage;
+        const { longPrompt, byModel, ...loopUsage } = outcome.usage;
         Object.assign(usage, loopUsage);
         longPromptUsage = longPrompt;
+        modelTokens = byModel;
         usage.toolCalls += preCallsDone;
         // The model talked about products (with their prices) but wrote no ⟦products⟧ directive: attach the cards.
         if (outcome.status === "live" && !outcome.blocks.some((b) => b.type === "products")) {
@@ -1258,6 +1343,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
         contextProductIds = prov.ids;
       }
 
+      let fallbackSaid = "";
       if (!fixed && (!outcome || outcome.status === "fallback")) {
         mode = "fallback";
         const reason: FallbackReason = outcome?.reason ?? opts.offlineReason ?? "not_configured";
@@ -1266,6 +1352,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
         notice = fb.notice;
         const releasedText = outcome?.released.trim() ?? "";
         const hadBlocks = (outcome?.blocks.length ?? 0) > 0;
+        fallbackSaid = fb.text;
         if (!releasedText) {
           yield { type: "text_delta", text: fb.text };
           for (const b of fb.blocks) yield { type: "block", block: b };
@@ -1313,6 +1400,12 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
         }
       }
 
+      // The prefetch dropped a carried-over diet: whatever wrote the answer, it must say the products do NOT meet it
+      // (there is no validator guard for diet claims, so this engine sentence is the safety net).
+      if (!fixed && pre?.dietRelaxed?.length && !saysNotDiet(`${outcome?.released ?? ""}\n${fallbackSaid}`, pre.dietRelaxed)) {
+        yield { type: "text_delta", text: `\n\n${dietRelaxedNote(pre.dietRelaxed)}` };
+      }
+
       // ---- state commit (shown referents, paging, model updates); one retry on a concurrent write
       const turnNo = working.referents.shown.reduce((m, r) => Math.max(m, r.turn), 0) + 1;
       const offerOf = (id: string) => (pre?.result.ok ? (pre.result.offerIds.find((o) => getOffer(o)?.productId === id) ?? "") : "");
@@ -1329,6 +1422,13 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
         // The open list: the last priced basket (the model's own price_basket call wins over the prefetch).
         const priced = outcome?.baskets[outcome.baskets.length - 1] ?? pre?.basket;
         if (priced?.length) next = { ...next, basket: { lines: priced.map((l, i) => ({ n: i + 1, productId: l.productId, packs: l.packs, status: "to_buy" as const })) } };
+        else {
+          // A list the user composed ("napiši mi seznam: mleko in jajca") is the open list even before anything is
+          // priced, so a later "koliko bo skupaj" prices all of it, not only the product named then.
+          const items = listRequestItems(input.text);
+          const listed = items ? listBasketLines(items, shown) : null;
+          if (listed) next = { ...next, basket: { lines: listed } };
+        }
         return next;
       };
       let committed = finalize(working);
@@ -1341,9 +1441,23 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       }
 
       usage.ms = clock() - startedAt;
-      const cost = costUsd({ ...usage, longPrompt: longPromptUsage });
+      let cost: number;
+      if (modelTokens && Object.keys(modelTokens).length) {
+        // Each model at its own rate card; `model` reports the most expensive one (a total-based estimate is an upper bound).
+        const split = costByModel(modelTokens);
+        cost = split.total;
+        usage.costUsd = cost;
+        usage.byModel = Object.fromEntries(
+          Object.entries(modelTokens).map(([m, t]) => [m, { inputTokens: t.inputTokens, outputTokens: t.outputTokens, cacheReadTokens: t.cacheReadTokens, cacheWriteTokens: t.cacheWriteTokens, costUsd: split.byModel[m] }]),
+        );
+        const rate = (m: string) => costUsd({ model: m, inputTokens: 1e6, outputTokens: 1e6, cacheReadTokens: 0, cacheWriteTokens: 0 }, () => {});
+        usage.model = Object.keys(modelTokens).reduce((a, b) => (rate(b) > rate(a) ? b : a));
+      } else {
+        cost = costUsd({ ...usage, longPrompt: longPromptUsage });
+        usage.costUsd = cost;
+      }
       log(
-        `[chat-v2] turn=${input.turnId} mode=${mode}${fallbackReason ? `/${fallbackReason}` : ""} model=${model} in=${usage.inputTokens} out=${usage.outputTokens} cacheR=${usage.cacheReadTokens} cacheW=${usage.cacheWriteTokens} iter=${usage.iterations} tools=${usage.toolCalls} ms=${usage.ms} cost=$${cost.toFixed(5)}${put === "conflict" ? " state=conflict" : ""}${outcome?.trace.violations.length ? ` violations=${outcome.trace.violations.length} [${outcome.trace.violations.slice(0, 4).join(" | ")}]` : ""}${outcome ? ` stops=${outcome.trace.stopReasons.join(",")}${outcome.trace.repaired ? ` repaired=${outcome.trace.repairOutcome ?? "?"}` : ""}${outcome.trace.toolErrors.length ? ` errors=[${outcome.trace.toolErrors.slice(0, 4).join(" | ")}]` : ""}${outcome.trace.dropped.length ? ` dropped=${outcome.trace.dropped.length} [${outcome.trace.dropped.slice(0, 3).map((d) => d.slice(0, 120)).join(" | ")}]` : ""}` : ""}`,
+        `[chat-v2] turn=${input.turnId} mode=${mode}${fallbackReason ? `/${fallbackReason}` : ""} model=${model}${routing !== "haiku" ? ` route=${routing}/${plan.reason}${usage.byModel && Object.keys(usage.byModel).length > 1 ? ` split=[${Object.entries(usage.byModel).map(([m, b]) => `${m}:$${b.costUsd.toFixed(5)}`).join(" ")}]` : ""}` : ""} in=${usage.inputTokens} out=${usage.outputTokens} cacheR=${usage.cacheReadTokens} cacheW=${usage.cacheWriteTokens} iter=${usage.iterations} tools=${usage.toolCalls} ms=${usage.ms} cost=$${cost.toFixed(5)}${put === "conflict" ? " state=conflict" : ""}${outcome?.trace.violations.length ? ` violations=${outcome.trace.violations.length} [${outcome.trace.violations.slice(0, 4).join(" | ")}]` : ""}${outcome ? ` stops=${outcome.trace.stopReasons.join(",")}${outcome.trace.repaired ? ` repaired=${outcome.trace.repairOutcome ?? "?"}` : ""}${outcome.trace.toolErrors.length ? ` errors=[${outcome.trace.toolErrors.slice(0, 4).join(" | ")}]` : ""}${outcome.trace.dropped.length ? ` dropped=${outcome.trace.dropped.length} [${outcome.trace.dropped.slice(0, 3).map((d) => d.slice(0, 120)).join(" | ")}]` : ""}` : ""}`,
       );
       if (opts.onTrace) {
         const t = outcome?.trace;
@@ -1409,12 +1523,17 @@ export async function* withArchiveNotice(events: AsyncIterable<EngineEvent>, fla
         offerIds.push(...b.currentOfferIds);
       }
     } else if (ev.type === "done" && ev.catalogMode === "archive" && ev.archive && !(flags?.refusal) && (carded || !archiveExempt(text, flags ?? null))) {
-      const notice = archiveNoticeText(ev.archive, offerIds);
+      let notice = archiveNoticeText(ev.archive, offerIds);
+      // The answer already said that no catalog is valid: say it once, keep only the archive dates.
+      if (!text.includes(notice) && NO_VALID_CATALOG.test(text)) notice = notice.replace(/^[^.]*\.\s*/, "");
       if (!text.includes(notice)) yield { type: "text_delta", text: `${text && !/\n\s*$/.test(text) ? "\n\n" : ""}${notice}` };
     }
     yield ev;
   }
 }
+
+/** The answer's own "no catalog is valid now" (then the notice drops its identical first sentence). */
+const NO_VALID_CATALOG = /ni\s+(?:nobenega\s+)?veljavnega\s+kataloga|ne\s+velja\s+noben\s+katalog/i;
 
 /** A card-less answer that states nothing from the catalog (see withArchiveNotice). */
 function archiveExempt(text: string, flags: NoticeFlags | null): boolean {

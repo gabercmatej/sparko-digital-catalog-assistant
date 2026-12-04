@@ -124,6 +124,7 @@ describe("prefetchQuery", () => {
   });
   it("falls back to the message when nothing remains", () => {
     expect(prefetchQuery("hvala")).toBe("hvala");
+    expect(prefetchQuery("Zivjoo, imate mleko?")).toBe("mleko");
   });
 });
 

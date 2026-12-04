@@ -4,7 +4,7 @@ import type { PublicationMeta } from "@/lib/catalog/repository";
 import { archiveComposed, archiveNoticeText, archiveWindowFor, composeDetails, createV2Engine, withArchiveNotice } from "@/lib/assistant/v2/engine";
 import { ARCHIVE_UNAVAILABLE_TEXT, buildFallback } from "@/lib/assistant/v2/fallback";
 import { TurnLedger } from "@/lib/assistant/v2/ledger";
-import { archiveInput, toolResultContent, toolStatus } from "@/lib/assistant/v2/orchestrator";
+import { allCategories, archiveInput, toolResultContent, toolStatus } from "@/lib/assistant/v2/orchestrator";
 import { renderPublications } from "@/lib/assistant/v2/prompt";
 import { InMemorySessionStore } from "@/lib/assistant/v2/sessionStore";
 import { archiveCurrentness, validateText } from "@/lib/assistant/v2/validator";
@@ -146,6 +146,15 @@ describe("withArchiveNotice", () => {
     expect(count(text, "Trenutno ni veljavnega kataloga.")).toBe(1);
   });
 
+  it("says 'no valid catalog' once: an answer that already said it gets only the archive dates", async () => {
+    const r = await collect([{ type: "text_delta", text: "Trenutno ni veljavnega kataloga, zato ti kažem zadnje arhivske akcije." }, { type: "block", block: card }, doneEvent(WINDOW)]);
+    expect(count(r.text.toLowerCase(), "ni veljavnega kataloga")).toBe(1);
+    expect(r.text).toContain("Cene so iz arhivskega kataloga, ki je veljal od 28. 10. 2026 do 3. 11. 2026 in niso več aktualne.");
+    const r2 = await collect([{ type: "text_delta", text: "Ta teden ne velja noben katalog." }, { type: "block", block: card }, doneEvent(WINDOW)]);
+    expect(r2.text).not.toContain("Trenutno ni veljavnega kataloga.");
+    expect(r2.text).toMatch(/arhiv/);
+  });
+
   it("adds nothing to a fixed refusal, small talk or a 'ni v katalogu' answer", async () => {
     let text = "";
     const refusal = "Pri tem ti ne morem pomagati, pomagam le pri nakupih v SPAR-u.";
@@ -221,7 +230,16 @@ describe("archiveCurrentness (validator)", () => {
     "V zadnjem arhivskem katalogu je kava v akciji po 7,19 €.",
     "Še vedno ti lahko pomagam z receptom.",
     "Trenutno imam le arhivski katalog, kjer je mleko stalo 1,19 €.",
+    // A "this week" question answered with the archive named explicitly.
+    "Ta teden imam le arhivske akcije iz zadnjega kataloga:",
+    "Ta teden ni veljavnega kataloga, zato ti kažem akcije iz zadnjega kataloga.",
+    "Trenutno lahko pokažem le akcije iz prejšnjega kataloga.",
   ];
+  // A bare "katalog" does not frame the claim as archived.
+  BAD.push("Ta teden je kava v akciji za 1,99 €.", "V katalogu je ta teden kava po 1,99 €.", "Trenutno je v katalogu mleko po 1,19 €.");
+  // S5: calling the archive "the current catalog" is the claim itself, with no price in the sentence (g-seznam~colloq).
+  BAD.push("Tukaj so mleko in jajca iz trenutnih katalogov.", "To je iz aktualnega letaka.");
+  GOOD.push("Trenutnega kataloga ni, zato kažem zadnjega.", "Novejšega kataloga še nimam.");
   for (const s of BAD) it(`fails: ${s}`, () => expect(archiveCurrentness(s)).not.toBeNull());
   for (const s of GOOD) it(`passes: ${s}`, () => expect(archiveCurrentness(s)).toBeNull());
 
@@ -244,6 +262,15 @@ describe("orchestrator in archive mode", () => {
     expect(archiveInput("search_products", { query: "mleko", include_expired: false }, archive)).toEqual({ query: "mleko", include_expired: true });
     expect(archiveInput("get_product_details", { product_id: "x", include_expired: false }, archive)).toEqual({ product_id: "x", include_expired: true });
     expect(archiveInput("price_basket", { items: [] }, archive)).toEqual({ items: [] });
+  });
+  it("get_active_offers: a generic 'all' category word means no category (it would fail as unknown)", () => {
+    const current = new TurnLedger(DEC3);
+    for (const c of ["vse", "Vse kategorije", "all", "akcije", "deals", "*", "popusti", "on sale"]) {
+      expect(allCategories("get_active_offers", { category: c, sort: "discount" })).toEqual({ category: null, sort: "discount" });
+      expect((archiveInput("get_active_offers", { category: c }, current) as { category: unknown }).category).toBeNull();
+    }
+    for (const c of ["mleko", "sadje in zelenjava", "pijače"]) expect(allCategories("get_active_offers", { category: c })).toEqual({ category: c });
+    expect(allCategories("search_products", { category: "vse" })).toEqual({ category: "vse" });
   });
   it("tells the model the result is archived", () => {
     const archive = new TurnLedger(DEC3);
@@ -371,6 +398,32 @@ describe("engine on 2026-12-03 (archive, offline)", () => {
     expect(r.text).toContain("Trenutno ni veljavnega kataloga");
     expect(r.text).not.toMatch(/Tega izdelka ni/);
   });
+  it.each([
+    "kaj je ta teden v akciji?",
+    "what's on sale this week?",
+    "kaj je v akciji",
+    "pokaži popuste",
+    // filler words and a leading sentence are not a category (they fell through to a literal-text search)
+    "Kaj je ta tedn v akcij?",
+    "Katere akcije veljajo ta teden?",
+    "Planiram nakup za vikend. Kaj je ta teden v akciji?",
+  ])(
+    "'%s' lists the latest archived offers by discount, never as current, with the notice and catalogMode",
+    async (q) => {
+      const r = await runTurn(engine, q, `deals-${q}`);
+      const cards = r.blocks.filter((b) => b.type === "products").flatMap((b) => (b.type === "products" ? b.offerIds : []));
+      expect(cards.length).toBeGreaterThan(1);
+      expect(r.done?.catalogMode).toBe("archive");
+      expect(r.text).toMatch(/arhiv/);
+      expect(count(r.text, "Cene so iz arhivskega kataloga")).toBe(1);
+      for (const s of r.text.split(/\n|(?<=[.!?:])\s+/)) expect(archiveCurrentness(s), s).toBeNull();
+    },
+  );
+  it("a meal or compare question is not turned into a deals list", async () => {
+    const r = await runTurn(engine, "kaj naj skuham za večerjo iz izdelkov v akciji", "deals-meal");
+    expect(r.text).not.toMatch(/Najve[čc]ji popusti/);
+  });
+
   it("on a date inside a catalog, done has no archive fields", async () => {
     const e = createV2Engine({ client: null, sessionStore: new InMemorySessionStore(), log: () => {} });
     let done: TurnOut["done"] = null;

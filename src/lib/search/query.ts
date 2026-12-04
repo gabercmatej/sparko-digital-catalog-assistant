@@ -38,7 +38,8 @@ export function prefetchQuery(text: string): string {
       kept.push(t);
       continue;
     }
-    if (GREETINGS.has(f) || STOPWORDS.has(f)) continue;
+    // "Zivjoo", "hejjj": a stretched greeting is still a greeting.
+    if (GREETINGS.has(f) || GREETINGS.has(f.replace(/(.)\1+/g, "$1")) || STOPWORDS.has(f)) continue;
     kept.push(t);
   }
   // A leading / trailing preposition alone carries nothing ("… za", "na …" left after filler removal).

@@ -52,6 +52,15 @@ describe("extractClaims", () => {
     expect(values("Našel sem 2 kataloga.", "count")).toEqual([2]);
   });
 
+  it("reads abbreviated page forms as pages (str. 6, stran: 6, stran št. 6)", () => {
+    for (const s of ["Listerine najdeš na str. 6 kataloga MEGA SPAR.", "Stran: 6 kataloga MEGA SPAR.", "Je na strani št. 6 kataloga."]) {
+      const claims = extractClaims(s);
+      expect(claims.filter((c) => c.kind === "page").map((c) => c.value)).toEqual(["6"]);
+      expect(claims.filter((c) => c.kind === "count")).toEqual([]);
+    }
+    expect(values("Imam 6 kataloga.", "count")).toEqual([6]);
+  });
+
   it("does not read a price as a date or count", () => {
     const kinds = extractClaims("Stane 3,99 €.").map((c) => c.kind);
     expect(kinds).toEqual(["money"]);

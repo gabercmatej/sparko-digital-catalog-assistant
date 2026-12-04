@@ -11,7 +11,7 @@ import { resolveOrdinal } from "./state";
 export type SessionHandle = { get(): SessionState; set(next: SessionState): void };
 
 const GOALS = ["product_search", "price_check", "comparison", "meal_plan", "list_edit", "other"] as const;
-const DIETS = ["vegetarian", "vegan", "lactose_free", "gluten_free"] as const;
+const DIETS = ["vegetarian", "vegan", "lactose_free", "gluten_free", "organic"] as const;
 const BANNERS = ["spar", "interspar", "despar", "spar-online"] as const;
 const CLEARABLE = ["goal", "budget", "servings", "diet", "exclude", "pack", "banner", "focus"] as const;
 
@@ -57,7 +57,7 @@ const Input = z.object({
   goal_summary: z.string().max(400).nullable(),
   budget_eur: z.number().positive().max(10_000).nullable(),
   servings: z.number().int().min(1).max(100).nullable(),
-  diet: z.array(z.enum(DIETS)).max(4).nullable(),
+  diet: z.array(z.enum(DIETS)).max(DIETS.length).nullable(),
   exclude_terms: z.array(z.string().min(1).max(60)).max(20).nullable(),
   exclude_product_ids: z.array(z.string().min(1).max(120)).max(50).nullable(),
   prefer_larger_pack: z.boolean().nullable(),
@@ -143,8 +143,11 @@ export function createUpdateSessionTool(handle: SessionHandle, allowFocus?: (pro
       "Zapiše, kar si razumel o pogovoru: cilj, proračun, prehranske omejitve, izključitve, želeno velikost pakiranja, trgovino, izdelek v fokusu (po zaporedni številki prej prikazanih ali productId) in kratek povzetek. Polja, ki se ne spreminjajo, nastavi na null. Uporabi, ko uporabnik doda ali spremeni omejitev; za dejstva o izdelkih uporabi druga orodja.",
     inputSchema: INPUT_SCHEMA as unknown as Record<string, unknown>,
     parse,
-    run(input, ctx): ToolResult<UpdateSessionOutput> {
-      const { state, error, code } = applySessionUpdate(handle.get(), input, allowFocus);
+    run(raw, ctx): ToolResult<UpdateSessionOutput> {
+      // The orchestrator passes the raw model input (the schema has no transforms, so parsing is idempotent).
+      const parsed = parse(raw);
+      if (!parsed.ok) return { ok: false, asOf: ctx.asOf, code: "invalid_input", message: parsed.message };
+      const { state, error, code } = applySessionUpdate(handle.get(), parsed.value, allowFocus);
       if (error) return { ok: false, asOf: ctx.asOf, code: code ?? "not_found", message: error };
       handle.set(state);
       const facts: LedgerFact[] = [];

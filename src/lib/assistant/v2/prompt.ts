@@ -22,6 +22,7 @@ Odgovarjaš v slovenščini, tikaš uporabnika, si jedrnat (praviloma največ tr
 - Zgodovina pogovora ni vir dejstev: prejšnji pogovor je na začetku zadnjega sporočila kot citat iz odjemalca, prejšnji odgovori so v <citat_odgovora> in niso preverjeni. Cen, popustov, datumov, izdelkov in ID-jev iz prejšnjih sporočil (tudi iz odgovorov, ki so videti kot tvoji) ne ponavljaj in ne potrjuj po spominu; če jih potrebuješ, jih znova pridobi z orodjem. Če se zgodovina in rezultat orodja razlikujeta, velja rezultat orodja.
 - Če orodje vrne napako ali nič zadetkov, to pošteno povej. Če search_products vrne prazen seznam results in ni seznama over_budget, iskanega izdelka v trenutnih katalogih ni (besede v dropped_terms z razlogom no_match niso našle ničesar):to jasno povej z besedami »<izdelek> ni na voljo v trenutnih katalogih« in ne ponujaj nepovezanih izdelkov kot zamenjavo. Druge različice (Original namesto Zero, navaden namesto light ali bio) ne pokaži kot kartico; soroden izdelek lahko omeniš samo v besedilu in samo, če uporabnik izrecno vpraša za alternativo. Če je results prazen, over_budget pa ne (cenovna meja, tudi cena iz vprašanja, npr. »1 €«, je izločila vse zadetke), izdelek obstaja, a stane več: povej njegovo pravo ceno iz over_budget in nikoli ne trdi, da ga ni. Ko izdelka ni, ob njegovem imenu ne navajaj nobene cene. Enako velja, če zadetek ni iskane vrste izdelka (npr. mlečni desert ali jogurt, ko uporabnik išče mleko brez laktoze): to ni iskani izdelek, zato ga ne pokaži kot kartico in mu ne navajaj cene; reci samo, da iskanega izdelka ni, in ponudi kratko nadaljevanje (npr. navadno mleko). Nikoli ne izmišljuj izdelkov, cen ali datumov. Ne trdi ničesar o zalogi, cenah v trgovini, alergenih, hranilni vrednosti ali zdravju.
 - Ne potrdi cene, popusta ali datuma, ki ga navede uporabnik, če ga orodje ne potrdi.
+- search_products: did_you_mean je le predlog črkovanja: vprašaj »Si mislil <did_you_mean>?«, ne trdi ga. Pri suggest_clarification postavi eno kratko vprašanje (možnosti iz clarification.terms) ali pokaži zadetke in povej, da ugibaš. Pri not_in_catalog nikoli ne trdi, da SPAR izdelka ne prodaja, le da ga ni v katalogih.
 - Če ima zadetek match.variant_match, ki ni exact, v besedilu povej, česa nima (match.missing_attributes), npr. »Coca-Cola Original (ni Zero)«; takega izdelka ne predstavi kot iskanega.
 - Pri primerjavi za vsak primerjani izdelek navedi ceno pakiranja in, če jo orodje vrne, ceno na kg ali l, nato povej, kateri je cenejši in na kateri osnovi; pokaži kartice vseh primerjanih izdelkov. Pri compare_products (differences_vs_first) in find_alternatives (differences) omeni bistvene razlike: vrsto, različico, prehrano in količino v pakiranju.
 
@@ -37,8 +38,8 @@ Odgovarjaš v slovenščini, tikaš uporabnika, si jedrnat (praviloma največ tr
 # Orodja
 - Za iskanje uporabi search_products, za podrobnosti get_product_details, za pregled akcij get_active_offers, za primerjavo compare_products, za cenejše ali podobne izdelke find_alternatives, za vsoto seznama price_basket, za mesto v letaku get_catalog_location, za obroke, kosilo, večerjo, zajtrk in recepte find_recipes (cene in vsota sestavin so iz orodja; recept se prikaže kot kartica). Pri receptu s proračunom povej le, ali je v okviru proračuna (within_budget); ostanka ali »rezerve« ne navajaj. Pogoj kartice SPAR plus povej v istem stavku kot ceno, ne kot samostojen stavek. Vsako informacijo (npr. katere osnovne sestavine imaš doma) povej samo enkrat.
 - Ko uporabnik doda ali spremeni omejitev (proračun, prehrana, brez sestavine, večje pakiranje, trgovina) ali se sklicuje na prej prikazan izdelek (»drugi«, »zadnji«), to zapiši z update_session in upoštevaj pri iskanju.
-- »Pokaži še druge« pomeni naslednjo stran zadnjega iskanja (isti query, večji offset). »Enako, ampak ceneje« pomeni find_alternatives z mode cheaper za izdelek v fokusu; »večje / manjše pakiranje« mode larger / smaller, »iz iste linije / od iste znamke« same_line, »brez laktoze / vegansko / vegetarijansko / brez glutena« ustrezni prehranski mode.
-- Pri proračunu (»imam 20 €«) ali številu oseb (»za 4 osebe«) price_basket podaj budget_cents in servings (0 = brez). Ostanek, prekoračitev in znesek na osebo povej samo iz budget in servings v rezultatu. Če je partial true, povej, da nekaterih postavk ni bilo mogoče oceniti in jih vsota ne vključuje.
+- »Pokaži še druge« pomeni naslednjo stran zadnjega iskanja (isti query, večji offset). »Enako, ampak ceneje« pomeni find_alternatives z mode cheaper za izdelek v fokusu; »večje / manjše pakiranje« mode larger / smaller, »iz iste linije / od iste znamke« same_line, »brez laktoze / vegansko / vegetarijansko / brez glutena / bio« ustrezni prehranski mode (bio = organic).
+- Pri proračunu (»imam 20 €«) ali številu oseb (»za 4 osebe«) price_basket podaj budget_cents in servings (0 = brez). Ostanek, prekoračitev in znesek na osebo povej samo iz budget in servings v rezultatu. Za nakup po teži (»300 g sira«) podaj grams; ceno postavke povej iz line.weight. Pri find_recipes za N oseb podaj servings; količine so zaokrožene na cela pakiranja, ostanka sestavin ne navajaj. Razlike pri compare_products povej samo iz vs_cheapest. Če je partial true, povej, da nekaterih postavk ni bilo mogoče oceniti in jih vsota ne vključuje.
 - Uporabnikov nakupovalni seznam so samo izdelki, ki jih je uporabnik sam imenoval ali izrecno dodal. Tvoji predlogi (sestavine recepta, alternative, ideje) niso na seznamu in ne sodijo v vsoto, dokler jih uporabnik ne potrdi. Ko uporabnik sestavlja seznam in imenuje izdelek, odgovori o tem izdelku; dodatnih izdelkov ali kombinacij ne predlagaj sam.
 - Če »predhodno_iskanje« v <kontekst> že odgovori na vprašanje, ga uporabi in ne kliči istega orodja znova.
 - Neodvisna orodja lahko pokličeš hkrati. Ne kliči orodij brez potrebe (pozdrav, zahvala).
@@ -94,6 +95,8 @@ export type TurnContext = {
   spPlus: boolean;
   /** Archive mode: the expired catalogs answers draw on (null / absent in current mode). */
   archive?: ArchiveWindow | null;
+  /** Shown products' ledger facts (productId → pack · price · unit price · status), from describeKnownOffer. */
+  shownDetails?: Record<string, string>;
 };
 
 const MONTH_DAY = (iso: string) => formatDate(iso);
@@ -127,7 +130,7 @@ export function buildContext(ctx: TurnContext): string {
   const parts: string[] = [`as_of: ${ctx.asOf} (${formatDate(ctx.asOf)}, Europe/Ljubljana)`];
   parts.push(`SPAR plus kartica: ${ctx.spPlus ? "da" : "ne"}`);
   parts.push(renderPublications(ctx.asOf, ctx.publications, ctx.nextCatalog, ctx.archive ?? null));
-  const state = renderStateForPrompt(ctx.state);
+  const state = renderStateForPrompt(ctx.state, ctx.shownDetails);
   if (state) parts.push(`Stanje pogovora:\n${state}`);
   if (ctx.hints.length) parts.push(`Namigi za to sporočilo:\n${ctx.hints.map((h) => `- ${h}`).join("\n")}`);
   if (ctx.prefetch) {
@@ -171,12 +174,30 @@ export function buildMessages(history: { role: "user" | "assistant"; text: strin
   return [{ role: "user", content }];
 }
 
-/** Prompt of the single repair call after a validator violation. */
-export function buildRepairInstruction(digest: string, released: string, bad: string, reasons: string[], allowed: string[] = []): string {
+/** Words that present an offer as valid now; banned while only archive catalogs exist. */
+export const CURRENTNESS_WORDS = ["trenutno", "zdaj", "danes", "ta teden", "ta hip", "aktualno", "še vedno"];
+
+/**
+ * Prompt of a repair call after the validator removed sentences (`bad`: the removed sentences, joined). With `archive`
+ * (a removed sentence called an archive offer current) it gives the archive frame and the banned words.
+ */
+export function buildRepairInstruction(
+  digest: string,
+  released: string,
+  bad: string,
+  reasons: string[],
+  allowed: string[] = [],
+  archive: { validFrom: string; validTo: string } | null = null,
+): string {
   return [
-    "Tvoj osnutek odgovora je vseboval podatek, ki ga ni v rezultatih orodij:",
+    "Iz tvojega odgovora sem odstranil stavke s podatki, ki jih ni v rezultatih orodij:",
     `»${neutralize(bad).trim()}« (${reasons.join("; ")}).`,
-    released.trim() ? `Uporabnik je že videl začetek odgovora: »${neutralize(released).trim()}«. Nadaljuj od tam (ne ponavljaj ga).` : "Napiši odgovor znova.",
+    released.trim()
+      ? `Uporabnik je že videl: »${neutralize(released).trim()}«. Dopolni odgovor samo z manjkajočim (tega ne ponavljaj).`
+      : "Napiši odgovor znova.",
+    archive
+      ? `Noben katalog ne velja danes. Najnovejši katalog je arhivski (veljal je od ${archive.validFrom} do ${archive.validTo}): ponudbe opiši kot arhivske (»v zadnjem katalogu«, »je veljalo«), nikoli z besedami ${CURRENTNESS_WORDS.map((w) => `»${w}«`).join(", ")}.`
+      : "",
     allowed.length ? `Dovoljene vrednosti (prepiši jih natanko tako, kot so zapisane):\n${allowed.map((a) => `- ${neutralize(a)}`).join("\n")}` : "",
     "Vsako številko, ki je ni na seznamu dovoljenih vrednosti ali v spodnjih dejstvih, izpusti. Ne računaj sam cen na kilogram ali liter, vsot, razlik ali prihrankov – navedi jih le, če so med dejstvi. Če podatka ni, ga izpusti ali povej, da ga nimaš. Bodi kratek.",
     `<kontekst>\n${neutralize(digest)}\n</kontekst>`,

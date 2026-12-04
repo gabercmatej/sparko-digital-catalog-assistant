@@ -51,7 +51,8 @@ const RE = {
   wordDate: /(?<![\d,.])(\d{1,2})\.\s*(januar\w*|februar\w*|mare?c\w*|april\w*|maj\w*|junij\w*|julij\w*|avgust\w*|septemb\w*|oktob\w*|novemb\w*|decemb\w*)(?:\s+(\d{4})\b)?/giu,
   quantity: /(?<![\d,.])(\d+(?:[.,]\d+)?)\s*(kg|dag|g|ml|cl|dl|l|kos(?:ov|a|i)?)(?![\p{L}\d])/giu,
   count: /(?<![\d,.])(\d+)\s+(izdel\w*|ponudb\w*|artikl\w*|zadet\w*|katalog\w*|letak\w*|možnost\w*|moznost\w*)/giu,
-  page: /\bstran(?:i|eh|ema)?\s+(\d{1,3})\b|(?<![\d,.])(\d{1,3})\.\s*stran\w*/giu,
+  // stran 6 · strani: 6 · str. 6 · stran št. 6 · 6. stran
+  page: /\b(?:stran(?:i|eh|ema)?|str\.)\s*:?\s*(?:št\.\s*)?(\d{1,3})\b|(?<![\d,.])(\d{1,3})\.\s*stran\w*/giu,
 };
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -118,16 +119,17 @@ export function extractClaims(sentence: string): Claim[] {
 }
 
 /** Violations of one sentence (empty = the sentence may be released). */
-export function validateSentence(sentence: string, ledger: TurnLedger): Violation[] {
+export function validateSentence(sentence: string, ledger: TurnLedger, previous?: string): Violation[] {
   const out: Violation[] = [];
   const claims = extractClaims(sentence);
   const hasMoneyClaim = claims.some((c) => c.kind === "money");
   const mentions = hasMoneyClaim ? productMentions(sentence, ledger) : [];
   const ctx = hasMoneyClaim ? moneyContext(sentence, claims, ledger, mentions) : null;
+  const subject = hasMoneyClaim ? carriedSubject(sentence, previous, ledger) : [];
   for (const c of claims) {
     switch (c.kind) {
       case "money": {
-        const reason = moneyViolation(c, mentions, ledger, ctx!);
+        const reason = moneyViolation(c, mentions, ledger, ctx!, subject);
         if (reason) out.push({ ...c, reason });
         break;
       }
@@ -304,6 +306,9 @@ function moneyContext(sentence: string, claims: Claim[], ledger: TurnLedger, men
 }
 
 const PER_UNIT_AFTER_RE = /^\s*(?:\/\s*|na\s+|za\s+)(?:1\s*)?(kg|kilogram\p{L}*|l|liter\p{L}*|100\s*g|100\s*ml|kos)(?![\p{L}\d])/iu;
+/** The reference unit written right before the amount: "cena na liter pa 5,73 €", "na kg: 4,20 €". */
+const PER_UNIT_BEFORE_RE =
+  /(?<![\p{L}\d])(?:na|za)\s+(?:1\s*)?(kg|kilogram\p{L}*|l|liter\p{L}*|litr\p{L}*|100\s*g|100\s*ml|kos)\s*(?::\s*|(?:pa|je|znaša|znasa|bi\s+bila|bo)\s+)*(?:le\s+|samo\s+|približno\s+|okoli\s+)?$/iu;
 
 /**
  * An amount the ledger does not hold but can reproduce: n × a price ("2 × 1,69 € = 3,38 €"), a unit price from a pack
@@ -318,7 +323,10 @@ function derivedOwners(c: Claim, sentence: string, ctx: MoneyCtx, ledger: TurnLe
   const mults = totalClause ? [...ctx.multipliers, ...ctx.userMultipliers] : ctx.multipliers;
   for (const f of prices) if (f.label !== "unit" && mults.some((n) => n * f.cents === cents)) owners.add(f.productId);
   const after = sentence.slice((c.index ?? 0) + c.raw.length);
-  const unit = PER_UNIT_AFTER_RE.exec(after)?.[1]?.toLowerCase();
+  const before = sentence.slice(0, c.index ?? 0);
+  const rawUnit = (PER_UNIT_AFTER_RE.exec(after) ?? PER_UNIT_BEFORE_RE.exec(before))?.[1]?.toLowerCase();
+  // "liter" / "litra" / "kilogram" → the reference unit's short form.
+  const unit = rawUnit && (/^lit/.test(rawUnit) ? "l" : /^kilo/.test(rawUnit) ? "kg" : rawUnit);
   if (unit) {
     for (const f of prices) {
       if (f.label === "unit") continue;
@@ -408,12 +416,16 @@ const CURRENT_RE = /(?<![\p{L}\d])(trenutn\p{L}*|ta\s+teden|ta\s+vikend|ta\s+mes
 const ON_SALE_NOW_RE = /(?<![\p{L}\d])(je|so|sta)\s+v\s+akciji(?![\p{L}\d])/iu;
 /** A clause that speaks about the archive / a named catalog states what that catalog had ("v arhivskem katalogu je … v akciji"). */
 const CATALOG_FRAME_RE = /(?<![\p{L}\d])(arhiv\p{L}*|katalog\p{L}*|letak\p{L}*)(?![\p{L}\d])/iu;
+/** The claim explicitly names the archive or the last / previous catalog: then even "ta teden" / "trenutno" is honest. */
+const ARCHIVE_FRAME_RE = /(?<![\p{L}\d])(arhiv\p{L}*|zadnj\p{L}*\s+(?:arhivsk\p{L}*\s+)?katalog\p{L}*|prej[sš]nj\p{L}*\s+katalog\p{L}*|pretekl\p{L}*\s+katalog\p{L}*|potekl\p{L}*\s+katalog\p{L}*)(?![\p{L}\d])/iu;
 /** Past tense in the claim's clauses: the sentence reports what was ("je stalo", "je bil v akciji", "je veljala"). */
 const PAST_RE = /(?<![\p{L}\d])(bil[aoie]?|stal[aoi]?|veljal[aoi]?|trajal[aoi]?|potekl\p{L}*)(?![\p{L}\d])/iu;
 /** Clause boundaries: punctuation and the conjunctions that start a new statement. */
 const CLAUSE_SPLIT_RE = /[,;:()–—]|\s-\s|(?<![\p{L}\d])(?=(?:ker|ampak|toda|vendar|zato|a|in|pa|kjer|ko|če|ce)\s)/iu;
 /** Words that make it an offer / price claim. */
 const OFFER_RE = /(?<![\p{L}\d])(akcij\p{L}*|ponudb\p{L}*|ponuja\p{L}*|popust\p{L}*|zni[zž]an\p{L}*|prodaj\p{L}*|stane|stanej\p{L}*|stal\p{L}*|cen[aeiou]?|cenej\p{L}*|velja\p{L}*|na\s+voljo|kupi\p{L}*|dobi[sš]\p{L}*|poceni)(?![\p{L}\d])|€|%/iu;
+/** A present-tense word naming the catalog itself ("iz trenutnih katalogov", "aktualni letak"). */
+const CURRENT_CATALOG_RE = /(?<![\p{L}\d])(trenutn\p{L}*|aktualn\p{L}*|dana[sš]nj\p{L}*)\s+(katalog\p{L}*|letak\p{L}*)(?![\p{L}\d])/iu;
 /** A negation makes it the honest archive statement ("trenutno ni veljavnega kataloga", "cene niso več aktualne"). */
 const NEGATION_RE = /(?<![\p{L}\d])(ni|niso|nima|nimajo|ne\s+velja\p{L}*|nobe\p{L}*|ne\s+obstaja\p{L}*)(?![\p{L}\d])/iu;
 
@@ -432,13 +444,17 @@ export function archiveCurrentness(sentence: string): string | null {
     const hit = strong ?? weak;
     if (!hit) continue;
     // The claim's span: this clause, else forward to the first clause that names the offer, else back to one before it.
-    let span: string[] | null = null;
+    // "iz trenutnih katalogov" / "aktualni katalog" is itself the claim: it calls the archive current, with or without a price.
+    let span: string[] | null = CURRENT_CATALOG_RE.test(clauses[i]) ? [clauses[i]] : null;
     for (let j = i; j < clauses.length && !span; j++) if (OFFER_RE.test(clauses[j])) span = clauses.slice(i, j + 1);
     for (let j = i - 1; j >= 0 && !span; j--) if (OFFER_RE.test(clauses[j])) span = clauses.slice(j, i + 1);
     if (!span) continue;
     const text = span.join(" ");
     if (NEGATION_RE.test(text) || PAST_RE.test(text)) continue;
     if (weak && CATALOG_FRAME_RE.test(text)) continue;
+    // "Ta teden imam le arhivske akcije iz zadnjega kataloga:" answers the user's "this week" honestly. A bare
+    // "katalog" is not enough ("V katalogu je ta teden X po 1,99 €." still presents the offer as current).
+    if (strong && ARCHIVE_FRAME_RE.test(text)) continue;
     return hit[0];
   }
   return null;
@@ -524,12 +540,27 @@ const PRICE_VERB_RE = /(?<![\p{L}\d])(stane|stanejo|stal\p{L}*|cena\s+(?:je|zna�
 /** The amount is a limit ("do 20 €", "pod 20 €", "največ 20 €", "manj kot 20 €", "za 20 €"), not a price. */
 const BUDGET_LEAD_RE = /(?<![\p{L}\d])(do|pod|največ|najvec|manj\s+kot|za)\s*$/iu;
 
-function moneyViolation(c: Claim, mentions: Mention[], ledger: TurnLedger, ctx: MoneyCtx): string | null {
+/** A sentence that opens with the price verb and no subject: "Stane 0,99 €, …" speaks of the previous sentence's product. */
+const SUBJECTLESS_PRICE_RE = /^[\s*_>-]*(?:in\s+|pa\s+)?(?:stane|stanejo|cena\s+(?:je|znaša|znasa))(?![\p{L}\d])/iu;
+
+/** The product(s) a subjectless price sentence carries over: the last one the previous sentence names. */
+function carriedSubject(sentence: string, previous: string | undefined, ledger: TurnLedger): string[] {
+  if (!previous || !SUBJECTLESS_PRICE_RE.test(sentence)) return [];
+  const before = productMentions(previous, ledger);
+  if (!before.length) return [];
+  const last = Math.max(...before.map((m) => m.index));
+  const at = before.filter((m) => m.index === last);
+  const best = Math.max(...at.map((m) => m.hits));
+  return [...new Set(at.filter((m) => m.hits === best).map((m) => m.productId))];
+}
+
+function moneyViolation(c: Claim, mentions: Mention[], ledger: TurnLedger, ctx: MoneyCtx, subject: string[] = []): string | null {
   const cents = c.value as number;
   if (cents < 0) return "znesek ni v rezultatih orodij";
   const sentence = ctx.sentence;
   const named = [...new Set(mentions.map((m) => m.productId))];
-  const bound = boundProducts(c, mentions);
+  // "X je cenejše. Stane 0,99 €, Y pa 1,19 €.": with no name before the amount, it is X's price, not Y's (the next name).
+  const bound = subject.length && !mentions.some((m) => m.index < (c.index ?? 0)) ? subject : boundProducts(c, mentions);
   const clause = clauseAround(sentence, c.index ?? 0, c.raw.length);
   const totalClause = TOTAL_WORD_RE.test(clause);
   if (!ledger.hasMoney(cents)) {
@@ -567,7 +598,7 @@ function moneyViolation(c: Claim, mentions: Mention[], ledger: TurnLedger, ctx: 
 
 /** Validate a whole text (used by the repair path and tests). */
 export function validateText(text: string, ledger: TurnLedger): Violation[] {
-  return splitSentences(text).flatMap((s) => validateSentence(s, ledger));
+  return splitSentences(text).flatMap((s, i, all) => validateSentence(s, ledger, i > 0 ? all[i - 1] : undefined));
 }
 
 // ---------------------------------------------------------------- fact provenance

@@ -3,9 +3,13 @@ import { describe, expect, it } from "vitest";
 import type { EngineEvent, SessionState } from "@/lib/assistant/v2/contracts";
 import { createV2Engine } from "@/lib/assistant/v2/engine";
 import { InMemorySessionStore } from "@/lib/assistant/v2/sessionStore";
+import { TurnLedger } from "@/lib/assistant/v2/ledger";
+import { formatPrice, getOffer } from "@/lib/catalog";
+import { offerWindow } from "@/lib/promoCalendar";
 import {
   applyFollowUp,
   contentWords,
+  describeKnownOffer,
   emptyState,
   interpretFollowUp,
   MAX_SHOWN,
@@ -148,6 +152,18 @@ describe("topic scope of constraints and focus", () => {
     expect(next.referents.shown.map((r) => r.productId)).toEqual([WINE]);
   });
 
+  it("'bio' is read as the organic diet and stays within its topic only", () => {
+    expect(interpretFollowUp("imate bio jajca?", emptyState()).constraints.diet).toEqual(["organic"]);
+    expect(interpretFollowUp("ekološko mleko", emptyState()).constraints.diet).toEqual(["organic"]);
+    expect(contentWords("bio jajca")).toEqual(["jajca"]);
+    const organic = { ...wineTopic(), constraints: { ...wineTopic().constraints, diet: ["vegan" as const, "organic" as const] } };
+    expect(applyFollowUp(organic, interpretFollowUp("Kaj pa kava?", organic)).constraints.diet).toEqual(["vegan"]);
+    expect(applyFollowUp(organic, interpretFollowUp("pa kava brez glutena", organic)).constraints.diet).toEqual(["vegan", "gluten_free"]);
+    expect(applyFollowUp(organic, interpretFollowUp("pa bio kava", organic)).constraints.diet).toEqual(["vegan", "organic"]);
+    expect(applyFollowUp(organic, interpretFollowUp("rdeče vino?", organic)).constraints.diet).toEqual(["vegan", "organic"]);
+    expect(renderStateForPrompt({ ...emptyState(), constraints: { diet: ["organic"] } })).toContain("bio");
+  });
+
   it("a new topic with its own budget keeps only the new budget", () => {
     const next = applyFollowUp(wineTopic(), interpretFollowUp("pa kava do 8 €", wineTopic()));
     expect(next.constraints.budgetCents).toBe(800);
@@ -193,6 +209,44 @@ describe("normalizeState / renderStateForPrompt", () => {
     expect(out).toContain(PID);
     expect(out).toContain("rože");
     expect(out).toContain("brez laktoze");
+  });
+});
+
+describe("structured turn memory (S5 Change 4)", () => {
+  const dayOf = (offerId: string) => offerWindow(getOffer(offerId)!)!.from;
+  const money = (s: string) => [...s.matchAll(/(\d+),(\d{2}) €/g)].map((m) => Number(m[1]) * 100 + Number(m[2]));
+
+  it("renders pack, price, unit price and status from the ledger-seeded offer; every amount is a ledger fact", () => {
+    const asOf = dayOf(WINE_OFFER);
+    const ledger = new TurnLedger(asOf);
+    const known = ledger.addKnownOffer(WINE, WINE_OFFER);
+    expect(known).not.toBeNull();
+    const line = describeKnownOffer({ productId: WINE, offerId: WINE_OFFER }, known, { onList: true });
+    const o = getOffer(WINE_OFFER)!;
+    expect(line).toContain(formatPrice(o.priceCents));
+    expect(line).toMatch(/velja do /);
+    expect(line).toContain("na seznamu");
+    const amounts = money(line);
+    expect(amounts.length).toBeGreaterThan(0);
+    for (const c of amounts) expect(ledger.hasMoney(c)).toBe(true);
+  });
+
+  it("an expired offer with nothing in its place carries no price", () => {
+    const line = describeKnownOffer({ productId: WINE, offerId: WINE_OFFER }, null);
+    expect(line).toContain("ponudba je potekla");
+    expect(money(line)).toEqual([]);
+  });
+
+  it("archive offers are labelled archived, never 'velja'", () => {
+    const line = describeKnownOffer({ productId: WINE, offerId: WINE_OFFER }, { productId: WINE, offerId: WINE_OFFER }, { archive: true });
+    expect(line).toMatch(/arhivska ponudba/);
+    expect(line).not.toMatch(/velja/);
+  });
+
+  it("the state block lists each shown product with its details", () => {
+    const out = renderStateForPrompt(shownState(), { [PID]: "1 kos · cena 9,99 €", [WINE]: "0,75 l · cena 4,99 €" });
+    expect(out).toMatch(/- #1 .*\(productId sopek-nageljnov-4426, offerId offer-sopek-nageljnov-4426\) — 1 kos · cena 9,99 €/);
+    expect(out).toMatch(/- #2 .* — 0,75 l · cena 4,99 €/);
   });
 });
 

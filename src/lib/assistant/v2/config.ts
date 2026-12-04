@@ -41,6 +41,50 @@ export function isKnownModel(id: string): boolean {
   return Object.prototype.hasOwnProperty.call(MODEL_PRICES, id);
 }
 
+// ---------------------------------------------------------------- model routing (S5 Change 8)
+
+export const HAIKU_MODEL = "claude-haiku-5-5";
+export const SONNET_MODEL = "claude-sonnet-5-5";
+
+/**
+ * CHAT_V2_MODEL_ROUTING: `haiku` (default) runs every call on the base model (CHAT_V2_MODEL, else Haiku 5.5);
+ * `sonnet` runs every call on Sonnet 5.5; `selective` keeps the base model and escalates to Sonnet only for repairs,
+ * stateful follow-ups and meal / basket planning (see planModels).
+ */
+export type ModelRouting = "haiku" | "selective" | "sonnet";
+const ROUTINGS: readonly ModelRouting[] = ["haiku", "selective", "sonnet"];
+let warnedRouting: string | null = null;
+
+export function resolveRouting(env: Env = process.env, warn: (msg: string) => void = console.warn): ModelRouting {
+  const v = (env.CHAT_V2_MODEL_ROUTING ?? "").trim().toLowerCase();
+  if (!v) return "haiku";
+  if ((ROUTINGS as readonly string[]).includes(v)) return v as ModelRouting;
+  if (warnedRouting !== v) {
+    warnedRouting = v;
+    warn("[chat-v2] CHAT_V2_MODEL_ROUTING is not haiku | selective | sonnet; using haiku");
+  }
+  return "haiku";
+}
+
+/** What the engine knows about a turn before the model runs (state + follow-up interpretation, never a classifier). */
+export type RouteSignals = {
+  /** The message refines, picks from or acts on products shown in earlier turns. */
+  stateful: boolean;
+  /** Meal plan / recipe / quantity-and-total (basket) planning. */
+  planning: boolean;
+};
+
+export type ModelPlan = { loop: string; repair: string; reason: "base" | "sonnet" | "stateful" | "planning" };
+
+/** The models of one turn: the tool loop's and the repair call's. */
+export function planModels(routing: ModelRouting, base: string, signals: RouteSignals): ModelPlan {
+  if (routing === "sonnet") return { loop: SONNET_MODEL, repair: SONNET_MODEL, reason: "sonnet" };
+  if (routing === "haiku") return { loop: base, repair: base, reason: "base" };
+  if (signals.planning) return { loop: SONNET_MODEL, repair: SONNET_MODEL, reason: "planning" };
+  if (signals.stateful) return { loop: SONNET_MODEL, repair: SONNET_MODEL, reason: "stateful" };
+  return { loop: base, repair: SONNET_MODEL, reason: "base" };
+}
+
 /** Effort from CHAT_V2_EFFORT; unset or unknown → undefined (the model's default, `medium` on Haiku 5.5). */
 export function resolveEffort(env: Env = process.env): V2Effort | undefined {
   const v = (env.CHAT_V2_EFFORT ?? "").trim().toLowerCase();
@@ -62,8 +106,8 @@ export type V2Budget = {
   /** max_tokens of one model call (adaptive thinking counts toward it). */
   maxTokens: number;
   /**
-   * max_tokens of the single repair call. The repair rewrites the rest of a full answer (thinking included), so it gets
-   * the same room as a normal call; a repair that still hits the limit is discarded (see orchestrator `repair`).
+   * max_tokens of the single repair call. The repair rewrites the rest of a full answer (thinking included, at low
+   * effort), so it gets more room than a loop call; a repair that still hits the limit is discarded (see orchestrator `repair`).
    */
   repairMaxTokens: number;
 };
@@ -75,7 +119,7 @@ export const DEFAULT_BUDGET: V2Budget = {
   prefetchMs: 150,
   toolTimeoutMs: 4_000,
   maxTokens: 2_000,
-  repairMaxTokens: 2_000,
+  repairMaxTokens: 3_000,
 };
 
 /**
@@ -156,4 +200,19 @@ export function costUsd(
   let usd = tokensUsd(short, p.input, p.output, p.cacheRead);
   if (long && p.long) usd += tokensUsd(long, p.long.input, p.long.output, p.cacheRead);
   return Math.round(usd) / 1_000_000; // usd is in micro-dollars here (per-MTok price × tokens)
+}
+
+/** Token counts of one model within a turn (a routed turn may use two). */
+export type ModelTokens = TokenCounts & { longPrompt?: TokenCounts };
+
+/** Cost of a turn split by model: each model's tokens at its own rate card, plus the total. */
+export function costByModel(byModel: Record<string, ModelTokens>, warn: (msg: string) => void = console.warn): { total: number; byModel: Record<string, number> } {
+  const out: Record<string, number> = {};
+  let total = 0;
+  for (const [model, t] of Object.entries(byModel)) {
+    const usd = costUsd({ model, ...t }, warn);
+    out[model] = usd;
+    total += usd;
+  }
+  return { total: Math.round(total * 1_000_000) / 1_000_000, byModel: out };
 }
