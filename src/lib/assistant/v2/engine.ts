@@ -959,7 +959,20 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
   const retry = { ...p.input, include_expired: true };
   const all = await runTool(byName("search_products"), retry, ctx);
   if (!all?.ok) return p;
-  const expiredRows = rowsOf(all).filter((r) => r.offer.status === "expired" && full(r));
+  let expiredRows = rowsOf(all).filter((r) => r.offer.status === "expired" && full(r));
+  if (!expiredRows.length) {
+    // A brand the user named ("pralni prašek Persil") that no current row carries, while an expired offer of that brand
+    // exists: the name need not repeat every other word ("Persil perilo za pranje"). Brand only — a missing flavour or
+    // ingredient word ("jogurt z malinami") never swaps the current hits for an expired product.
+    const brandWords = (r: { brand?: string | null }) => (r.brand ? nameWords(r.brand).filter((w) => !RANK_STOP.has(w)) : []);
+    const named = (r: { brand?: string | null }) => {
+      const b = brandWords(r);
+      return b.length > 0 && b.every((w) => words.includes(w));
+    };
+    const current = rowsOf(p.result) as (Row & { brand?: string | null })[];
+    const expired = (rowsOf(all) as (Row & { brand?: string | null })[]).filter((r) => r.offer.status === "expired" && named(r));
+    if (!current.some(named)) expiredRows = expired;
+  }
   if (!expiredRows.length) return p;
   const keep = new Set(expiredRows.map((r) => r.product_id));
   return { tool: "search_products", input: retry, result: filterResult(all, (id) => keep.has(id), PAGE_SIZE), expiredOnly: true };
