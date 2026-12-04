@@ -22,6 +22,7 @@ import type { CompareData } from "./tools/compareProducts";
 import type { RecipeDto, RecipesData } from "./tools/findRecipes";
 import { carriesBrand } from "./tools/searchProducts";
 import { hideFuzzyNameGuesses } from "./guesses";
+import { gatePerPerson } from "./perPersonGate";
 import { offerValidOn, packCentsOf, todayOffer, TurnLedger, userDates } from "./ledger";
 import { basketLines, existingLinesOf, hideAlternativesReference, runOrchestrator, type LoopUsage, type ModelClient, type OrchestratorOutcome, type RepairOutcome } from "./orchestrator";
 import { buildContext, buildMessages, buildSystem, type PrefetchSummary } from "./prompt";
@@ -774,7 +775,11 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
   if (mealRequest(text) && !fu.basket) {
     const cheaper = fu.kinds.includes("cheaper");
     const input = { query: text.trim().slice(0, 200), max_total_cents: c.budgetCents ?? 0 };
-    const result = await runTool(byName("find_recipes"), input, ctx);
+    const raw = await runTool(byName("find_recipes"), input, ctx);
+    // Composed before the turn ledger exists: the same per-person gate, with this turn's counts and the session's servings.
+    const counted = new TurnLedger(ctx.asOf);
+    counted.addUserText(text);
+    const result = raw ? gatePerPerson("find_recipes", raw, [...counted.statedCounts(), ...(c.servings !== undefined ? [c.servings] : [])]) : raw;
     const recipePre: Prefetch | null = result ? { tool: "find_recipes", input, result, expiredOnly: false } : null;
     const comp = result?.ok ? composeRecipes(result.data as RecipesData, cheaper, c.budgetCents ?? null) : null;
     // "kaj lahko skuham s piščancem": a recipe without the asked ingredient is only a labelled alternative after
@@ -1240,6 +1245,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       if (sameKind) ledger.setDisplayPolicy({ kind: sameKind.kind });
       for (const x of pre ? [pre, ...(pre.extra ?? [])] : []) {
         if (!x.result.ok) continue;
+        x.result = gatePerPerson(x.tool, x.result, ledger.statedCounts());
         ledger.addResult(x.result);
         hideAlternativesReference(x.tool, x.result, ledger);
         hideFuzzyNameGuesses(x.tool, x.result, ledger);

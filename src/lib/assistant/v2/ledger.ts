@@ -88,6 +88,8 @@ export function userDates(text: string, asOf: string): string[] {
   return [...out];
 }
 
+const COUNT_WORDS: Record<string, number> = { dva: 2, dve: 2, dvema: 2, dvoje: 2, tri: 3, trije: 3, trem: 3, troje: 3, štiri: 4, stiri: 4, štirje: 4, stirje: 4, štirim: 4, pet: 5, petim: 5, šest: 6, sest: 6, šestim: 6, sedem: 7, osem: 8, devet: 9, deset: 10, dvanajst: 12 };
+
 export class TurnLedger {
   readonly facts: LedgerFact[] = [];
   private money = new Set<number>();
@@ -113,6 +115,8 @@ export class TurnLedger {
   private catalogCodes = new Set<string>();
   private userNumbers: number[] = [];
   private userCounts: number[] = [];
+  /** Counts the user wrote as words this turn ("za štiri osebe"): only for gating per-person amounts. */
+  private userWordCounts: number[] = [];
   /** productId → offerIds in the order the tools surfaced them. */
   private productOffers = new Map<string, string[]>();
   private offerProduct = new Map<string, string>();
@@ -382,6 +386,7 @@ export class TurnLedger {
     const MONTH = "jan|feb|mar|apr|maj|jun|jul|avg|aug|sep|okt|oct|nov|dec";
     const countRe = new RegExp(`(?<![\\d,.])(?<!\\d\\.\\s{0,2})(\\d{1,2})(?![\\d]|[,.]\\d)(?!\\.\\s*(?:\\d|${MONTH}))(?!\\s*(?:€|eur|evr|%|odstot|cent|ct\\b))`, "giu");
     for (const m of text.matchAll(countRe)) this.userCounts.push(Number(m[1]));
+    for (const w of text.toLowerCase().match(/\p{L}+/gu) ?? []) if (COUNT_WORDS[w]) this.userWordCounts.push(COUNT_WORDS[w]);
     const budget = /(?<!\p{L})(?:do|pod|najve[čc]|budget\w*|prora[čc]un\w*|limit\w*|imam)\s*(?:je\s*|za\s*)?(\d{1,4}(?:[.,]\d{1,2})?)\s*(?:€|eur|evr)/giu;
     for (const m of text.matchAll(budget)) {
       const cents = Math.round(Number(m[1].replace(",", ".")) * 100);
@@ -393,6 +398,15 @@ export class TurnLedger {
   /** Small integers the user typed this turn as servings / pack counts (no dates, money or percents). */
   userIntegers(): number[] {
     return [...this.userCounts];
+  }
+
+  /**
+   * Counts the user stated: this turn's counts (digits or words) and the session's servings. A per-person amount is
+   * a verified total divided by one of these, never by a recipe's default servings or a count the model picked.
+   */
+  statedCounts(): number[] {
+    const session = this.facts.filter((f) => f.kind === "count" && f.ref === "session.servings").map((f) => (f as { value: number }).value);
+    return [...new Set([...this.userCounts, ...this.userWordCounts, ...session])];
   }
 
   /** An amount a sum / difference may be built from: an offer price or a total, never a regular or unit price. */

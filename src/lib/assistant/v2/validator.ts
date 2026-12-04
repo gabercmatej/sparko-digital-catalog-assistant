@@ -124,7 +124,8 @@ export function validateSentence(sentence: string, ledger: TurnLedger, previous?
   const claims = extractClaims(sentence);
   const hasMoneyClaim = claims.some((c) => c.kind === "money");
   const mentions = hasMoneyClaim ? productMentions(sentence, ledger) : [];
-  const ctx = hasMoneyClaim ? moneyContext(sentence, claims, ledger, mentions) : null;
+  const previousNamed = hasMoneyClaim && previous ? [...new Set(productMentions(previous, ledger).map((m) => m.productId))] : [];
+  const ctx = hasMoneyClaim ? moneyContext(sentence, claims, ledger, mentions, previousNamed) : null;
   const subject = hasMoneyClaim ? carriedSubject(sentence, previous, ledger) : [];
   for (const c of claims) {
     switch (c.kind) {
@@ -259,6 +260,13 @@ type MoneyCtx = {
   diffWord: boolean;
   /** Pairs of money claims written as a comparison ("12,49 € proti 15,99 €", "(5,33 € / 5,55 €)"), by claim index. */
   paired: Set<number>;
+  /** For each paired claim (by index), the other amount of its pair. */
+  pairPartner: Map<number, Claim>;
+  /**
+   * Products the previous sentence names. One side of a comparison pair may name only one product:
+   * "Paloma 4,69 €, Violeta 5,39 €. Na kos je Violeta cenejša, 0,27 € proti 0,47 €." 0,47 € is Paloma's.
+   */
+  previousNamed: string[];
   /** Offer prices of the products named in this sentence ("A in B skupaj staneta …" sums them). */
   named: number[];
 };
@@ -268,7 +276,7 @@ const SUM_RE = /(?<![\p{L}\d])(skupaj|skupn\p{L}*|vsota|sešte\p{L}*|seste\p{L}*
 const DIFF_RE = /(?<![\p{L}\d])(razlik\p{L}*|prihran\p{L}*|privarčuj\p{L}*|privarcuj\p{L}*|ceneje|dražje|drazje|cenej[sš]\p{L}*|dra[zž]j\p{L}*|manj)(?![\p{L}\d])|−/iu;
 const PAIR_GAP_RE = /^\s*(?:\/\s*(?:kg|l|kos)\b\s*)?(?:proti|vs\.?|nasproti|v\s+primerjavi\s+z|namesto|oziroma|ali|in|\/|,)\s*(?:pri\s+\p{L}+\s+|za\s+\p{L}+\s+)?$/iu;
 
-function moneyContext(sentence: string, claims: Claim[], ledger: TurnLedger, mentions: Mention[]): MoneyCtx {
+function moneyContext(sentence: string, claims: Claim[], ledger: TurnLedger, mentions: Mention[], previousNamed: string[] = []): MoneyCtx {
   const namedIds = new Set(mentions.map((m) => m.productId));
   const named = [...new Set(ledger.facts.filter((f) => f.kind === "price" && f.label === "price" && namedIds.has(f.productId)).map((f) => (f as { cents: number }).cents))];
   const money = claims.filter((c) => c.kind === "money" && (c.value as number) >= 0).sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
@@ -287,6 +295,7 @@ function moneyContext(sentence: string, claims: Claim[], ledger: TurnLedger, men
     else userMultipliers.push(n);
   }
   const paired = new Set<number>();
+  const pairPartner = new Map<number, Claim>();
   for (let i = 0; i + 1 < money.length; i++) {
     const a = money[i];
     const b = money[i + 1];
@@ -294,6 +303,8 @@ function moneyContext(sentence: string, claims: Claim[], ledger: TurnLedger, men
     if (PAIR_GAP_RE.test(gap)) {
       paired.add(a.index ?? 0);
       paired.add(b.index ?? 0);
+      pairPartner.set(a.index ?? 0, b);
+      pairPartner.set(b.index ?? 0, a);
     }
   }
   return {
@@ -304,6 +315,8 @@ function moneyContext(sentence: string, claims: Claim[], ledger: TurnLedger, men
     sumWord: SUM_RE.test(sentence),
     diffWord: DIFF_RE.test(sentence),
     paired,
+    pairPartner,
+    previousNamed,
     named,
   };
 }
@@ -557,6 +570,21 @@ function carriedSubject(sentence: string, previous: string | undefined, ledger: 
   return [...new Set(at.filter((m) => m.hits === best).map((m) => m.productId))];
 }
 
+/**
+ * One side of a comparison pair may belong to a product only the previous sentence names: "Paloma 4,69 € za 10 rolic,
+ * Violeta 5,39 € za 20. Na rolico je Violeta cenejša, 0,27 € proti 0,47 €." Allowed only when the partner amount is
+ * the bound product's own (price or derived), and the amount itself is a candidate owner's (`candidates`) that the
+ * previous sentence names and this sentence does not bind. Returns those owners.
+ */
+function pairFromPrevious(c: Claim, bound: string[], candidates: string[], ledger: TurnLedger, ctx: MoneyCtx): string[] {
+  const partner = ctx.pairPartner.get(c.index ?? 0);
+  if (!partner || !bound.length || !ctx.previousNamed.length) return [];
+  const pc = partner.value as number;
+  const partnerOwners = ledger.hasMoney(pc) ? bound.filter((id) => ledger.isPriceOf(id, pc)) : (derivedOwners(partner, ctx.sentence, ctx, ledger) ?? []).filter((id) => bound.includes(id));
+  if (!partnerOwners.length) return [];
+  return candidates.filter((id) => ctx.previousNamed.includes(id) && !bound.includes(id));
+}
+
 function moneyViolation(c: Claim, mentions: Mention[], ledger: TurnLedger, ctx: MoneyCtx, subject: string[] = []): string | null {
   const cents = c.value as number;
   if (cents < 0) return "znesek ni v rezultatih orodij";
@@ -572,7 +600,7 @@ function moneyViolation(c: Claim, mentions: Mention[], ledger: TurnLedger, ctx: 
     const derived = derivedOwners(c, sentence, ctx, ledger, boundPrices);
     if (!derived) return "znesek ni v rezultatih orodij";
     if (!derived.length) return null; // a sum / difference: belongs to no single product
-    if (bound.length && !bound.some((id) => derived.includes(id)) && !(ctx.paired.has(c.index ?? 0) && named.some((id) => derived.includes(id)))) return "cena ne pripada izdelku";
+    if (bound.length && !bound.some((id) => derived.includes(id)) && !(ctx.paired.has(c.index ?? 0) && named.some((id) => derived.includes(id))) && !pairFromPrevious(c, bound, derived, ledger, ctx).length) return "cena ne pripada izdelku";
     return null;
   }
   // A total / budget belongs to no single product, but only as a total: an amount the sentence binds to a product as
@@ -593,6 +621,7 @@ function moneyViolation(c: Claim, mentions: Mention[], ledger: TurnLedger, ctx: 
   let owners = bound.length ? bound.filter((id) => ledger.isPriceOf(id, cents)) : ledger.pricedProductIds().filter((id) => ledger.isPriceOf(id, cents));
   // A comparison pair ("12,49 € proti 15,99 €") lists the prices of the products the sentence names, in either order.
   if (bound.length && !owners.length && ctx.paired.has(c.index ?? 0)) owners = named.filter((id) => ledger.isPriceOf(id, cents));
+  if (bound.length && !owners.length) owners = pairFromPrevious(c, bound, ctx.previousNamed.filter((id) => ledger.isPriceOf(id, cents)), ledger, ctx);
   if (bound.length && !owners.length) return "cena ne pripada izdelku";
   // »Cenejše«: a price in the text must belong to a product below the ceiling (or the reference itself).
   if (ledger.ceilingCents() !== null && owners.length && !owners.some((id) => ledger.cheaperThanCeiling(id))) return "izdelek ni cenejši";
