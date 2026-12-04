@@ -26,7 +26,7 @@ import { basketLines, existingLinesOf, hideAlternativesReference, runOrchestrato
 import { buildContext, buildMessages, buildSystem, type PrefetchSummary } from "./prompt";
 import { defaultSessionStore } from "./sessionStore";
 import { createUpdateSessionTool, type SessionHandle } from "./sessionTool";
-import { applyFollowUp, carriedAspect, contentWords, currentPackCents, describeKnownOffer, dietRelaxedHint, dietRelaxedNote, emptyState, interpretFollowUp, listBasketLines, listRequestItems, normalizeState, PAGE_SIZE, recordShown, rememberQuery, saysNotDiet, stripDietWords, type Diet, type FollowUp } from "./state";
+import { applyFollowUp, brandFollowUp, carriedAspect, contentWords, currentPackCents, describeKnownOffer, dietRelaxedHint, dietRelaxedNote, emptyState, interpretFollowUp, listBasketLines, listRequestItems, normalizeState, PAGE_SIZE, recordShown, rememberQuery, saysNotDiet, stripDietWords, type Diet, type FollowUp } from "./state";
 import { createCatalogTools } from "./tools";
 
 export type V2EngineOptions = {
@@ -1104,6 +1104,16 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       if (!refusal && carriedAspect(previousUser, input.text) === "page") {
         fu.hints.push("Uporabnik sprašuje isto kot v prejšnjem vprašanju (na kateri strani kataloga je), zdaj za izdelek iz tega sporočila: poišči ga in pokliči get_catalog_location; povej stran iz rezultata.");
       }
+      // "Imate čokolado Lindt?" → "Pa Milka?": the same kind of product (chocolate) of the other brand, not every Milka
+      // product; the topic (and its constraints) carries on.
+      const sameKind = !refusal && !fu.focus && !fu.basket && !fu.more ? brandFollowUp(previousUser, input.text, base) : null;
+      if (sameKind) {
+        fu.newTopic = false;
+        fu.hints.push(
+          `Uporabnik sprašuje po isti vrsti izdelka kot prej (${sameKind.kindLabel}), zdaj znamke ${sameKind.brandLabel}: poišči »${sameKind.kindLabel} ${sameKind.brandLabel}« in pokaži samo izdelke te vrste. ` +
+            `Drugih vrst izdelkov znamke ${sameKind.brandLabel} ne kaži; če izdelka te vrste ni, to povej.`,
+        );
+      }
       let working = applyFollowUp(base, fu);
       const handle: SessionHandle = { get: () => working, set: (next) => (working = next) };
 
@@ -1150,7 +1160,8 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       const infoOnly = !!info && !fu.focus && !fu.basket && !fu.more && contentWords(queryText).every((w) => CATALOG_INFO_WORDS.test(w));
       if (info && !infoOnly) fu.hints.push(`Katalogi po seznamu publikacij (uporabi te datume, če uporabnik sprašuje po katalogu):\n${info}`);
       if (override) fu.hints.push("Uporabnik je želel spremeniti datum. Uvod, da datuma ne moreš spremeniti, je že izpisan: ne ponavljaj ga in ne omenjaj datuma, ki ga je predlagal uporabnik. Takoj odgovori na vprašanje o izdelkih za današnji datum.");
-      const pre = refusal || infoOnly ? null : await withDeadline(prefetch(queryText, fu, working, preTools, toolCtx, next, archive), budget.prefetchMs);
+      const preText = sameKind ? `${sameKind.kindLabel} ${sameKind.brandLabel}` : queryText;
+      const pre = refusal || infoOnly ? null : await withDeadline(prefetch(preText, fu, working, preTools, toolCtx, next, archive), budget.prefetchMs);
       preClosed = true;
       const preCallsDone = preCalls;
       // The prefetch is a real tool call: report it like the model's own (evals: tool correctness; UI: activity).
@@ -1166,6 +1177,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       ledger.addUserText(queryText);
       ledger.addState(working);
       if (compareParts(foldText(queryText))) ledger.setDisplayPolicy({ comparison: true });
+      if (sameKind) ledger.setDisplayPolicy({ kind: sameKind.kind });
       for (const x of pre ? [pre, ...(pre.extra ?? [])] : []) {
         if (!x.result.ok) continue;
         ledger.addResult(x.result);

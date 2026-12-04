@@ -628,6 +628,48 @@ export function carriedAspect(previousUser: string | undefined, text: string): "
   return PAGE_Q.test(fold(previousUser)) ? "page" : null;
 }
 
+/** The user's word is a catalog brand or an inflection of it ("milka", "tuborga"); see cheaperReference. */
+function isBrandWord(w: string): boolean {
+  return [...brandWords()].some((b) => w.startsWith(b) || (b.length >= 5 && w.startsWith(b.slice(0, -1)) && w.length <= b.length + 2));
+}
+
+/** A follow-up that names only another brand, with the product kind it carries over ("čokolado" + "Milka"). */
+export type BrandFollowUp = { brand: string[]; kind: string[]; kindLabel: string; brandLabel: string };
+
+/** The original spelling of folded words in a text ("cokolado" → "čokolado"), in the text's order. */
+function originalWords(text: string, words: string[]): string {
+  const tokens = text.split(/[^\p{L}\d]+/u).filter(Boolean);
+  return tokens.filter((t) => words.includes(fold(t))).join(" ") || words.join(" ");
+}
+
+/**
+ * "Imate čokolado Lindt?" → "Pa Milka?": an elliptical follow-up whose product words are all brand words keeps the kind
+ * of product the conversation is about (Milka chocolate, not Milka biscuits). The kind is the non-brand product words of
+ * the previous question (kept to those a shown product or the last query also names, when any do), else of the last
+ * query, else of the focus product's name. Null when the message names a kind itself or no kind is known.
+ */
+export function brandFollowUp(previousUser: string | undefined, text: string, state: SessionState): BrandFollowUp | null {
+  const f = fold(text);
+  if (!ELLIPTIC.test(f) || MORE.test(f)) return null;
+  const words = contentWords(text).filter((w) => !NOT_A_TOPIC.test(w));
+  if (!words.length || !words.every(isBrandWord)) return null;
+  const shownNames = state.referents.shown.map((r) => getProduct(r.productId)?.name ?? "");
+  const lastQuery = state.referents.lastQuery ?? "";
+  const known = (w: string) => shownNames.some((n) => nameMatches(n, [w])) || (!!lastQuery && nameMatches(lastQuery, [w]));
+  const kindOf = (source: string): string[] => {
+    const all = contentWords(source).filter((w) => !NOT_A_TOPIC.test(w) && !isBrandWord(w));
+    const confirmed = all.filter(known);
+    return confirmed.length ? confirmed : all;
+  };
+  const focusName = state.referents.focusProductId ? (getProduct(state.referents.focusProductId)?.name ?? "") : "";
+  const sources = [previousUser ?? "", lastQuery, focusName];
+  for (const source of sources) {
+    const kind = kindOf(source);
+    if (kind.length) return { brand: words, kind, kindLabel: originalWords(source, kind), brandLabel: originalWords(text, words) };
+  }
+  return null;
+}
+
 /** Remember the query of a fresh product search (offset 0) so "pokaži še druge" can page through it. */
 export function rememberQuery(state: SessionState, query: string, offset = 0): SessionState {
   return { ...state, referents: { ...state.referents, lastQuery: query, lastOffset: offset } };

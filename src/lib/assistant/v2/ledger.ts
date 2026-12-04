@@ -9,7 +9,7 @@ import { formatDate, formatPrice, getOffer, getOffersForProduct, getProduct, pro
 import { packPrice, unitPrice } from "@/lib/pricing";
 import { offerWindow } from "@/lib/promoCalendar";
 import type { ArchiveWindow, CatalogMode, LedgerFact, SessionState } from "./contracts";
-import { matchesNamedReference, type NamedReference } from "./state";
+import { matchesNamedReference, nameMatches, type NamedReference } from "./state";
 
 export type QtyUnit = "g" | "ml" | "kos";
 
@@ -113,6 +113,8 @@ export class TurnLedger {
   private maxPackCents: number | null = null;
   private namedReference: NamedReference | null = null;
   private comparisonTurn = false;
+  /** »Pa Milka?« after a chocolate question: the product words of the kind the cards must keep (null = any kind). */
+  private kindWords: string[] | null = null;
   /** Archive mode: no catalog is valid on asOf; answers draw on these (expired) catalogs. null = current mode. */
   private archiveWindow: ArchiveWindow | null = null;
 
@@ -205,11 +207,24 @@ export class TurnLedger {
    * Display policy for product cards this turn: excluded products (e.g. already shown before »pokaži še«) and, for
    * »cenejše«, a hard pack-price ceiling (offers priced at or above it are never shown as cards).
    */
-  setDisplayPolicy(p: { excludeProductIds?: Iterable<string>; maxPackCents?: number | null; hideNamed?: NamedReference; comparison?: boolean }): void {
+  setDisplayPolicy(p: { excludeProductIds?: Iterable<string>; maxPackCents?: number | null; hideNamed?: NamedReference; comparison?: boolean; kind?: string[] }): void {
     for (const id of p.excludeProductIds ?? []) this.hiddenProducts.add(id);
     if (p.maxPackCents !== undefined) this.maxPackCents = p.maxPackCents;
     if (p.hideNamed) this.namedReference = p.hideNamed;
     if (p.comparison) this.comparisonTurn = true;
+    if (p.kind?.length) this.kindWords = p.kind;
+  }
+
+  /**
+   * Off-kind card (»Pa Milka?« after »čokolado Lindt«: Milka biscuits): the kind is enforced once the tools surfaced any
+   * product of it; when none was found the kind reading may be wrong, and nothing is hidden for it.
+   */
+  private offKind(productId: string): boolean {
+    const kind = this.kindWords;
+    if (!kind) return false;
+    const ofKind = (id: string) => nameMatches(getProduct(id)?.name ?? "", kind);
+    if (ofKind(productId)) return false;
+    return [...this.productOffers.keys()].some(ofKind);
   }
 
   /** The user asked to compare products they named: each of them is an answer, never a reference to hide. */
@@ -239,7 +254,7 @@ export class TurnLedger {
 
   /** May this product / offer be shown as a card under the display policy? */
   displayable(productId: string, offerId: string): boolean {
-    if (this.hidden(productId)) return false;
+    if (this.hidden(productId) || this.offKind(productId)) return false;
     if (getOffer(offerId)?.productId !== productId) return false;
     // Expired (or not yet started) offers never get a card, except archived ones in archive mode (with the notice).
     if (!this.usable(offerId)) return false;
