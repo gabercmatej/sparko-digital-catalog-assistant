@@ -288,7 +288,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     facts.push({ kind: "date", ref: v.offer.id, iso: v.window.to, label: "valid_to" });
     const c = v.offer.conditions;
     const ids = { offer_id: v.offer.id, product_id: product.id };
-    if (c.spPlusRequired) requires.push({ kind: "spar_plus", ...ids, spar_plus_missing: !ctx.spPlus });
+    if (c.spPlusRequired) requires.push({ kind: "spar_plus", ...ids, spar_plus_missing: ctx.spPlus === false });
     if (c.couponRequired) requires.push({ kind: "coupon", ...ids });
     if (c.note) requires.push({ kind: "condition", ...ids, note: c.note });
     if (v.offer.availability.restricted) requires.push({ kind: "restriction", ...ids, note: v.offer.availability.note ?? v.catalog.availability ?? "restricted" });

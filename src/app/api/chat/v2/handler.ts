@@ -56,7 +56,8 @@ type Body = {
   text: string;
   history: { role: "user" | "assistant"; text: string }[];
   savedProductIds: string[];
-  spPlus: boolean;
+  /** SPAR plus card: true = has it, false = does not, null = not selected (unknown). */
+  spPlus: boolean | null;
 };
 
 function json(status: number, error: string, code: string, extra: Record<string, string> = {}): Response {
@@ -85,7 +86,7 @@ export function parseBody(raw: unknown): Body | null {
   }
   const saved = Array.isArray(b.savedProductIds) ? b.savedProductIds.filter((x): x is string => typeof x === "string" && ID.test(x)).slice(0, 200) : [];
   const sp = b.spPlus as SpPlusSetting | boolean | undefined;
-  return { conversationId: b.conversationId, turnId: b.turnId, text, history, savedProductIds: saved, spPlus: sp === true || sp === "yes" };
+  return { conversationId: b.conversationId, turnId: b.turnId, text, history, savedProductIds: saved, spPlus: sp === true || sp === "yes" ? true : sp === false || sp === "no" ? false : null };
 }
 
 export async function handleV2(request: Request, deps: V2Deps): Promise<Response> {

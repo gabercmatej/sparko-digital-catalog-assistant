@@ -92,7 +92,8 @@ export type TurnContext = {
   state: SessionState;
   hints: string[];
   prefetch: PrefetchSummary | null;
-  spPlus: boolean;
+  /** SPAR plus card: true = has it, false = does not, null = not selected (unknown). */
+  spPlus: boolean | null;
   /** Archive mode: the expired catalogs answers draw on (null / absent in current mode). */
   archive?: ArchiveWindow | null;
   /** Shown products' ledger facts (productId → pack · price · unit price · status), from describeKnownOffer. */
@@ -128,7 +129,15 @@ export function renderPublications(asOf: string, pubs: PublicationMeta[], next: 
 /** The per-turn context block (never cached). */
 export function buildContext(ctx: TurnContext): string {
   const parts: string[] = [`as_of: ${ctx.asOf} (${formatDate(ctx.asOf)}, Europe/Ljubljana)`];
-  parts.push(`SPAR plus kartica: ${ctx.spPlus ? "da" : "ne"}`);
+  parts.push(
+    `SPAR plus kartica: ${
+      ctx.spPlus === true
+        ? "da"
+        : ctx.spPlus === false
+          ? "ne"
+          : "ni izbrano (ne vemo, ali jo uporabnik ima; ne trdi, da je nima ali da jo ima; pri ceni s kartico navedi, da velja s kartico SPAR plus)"
+    }`,
+  );
   parts.push(renderPublications(ctx.asOf, ctx.publications, ctx.nextCatalog, ctx.archive ?? null));
   const state = renderStateForPrompt(ctx.state, ctx.shownDetails);
   if (state) parts.push(`Stanje pogovora:\n${state}`);

@@ -311,7 +311,7 @@ async function v2Adapter(args: Args, budget: Budget | null): Promise<Adapter | n
         turnId,
         text: c.turns[turn].user,
         history: history.map((h) => ({ role: h.role, text: h.text })),
-        spPlus: c.spPlus === "yes",
+        spPlus: c.spPlus === "yes" ? true : c.spPlus === "no" ? false : null,
         savedProductIds: [],
         now: new RealDate(c.now),
       });

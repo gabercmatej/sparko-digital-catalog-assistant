@@ -25,7 +25,8 @@ export type ToolContext = {
   turnId: string;
   /** ISO date (Europe/Ljubljana) used for every validity decision in this turn. */
   asOf: string;
-  spPlus: boolean;
+  /** SPAR plus card: true = has it, false = does not, null = not selected (unknown). */
+  spPlus: boolean | null;
   savedProductIds: readonly string[];
 };
 
@@ -114,7 +115,8 @@ export type EngineTurnInput = {
   text: string;
   /** Prior turns, oldest first (text only; state carries the structure). */
   history: { role: "user" | "assistant"; text: string }[];
-  spPlus: boolean;
+  /** SPAR plus card: true = has it, false = does not, null = not selected (unknown). */
+  spPlus: boolean | null;
   savedProductIds: string[];
   /** Injected clock for tests/evals; defaults to new Date(). */
   now?: Date;
