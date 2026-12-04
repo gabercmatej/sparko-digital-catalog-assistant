@@ -51,7 +51,8 @@ const RE = {
   wordDate: /(?<![\d,.])(\d{1,2})\.\s*(januar\w*|februar\w*|mare?c\w*|april\w*|maj\w*|junij\w*|julij\w*|avgust\w*|septemb\w*|oktob\w*|novemb\w*|decemb\w*)(?:\s+(\d{4})\b)?/giu,
   quantity: /(?<![\d,.])(\d+(?:[.,]\d+)?)\s*(kg|dag|g|ml|cl|dl|l|kos(?:ov|a|i)?)(?![\p{L}\d])/giu,
   count: /(?<![\d,.])(\d+)\s+(izdel\w*|ponudb\w*|artikl\w*|zadet\w*|katalog\w*|letak\w*|možnost\w*|moznost\w*)/giu,
-  page: /\bstran(?:i|eh|ema)?\s+(\d{1,3})\b|(?<![\d,.])(\d{1,3})\.\s*stran\w*/giu,
+  // stran 6 · strani: 6 · str. 6 · stran št. 6 · 6. stran
+  page: /\b(?:stran(?:i|eh|ema)?|str\.)\s*:?\s*(?:št\.\s*)?(\d{1,3})\b|(?<![\d,.])(\d{1,3})\.\s*stran\w*/giu,
 };
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -304,6 +305,9 @@ function moneyContext(sentence: string, claims: Claim[], ledger: TurnLedger, men
 }
 
 const PER_UNIT_AFTER_RE = /^\s*(?:\/\s*|na\s+|za\s+)(?:1\s*)?(kg|kilogram\p{L}*|l|liter\p{L}*|100\s*g|100\s*ml|kos)(?![\p{L}\d])/iu;
+/** The reference unit written right before the amount: "cena na liter pa 5,73 €", "na kg: 4,20 €". */
+const PER_UNIT_BEFORE_RE =
+  /(?<![\p{L}\d])(?:na|za)\s+(?:1\s*)?(kg|kilogram\p{L}*|l|liter\p{L}*|litr\p{L}*|100\s*g|100\s*ml|kos)\s*(?::\s*|(?:pa|je|znaša|znasa|bi\s+bila|bo)\s+)*(?:le\s+|samo\s+|približno\s+|okoli\s+)?$/iu;
 
 /**
  * An amount the ledger does not hold but can reproduce: n × a price ("2 × 1,69 € = 3,38 €"), a unit price from a pack
@@ -318,7 +322,10 @@ function derivedOwners(c: Claim, sentence: string, ctx: MoneyCtx, ledger: TurnLe
   const mults = totalClause ? [...ctx.multipliers, ...ctx.userMultipliers] : ctx.multipliers;
   for (const f of prices) if (f.label !== "unit" && mults.some((n) => n * f.cents === cents)) owners.add(f.productId);
   const after = sentence.slice((c.index ?? 0) + c.raw.length);
-  const unit = PER_UNIT_AFTER_RE.exec(after)?.[1]?.toLowerCase();
+  const before = sentence.slice(0, c.index ?? 0);
+  const rawUnit = (PER_UNIT_AFTER_RE.exec(after) ?? PER_UNIT_BEFORE_RE.exec(before))?.[1]?.toLowerCase();
+  // "liter" / "litra" / "kilogram" → the reference unit's short form.
+  const unit = rawUnit && (/^lit/.test(rawUnit) ? "l" : /^kilo/.test(rawUnit) ? "kg" : rawUnit);
   if (unit) {
     for (const f of prices) {
       if (f.label === "unit") continue;

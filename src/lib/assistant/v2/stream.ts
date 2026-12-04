@@ -1,8 +1,9 @@
 /**
  * C4 — the stream gate. Model text arrives as deltas; nothing reaches the client before the sentence it belongs to
  * is complete and validated ("one sentence behind"). Directives (⟦…⟧) are cut out of the text and resolved into
- * blocks / actions. On the first sentence with an unverifiable number the gate stops and reports the violation; the
- * orchestrator then repairs (once) or falls back to a template. Already released text is never taken back.
+ * blocks / actions. A sentence with an unverifiable number never reaches the client. In the default (stop) mode the
+ * gate stops there and reports the violation; in drop mode (the orchestrator's) it removes only that sentence — and the
+ * rest of its list line — records it in `violations` and keeps streaming. Already released text is never taken back.
  */
 import type { ChatAction, MessageBlock } from "@/lib/types";
 import type { EngineEvent } from "./contracts";
@@ -33,7 +34,15 @@ export type GateOutput =
   | { type: "block"; block: MessageBlock; shown: { productId: string; offerId: string }[] }
   | { type: "action"; action: ChatAction };
 
-export type GateResult = { out: GateOutput[]; violation?: { sentence: string; violations: Violation[] } };
+export type DroppedSentence = { sentence: string; violations: Violation[] };
+export type GateResult = { out: GateOutput[]; violation?: DroppedSentence };
+export type GateOptions = {
+  /** Drop a violating sentence and continue instead of stopping the gate. */
+  drop?: boolean;
+};
+
+/** A list line ("- …", "• …", "1. …"): a dropped sentence that starts one takes the rest of the line with it. */
+const LIST_ITEM_RE = /^\s*(?:[-•*]|\d{1,2}[.)])\s/;
 
 export class StreamGate {
   private buf = "";
@@ -46,13 +55,20 @@ export class StreamGate {
   readonly actions: ChatAction[] = [];
   readonly shown: { productId: string; offerId: string }[] = [];
   readonly dropped: string[] = [];
+  /** Drop mode: every sentence removed by the validator, in order. */
+  readonly violations: DroppedSentence[] = [];
+  /** Drop mode: the rest of a list line whose first sentence was removed is removed too. */
+  private skipLine = false;
   /** F-9: an action claim (and the text after it, to keep order) waiting for its save / remove / leaflet directive. */
   private pending: { text: string; claim: boolean }[] = [];
   private actionDone = false;
   private refused: "save" | "remove" | "leaflet" | null = null;
   private refusalSaid = false;
 
-  constructor(private readonly ledger: TurnLedger) {}
+  constructor(
+    private readonly ledger: TurnLedger,
+    private readonly opts: GateOptions = {},
+  ) {}
 
   get isStopped(): boolean {
     return this.stopped;
@@ -153,10 +169,23 @@ export class StreamGate {
       }
       if (end < 0) break;
       const sentence = this.buf.slice(0, end);
+      if (this.skipLine) {
+        // The tail of a list line whose claim was removed (its newline goes too: the line before already ended).
+        this.buf = this.buf.slice(end);
+        if (sentence.includes("\n")) this.skipLine = false;
+        if (sentence.trim()) this.dropped.push(`${sentence.trim()} (rest of a removed list line)`);
+        continue;
+      }
       const violations = validateSentence(sentence, this.ledger);
       if (violations.length) {
-        this.stopped = true;
-        return { out, violation: { sentence, violations } };
+        if (!this.opts.drop) {
+          this.stopped = true;
+          return { out, violation: { sentence, violations } };
+        }
+        this.buf = this.buf.slice(end);
+        this.violations.push({ sentence, violations });
+        if (LIST_ITEM_RE.test(sentence) && !sentence.includes("\n")) this.skipLine = true;
+        continue;
       }
       this.buf = this.buf.slice(end);
       if (sentence) {

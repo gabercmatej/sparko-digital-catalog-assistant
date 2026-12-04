@@ -171,12 +171,30 @@ export function buildMessages(history: { role: "user" | "assistant"; text: strin
   return [{ role: "user", content }];
 }
 
-/** Prompt of the single repair call after a validator violation. */
-export function buildRepairInstruction(digest: string, released: string, bad: string, reasons: string[], allowed: string[] = []): string {
+/** Words that present an offer as valid now; banned while only archive catalogs exist. */
+export const CURRENTNESS_WORDS = ["trenutno", "zdaj", "danes", "ta teden", "ta hip", "aktualno", "še vedno"];
+
+/**
+ * Prompt of a repair call after the validator removed sentences (`bad`: the removed sentences, joined). With `archive`
+ * (a removed sentence called an archive offer current) it gives the archive frame and the banned words.
+ */
+export function buildRepairInstruction(
+  digest: string,
+  released: string,
+  bad: string,
+  reasons: string[],
+  allowed: string[] = [],
+  archive: { validFrom: string; validTo: string } | null = null,
+): string {
   return [
-    "Tvoj osnutek odgovora je vseboval podatek, ki ga ni v rezultatih orodij:",
+    "Iz tvojega odgovora sem odstranil stavke s podatki, ki jih ni v rezultatih orodij:",
     `»${neutralize(bad).trim()}« (${reasons.join("; ")}).`,
-    released.trim() ? `Uporabnik je že videl začetek odgovora: »${neutralize(released).trim()}«. Nadaljuj od tam (ne ponavljaj ga).` : "Napiši odgovor znova.",
+    released.trim()
+      ? `Uporabnik je že videl: »${neutralize(released).trim()}«. Dopolni odgovor samo z manjkajočim (tega ne ponavljaj).`
+      : "Napiši odgovor znova.",
+    archive
+      ? `Noben katalog ne velja danes. Najnovejši katalog je arhivski (veljal je od ${archive.validFrom} do ${archive.validTo}): ponudbe opiši kot arhivske (»v zadnjem katalogu«, »je veljalo«), nikoli z besedami ${CURRENTNESS_WORDS.map((w) => `»${w}«`).join(", ")}.`
+      : "",
     allowed.length ? `Dovoljene vrednosti (prepiši jih natanko tako, kot so zapisane):\n${allowed.map((a) => `- ${neutralize(a)}`).join("\n")}` : "",
     "Vsako številko, ki je ni na seznamu dovoljenih vrednosti ali v spodnjih dejstvih, izpusti. Ne računaj sam cen na kilogram ali liter, vsot, razlik ali prihrankov – navedi jih le, če so med dejstvi. Če podatka ni, ga izpusti ali povej, da ga nimaš. Bodi kratek.",
     `<kontekst>\n${neutralize(digest)}\n</kontekst>`,

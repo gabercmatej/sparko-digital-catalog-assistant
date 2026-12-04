@@ -45,6 +45,41 @@ describe("pack counts", () => {
   it("a pack count with nothing behind it is still caught", () => {
     expect(reasons("V paketu je 7 kosov.", ledger())).not.toEqual([]);
   });
+
+  it("a piece count printed in the offer's condition note is a fact (»ob nakupu 3 kosov = 1 kos«)", () => {
+    const RADLER = { pid: "union-radler-isotonic-limona-0-5l-4426", oid: "offer-union-radler-isotonic-limona-0-5l-4426" };
+    const l = new TurnLedger("2026-10-30");
+    l.addResult({
+      facts: [{ kind: "price", productId: RADLER.pid, offerId: RADLER.oid, cents: 87, label: "price" }],
+      productIds: [RADLER.pid],
+      offerIds: [RADLER.oid],
+    });
+    expect(reasons("Ob nakupu 3 kosov Union Radlerja dobiš 1 kos brezplačno.", l)).toEqual([]);
+    // Only the printed count, and only as pieces: other piece counts and counts of products are still checked.
+    expect(reasons("V paketu je 7 kosov.", l)).not.toEqual([]);
+    expect(reasons("Našel sem 3 izdelke.", l)).not.toEqual([]);
+  });
+});
+
+describe("derived unit prices", () => {
+  const FA = { pid: "fa-gel-za-prhanje-mega0826", oid: "offer-fa-gel-za-prhanje-mega0826" }; // 400 ml, 2,29 €
+  const fa = () => {
+    const l = new TurnLedger("2026-10-30");
+    l.addResult({ facts: [{ kind: "price", productId: FA.pid, offerId: FA.oid, cents: 229, label: "price" }], productIds: [FA.pid], offerIds: [FA.oid] });
+    return l;
+  };
+
+  it("a unit price with its reference unit written before the amount is derived (2,29 € / 0,4 l = 5,73 €)", () => {
+    expect(reasons("Gel za prhanje Fa (400 ml) stane 2,29 €, cena na liter pa 5,73 €.", fa())).toEqual([]);
+    expect(reasons("Gel za prhanje Fa stane 2,29 €, kar je 5,73 € na liter.", fa())).toEqual([]);
+  });
+
+  it("a wrong unit price is still caught", () => {
+    expect(reasons("Gel za prhanje Fa (400 ml) stane 2,29 €, cena na liter pa 6,73 €.", fa())).not.toEqual([]);
+    expect(reasons("Gel za prhanje Fa (400 ml) stane 2,29 €, cena na 100 ml pa 5,73 €.", fa())).not.toEqual([]);
+    // Without a reference unit the amount is no unit price at all.
+    expect(reasons("Gel za prhanje Fa (400 ml) stane 2,29 €, drugi pa 5,73 €.", fa())).not.toEqual([]);
+  });
 });
 
 describe("catalog counts", () => {

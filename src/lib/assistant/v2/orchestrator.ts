@@ -1,8 +1,9 @@
 /**
  * C1/C4 — the V2 tool loop. The model decides (which tools, what to say); tools own facts; the stream gate releases
  * text one validated sentence behind the model. Limits: maxIterations model calls, maxToolCalls tool calls and a
- * wall-clock deadline per turn. On a validator violation the model stream is aborted and exactly one tool-free repair
- * call is made; if that fails too, the engine answers from a template ("rejected").
+ * wall-clock deadline per turn. A sentence the validator rejects is removed (drop mode) and the model keeps going. Only
+ * when that leaves no answer, or removes the price / discount the answer was about with no card showing it, are up to
+ * two tool-free repair calls made; if they fail, the engine answers from a template ("rejected").
  *
  * The orchestrator never decides the fallback text itself — it reports *why* the live path ended (outcome) and the
  * engine renders the deterministic answer from its prefetch.
@@ -14,7 +15,7 @@ import type { EngineEvent, ToolContext, ToolDefinition, ToolName, ToolResult } f
 import type { FallbackReason } from "./fallback";
 import type { TurnLedger } from "./ledger";
 import { buildRepairInstruction, neutralize } from "./prompt";
-import { StreamGate, type GateResult } from "./stream";
+import { StreamGate, type DroppedSentence, type GateResult } from "./stream";
 import { countUnions, grammarWeight, STRICT_UNION_BUDGET, strictSchemaProblems } from "./tools/schema";
 
 // ---------------------------------------------------------------- model client (the SDK, or a fake in tests)
@@ -58,7 +59,7 @@ export type LoopUsage = {
 };
 
 /**
- * How the single repair call ended. Only `ok` counts as an answer: a repair that was cut off (`max_tokens`), released
+ * How a repair call ended. Only `ok` counts as an answer: a repair that was cut off (`max_tokens`), released
  * nothing (`empty`), refused, broke the rules again (`violation`) or failed (`error`) is discarded unseen and the turn
  * degrades to the deterministic answer.
  */
@@ -67,6 +68,8 @@ export type RepairOutcome = "ok" | "violation" | "max_tokens" | "empty" | "refus
 export type OrchestratorTrace = {
   stopReasons: string[];
   repaired: boolean;
+  /** Repair calls made (0–2); `repairOutcome` is the last one's. */
+  repairs?: number;
   repairOutcome?: RepairOutcome;
   refusal: boolean;
   truncated: boolean;
@@ -121,6 +124,10 @@ export function hideAlternativesReference(tool: string, result: ToolResult<unkno
 }
 
 export const REFUSAL_TEXT = "Pri tem ti žal ne morem pomagati. Z veseljem pa ti pomagam z izdelki, cenami in akcijami iz katalogov SPAR.";
+
+/** Repair calls per turn (the second only with this much of the deadline left). */
+const MAX_REPAIRS = 2;
+const SECOND_REPAIR_MIN_MS = 3000;
 
 class DeadlineError extends Error {
   constructor() {
@@ -301,6 +308,14 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
   };
   const remainingMs = () => input.startedAt + budget.deadlineMs - now();
 
+  /** Trace the sentences a gate removed (`prefix` marks those of a repair call). */
+  const record = (bad: DroppedSentence[], prefix?: string) => {
+    for (const b of bad) {
+      trace.violations.push(...b.violations.map((v) => `${prefix ? `${prefix} ` : ""}${v.raw} (${v.reason})`));
+      trace.violatingSentences.push(`${prefix ? `${prefix}: ` : ""}${b.sentence.trim().slice(0, 160)}`);
+    }
+  };
+
   /** Translate gate output into engine events. */
   function* emit(r: GateResult): Generator<EngineEvent> {
     for (const o of r.out) {
@@ -412,18 +427,20 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
   };
 
   /**
-   * The single repair call: tool-free continuation with the ledger digest. Its output is held back and released only
-   * when the call ended normally (end_turn / stop_sequence) with text or a card and no new violation; otherwise it is
-   * dropped unseen (a cut-off or empty repair must never pass as a live answer).
+   * One repair call: tool-free continuation with the ledger digest and every removed sentence. Its output is held back
+   * and released only when the call ended normally (end_turn / stop_sequence) with text or a card left after the gate
+   * dropped any new violation; otherwise it is dropped unseen (a cut-off or empty repair never passes as an answer).
    */
-  async function* repair(violation: NonNullable<GateResult["violation"]>): AsyncGenerator<EngineEvent, boolean> {
+  async function* repair(bad: DroppedSentence[]): AsyncGenerator<EngineEvent, boolean> {
     trace.repaired = true;
+    trace.repairs = (trace.repairs ?? 0) + 1;
     const instruction = buildRepairInstruction(
       ledger.digest(),
       released(),
-      violation.sentence,
-      violation.violations.map((v) => `${v.raw}: ${v.reason}`),
+      bad.map((b) => b.sentence.trim()).join(" / "),
+      [...new Set(bad.flatMap((b) => b.violations.map((v) => `${v.raw}: ${v.reason}`)))],
       ledger.allowedValues(),
+      bad.some((b) => b.violations.some((v) => v.kind === "currentness")) ? ledger.archive : null,
     );
     const last = messages[messages.length - 1];
     const repaired: Anthropic.MessageParam[] = messages.slice(0, -1);
@@ -432,7 +449,7 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
     repaired.push({ role: last.role, content: lastContent });
     const params = baseParams(0, { type: "none" }, budget.repairMaxTokens);
     params.messages = repaired;
-    const gate = new StreamGate(ledger);
+    const gate = new StreamGate(ledger, { drop: true });
     gates.push(gate);
     const held: EngineEvent[] = [];
     const gen = call(params, gate);
@@ -453,14 +470,13 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
     }
     const stop = r.message?.stop_reason ?? (r.violation ? "aborted" : "?");
     trace.stopReasons.push(`repair:${stop}`);
+    record(gate.violations, "repair");
+    bad.push(...gate.violations); // a second repair is told about these too
+    const empty = !gate.released.trim() && gate.blocks.length === 0;
     let result: RepairOutcome;
-    if (r.violation) {
-      trace.violations.push(...r.violation.violations.map((v) => `repair ${v.raw} (${v.reason})`));
-      trace.violatingSentences.push(`repair: ${r.violation.sentence.trim().slice(0, 160)}`);
-      result = "violation";
-    } else if (stop === "max_tokens" || stop === "model_context_window_exceeded") result = "max_tokens";
+    if (stop === "max_tokens" || stop === "model_context_window_exceeded") result = "max_tokens";
     else if (stop === "refusal") result = "refusal";
-    else if (!gate.released.trim() && gate.blocks.length === 0) result = "empty";
+    else if (empty) result = gate.violations.length ? "violation" : "empty";
     else result = "ok";
     trace.repairOutcome = result;
     if (result !== "ok") {
@@ -473,21 +489,16 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
 
   const hasAnswer = (): boolean => !!released().trim() || gates.some((g) => g.blocks.length > 0);
 
-  try {
-    let gate = new StreamGate(ledger);
+  type LoopEnd = { status: "live" | "fallback"; reason?: FallbackReason; final?: boolean };
+
+  /** The tool loop. Its gates run in drop mode: a violating sentence is removed and the model keeps streaming. */
+  async function* loop(): AsyncGenerator<EngineEvent, LoopEnd> {
+    let gate = new StreamGate(ledger, { drop: true });
     gates.push(gate);
     for (let iteration = 0; iteration < budget.maxIterations; iteration++) {
       const lastIteration = iteration === budget.maxIterations - 1 || usage.toolCalls >= budget.maxToolCalls;
       usage.iterations++;
       const r = yield* call(baseParams(iteration, lastIteration ? { type: "none" } : { type: "auto" }, budget.maxTokens), gate);
-
-      if (r.violation) {
-        trace.violations.push(...r.violation.violations.map((v) => `${v.raw} (${v.reason})`));
-        trace.violatingSentences.push(r.violation.sentence.trim().slice(0, 160));
-        const ok = yield* repair(r.violation);
-        // Only a repair that ended normally with content is an answer (see `repair`).
-        return ok && hasAnswer() ? outcome("live") : outcome("fallback", "rejected");
-      }
       const msg = r.message!;
       const stop = msg.stop_reason ?? "end_turn";
       trace.stopReasons.push(stop);
@@ -500,13 +511,13 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
           yield* emit(gate.push(REFUSAL_TEXT));
           yield* emit(gate.end());
         }
-        return outcome("live");
+        return { status: "live", final: true };
       }
 
       if (stop === "max_tokens" || stop === "model_context_window_exceeded") {
         trace.truncated = true;
         // The released part is valid; an empty answer degrades to the deterministic path.
-        return released().trim() || gates.some((g) => g.blocks.length) ? outcome("live") : outcome("fallback", "unavailable");
+        return hasAnswer() ? { status: "live", final: true } : { status: "fallback", reason: "unavailable", final: true };
       }
 
       if (stop === "pause_turn") {
@@ -514,7 +525,7 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
         continue;
       }
 
-      if (stop !== "tool_use") return hasAnswer() ? outcome("live") : outcome("fallback", "unavailable"); // end_turn / stop_sequence
+      if (stop !== "tool_use") return hasAnswer() ? { status: "live" } : { status: "fallback", reason: "unavailable" }; // end_turn / stop_sequence
 
       // ---- tool calls
       const uses = msg.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
@@ -570,7 +581,34 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
       messages.push({ role: "user", content: toolResults });
     }
     // Ran out of iterations while the model still wanted tools.
-    return released().trim() || gates.some((g) => g.blocks.length) ? outcome("live") : outcome("fallback", "timeout");
+    return hasAnswer() ? { status: "live" } : { status: "fallback", reason: "timeout", final: true };
+  }
+
+  try {
+    const end = yield* loop();
+    const bad = gates.flatMap((g) => g.violations);
+    record(bad);
+    if (!bad.length || end.final) return outcome(end.status, end.reason);
+    // Sentences were removed. A substantive answer stands without them; a repair only patches an answer that is now
+    // empty, or one that lost the price / discount it was about while no card shows it.
+    const lostFigure = bad.some((b) => b.violations.some((v) => v.kind === "money" || v.kind === "percent"));
+    const needsPatch = !hasAnswer() || (lostFigure && !gates.some((g) => g.blocks.length > 0));
+    if (!needsPatch) return outcome("live");
+    const all = bad.slice();
+    for (let attempt = 0; attempt < MAX_REPAIRS; attempt++) {
+      if (attempt > 0 && remainingMs() < SECOND_REPAIR_MIN_MS) break;
+      let ok: boolean;
+      try {
+        ok = yield* repair(all);
+      } catch (e) {
+        if (e instanceof DeadlineError) break;
+        throw e;
+      }
+      // Only a repair that ended normally with content is an answer (see `repair`).
+      if (ok && hasAnswer()) return outcome("live");
+      if (trace.repairOutcome !== "violation" && trace.repairOutcome !== "empty") break; // cut off / refused: no retry
+    }
+    return outcome("fallback", "rejected");
   } catch (e) {
     if (e instanceof DeadlineError) return outcome("fallback", "timeout");
     // Name, HTTP status and the start of the message (API errors carry no secrets; the key is never in the message).

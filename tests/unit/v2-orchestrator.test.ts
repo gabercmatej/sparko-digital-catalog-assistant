@@ -215,18 +215,20 @@ describe("runOrchestrator", () => {
     expect(outcome.released).toContain("Prvi stavek je tukaj.");
   });
 
-  it("aborts on an unverified number, keeps the clean prefix and repairs once", async () => {
+  it("drops only the sentence with an unverified price, keeps the rest and repairs the missing price once", async () => {
     const f = fakeClient([
       { blocks: [toolUse("a")], stop_reason: "tool_use" },
       { blocks: [text("Našel sem sopek. Stane 2,49 €. Več ne vem.")], stop_reason: "end_turn" },
       { blocks: [text("Stane 3,99 €.")], stop_reason: "end_turn" },
     ]);
     const { outcome, text: out } = await drive(f.client);
-    expect(f.aborts()).toBe(1);
+    expect(f.aborts()).toBe(0);
     expect(outcome.status).toBe("live");
     expect(outcome.trace.repaired).toBe(true);
+    expect(outcome.trace.repairs).toBe(1);
     expect(outcome.trace.violations[0]).toContain("2,49");
     expect(out).toContain("Našel sem sopek.");
+    expect(out).toContain("Več ne vem.");
     expect(out).toContain("3,99 €");
     expect(out).not.toContain("2,49");
     const repair = f.calls[2];
@@ -235,16 +237,62 @@ describe("runOrchestrator", () => {
     expect(outcome.trace.stopReasons).toContain("repair:end_turn");
   });
 
-  it("falls back to rejected when the repair also violates", async () => {
+  it("falls back to rejected when both repairs also violate", async () => {
     const f = fakeClient([
       { blocks: [text("Stane 1,11 €.")], stop_reason: "end_turn" },
       { blocks: [text("Stane 2,22 €.")], stop_reason: "end_turn" },
+      { blocks: [text("Stane 3,33 €.")], stop_reason: "end_turn" },
     ]);
     const { outcome, text: out } = await drive(f.client);
     expect(outcome.status).toBe("fallback");
     expect(outcome.reason).toBe("rejected");
+    expect(outcome.trace.repairs).toBe(2);
     expect(out).toBe("");
     expect(outcome.trace.violations.some((v) => v.startsWith("repair"))).toBe(true);
+    // the second repair is told about every removed sentence, the first repair's included
+    const second = JSON.stringify(f.calls[2].messages);
+    expect(second).toContain("1,11");
+    expect(second).toContain("2,22");
+  });
+
+  it("accepts a second repair when the first one violates again", async () => {
+    const f = fakeClient([
+      { blocks: [toolUse("a")], stop_reason: "tool_use" },
+      { blocks: [text("Stane 1,11 €.")], stop_reason: "end_turn" },
+      { blocks: [text("Stane 2,22 €.")], stop_reason: "end_turn" },
+      { blocks: [text("Sopek stane 3,99 €.")], stop_reason: "end_turn" },
+    ]);
+    const { outcome, text: out } = await drive(f.client);
+    expect(outcome.status).toBe("live");
+    expect(outcome.trace.repairs).toBe(2);
+    expect(outcome.trace.repairOutcome).toBe("ok");
+    expect(out).toBe("Sopek stane 3,99 €.");
+  });
+
+  it("skips the second repair when the deadline is close", async () => {
+    let t = 0;
+    const f = fakeClient([
+      { blocks: [text("Stane 1,11 €.")], stop_reason: "end_turn" },
+      { blocks: [text("Stane 2,22 €.")], stop_reason: "end_turn" },
+    ]);
+    // every model call takes 9 s of the 20 s deadline
+    const client: ModelClient = { messages: { stream: (p, o) => ((t += 9000), f.client.messages.stream(p, o)) } };
+    const { outcome } = await drive(client, { startedAt: 0, now: () => t });
+    expect(outcome.trace.repairs).toBe(1);
+    expect(outcome.reason).toBe("rejected");
+  });
+
+  it("does not repair a substantive answer that only lost a non-price sentence", async () => {
+    const f = fakeClient([
+      { blocks: [toolUse("a")], stop_reason: "tool_use" },
+      { blocks: [text("Sopek nageljnov stane 3,99 €. V paketu je 750 g cvetja. Lep pozdrav!")], stop_reason: "end_turn" },
+    ]);
+    const { outcome, text: out } = await drive(f.client);
+    expect(outcome.status).toBe("live");
+    expect(outcome.trace.repaired).toBe(false);
+    expect(outcome.trace.violations[0]).toContain("750 g");
+    expect(out).toBe("Sopek nageljnov stane 3,99 €. Lep pozdrav!");
+    expect(f.calls).toHaveLength(2);
   });
 
   it("falls back to rejected when the repair releases nothing (max_tokens before any sentence)", async () => {
@@ -282,6 +330,7 @@ describe("runOrchestrator", () => {
     const f = fakeClient([
       { blocks: [text("Uvod. Stane 1,11 €.")], stop_reason: "end_turn" },
       { blocks: [text("   ")], stop_reason: "end_turn" },
+      { blocks: [text("   ")], stop_reason: "end_turn" },
     ]);
     const { outcome } = await drive(f.client);
     expect(outcome.trace.repairOutcome).toBe("empty");
@@ -304,10 +353,11 @@ describe("runOrchestrator", () => {
     const f = fakeClient([
       { blocks: [text("Stane 1,11 €.")], stop_reason: "end_turn" },
       { blocks: [text("Stane 2,22 €.")], stop_reason: "end_turn" },
+      { blocks: [text("Stane 3,33 €.")], stop_reason: "end_turn" },
     ]);
     const { outcome } = await drive(f.client);
     expect(outcome.trace.repairOutcome).toBe("violation");
-    expect(outcome.trace.violatingSentences).toHaveLength(2);
+    expect(outcome.trace.violatingSentences).toHaveLength(3);
     expect(outcome.trace.violatingSentences[1]).toMatch(/^repair: /);
   });
 

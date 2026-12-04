@@ -233,5 +233,43 @@ describe("buildRepairInstruction", () => {
     const text = buildRepairInstruction("povzetek", "", "Stane 2,99 €.", ["znesek ni med dejstvi"], ["Vino Refošk: 3,59 €"]);
     expect(text).toContain("Dovoljene vrednosti");
     expect(text).toContain("- Vino Refošk: 3,59 €");
+    expect(text).not.toContain("arhivski");
+  });
+
+  it("in archive mode names the archive frame and forbids currentness words", () => {
+    const text = buildRepairInstruction("povzetek", "", "Ta teden je v akciji vino.", ["arhiv"], [], { validFrom: "2026-10-28", validTo: "2026-11-10" });
+    expect(text).toContain("od 2026-10-28 do 2026-11-10");
+    expect(text).toContain("»ta teden«");
+  });
+});
+
+describe("StreamGate drop mode", () => {
+  it("removes only the violating sentence and keeps streaming", () => {
+    const g = new StreamGate(ledger(), { drop: true });
+    const r = feed(g, "Sopek stane 3,99 €. Vino stane 9,99 €. Vino Refošk stane 3,59 €.");
+    expect(r.violation).toBeUndefined();
+    expect(texts(r.out)).toBe("Sopek stane 3,99 €. Vino Refošk stane 3,59 €.");
+    expect(g.violations).toHaveLength(1);
+    expect(g.violations[0]).toMatchObject({ sentence: "Vino stane 9,99 €. ", violations: [{ kind: "money", value: 999 }] });
+    expect(g.isStopped).toBe(false);
+  });
+
+  it("takes the rest of a list line with a removed sentence, not the next line", () => {
+    const g = new StreamGate(ledger(), { drop: true });
+    const r = feed(g, "Ponudba:\n- Vino stane 9,99 €. Odlično je.\n- Sopek stane 3,99 €.\nTo je vse.");
+    const t = texts(r.out);
+    expect(t).not.toContain("9,99");
+    expect(t).not.toContain("Odlično");
+    expect(t).toContain("- Sopek stane 3,99 €.");
+    expect(t).toContain("To je vse.");
+    expect(g.violations).toHaveLength(1);
+  });
+
+  it("stop mode is unchanged: the first violation stops the gate", () => {
+    const g = new StreamGate(ledger());
+    const r = feed(g, "Sopek stane 3,99 €. Vino stane 9,99 €. Vino Refošk stane 3,59 €.");
+    expect(r.violation).toBeDefined();
+    expect(g.violations).toHaveLength(0);
+    expect(texts(r.out).trim()).toBe("Sopek stane 3,99 €.");
   });
 });
