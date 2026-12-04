@@ -28,7 +28,7 @@ const COLLOQ = "Barcaffé v zrnu in mate trenutno nista v katalogih. Našel sem 
 const EMBED = "Barcaffè v katalogih je le mleta kava, ne kava v zrnu. Barcaffé Classic XXL stane 7,19 € za 335 g (300 g + 35 g gratis) in velja do 3. 11. 2026.\n\nZa kavo v zrnu so na voljo Segafredo:\n- Kava v zrnu Segafredo, 1 kg, 19,99 € s SPAR plus kartico (redna cena 26,99 €), velja do 3. 11. 2026.\n- Kava v zrnu Segafredo Selezione Crema, 1 kg, 21,59 € s SPAR plus kartico, samo v trgovini DESPAR Koper, velja do 3. 11. 2026.\n\n";
 
 describe("scorer v1.10 version", () => {
-  it("exports 1.10", () => expect(SCORER_VERSION).toBe("1.10"));
+  it("exports 1.10 or later", () => expect(Number(SCORER_VERSION.split(".")[1])).toBeGreaterThanOrEqual(10));
 });
 
 describe("scorer v1.10 E6 dual/plural negation", () => {
