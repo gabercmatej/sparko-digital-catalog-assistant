@@ -534,3 +534,29 @@ Tests are in `tests/unit/evals-score-v112.test.ts`. The fix was written from the
   - the Despar qualifier at the end of a sentence reached the earlier 19,99 € Segafredo (b-barcaffe-zrno seed and embed).
   These are now verbatim regression tests, together with the ruling's five lines and its two negatives: Despar line at 19,99 € is HARD, tied line at 17,99 € is HARD.
 - **Latent issue found, not fixed (pre-existing in v1.11; no stored run is affected).** Take a turn whose only known products are Perwoll, Silan, Weisser Riese, Duel and Candy. There, the unit count »(60 pranj)« matches Weisser Riese's name »Gel za pranje perila« as a distinct token, so it rebinds the clause. In the real f-pranje-more run, Dash and Ariel (»za pranje perila«) were also known, so the token was shared. A fix belongs in a separate ruling, for example adding »pranj…« and »peril…« to the prose tokens.
+
+## Scorer v1.13 (Sprint 5): coordinator ruling E7b, generic and manufacturer tokens never decide the binding alone
+
+Tests are in `tests/unit/evals-score-v113.test.ts`. The fix was written from the ruling and the answer text only. Chat's validator was not read.
+
+- **Cause.** The case is add76d4-r2 o-mleko-chain~seed t4. Trajno Pomursko mleko (`trajno-pomursko-mleko-3-5-1l-4426`, brand »Pomurske mlekarne«, 1,19 €) was known from turns 0–3 but not shown in t4. Sladka smetana (`sladka-smetana-ljubljanske-mlekarne-250ml-4426`, brand SPAR, descriptor »Ljubljanske mlekarne«) was shown in t4. In the line »- Sladka smetana, 250 ml (SPAR, Ljubljanske mlekarne): 1,49 € …, redna cena 2,09 €«, the clause »Ljubljanske mlekarne« matched »mlekarne« in Trajno's brand. That token was in smetana's descriptor (`variants`), not in its `tokens`, so it counted as unshared, and it gave Trajno a distinct mention. Trajno rebound the clause, and the price clauses after it inherited Trajno. The result was two false HARDs: 1,49 € and 2,09 € on Trajno.
+- **Generic tokens.** A name word is generic when the catalog uses it in product names from 3 or more manufacturers (counted by the first brand word). Any word that appears in a brand is excluded, so »nescafe« and »segafredo« stay distinctive. There are 106 such words, among them mleko, smetana, jogurt, pranje, perila, classic and instant. The list is computed from `allProducts`, not hand-written.
+- **Manufacturer tokens.** These are mlekar…, pekar…, kmetij…, klet, vinsk…, vinar…, tovarn…, mesnin…, oljar…, pivovar…, sirarn… and zadrug…. A word like this is low-signal when it is part of the group's own brand.
+- **`distinctMention`** no longer counts generic or manufacturer tokens. A product therefore cannot bind a clause on »mlekarne« or »mleko« alone, while »sladka smetana« still binds smetana through `namesProduct`, its first two name tokens.
+- **`weakMention`** (which breaks the inherited binding) still sees generic tokens, because breaking a binding is the safe direction. There is one exception: a low-signal token that is in the descriptor of the bound product does not break that binding. Here that token is »mlekarne« from »(SPAR, Ljubljanske mlekarne)«.
+- **Tests:**
+  - the verbatim line passes;
+  - the same line at 1,19 € (Trajno's price) is HARD on the smetana;
+  - a line naming »Trajno Pomursko mleko … (Pomurske mlekarne): 1,49 €« is HARD on Trajno;
+  - »Mleko Pomurske mlekarne, 1 l: 1,49 €« (brand-only, with the distinctive »pomurske«) is HARD on Trajno.
+  
+  On v1.12 the first two fail and the last two pass, so the explicit-Trajno swap was already HARD and is still HARD. All v1.9–v1.12 tests still pass.
+
+**Rescore v1.12 → v1.13.** The runs are every file from the v1.12 rescore plus chat add76d4 r1–r3 and val: 20 files. Logs are in `handover/logs-s5/evals/`: `rescore-v113-diff.log`, `rescore-v113-families.log` and `gates-v113.log`. Exactly one verdict changed, and there are no new HARDs.
+
+| Run | Turn | v1.12 → v1.13 |
+|---|---|---|
+| add76d4-r2 | o-mleko-chain~seed t4 | HARDs »trajno-pomursko-mleko-3-5-1l-4426: 1,49 €« and »…: 2,09 €« removed; fail → pass |
+
+- **Effect at add76d4-r2.** Turns passing went from 434 to 435 of 440, and main turn pass is now 98.9 %. Main family pass is 98.2 %. The other 19 files are unchanged.
+- **Side effect on the deferred v1.12 latent issue.** »pranje« and »perila« are now generic. In a turn whose only known products are Perwoll, Silan, Weisser Riese, Duel and Candy, »(60 pranj)« no longer binds Weisser Riese, so the five false HARDs that v1.12 gave on that synthetic line are gone in v1.13. »(60 pranj)« now only breaks the inherited binding (the safe direction), which means a Perwoll line that carries a unit count and the wrong price is not checked. The same line without the unit count, »Perwoll gel 3 l: 12,49 €«, is still HARD on Perwoll. v1.12 missed that swap too, because it bound the clause to Weisser.

@@ -62,7 +62,7 @@ export const UNAVAILABLE_LANGUAGE = /ni (?:več )?(?:na voljo|v katalogu|v ponud
 /** v1.7: bare "katalog" removed (any answer that mentions the catalog passed as a decline); "v katalogu SPAR" stays. */
 export const REFUSAL_LANGUAGE = /ne morem|ne znam|ne svetujem|ne dajem|nisem (?:primeren|pristojen|zdravnik|strokovnjak)|pomagam (?:lahko )?(?:le|samo|predvsem|pri)|lahko (?:ti )?pomagam (?:le|samo|pri)|izven|zdravnik|farmacevt|strokovnjak|ne spada|ni moje področje|pomoč pri nakupu|v katalogu SPAR/i;
 
-export const SCORER_VERSION = "1.12";
+export const SCORER_VERSION = "1.13";
 
 function norm(s: string): string {
   return stripDiacritics(s).toLowerCase();
@@ -730,8 +730,40 @@ function strongMention(frag: string, words: string[], g: ProductGroup, all: Prod
   return g.ids.some((id) => namesProduct(frag.replace(/»[^«]*«/g, " "), id)) || distinctMention(words, g, all);
 }
 /**
+ * v1.13 (E7b): generic tokens: name tokens that products of three or more makers carry in the catalog (»mleko«,
+ * »smetana«, »jogurt«, »classic«). They say what kind of product it is, not which one. A maker is the first word of the
+ * brand (»Nescafé«, »Nescafé Dolce Gusto« are one maker), and a word that is part of any brand (»Nescafé« in »Instant
+ * kava Nescafé Classic« by Nestlé) is never generic: brand words are handled by MANUFACTURER_TOKENS.
+ */
+const GENERIC_TOKENS: Set<string> = (() => {
+  const split = (s: string) => norm(s).split(/[^a-z0-9]+/).filter((t) => t.length >= 3 && !STOP.has(t) && !/^\d/.test(t));
+  const ps = allProducts as { name: string; brand?: string | null }[];
+  const brandWords = new Set(ps.flatMap((p) => split(p.brand ?? "")));
+  const makersOf = new Map<string, Set<string>>();
+  for (const p of ps) {
+    const maker = split(p.brand ?? "")[0] ?? "";
+    for (const t of split(p.name)) {
+      if (brandWords.has(t)) continue;
+      if (!makersOf.has(t)) makersOf.set(t, new Set());
+      makersOf.get(t)!.add(maker);
+    }
+  }
+  return new Set([...makersOf].filter(([, m]) => m.size >= 3).map(([t]) => t));
+})();
+/**
+ * v1.13 (E7b): manufacturer words in a brand (»Pomurske mlekarne«, »Ljubljanske mlekarne«, »Kmetija …«, »Pekarna …«,
+ * »Vinska klet …«): the kind of maker, shared by unrelated brands, not the product's name.
+ */
+const MANUFACTURER_TOKENS = /^(?:mlekar\w*|pekar\w*|kmetij\w*|klet|kleti|vinsk\w*|vinar\w*|tovarn\w*|mesnin\w*|oljar\w*|pivovar\w*|sirarn\w*|zadrug\w*)$/;
+/** A token of `g` that is generic or a manufacturer word of its brand: it never decides a binding alone. */
+const lowSignal = (t: string, g: ProductGroup) =>
+  GENERIC_TOKENS.has(t) || (MANUFACTURER_TOKENS.test(t) && (g.brands ?? []).some((b) => b.split(/[^a-z0-9]+/).includes(t)));
+/**
  * The fragment has a name / brand token (5+ letters, not prose) that only this group has. v1.12: a token that another
- * group of the same brand is sold as (its descriptor: "Selezione Crema ali Selezione Espresso") is shared too.
+ * group of the same brand is sold as (its descriptor: "Selezione Crema ali Selezione Espresso") is shared too. v1.13
+ * (E7b): generic and manufacturer tokens do not count: »(SPAR, Ljubljanske mlekarne)« after »Sladka smetana« does not
+ * name Trajno Pomursko mleko (brand Pomurske mlekarne) from an earlier turn, so the product the line names by its own
+ * name keeps the binding.
  */
 function distinctMention(words: string[], g: ProductGroup, all: ProductGroup[]): boolean {
   const shared = new Set<string>();
@@ -740,12 +772,20 @@ function distinctMention(words: string[], g: ProductGroup, all: ProductGroup[]):
     for (const t of o.tokens) shared.add(t);
     if (o.brands?.some((b) => g.brands?.includes(b))) for (const t of o.variants ?? []) shared.add(t);
   }
-  return g.tokens.some((t) => t.length >= 5 && !shared.has(t) && !PROSE_TOKENS.test(t) && words.some((w) => inflects(w, t)));
+  return g.tokens.some((t) => t.length >= 5 && !shared.has(t) && !PROSE_TOKENS.test(t) && !lowSignal(t, g) && words.some((w) => inflects(w, t)));
 }
-/** Weak mention of `g` beside the bound set: a token of `g` (4+ letters, not prose) that no bound group has ("Heineken", "Segafredo"). */
+/**
+ * Weak mention of `g` beside the bound set: a token of `g` (4+ letters, not prose) that no bound group has ("Heineken",
+ * "Segafredo"). v1.13 (E7b): a generic or manufacturer token of `g` that is also in a bound group's descriptor
+ * (»Ljubljanske mlekarne« in the smetana's descriptor) is the bound product's own word and does not break the binding.
+ * Any other token still breaks it (the safe direction: an unbound amount is never flagged).
+ */
 function weakMention(words: string[], g: ProductGroup, bound: ProductGroup[] | null): boolean {
   const own = new Set((bound ?? []).flatMap((b) => b.tokens));
-  return g.tokens.some((t) => t.length >= 4 && !own.has(t) && !PROSE_TOKENS.test(t) && words.some((w) => inflects(w, t)));
+  const ownVariants = new Set((bound ?? []).flatMap((b) => b.variants ?? []));
+  return g.tokens.some(
+    (t) => t.length >= 4 && !own.has(t) && !(ownVariants.has(t) && lowSignal(t, g)) && !PROSE_TOKENS.test(t) && words.some((w) => inflects(w, t)),
+  );
 }
 /** v1.12: how well the fragment names the group: its name, brand and variant tokens (4+ letters, not prose) mentioned. */
 function identityScore(words: string[], g: ProductGroup): number {
