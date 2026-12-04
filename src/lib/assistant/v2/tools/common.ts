@@ -5,7 +5,7 @@
 import type { z } from "zod";
 import type { LedgerFact, ToolContext, ToolDefinition, ToolErr, ToolErrorCode, ToolName, ToolOk, ToolResult } from "@/lib/assistant/v2/contracts";
 import { getCatalogRepository, isIsoDate, recentFirst, resolveCatalogMode, type CatalogModeInfo, type CatalogRepository, type OfferView, type PublicationMeta } from "@/lib/catalog/repository";
-import { getKnowledge, valueOf } from "@/lib/catalog/knowledge";
+import { getKnowledge, hasDiet, valueOf } from "@/lib/catalog/knowledge";
 import { derivedUnitPrice, packPrice, unitPrice, type DerivedUnitPrice, type UnitPrice } from "@/lib/pricing";
 import { fold } from "@/lib/search/normalize";
 import type { PriceUnit, Product } from "@/lib/types";
@@ -184,6 +184,15 @@ export async function pickOffer(repo: CatalogRepository, productId: string, asOf
   return includeExpired ? expired[0] : null;
 }
 
+/**
+ * Archive marker shared by every catalog tool: `{ archived: true }` when the row's offer comes from an expired
+ * catalog (offer.status "expired": archive mode, or an expired reference), else nothing. Spread it into the row.
+ * An archived row's price was valid only in its window: never say it is valid now.
+ */
+export function archiveMark(v: { status: OfferView["status"] } | null | undefined): { archived?: true } {
+  return v && v.status === "expired" ? { archived: true } : {};
+}
+
 /** Comparable price: unit price per kg/l when known, else pack price; null when neither is exact. */
 export function comparablePrice(v: OfferView): { cents: number; per: "kg" | "l" | "pack" } | null {
   const u = unitPrice(v.offer, v.product);
@@ -194,12 +203,12 @@ export function comparablePrice(v: OfferView): { cents: number; per: "kg" | "l" 
 
 // ---------------------------------------------------------------- diet and exclusions
 
-export const DIETS = ["vegetarian", "vegan", "lactose_free", "gluten_free"] as const;
+export const DIETS = ["vegetarian", "vegan", "lactose_free", "gluten_free", "organic"] as const;
 export type Diet = (typeof DIETS)[number];
 
 const NON_FOOD = new Set(["dom", "vrt", "gospodinjstvo", "higiena", "nega", "cistila", "kuhinja", "tekstil", "hisni-ljubljencki"]);
 const MEAT = new Set(["meso", "perutnina", "mesni-izdelki", "ribe"]);
-const DIET_TEXT: Record<Exclude<Diet, "vegetarian">, RegExp> = {
+const DIET_TEXT: Record<Exclude<Diet, "vegetarian" | "organic">, RegExp> = {
   lactose_free: /\bbrez laktoze\b|\blactose free\b|\blaktoze prost/,
   gluten_free: /\bbrez glutena\b|\bgluten free\b/,
   vegan: /\bvegan|\btofu\b/,
@@ -209,7 +218,11 @@ export const DIET_BASIS: Record<Diet, string> = {
   vegan: "printed marker 'vegan' or tofu",
   lactose_free: "printed marker 'brez laktoze'",
   gluten_free: "printed marker 'brez glutena'",
+  organic: "printed standalone 'Bio' / 'Eko' marker in the product name or descriptor (food only)",
 };
+const KNOWLEDGE_DIET = { vegan: "vegan", lactose_free: "lactose_free", gluten_free: "gluten_free" } as const;
+// "Bio" as its own printed word: "Bio-Oxymel" (a brand word) and "Biotherm" are not an organic claim.
+const ORGANIC_MARK = /(?:^|[^\p{L}-])(?:bio|eko|ekolo[sš]k\p{L}*)(?![-\p{L}])/iu;
 
 function productText(p: Product): string {
   return ` ${fold([p.name, p.brand ?? "", p.descriptor ?? "", ...p.aliases].join(" ")).replace(/[^a-z0-9%]+/g, " ")} `;
@@ -222,7 +235,10 @@ export function isFood(p: Product): boolean {
 export function matchesDiet(p: Product, diet: Diet): boolean {
   if (!isFood(p)) return false;
   if (diet === "vegetarian") return !p.categories.some((c) => MEAT.has(c));
-  return DIET_TEXT[diet].test(productText(p));
+  const k = getKnowledge(p.id);
+  if (diet === "organic") return !!k && hasDiet(k, "bio") && ORGANIC_MARK.test(`${p.name} ${p.descriptor ?? ""}`);
+  // Knowledge diet flags come only from printed markers (name / descriptor / pack / catalog quote) — never inferred.
+  return DIET_TEXT[diet].test(productText(p)) || (!!k && hasDiet(k, KNOWLEDGE_DIET[diet]));
 }
 
 /** True when any folded exclusion term occurs as a word prefix in the product's text. */
