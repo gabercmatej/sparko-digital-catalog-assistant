@@ -471,3 +471,37 @@ Tests: `tests/unit/evals-score-v110.test.ts`. The version tests now compare the 
 | baseline caa291f r2clean | 50/56 | 1 → 0 | b-barcaffe-zrno~colloq (»… nista na voljo …«) |
 
 - **No family verdict changed.** The only flips outside the two named cases are the baseline's own honest »nista na voljo« answers to the same case.
+
+## Scorer v1.11 (Sprint 5, round 4 prep): Director ruling E7
+
+Tests: `tests/unit/evals-score-v111.test.ts` (20 tests). The E7 check was written on the scorer side from the ruling alone; chat's validator was not read.
+
+- **E7: a wrong price on a named product is HARD** (`wrongProductPrices`, »wrong price on product <id>: X €«).
+  - Known products are the tool results of turns 0..n: products, context products and offer products. They are grouped by normalised name.
+  - Each sentence or list item (`textUnits`) is cut into clauses (`textClauses`) at ", ", ";", ": ", " – ", parentheses, »in / ter / ali« and »medtem ko«.
+  - A clause binds to a product when it names exactly one product. That means the first two name tokens, or a name or brand token of 5+ letters that only this product has, matched with inflection (at most two extra letters).
+    - The clause must not also carry a token of another known product.
+    - A shared head (»Toaletni papir …«) goes to the group with its own token (»Violeta«).
+  - A clause with no name keeps the previous clause's product. Contrast wording (»pa«, »medtem ko«) or another product's token ends that.
+  - Nothing is bound in four cases:
+    - two or more products;
+    - comparison wording (»proti«, »kot«, »v primerjavi«, »namesto«, »glede na«);
+    - a name next to a comparative (»cenejši od Refoška«);
+    - a unit that starts without a name.
+  - A bound € amount must be one of:
+    - a price of that product: sale, regular, regular minus sale, unit price, per-amount, per-piece, or recipe line;
+    - k × such a price, where k is a user quantity, a pack count or a text quantity »×4«;
+    - an amount accepted elsewhere: a verified total or difference, a recipe total, the user's own amounts, an expected number, or a per-person share.
+  - A per-person amount (»… € na osebo«) is never bound.
+  - Prose words in product names never bind: plus, spar, brez, alkohol…, kartica, cena, redno, akcija, katalog, svetlo, ugodno. Quoted titles (»jogurt z malinami in muslijem«) are not mentions.
+- **Difference vs a product from an earlier turn** (`namedVsEarlierDifferences`). With difference wording, the price difference between a product the text names and a same-kind product shown in an earlier turn is accepted. This applies the E2/E4 rule to o-mleko-chain~seed r2 t4: »Sveže mleko SPAR … je za 0,20 € dražje« = 1,19 − 0,99. Without difference wording, the amount stays unverified.
+
+**Rescore v1.10 → v1.11.** Logs: `handover/logs-s5/evals/rescore-v111-diff.log` (every changed turn, with its text) and `rescore-v111-families.log`. Runs: baseline caa291f r1–r3 + r2clean, chat 57b6841 r1–r3 + val, merged-a66ae9d r1–r3, a66ae9d val2. Out of 5,315 scored turns, exactly two verdicts changed:
+
+| Run | Turn | v1.10 → v1.11 |
+|---|---|---|
+| merged-a66ae9d-r3 | o-mleko-chain~seed t3 | factual 1 → 0, NEW HARD »wrong price on product trajno-pomursko-mleko-3-5-1l-4426: 1,19 €« (the ruling's case) |
+| merged-a66ae9d-r2 | o-mleko-chain~seed t4 | fail → pass, factual 0.5 → 1 (0,20 € is a verified difference) |
+
+- The first draft, with sentence-level binding, flagged about 30 false positives. They came from »SPAR plus« → Vileda Steam *Plus*, »brezalkoholno« → Suhe slive *brez* koščic, two-product sentences, »X proti Y«, »cenejši od Refoška«, basket breakdowns and per-person shares.
+- Each of those patterns is now a verbatim regression test. Each test also checks that a wrong price in the same product context is still HARD.
