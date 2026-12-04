@@ -111,8 +111,9 @@ export function extractClaims(sentence: string): Claim[] {
   });
   // Bare amounts after quantities ("za 0,5 l" is a quantity) and percents ("za 3,5 %") were masked.
   take(RE.moneyBare, (m) => ({ kind: "money", raw: m[0].trim(), value: Number(m[1]) * 100 + Number(m[2]) }));
-  take(RE.count, (m) => ({ kind: "count", raw: m[0], value: Number(m[1]) }));
+  // Pages before counts, so "na strani 19 kataloga" is page 19, not a count of 19 catalogs.
   take(RE.page, (m) => ({ kind: "page", raw: m[0], value: m[1] ?? m[2] }));
+  take(RE.count, (m) => ({ kind: "count", raw: m[0], value: Number(m[1]) }));
   return claims;
 }
 
@@ -160,8 +161,19 @@ export function validateSentence(sentence: string, ledger: TurnLedger): Violatio
     const w = archiveCurrentness(sentence);
     if (w) out.push({ kind: "currentness", raw: w, value: w, reason: "arhivska ponudba ne velja več – ne piši, da je trenutna / v akciji zdaj" });
   }
-  // A released sentence's amounts are operands of a later sum / difference in the same answer.
-  if (!out.length && ctx) ledger.noteQuoted(ctx.amounts);
+  // A released sentence's offer prices and totals are operands of a later sum / difference in the same answer.
+  // Regular and unit prices never are: a "total" built from them would pass for wrong arithmetic.
+  if (!out.length && ctx) {
+    const operands: number[] = [];
+    for (const c of claims) {
+      if (c.kind !== "money") continue;
+      const v = c.value as number;
+      if (v < 0) continue;
+      const after = sentence.slice((c.index ?? 0) + c.raw.length);
+      if (ledger.isOperand(v) || (!ledger.hasMoney(v) && !PER_UNIT_AFTER_RE.test(after))) operands.push(v);
+    }
+    ledger.noteQuoted(operands);
+  }
   return out;
 }
 
@@ -234,8 +246,10 @@ type MoneyCtx = {
   sentence: string;
   /** Money claims of the sentence (values ≥ 0). */
   amounts: number[];
-  /** Explicit multipliers ("2 ×", "3 kose", "za 4 osebe" typed by the user). */
+  /** Explicit multipliers written in this sentence ("2 ×", "3 kose", "tri", a user count repeated here). */
   multipliers: number[];
+  /** Counts the user typed this turn but this sentence does not repeat: multipliers only in a total's clause. */
+  userMultipliers: number[];
   sumWord: boolean;
   diffWord: boolean;
   /** Pairs of money claims written as a comparison ("12,49 € proti 15,99 €", "(5,33 € / 5,55 €)"), by claim index. */
@@ -246,7 +260,7 @@ type MoneyCtx = {
 
 const NUMBER_WORDS: Record<string, number> = { dva: 2, dve: 2, dvema: 2, tri: 3, trije: 3, štiri: 4, stiri: 4, pet: 5, šest: 6, sest: 6, sedem: 7, osem: 8, devet: 9, deset: 10, dvanajst: 12 };
 const SUM_RE = /(?<![\p{L}\d])(skupaj|skupn\p{L}*|vsota|sešte\p{L}*|seste\p{L}*|znese\p{L}*|znaša|znasa|za\s+vse|celotn\p{L}*|košarica|kosarica)(?![\p{L}\d])|[=+]/iu;
-const DIFF_RE = /(?<![\p{L}\d])(razlik\p{L}*|prihran\p{L}*|privarčuj\p{L}*|privarcuj\p{L}*|ceneje|dražje|drazje|manj)(?![\p{L}\d])|−/iu;
+const DIFF_RE = /(?<![\p{L}\d])(razlik\p{L}*|prihran\p{L}*|privarčuj\p{L}*|privarcuj\p{L}*|ceneje|dražje|drazje|cenej[sš]\p{L}*|dra[zž]j\p{L}*|manj)(?![\p{L}\d])|−/iu;
 const PAIR_GAP_RE = /^\s*(?:\/\s*(?:kg|l|kos)\b\s*)?(?:proti|vs\.?|nasproti|v\s+primerjavi\s+z|namesto|oziroma|ali|in|\/|,)\s*(?:pri\s+\p{L}+\s+|za\s+\p{L}+\s+)?$/iu;
 
 function moneyContext(sentence: string, claims: Claim[], ledger: TurnLedger, mentions: Mention[]): MoneyCtx {
@@ -259,7 +273,14 @@ function moneyContext(sentence: string, claims: Claim[], ledger: TurnLedger, men
     if (n >= 2 && n <= 24) multipliers.add(n);
   }
   for (const w of sentence.toLowerCase().match(/\p{L}+/gu) ?? []) if (NUMBER_WORDS[w]) multipliers.add(NUMBER_WORDS[w]);
-  for (const n of ledger.userIntegers()) if (n >= 2 && n <= 24) multipliers.add(n);
+  // A count the user typed ("za 4 osebe") multiplies a price only where this sentence writes it again, or (below) in
+  // a clause that states a total: "Sveže mleko stane 4,76 €" is never 4 × its price.
+  const userMultipliers: number[] = [];
+  for (const n of ledger.userIntegers()) {
+    if (n < 2 || n > 24 || multipliers.has(n)) continue;
+    if (new RegExp(`(?<![\\d,.])${n}(?![\\d]|[,.]\\d|\\.\\s*\\d)`).test(sentence)) multipliers.add(n);
+    else userMultipliers.push(n);
+  }
   const paired = new Set<number>();
   for (let i = 0; i + 1 < money.length; i++) {
     const a = money[i];
@@ -274,6 +295,7 @@ function moneyContext(sentence: string, claims: Claim[], ledger: TurnLedger, men
     sentence,
     amounts: money.map((c) => c.value as number),
     multipliers: [...multipliers],
+    userMultipliers,
     sumWord: SUM_RE.test(sentence),
     diffWord: DIFF_RE.test(sentence),
     paired,
@@ -288,11 +310,13 @@ const PER_UNIT_AFTER_RE = /^\s*(?:\/\s*|na\s+|za\s+)(?:1\s*)?(kg|kilogram\p{L}*|
  * price and the pack quantity, a saving (regular − price) or a sum / difference of amounts quoted in this answer.
  * Returns the products the amount belongs to ([] = a total of no single product), or null when it is not reproducible.
  */
-function derivedOwners(c: Claim, sentence: string, ctx: MoneyCtx, ledger: TurnLedger): string[] | null {
+function derivedOwners(c: Claim, sentence: string, ctx: MoneyCtx, ledger: TurnLedger, boundPrices: number[] = []): string[] | null {
   const cents = c.value as number;
   const owners = new Set<string>();
   const prices = ledger.facts.filter((f): f is Extract<typeof f, { kind: "price" }> => f.kind === "price");
-  for (const f of prices) if (f.label !== "unit" && ctx.multipliers.some((n) => n * f.cents === cents)) owners.add(f.productId);
+  const totalClause = SUM_RE.test(clauseAround(sentence, c.index ?? 0, c.raw.length));
+  const mults = totalClause ? [...ctx.multipliers, ...ctx.userMultipliers] : ctx.multipliers;
+  for (const f of prices) if (f.label !== "unit" && mults.some((n) => n * f.cents === cents)) owners.add(f.productId);
   const after = sentence.slice((c.index ?? 0) + c.raw.length);
   const unit = PER_UNIT_AFTER_RE.exec(after)?.[1]?.toLowerCase();
   if (unit) {
@@ -314,16 +338,34 @@ function derivedOwners(c: Claim, sentence: string, ctx: MoneyCtx, ledger: TurnLe
     }
   }
   if (owners.size) return [...owners];
-  // Sums and differences of amounts that are themselves facts (or were released earlier in this answer), and of the
-  // prices of the products this sentence names.
-  const pool = [...new Set([...ctx.amounts.filter((a) => a !== cents && (ledger.hasMoney(a) || multipleOf(a, ctx, prices))), ...ctx.named, ...ledger.quotedAmounts()])].slice(0, 14);
-  if (ctx.diffWord) for (const a of pool) for (const b of pool) if (a - b === cents) return [];
-  if (ctx.sumWord && subsetSum(pool, cents)) return [];
+  // Sums and differences of operands only: offer prices of the products this sentence names, offer prices / totals /
+  // line amounts in this sentence, and operands released earlier in this answer. Never a regular or unit price.
+  const allMults = [...ctx.multipliers, ...ctx.userMultipliers];
+  const pool = [...new Set([...ctx.named, ...ctx.amounts.filter((a) => a !== cents && (ledger.isOperand(a) || multipleOf(a, allMults, prices))), ...ledger.quotedAmounts()])].slice(0, 14);
+  // An amount bound to a product ("Sveže mleko stane manj, 0,20 €") must be built from that product's own price.
+  const need = boundPrices.length ? (a: number) => boundPrices.some((p) => a === p || (p > 0 && a % p === 0 && a / p <= 24)) : null;
+  if (ctx.diffWord) for (const a of pool) for (const b of pool) if (a - b === cents && (!need || need(a) || need(b))) return [];
+  if (ctx.sumWord && subsetSum(pool, cents, need)) return [];
   return null;
 }
 
-function multipleOf(a: number, ctx: MoneyCtx, prices: { cents: number; label: string }[]): boolean {
-  return prices.some((f) => f.label !== "unit" && ctx.multipliers.some((n) => n * f.cents === a));
+function multipleOf(a: number, mults: number[], prices: { cents: number; label: string }[]): boolean {
+  return prices.some((f) => f.label === "price" && mults.some((n) => n * f.cents === a));
+}
+
+/** The clause around a claim: the sentence cut at ";" and at commas that are not a decimal comma. */
+function clauseAround(sentence: string, index: number, len: number): string {
+  let start = 0;
+  let end = sentence.length;
+  for (const m of sentence.matchAll(/;|(?<!\d),|,(?!\d)|\s[–—-]\s/g)) {
+    const i = m.index ?? 0;
+    if (i + m[0].length <= index) start = i + m[0].length;
+    else if (i >= index + len) {
+      end = i;
+      break;
+    }
+  }
+  return sentence.slice(start, end);
 }
 
 function baseAmount(amount: number, unit: string): { amount: number; unit: "g" | "ml" | "kos" } | null {
@@ -338,32 +380,40 @@ function baseAmount(amount: number, unit: string): { amount: number; unit: "g" |
   return null;
 }
 
-/** Is `target` the sum of two or more of `pool` (each used at most once)? */
-function subsetSum(pool: number[], target: number): boolean {
+/** Is `target` the sum of two or more of `pool` (each used at most once), with at least one operand passing `need`? */
+function subsetSum(pool: number[], target: number, need: ((a: number) => boolean) | null = null): boolean {
   const n = pool.length;
   for (let mask = 1; mask < 1 << n; mask++) {
     if ((mask & (mask - 1)) === 0) continue; // a single amount is not a sum
     let s = 0;
-    for (let i = 0; i < n; i++) if (mask & (1 << i)) s += pool[i];
-    if (s === target) return true;
+    let ok = !need;
+    for (let i = 0; i < n; i++) {
+      if (!(mask & (1 << i))) continue;
+      s += pool[i];
+      if (need && need(pool[i])) ok = true;
+    }
+    if (s === target && ok) return true;
   }
   return false;
 }
 
 // ---------------------------------------------------------------- archive mode
 
-/** Words that place a claim in the present ("trenutno", "ta teden", "danes", "zdaj", "aktualno", "še vedno"). */
-const CURRENT_RE = /(?<![\p{L}\d])(trenutn\p{L}*|ta\s+teden|ta\s+vikend|ta\s+mesec|v\s+tem\s+tednu|v\s+tem\s+mesecu|danes|dana[sš]nj\p{L}*|zdaj|sedaj|aktualn\p{L}*|ta\s+hip|[sš]e\s+vedno)(?![\p{L}\d])/iu;
+/**
+ * Words that place a claim in the present ("trenutno", "ta teden", "danes", "zdaj", "aktualno", "še vedno", "še traja",
+ * "velja (še) do nedelje", "do konca tedna"). Only present-tense "velja"/"veljajo": "je veljala do nedelje" is past.
+ */
+const CURRENT_RE = /(?<![\p{L}\d])(trenutn\p{L}*|ta\s+teden|ta\s+vikend|ta\s+mesec|v\s+tem\s+tednu|v\s+tem\s+mesecu|danes|dana[sš]nj\p{L}*|zdaj|sedaj|aktualn\p{L}*|ta\s+hip|[sš]e\s+vedno|[sš]e\s+traj\p{L}*|velja(?:jo)?\s+(?:[sš]e\s+)?do\s+(?:nedelj\p{L}*|sobot\p{L}*|petk\p{L}*|ponedeljk\p{L}*|torka|srede|četrtka|cetrtka|konca\s+(?:tedna|meseca|vikenda))|do\s+konca\s+(?:tedna|vikenda))(?![\p{L}\d])/iu;
 /** Present tense "is on sale" ("je v akciji", "so v akciji"); "je bil v akciji" does not match (the words must be adjacent). */
 const ON_SALE_NOW_RE = /(?<![\p{L}\d])(je|so|sta)\s+v\s+akciji(?![\p{L}\d])/iu;
 /** A clause that speaks about the archive / a named catalog states what that catalog had ("v arhivskem katalogu je … v akciji"). */
 const CATALOG_FRAME_RE = /(?<![\p{L}\d])(arhiv\p{L}*|katalog\p{L}*|letak\p{L}*)(?![\p{L}\d])/iu;
 /** Past tense in the claim's clauses: the sentence reports what was ("je stalo", "je bil v akciji", "je veljala"). */
-const PAST_RE = /(?<![\p{L}\d])(bil[aoie]?|stal[aoi]?|veljal[aoi]?|potekl\p{L}*)(?![\p{L}\d])/iu;
+const PAST_RE = /(?<![\p{L}\d])(bil[aoie]?|stal[aoi]?|veljal[aoi]?|trajal[aoi]?|potekl\p{L}*)(?![\p{L}\d])/iu;
 /** Clause boundaries: punctuation and the conjunctions that start a new statement. */
 const CLAUSE_SPLIT_RE = /[,;:()–—]|\s-\s|(?<![\p{L}\d])(?=(?:ker|ampak|toda|vendar|zato|a|in|pa|kjer|ko|če|ce)\s)/iu;
 /** Words that make it an offer / price claim. */
-const OFFER_RE = /(?<![\p{L}\d])(akcij\p{L}*|ponudb\p{L}*|ponuja\p{L}*|popust\p{L}*|zni[zž]an\p{L}*|prodaj\p{L}*|stane|stanej\p{L}*|stal\p{L}*|cen[aeiou]?|cenej\p{L}*|velja\p{L}*|na\s+voljo|kupi\p{L}*|dobi[sš]\p{L}*)(?![\p{L}\d])|€|%/iu;
+const OFFER_RE = /(?<![\p{L}\d])(akcij\p{L}*|ponudb\p{L}*|ponuja\p{L}*|popust\p{L}*|zni[zž]an\p{L}*|prodaj\p{L}*|stane|stanej\p{L}*|stal\p{L}*|cen[aeiou]?|cenej\p{L}*|velja\p{L}*|na\s+voljo|kupi\p{L}*|dobi[sš]\p{L}*|poceni)(?![\p{L}\d])|€|%/iu;
 /** A negation makes it the honest archive statement ("trenutno ni veljavnega kataloga", "cene niso več aktualne"). */
 const NEGATION_RE = /(?<![\p{L}\d])(ni|niso|nima|nimajo|ne\s+velja\p{L}*|nobe\p{L}*|ne\s+obstaja\p{L}*)(?![\p{L}\d])/iu;
 
@@ -469,26 +519,41 @@ function boundProducts(c: Claim, mentions: Mention[]): string[] {
 /** Wording that makes an amount a total / budget rather than one product's price. */
 const TOTAL_WORD_RE = /(?<![\p{L}\d])(skupaj|skupn\p{L}*|vsota|proračun\p{L}*|proracun\p{L}*|budžet\p{L}*|budzet\p{L}*|ostane\p{L}*|ostal\p{L}*|ostanek\p{L}*|na\s+voljo\s+ima\p{L}*|ima\p{L}*\s+na\s+voljo|za\s+vse|celotn\p{L}*|znese\p{L}*|znaša|znasa)(?![\p{L}\d])/iu;
 
+/** Wording that states an amount as what something costs. */
+const PRICE_VERB_RE = /(?<![\p{L}\d])(stane|stanejo|stal\p{L}*|cena\s+(?:je|znaša|znasa)|po\s+ceni|za\s+ceno)(?![\p{L}\d])/iu;
+/** The amount is a limit ("do 20 €", "pod 20 €", "največ 20 €", "manj kot 20 €", "za 20 €"), not a price. */
+const BUDGET_LEAD_RE = /(?<![\p{L}\d])(do|pod|največ|najvec|manj\s+kot|za)\s*$/iu;
+
 function moneyViolation(c: Claim, mentions: Mention[], ledger: TurnLedger, ctx: MoneyCtx): string | null {
   const cents = c.value as number;
   if (cents < 0) return "znesek ni v rezultatih orodij";
   const sentence = ctx.sentence;
   const named = [...new Set(mentions.map((m) => m.productId))];
+  const bound = boundProducts(c, mentions);
+  const clause = clauseAround(sentence, c.index ?? 0, c.raw.length);
+  const totalClause = TOTAL_WORD_RE.test(clause);
   if (!ledger.hasMoney(cents)) {
-    const derived = derivedOwners(c, sentence, ctx, ledger);
+    // An amount bound to a product (and not stated as a total) must be derived from that product's own offer price.
+    const boundPrices = bound.length && !totalClause ? ledger.offerPricesOf(bound) : [];
+    const derived = derivedOwners(c, sentence, ctx, ledger, boundPrices);
     if (!derived) return "znesek ni v rezultatih orodij";
     if (!derived.length) return null; // a sum / difference: belongs to no single product
-    const bound = boundProducts(c, mentions);
     if (bound.length && !bound.some((id) => derived.includes(id)) && !(ctx.paired.has(c.index ?? 0) && named.some((id) => derived.includes(id)))) return "cena ne pripada izdelku";
     return null;
   }
-  const bound = boundProducts(c, mentions);
   // A total / budget belongs to no single product, but only as a total: an amount the sentence binds to a product as
   // its price ("imam 0,50 €" → "Mleko stane 0,50 €.") is a price claim and must be that product's price.
   // Totals a tool computed (basket sums, savings of a comparison) may be said of a product ("Pri X prihraniš 0,22 €").
   if (ledger.isTotal(cents)) {
     const budgetOnly = ledger.facts.every((f) => f.kind !== "total" || f.cents !== cents || f.label === "budget");
-    if (!budgetOnly || TOTAL_WORD_RE.test(sentence) || !bound.length || bound.some((id) => ledger.isPriceOf(id, cents))) return null;
+    if (!budgetOnly || totalClause || bound.some((id) => ledger.isPriceOf(id, cents))) return null;
+    if (!bound.length) {
+      // No product named: a budget amount is fine as a budget ("do 20 €"), not as some product's price ("Kava stane 20 €").
+      if (ledger.pricedProductIds().some((id) => ledger.isPriceOf(id, cents))) {
+        // also a real price: checked below like any price
+      } else if (PRICE_VERB_RE.test(clause) && !BUDGET_LEAD_RE.test(sentence.slice(0, c.index ?? 0))) return "znesek proračuna ni cena izdelka";
+      else return null;
+    }
   }
   // A price belongs only to its own product: "Jogurt X stane <price of mleko Y>" is a swap.
   let owners = bound.length ? bound.filter((id) => ledger.isPriceOf(id, cents)) : ledger.pricedProductIds().filter((id) => ledger.isPriceOf(id, cents));

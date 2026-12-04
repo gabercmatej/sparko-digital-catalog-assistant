@@ -5,10 +5,11 @@
 // Never fails the build (it also runs in the Vercel build): on any problem it only warns, and E2E then refuses to run.
 import fs from "node:fs";
 import path from "node:path";
-import nextEnv from "@next/env";
 
 try {
   const dir = process.cwd();
+  // Loaded inside the try: @next/env is a transitive dependency (of next), so a missing module only warns.
+  const { default: nextEnv } = await import("@next/env");
   nextEnv.loadEnvConfig(dir, false, { info: () => {}, error: () => {} });
   const raw = process.env.NEXT_PUBLIC_SPARKO_DEMO_DATE ?? "";
   const demoDate = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : null;

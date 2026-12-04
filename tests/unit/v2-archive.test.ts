@@ -304,6 +304,25 @@ describe("fallback in archive mode", () => {
     expect(f.text).toContain("v zadnjem arhivskem katalogu");
     for (const s of f.text.split(/(?<=\.)\s+/)) expect(archiveCurrentness(s)).toBeNull();
   });
+  it("only over-budget matches → 'costs more' with the real price and a card, never 'ni na voljo'", () => {
+    const TUB = "offer-tuborg";
+    const data = {
+      query: "tuborg 1 €",
+      results: [],
+      over_budget: [{ product_id: "tuborg", name: "Tuborg", offer: { offer_id: TUB, price_cents: 620 } }],
+      applied_filters: { max_price_cents: 100 },
+      dropped_terms: [{ term: "tuborg", reason: "over_budget" }],
+    };
+    for (const archive of [false, true]) {
+      const pre = { ok: true, asOf: DEC3, data, facts: [], productIds: ["tuborg"], offerIds: [TUB] } as never;
+      const f = buildFallback({ reason: "not_configured", asOf: DEC3, prefetch: pre, archive });
+      expect(f.text).toContain("6,20 €");
+      expect(f.text).toContain("1,00 €");
+      expect(f.text).not.toMatch(/ni na voljo/);
+      expect(f.blocks).toEqual([{ type: "products", offerIds: [TUB], layout: "card" }]);
+      if (archive) for (const s of f.text.split(/(?<=\.)\s+/)) expect(archiveCurrentness(s)).toBeNull();
+    }
+  });
 });
 
 describe("prompt in archive mode", () => {

@@ -45,6 +45,13 @@ describe("extractClaims", () => {
     expect(values("Je na stran 12.", "page").length + values("Je na 12. strani.", "page").length).toBeGreaterThan(0);
   });
 
+  it("reads 'na strani 19 kataloga' as a page, not a count of catalogs", () => {
+    const claims = extractClaims("Traminec je na strani 19 kataloga.");
+    expect(claims.filter((c) => c.kind === "page").map((c) => c.value)).toEqual(["19"]);
+    expect(claims.filter((c) => c.kind === "count")).toEqual([]);
+    expect(values("Našel sem 2 kataloga.", "count")).toEqual([2]);
+  });
+
   it("does not read a price as a date or count", () => {
     const kinds = extractClaims("Stane 3,99 €.").map((c) => c.kind);
     expect(kinds).toEqual(["money"]);

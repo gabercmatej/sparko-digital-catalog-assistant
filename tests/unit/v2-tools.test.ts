@@ -506,6 +506,25 @@ describe("V2 tools: search_products ranking upgrades (asOf 2026-10-30)", () => {
     expect(d).toEqual([...d].sort((x: number, y: number) => y - x));
   });
 
+  it("a price in the query that removes every match reports over_budget with the real price, never no_match", async () => {
+    const r = okRes(await call(tools, "search_products", { query: "tuborg 6x 1 €" }, c));
+    const d = r.data;
+    expect(d.applied_filters.max_price_cents).toBe(100);
+    expect(d.results).toEqual([]);
+    expect(d.over_budget.length).toBeGreaterThan(0);
+    expect(d.over_budget[0].product_id).toMatch(/tuborg/);
+    expect(d.over_budget[0].offer.price_cents).toBeGreaterThan(100);
+    expect(d.dropped_terms.find((t: AnyData) => t.term === "tuborg")?.reason).toBe("over_budget");
+    // The over-budget offer is a cited source: its price fact and offer id are in the result.
+    expect(r.offerIds).toContain(d.over_budget[0].offer.offer_id);
+    expect(r.facts.some((f) => f.kind === "price" && "cents" in f && f.cents === d.over_budget[0].offer.price_cents)).toBe(true);
+    // A word that matches nothing stays no_match and gets no over_budget list.
+    const none = (await search({ query: "xyzzyq 1 €" })) as AnyData;
+    expect(none.over_budget).toBeUndefined();
+    // Without a price limit the same product is a normal result.
+    expect((await search({ query: "tuborg" })).results[0].product_id).toMatch(/tuborg/);
+  });
+
   it("sort defaults to relevance (null and missing accepted)", async () => {
     expect((await search({ query: "skuta" })).sort).toBe("relevance");
     expect((await search({ query: "skuta", sort: null })).sort).toBe("relevance");

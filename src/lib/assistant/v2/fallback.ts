@@ -117,6 +117,22 @@ function noMatchTerms(data: unknown): string[] {
   return Array.isArray(d) ? d.filter((x) => x?.reason === "no_match" && typeof x.term === "string").map((x) => x.term as string) : [];
 }
 
+/** search_products found matches only above the price limit (data.over_budget): the words, the limit and the cheapest price. */
+function overBudgetInfo(data: unknown): { terms: string[]; limit: number; cheapest: number } | null {
+  const d = data as {
+    results?: unknown[];
+    over_budget?: { offer?: { price_cents?: unknown } }[];
+    applied_filters?: { max_price_cents?: unknown };
+    dropped_terms?: { term?: unknown; reason?: unknown }[];
+  } | null;
+  if (!d || !Array.isArray(d.over_budget) || !d.over_budget.length || (Array.isArray(d.results) && d.results.length)) return null;
+  const limit = d.applied_filters?.max_price_cents;
+  const prices = d.over_budget.map((r) => r.offer?.price_cents).filter((c): c is number => typeof c === "number");
+  if (typeof limit !== "number" || !prices.length) return null;
+  const terms = Array.isArray(d.dropped_terms) ? d.dropped_terms.filter((x) => x?.reason === "over_budget" && typeof x.term === "string").map((x) => x.term as string) : [];
+  return { terms, limit, cheapest: Math.min(...prices) };
+}
+
 /** Cheapest price among the shown offers of a search-like result (for a one-line summary), if the data has it. */
 function firstPrice(data: unknown): number | null {
   const results = (data as { results?: { offer?: { price_cents?: unknown } }[] } | null)?.results;
@@ -175,6 +191,15 @@ export function buildFallback(input: FallbackInput): FallbackAnswer {
     if (input.archive && !terms.length) return { text: ARCHIVE_UNAVAILABLE_TEXT, blocks: [], contextProductIds: [], notice };
     const what = terms.length ? `»${terms.join(" ")}«` : "Tega izdelka";
     return { text: `${what} ni na voljo ${where} – nisem našel ustrezne ponudbe. Poskusi z drugim izrazom ali bolj splošnim imenom izdelka.`, blocks: [], contextProductIds: [], notice };
+  }
+  const over = overBudgetInfo(p.data);
+  if (over) {
+    // The price limit removed every match: the product is there, it only costs more. Never call it missing.
+    const what = over.terms.length ? `»${over.terms.join(" ")}«` : "Iskani izdelek";
+    const text = input.archive
+      ? `${what} je bil v arhivskem katalogu, vendar dražji od ${formatPrice(over.limit)}: najcenejši zadetek je stal ${formatPrice(over.cheapest)}.`
+      : `${what} je v ponudbi, vendar dražji od ${formatPrice(over.limit)}: najcenejši zadetek stane ${formatPrice(over.cheapest)}.`;
+    return { text, blocks: [{ type: "products", offerIds, layout: offerIds.length === 1 ? "card" : "list" }], contextProductIds: p.productIds.slice(0, MAX_CARDS), notice };
   }
   if (input.expiredOnly) {
     // Expired offers never get a card: say that the offer ended (with its date) and point to the next catalog.

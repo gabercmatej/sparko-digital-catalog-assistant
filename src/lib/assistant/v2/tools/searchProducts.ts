@@ -109,7 +109,12 @@ export type SearchData = {
   results: SearchResult[];
   total: number;
   offset: number;
-  dropped_terms: { term: string; reason: "no_match" | "uninterpreted" }[];
+  dropped_terms: { term: string; reason: "no_match" | "over_budget" | "uninterpreted" }[];
+  /**
+   * Only when the price limit removed every match: up to 3 of those matches, cheapest first, with their real price.
+   * The product exists but costs more than the limit; it is never "not in the catalogs".
+   */
+  over_budget?: SearchResult[];
   ignored_words: string[];
   applied_filters: {
     max_price_cents: number | null;
@@ -173,8 +178,12 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
   const variantTerms = parsed.terms.filter((t) => t.kind === "word" && t.variant).map((t) => t.text);
   const variantMissed = (hit: SearchHit) => variantTerms.some((v) => hit.unmatched.includes(v));
 
+  // Matches removed only by the price limit: when nothing else is left they are reported as over_budget, so an
+  // answer never calls a product missing when it merely costs more ("tuborg 1 €" → Tuborg costs 6,20 €).
+  let overBudget: { hit: SearchHit; view: OfferView; cents: number }[] = [];
   const collect = async (pick: (productId: string) => Promise<OfferView | null>) => {
   const kept: { hit: SearchHit; view: OfferView }[] = [];
+  overBudget = [];
   for (const k of Object.keys(excluded) as (keyof typeof excluded)[]) excluded[k] = 0;
   for (const hit of hits) {
     if (variantMissed(hit)) continue;
@@ -199,6 +208,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
       const pp = packPrice(view.offer, hit.product);
       if (!pp || pp.cents > budget) {
         excluded.by_budget++;
+        if (pp) overBudget.push({ hit, view, cents: pp.cents });
         continue;
       }
     }
@@ -213,11 +223,15 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
   let onlyUpcoming = false;
   if (input.include_upcoming && kept.length === 0 && excluded.no_current_offer > 0) {
     const current = { ...excluded };
+    const currentOver = overBudget;
     const up = await collect((id) => pickUpcoming(repo, id, ctx.asOf));
     if (up.length > 0) {
       kept = up;
       onlyUpcoming = true;
-    } else Object.assign(excluded, current);
+    } else {
+      Object.assign(excluded, current);
+      overBudget = currentOver;
+    }
   }
 
   if (hits.length > 0 && kept.length === 0 && excluded.no_current_offer === hits.length) {
@@ -266,6 +280,41 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
   facts.push({ kind: "count", ref: "search_total", value: rows.length });
   if (budget !== null) facts.push({ kind: "total", ref: "search_budget", cents: budget, label: "budget" });
 
+  // The price limit removed every match: report the best of them (most query words matched, then cheapest) with their
+  // real price, and mark the words they matched as over_budget instead of no_match.
+  const overRows: Row[] = [];
+  const overResults: SearchResult[] = [];
+  if (rows.length === 0 && overBudget.length > 0) {
+    const cents = new Map(overBudget.map((o) => [o.view, o.cents]));
+    const best = [...overBudget].sort((a, b) => b.hit.matched.length - a.hit.matched.length || a.cents - b.cents);
+    const top = best.filter((o) => o.hit.matched.length === best[0].hit.matched.length);
+    const byOverView = new Map(top.map((o) => [o.view, o.hit]));
+    const views = dedupeByIdentity(top.map((o) => o.view)).sort((a, b) => cents.get(a)! - cents.get(b)!);
+    for (const view of views.slice(0, 3)) overRows.push({ view, hit: byOverView.get(view)! });
+    for (const { view, hit } of overRows) {
+      const dto = await offerDto(repo, view);
+      facts.push(...offerFacts(view, dto));
+      overResults.push({
+        ...productDto(hit.product),
+        offer: dto,
+        match: {
+          score: hit.score,
+          matched: hit.matched,
+          unmatched: hit.unmatched,
+          fuzzy: hit.fuzzy,
+          exact: hit.exact,
+          variant_match: hit.variantMatch,
+          missing_attributes: hit.missingAttributes,
+        },
+      });
+    }
+  }
+  const missed = droppedTerms(
+    parsed,
+    rows.map((r) => r.hit),
+  );
+  const stillMissed = new Set(droppedTerms(parsed, overRows.map((r) => r.hit)));
+
   const data: SearchData = {
     query: input.query,
     intent: parsed.intent,
@@ -275,12 +324,10 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     total: rows.length,
     offset: input.offset,
     dropped_terms: [
-      ...droppedTerms(
-        parsed,
-        rows.map((r) => r.hit),
-      ).map((term) => ({ term, reason: "no_match" as const })),
+      ...missed.map((term) => ({ term, reason: overRows.length && !stillMissed.has(term) ? ("over_budget" as const) : ("no_match" as const) })),
       ...parsed.uninterpreted.map((term) => ({ term, reason: "uninterpreted" as const })),
     ],
+    ...(overResults.length ? { over_budget: overResults } : {}),
     ignored_words: parsed.ignored,
     applied_filters: {
       max_price_cents: budget,
@@ -294,13 +341,14 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     ...(unitSort ? { unit_sort: unitSort } : {}),
     ...(onlyUpcoming ? { reason: "only_upcoming" as const, next_catalog: (await upcomingHint(repo, ctx.asOf)).next_catalog } : {}),
   };
+  const shown = [...page, ...overRows];
   return ok(
     ctx,
-    page.map((r) => r.view.catalog.id),
+    shown.map((r) => r.view.catalog.id),
     data,
     facts,
-    page.map((r) => r.view.product.id),
-    page.map((r) => r.view.offer.id),
+    shown.map((r) => r.view.product.id),
+    shown.map((r) => r.view.offer.id),
   );
 }
 
@@ -390,7 +438,7 @@ export function diversify<T extends { view: OfferView }>(rows: readonly T[]): T[
 export const searchProductsSpec = {
   name: "search_products" as const,
   description:
-    "Search catalog products by free text (Slovenian). Returns ranked products with their current offer, per-term match report (matched/unmatched), dropped_terms and applied_filters. Understands '3,5 %' as an attribute, 'do 5 €' as a budget and 'cenejše od X' as a cheaper-than intent. Weak or unrelated matches are dropped: when nothing is relevant, results is empty and dropped_terms says which words found nothing — say so instead of suggesting unrelated items. limit 1-20, offset 0-200, max_price_cents 0-1000000 (0 = no budget), exclude_terms up to 10 words. Expired offers only with include_expired; in archive mode (no catalog valid today) results come from the latest expired catalogs with status=expired. Each result has match.variant_match (exact|partial|none) and match.missing_attributes: a result missing an asked attribute (zero, bio, 3,5 %, 1 l) is NOT that variant. 'najcenejši …' in the query orders by comparable price (per kg / l), cheapest first. diet is one filter or 'none'; exclude_terms is a comma-separated string. Broad queries (sadje, nekaj sladkega) are diversified: one product per kind first. sort=unit_price compares within one basis (kg, l or piece; see unit_sort); offer.derived_unit_price (basis derived) is computed from an exact pack, not printed.",
+    "Search catalog products by free text (Slovenian). Returns ranked products with their current offer, per-term match report (matched/unmatched), dropped_terms and applied_filters. Understands '3,5 %' as an attribute, 'do 5 €' as a budget and 'cenejše od X' as a cheaper-than intent. Weak or unrelated matches are dropped: when nothing is relevant, results is empty and dropped_terms says which words found nothing — say so instead of suggesting unrelated items. When a price limit (max_price_cents or a price in the query, e.g. '1 €') removed every match, results is empty but over_budget lists those matches with their real price and dropped_terms marks the words over_budget: say the product costs more and give its price, never that it is missing. limit 1-20, offset 0-200, max_price_cents 0-1000000 (0 = no budget), exclude_terms up to 10 words. Expired offers only with include_expired; in archive mode (no catalog valid today) results come from the latest expired catalogs with status=expired. Each result has match.variant_match (exact|partial|none) and match.missing_attributes: a result missing an asked attribute (zero, bio, 3,5 %, 1 l) is NOT that variant. 'najcenejši …' in the query orders by comparable price (per kg / l), cheapest first. diet is one filter or 'none'; exclude_terms is a comma-separated string. Broad queries (sadje, nekaj sladkega) are diversified: one product per kind first. sort=unit_price compares within one basis (kg, l or piece; see unit_sort); offer.derived_unit_price (basis derived) is computed from an exact pack, not printed.",
   inputSchema,
   zod,
   run,

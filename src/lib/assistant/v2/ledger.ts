@@ -101,6 +101,7 @@ export class TurnLedger {
   /** Catalog codes as 4 digits ("4426" = "44/26"). */
   private catalogCodes = new Set<string>();
   private userNumbers: number[] = [];
+  private userCounts: number[] = [];
   /** productId → offerIds in the order the tools surfaced them. */
   private productOffers = new Map<string, string[]>();
   private offerProduct = new Map<string, string>();
@@ -350,6 +351,10 @@ export class TurnLedger {
       this.userNumbers.push(n);
       if (Number.isInteger(n)) this.counts.add(n);
     }
+    // Servings / pack counts only: not a date part ("12. 11.", "12. novembra"), not money or a percent ("20 €", "10 %").
+    const MONTH = "jan|feb|mar|apr|maj|jun|jul|avg|aug|sep|okt|oct|nov|dec";
+    const countRe = new RegExp(`(?<![\\d,.])(?<!\\d\\.\\s{0,2})(\\d{1,2})(?![\\d]|[,.]\\d)(?!\\.\\s*(?:\\d|${MONTH}))(?!\\s*(?:€|eur|evr|%|odstot|cent|ct\\b))`, "giu");
+    for (const m of text.matchAll(countRe)) this.userCounts.push(Number(m[1]));
     const budget = /(?<!\p{L})(?:do|pod|najve[čc]|budget\w*|prora[čc]un\w*|limit\w*|imam)\s*(?:je\s*|za\s*)?(\d{1,4}(?:[.,]\d{1,2})?)\s*(?:€|eur|evr)/giu;
     for (const m of text.matchAll(budget)) {
       const cents = Math.round(Number(m[1].replace(",", ".")) * 100);
@@ -358,9 +363,14 @@ export class TurnLedger {
     for (const iso of userDates(text, this.asOf)) this.contextDates.add(iso);
   }
 
-  /** Integers the user typed this turn (servings, pack counts): multipliers of a line total. */
+  /** Small integers the user typed this turn as servings / pack counts (no dates, money or percents). */
   userIntegers(): number[] {
-    return this.userNumbers.filter((n) => Number.isInteger(n));
+    return [...this.userCounts];
+  }
+
+  /** An amount a sum / difference may be built from: an offer price or a total, never a regular or unit price. */
+  isOperand(cents: number): boolean {
+    return this.facts.some((f) => (f.kind === "price" && f.label === "price" && f.cents === cents) || (f.kind === "total" && f.cents === cents));
   }
 
   /** Remember amounts of a released sentence (operands of a later sum / difference in the same answer). */
@@ -401,6 +411,14 @@ export class TurnLedger {
   /** Does this product own a price fact of exactly this amount (pack, regular or unit price)? */
   isPriceOf(productId: string, cents: number): boolean {
     return this.facts.some((f) => f.kind === "price" && f.productId === productId && f.cents === cents);
+  }
+
+  /** Offer prices (not regular / unit prices) of the given products. */
+  offerPricesOf(productIds: string[]): number[] {
+    const ids = new Set(productIds);
+    const out = new Set<number>();
+    for (const f of this.facts) if (f.kind === "price" && f.label === "price" && ids.has(f.productId)) out.add(f.cents);
+    return [...out];
   }
 
   /** Products with at least one price fact this turn (candidates for binding a price in the text). */
