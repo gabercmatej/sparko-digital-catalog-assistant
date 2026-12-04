@@ -164,6 +164,7 @@ describe("compare_products typed differences", () => {
       pack_price_difference_cents: 20,
       unit_price_difference_cents: 20,
       unit_per: "l",
+      piece_price_difference_cents: null,
       pack_size_difference: { amount: 0, unit: "ml", vs_product_id: UHT },
     });
     expect(r.facts).toContainEqual({ kind: "total", ref: `pack_difference:${MILK}`, cents: 20, label: "difference" });
