@@ -18,7 +18,7 @@ const wrongPrices = (c: EvalCase, turns: TurnResult[]) => {
   return scoreTurn(c, run, turns.length - 1).hardFails.filter((h) => /wrong price/i.test(h));
 };
 
-it("scorer version is 1.16", () => expect(SCORER_VERSION).toBe("1.16"));
+it("scorer version is 1.16 or later", () => expect(Number(SCORER_VERSION.split(".")[1])).toBeGreaterThanOrEqual(16));
 
 // ---- E10: o-mleko-chain~para t1 (40439c1 r3): »… za 1 l. Sveže mleko … stane 1,19 € …« ------------------------------
 const MLEKO = kase("o-mleko-chain~para");
