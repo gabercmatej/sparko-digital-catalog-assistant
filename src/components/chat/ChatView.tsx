@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useChat } from "@/lib/chat/useChat";
-import { retryMessageV2, sendMessageV2, useChatV2Enabled, useChatV2Streaming } from "./v2/chatV2";
+import { retryChatMessage, sendChatMessage, useChatEngine, useChatV2Streaming } from "./v2/chatV2";
 import { Icon } from "../ui/Icon";
 import { Composer } from "./Composer";
 import { MessageItem } from "./MessageItem";
@@ -17,13 +17,14 @@ const NEAR_BOTTOM_PX = 120;
 export function ChatView() {
   const chat = useChat();
   const { hydrated, conversation, isDemo, pending, showProduct } = chat;
-  // Server-decided Chat V2 engine (GET /api/chat/v2, see ./v2/chatV2.ts); V1 unless the probe says "v2".
-  const v2 = useChatV2Enabled();
-  const send = v2 ? sendMessageV2 : chat.send;
+  // Server-decided engine (GET /api/chat/v2, see ./v2/chatV2.ts). Sends go through one wrapper: a message sent
+  // before the probe answers waits for it (bounded), so the first message uses V2 when the account has V2.
+  const engine = useChatEngine();
+  const send = sendChatMessage;
   // V2 keeps streaming after the placeholder turns "ok"; stay busy until the stream ends (no visual change).
-  const v2Streaming = useChatV2Streaming(v2 ? conversation?.id : null);
+  const v2Streaming = useChatV2Streaming(conversation?.id);
   const busy = pending || v2Streaming;
-  const retry = v2 ? (messageId: string) => (conversation ? retryMessageV2(conversation.id, messageId) : false) : chat.retry;
+  const retry = (messageId: string) => (conversation ? retryChatMessage(conversation.id, messageId) : false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const nearBottom = useRef(true);
   const forceScroll = useRef(false);
@@ -118,7 +119,7 @@ export function ChatView() {
   const hasMessages = messages.length > 0;
 
   return (
-    <div className={revealIn ? `${styles.page} ${reveal.reveal}` : styles.page}>
+    <div className={revealIn ? `${styles.page} ${reveal.reveal}` : styles.page} data-chat-engine={engine}>
       <div ref={scrollRef} className={`page-scroll ${styles.scroll}`} onScroll={onScroll} data-testid="chat-scroll">
         <ProductCarousel onSelect={handleProduct} />
         {!hydrated ? (

@@ -12,7 +12,7 @@
  * Messages are written through the same store functions as V1, so rendering, history and persistence are identical.
  * The V2 answer streams: the placeholder stays "pending" (typing dots) until the first validated sentence arrives.
  */
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { getDemoConversation, isDemoId } from "@/lib/demo-conversations";
 import {
   buildRequest,
@@ -28,6 +28,7 @@ import {
   type ChatFailure,
 } from "@/lib/chat/messages";
 import { getOffer } from "@/lib/catalog";
+import { isRequestInFlight, retryMessage, sendFromHome, sendMessage } from "@/lib/chat/useChat";
 import { appendMessage, createConversation, forkConversation, getConversation, getState, isSaved, newId, removeProduct, saveProduct, updateMessage } from "@/lib/store/store";
 import type { ChatAction, Message, MessageBlock } from "@/lib/types";
 
@@ -85,33 +86,86 @@ export async function readProbe(res: Pick<Response, "ok" | "json"> & Partial<Pic
   }
 }
 
-// Concurrent mounts (Home composer + Chat) share one in-flight probe; every new mount asks again, so a different
-// account (new sign-in) or a changed server mode is picked up on the next page, never from a stale cache.
-let probe: Promise<boolean> | null = null;
+/**
+ * The engine for this page load: "pending" until the probe answers, then cached. Sign-in, sign-out and account
+ * changes are full page loads (LoginView / AppShell / Sidebar use window.location.replace), so the cache never
+ * outlives the account it was asked for. A server mode change is still enforced per request: the POST re-checks
+ * eligibility and an ineligible account gets 404, which hands the turn to V1.
+ */
+export type ChatEngineState = "pending" | "v1" | "v2";
 
-function probeServer(): Promise<boolean> {
-  probe ??= fetch("/api/chat/v2", { method: "GET", cache: "no-store", credentials: "same-origin" })
-    .then(readProbe)
-    .catch(() => false)
-    .finally(() => {
-      probe = null;
-    });
-  return probe;
+/** How long a send made before the probe answered waits for it; then the turn runs on V1 (the safe default). */
+export const ENGINE_PROBE_WAIT_MS = 1500;
+
+let engineState: ChatEngineState = "pending";
+let probing: Promise<"v1" | "v2"> | null = null;
+const engineListeners = new Set<() => void>();
+
+function setEngineState(next: ChatEngineState) {
+  if (engineState === next) return;
+  engineState = next;
+  for (const l of engineListeners) l();
 }
 
-/** True when the server says this account uses Chat V2 (false during SSR, the first render and on any doubt). */
-export function useChatV2Enabled(): boolean {
-  const [enabled, setEnabled] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    void probeServer().then((ok) => {
-      if (alive) setEnabled(ok);
+/** Starts the probe once per page load (concurrent callers share it). A network error leaves "pending" so the next call retries. */
+function startEngineProbe(): Promise<"v1" | "v2"> {
+  if (engineState !== "pending") return Promise.resolve(engineState);
+  probing ??= fetch("/api/chat/v2", { method: "GET", cache: "no-store", credentials: "same-origin" })
+    .then(readProbe)
+    .then((ok) => {
+      const engine = ok ? "v2" : "v1";
+      setEngineState(engine);
+      return engine;
+    })
+    .catch(() => {
+      probing = null;
+      return "v1" as const;
     });
-    return () => {
-      alive = false;
-    };
+  return probing;
+}
+
+/** The engine for a turn: the cached answer, else the probe's answer within `timeoutMs`, else V1 (not cached). */
+export function resolveEngine(timeoutMs = ENGINE_PROBE_WAIT_MS): Promise<"v1" | "v2"> {
+  if (engineState !== "pending") return Promise.resolve(engineState);
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve("v1"), timeoutMs);
+    void startEngineProbe().then((engine) => {
+      clearTimeout(timer);
+      resolve(engine);
+    });
+  });
+}
+
+export function getChatEngine(): ChatEngineState {
+  return engineState;
+}
+
+function subscribeEngine(listener: () => void): () => void {
+  engineListeners.add(listener);
+  return () => {
+    engineListeners.delete(listener);
+  };
+}
+
+/** The engine state ("pending" during SSR and the first render); mounting starts the probe if it has not run yet. */
+export function useChatEngine(): ChatEngineState {
+  const state = useSyncExternalStore(subscribeEngine, getChatEngine, () => "pending" as const);
+  useEffect(() => {
+    void startEngineProbe();
   }, []);
-  return enabled;
+  return state;
+}
+
+/** True when the server says this account uses Chat V2 (false during SSR, before the probe answers and on any doubt). */
+export function useChatV2Enabled(): boolean {
+  return useChatEngine() === "v2";
+}
+
+/** Test hook: forget the cached engine and any in-flight probe. */
+export function __resetChatEngineForTests() {
+  engineState = "pending";
+  probing = null;
+  engineListeners.clear();
 }
 
 // ---------------------------------------------------------------- archive marker
@@ -136,6 +190,12 @@ export function archiveMarkerOf(message: Message): ArchiveMarker | null {
 function markerPatch(e: { catalogMode?: unknown; archive?: unknown }): { catalogMode?: "archive"; archive?: ArchiveMarker["archive"] } {
   const marker = e.catalogMode === "archive" ? archiveMarkerOf({ catalogMode: "archive", archive: e.archive } as unknown as Message) : null;
   return marker ? { catalogMode: "archive", archive: marker.archive } : { catalogMode: undefined, archive: undefined };
+}
+
+/** The engine that wrote an assistant message ("v1" | "v2"), when chatV2.ts wrote it; otherwise undefined. */
+export function engineMarkerOf(message: Message): "v1" | "v2" | undefined {
+  const e = (message as Message & { engine?: unknown }).engine;
+  return e === "v1" || e === "v2" ? e : undefined;
 }
 
 // ---------------------------------------------------------------- SSE
@@ -263,6 +323,7 @@ async function requestV1Into(conversationId: string, placeholderId: string, user
       modeNotice: typeof json.notice === "string" ? json.notice : undefined,
       catalogMode: undefined,
       archive: undefined,
+      engine: "v1",
     } as Partial<Message>);
   } catch {
     fail(controller.signal.aborted ? "timeout" : "network");
@@ -303,7 +364,7 @@ async function requestV2(conversationId: string, placeholderId: string, userMess
   const fail = (kind: ChatFailure, serverText?: string) => {
     if (answer.trim()) {
       // Keep the released (validated) sentences; just add the failure line.
-      updateMessage(conversationId, placeholderId, { status: "ok", text: `${answer.trim()}\n\n${failureText(kind, serverText)}`, retryOf: undefined } as Partial<Message>);
+      updateMessage(conversationId, placeholderId, { status: "ok", text: `${answer.trim()}\n\n${failureText(kind, serverText)}`, retryOf: undefined, engine: "v2" } as Partial<Message>);
       return;
     }
     if (fallsBackToV1(kind)) {
@@ -317,7 +378,7 @@ async function requestV2(conversationId: string, placeholderId: string, userMess
     if (finished) return;
     if (e.type === "text_delta") {
       answer += e.text;
-      updateMessage(conversationId, placeholderId, { status: "ok", text: answer, blocks: sanitizeBlocks(blocks) });
+      updateMessage(conversationId, placeholderId, { status: "ok", text: answer, blocks: sanitizeBlocks(blocks), engine: "v2" } as Partial<Message>);
     } else if (e.type === "block") {
       blocks.push(e.block);
       if (answer) updateMessage(conversationId, placeholderId, { blocks: sanitizeBlocks(blocks) });
@@ -338,6 +399,7 @@ async function requestV2(conversationId: string, placeholderId: string, userMess
         actions: acts.filter((a) => a.type === "open_leaflet"),
         modeNotice: typeof e.notice === "string" ? e.notice : undefined,
         ...markerPatch(e),
+        engine: "v2",
       } as Partial<Message>);
     } else if (e.type === "error") {
       finished = true;
@@ -406,12 +468,8 @@ function writableConversation(): string {
 }
 
 function sendInto(conversationId: string, text: string) {
-  const now = Date.now();
-  const user: Message = { id: newId("m"), role: "user", createdAt: now, text, status: "ok" };
-  const placeholder: Message = { id: newId("m"), role: "assistant", createdAt: now + 1, text: "", status: "pending", retryOf: user.id };
-  appendMessage(conversationId, user);
-  appendMessage(conversationId, placeholder);
-  void requestV2(conversationId, placeholder.id, user.id);
+  const { userId, placeholderId } = appendTurn(conversationId, text);
+  void requestV2(conversationId, placeholderId, userId);
 }
 
 /** V2 counterpart of sendMessage (same rules: trimmed, capped, one request per conversation). */
@@ -445,5 +503,90 @@ export function retryMessageV2(conversationId: string, assistantMessageId: strin
   if (!userId) return false;
   updateMessage(conversationId, assistantMessageId, { status: "pending", text: "", retryOf: userId });
   void requestV2(conversationId, assistantMessageId, userId);
+  return true;
+}
+
+// ---------------------------------------------------------------- unified send (init race)
+
+/**
+ * A turn sent before the engine probe answered: the user message and placeholder are already on screen; a hold
+ * keeps the conversation busy while the probe is awaited (at most ENGINE_PROBE_WAIT_MS), then the turn runs on the
+ * answered engine. No answer in time (slow network, hung probe) → V1, the intentional safe fallback.
+ */
+async function dispatchPendingTurn(conversationId: string, placeholderId: string, userMessageId: string) {
+  const hold = new AbortController();
+  setInFlight(conversationId, hold);
+  const engine = await resolveEngine();
+  if (engine === "v2") {
+    // requestV2 registers its own turn synchronously (replacing the hold) unless the conversation is gone.
+    const run = requestV2(conversationId, placeholderId, userMessageId);
+    if (inFlight.get(conversationId) === hold) setInFlight(conversationId, null);
+    await run;
+    return;
+  }
+  try {
+    await requestV1Into(conversationId, placeholderId, userMessageId, hold);
+  } finally {
+    if (inFlight.get(conversationId) === hold) setInFlight(conversationId, null);
+  }
+}
+
+function busyConversation(conversationId: string | null | undefined): boolean {
+  return !!conversationId && (inFlight.has(conversationId) || isRequestInFlight(conversationId));
+}
+
+function appendTurn(conversationId: string, text: string): { userId: string; placeholderId: string } {
+  const now = Date.now();
+  const user: Message = { id: newId("m"), role: "user", createdAt: now, text, status: "ok" };
+  const placeholder: Message = { id: newId("m"), role: "assistant", createdAt: now + 1, text: "", status: "pending", retryOf: user.id };
+  appendMessage(conversationId, user);
+  appendMessage(conversationId, placeholder);
+  return { userId: user.id, placeholderId: placeholder.id };
+}
+
+/** The Chat composer / chips send: V2 or V1 per the cached engine; before the probe answers, see dispatchPendingTurn. */
+export function sendChatMessage(rawText: string): boolean {
+  if (engineState === "v2") return sendMessageV2(rawText);
+  if (engineState === "v1") return sendMessage(rawText);
+  const text = rawText.trim().slice(0, MAX_INPUT_CHARS);
+  if (!text) return false;
+  const active = getState().activeConversationId;
+  if (active && !isDemoId(active) && busyConversation(active)) return false;
+  const conversationId = writableConversation();
+  if (busyConversation(conversationId)) return false;
+  const { userId, placeholderId } = appendTurn(conversationId, text);
+  void dispatchPendingTurn(conversationId, placeholderId, userId);
+  return true;
+}
+
+/** The Home composer send (always a NEW conversation): V2 or V1 per the cached engine, else dispatchPendingTurn. */
+export function sendChatFromHome(rawText: string): string | null {
+  if (engineState === "v2") return sendFromHomeV2(rawText);
+  if (engineState === "v1") return sendFromHome(rawText);
+  const text = rawText.trim().slice(0, MAX_INPUT_CHARS);
+  if (!getState().hydrated || !text) return null;
+  const conversationId = createConversation();
+  const { userId, placeholderId } = appendTurn(conversationId, text);
+  void dispatchPendingTurn(conversationId, placeholderId, userId);
+  return conversationId;
+}
+
+/** Retry of a failed answer: V2 or V1 per the cached engine, else dispatchPendingTurn. */
+export function retryChatMessage(conversationId: string, assistantMessageId: string): boolean {
+  if (engineState === "v2") return retryMessageV2(conversationId, assistantMessageId);
+  if (busyConversation(conversationId)) return false;
+  const conv = getConversation(conversationId);
+  const msg = conv?.messages.find((m) => m.id === assistantMessageId);
+  if (!conv || !msg || msg.status !== "error") return false;
+  if (engineState === "v1") {
+    const ok = retryMessage(conversationId, assistantMessageId);
+    // Stale V2 markers (engine, archive caption) from an earlier attempt must not label the V1 answer.
+    if (ok) updateMessage(conversationId, assistantMessageId, { engine: undefined, catalogMode: undefined, archive: undefined } as Partial<Message>);
+    return ok;
+  }
+  const userId = msg.retryOf ?? [...conv.messages.slice(0, conv.messages.indexOf(msg))].reverse().find((m) => m.role === "user")?.id;
+  if (!userId) return false;
+  updateMessage(conversationId, assistantMessageId, { status: "pending", text: "", retryOf: userId });
+  void dispatchPendingTurn(conversationId, assistantMessageId, userId);
   return true;
 }

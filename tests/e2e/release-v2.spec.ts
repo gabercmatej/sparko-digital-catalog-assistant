@@ -270,6 +270,147 @@ test.describe("eligible account (admin)", () => {
   });
 });
 
+// ------------------------------------------------------------------------------------------- init race
+
+/** Holds the engine probe (GET /api/chat/v2) for `delayMs` (or forever when null); POSTs pass through. */
+async function holdProbe(page: Page, delayMs: number | null) {
+  await page.route("**/api/chat/v2", async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    if (delayMs === null) return; // never answered: the client must stop waiting on its own
+    await new Promise((r) => setTimeout(r, delayMs));
+    await route.continue().catch(() => {});
+  });
+}
+
+/** Records chat POSTs without waiting for the page to settle (the probe may still be pending). */
+function recordPosts(page: Page): string[] {
+  const posts: string[] = [];
+  const open = new Set<Request>();
+  inflight.set(page, open);
+  page.on("request", (r) => {
+    if (!isChatPost(r)) return;
+    posts.push(new URL(r.url()).pathname);
+    open.add(r);
+  });
+  page.on("requestfinished", (r) => open.delete(r));
+  page.on("requestfailed", (r) => open.delete(r));
+  return posts;
+}
+
+/** Clears this account's stored chats, then loads `url` WITHOUT waiting for networkidle. */
+async function freshLoad(page: Page, url: string) {
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.evaluate(() => {
+    const scope = localStorage.getItem("sparko:v2:session-scope");
+    if (scope) localStorage.removeItem("sparko:v2:u:" + scope);
+  });
+  await page.goto(url, { waitUntil: "domcontentloaded" });
+}
+
+/** Types and sends as soon as the composer accepts input (store hydrated); does not wait for the engine probe. */
+async function sendAsap(page: Page, text: string, prior = 0) {
+  const users = log(page).locator('[data-role="user"]');
+  // Before the store hydrates the send is refused and the text stays in the field, so retry quickly until it lands.
+  // `prior` = user turns already stored (a returning session), so a re-send can never be mistaken for the first one.
+  await expect(async () => {
+    if ((await users.count()) <= prior) {
+      if ((await chatInput(page).inputValue()) !== text) await chatInput(page).fill(text);
+      await chatInput(page).press("Enter");
+    }
+    await expect(users).toHaveCount(prior + 1, { timeout: 500 });
+  }).toPass({ timeout: 15_000, intervals: [50, 100, 200] });
+}
+
+test.describe("init race: the first message uses the server-picked engine", () => {
+  test.skip(!ADMIN_V2, `admins are not eligible with CHAT_V2_MODE=${MODE}`);
+
+  test("initial load with a slow probe: the first turn waits for it and goes to V2", async ({ browser, baseURL }) => {
+    const { page } = await contextFor(browser, baseURL!, "admin");
+    await freshLoad(page, "/");
+    await holdProbe(page, 900);
+    const posts = recordPosts(page);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await sendAsap(page, "Koliko stane mleko?");
+    await expect(page.locator('[data-chat-engine="v2"]').first()).toBeAttached({ timeout: 15_000 });
+    await expect.poll(() => posts.length, { timeout: 20_000 }).toBeGreaterThan(0);
+    await expect(page.getByRole("status", { name: "Sparko piše odgovor" })).toHaveCount(0, { timeout: 20_000 });
+    expect(posts).toEqual(["/api/chat/v2"]);
+    await expect(lastReply(page)).toHaveAttribute("data-chat-engine", "v2");
+    await expect(lastReply(page)).not.toBeEmpty();
+  });
+
+  test("probe never answers: the first turn falls back to V1 after the wait cap", async ({ browser, baseURL }) => {
+    const { page } = await contextFor(browser, baseURL!, "admin");
+    await freshLoad(page, "/");
+    await holdProbe(page, null);
+    const posts = recordPosts(page);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await sendAsap(page, "Koliko stane mleko?");
+    await expect.poll(() => posts.length, { timeout: 20_000 }).toBeGreaterThan(0);
+    await expect(page.getByRole("status", { name: "Sparko piše odgovor" })).toHaveCount(0, { timeout: 20_000 });
+    expect(posts).toEqual(["/api/chat"]);
+    await expect(lastReply(page)).toHaveAttribute("data-chat-engine", "v1");
+    await expect(lastReply(page)).not.toBeEmpty();
+    // The view never claimed V2 and was not stuck: it still says "pending" (probe unanswered), and the turn ended.
+    await expect(page.locator('[data-chat-engine="pending"]').first()).toBeAttached();
+  });
+
+  test("home submit before the probe settles goes to V2", async ({ browser, baseURL }) => {
+    const { page } = await contextFor(browser, baseURL!, "admin");
+    await freshLoad(page, "/");
+    await holdProbe(page, 900);
+    const posts = recordPosts(page);
+    await page.goto("/domov", { waitUntil: "domcontentloaded" });
+    const home = page.locator("#home-chat-input");
+    const send = page.locator('[data-home-composer] button[data-action="send"]');
+    await expect(async () => {
+      await home.fill("Koliko stane mleko?");
+      await expect(send).toBeEnabled({ timeout: 200 });
+    }).toPass({ timeout: 15_000 });
+    await home.press("Enter");
+    await expect(page).toHaveURL(/\/$/);
+    await expect.poll(() => posts.length, { timeout: 20_000 }).toBeGreaterThan(0);
+    await expect(page.getByRole("status", { name: "Sparko piše odgovor" })).toHaveCount(0, { timeout: 20_000 });
+    expect(posts).toEqual(["/api/chat/v2"]);
+    await expect(lastReply(page)).toHaveAttribute("data-chat-engine", "v2");
+  });
+
+  test("returning session: refresh and direct navigation keep V2 for the next first message", async ({ browser, baseURL }) => {
+    const { page } = await contextFor(browser, baseURL!, "admin");
+    const { posts } = await openChat(page);
+    await ask(page, "Koliko stane mleko?");
+    expect(posts).toEqual(["/api/chat/v2"]);
+    await holdProbe(page, 700);
+    for (const step of ["reload", "direct"] as const) {
+      posts.length = 0;
+      if (step === "reload") await page.reload({ waitUntil: "domcontentloaded" });
+      else await page.goto("/", { waitUntil: "domcontentloaded" });
+      const prior = step === "reload" ? 1 : 2;
+      await sendAsap(page, `Pa jogurt? (${step})`, prior);
+      await expect(log(page).locator('[data-role="assistant"]')).toHaveCount(prior + 1, { timeout: 20_000 });
+      await expect(page.getByRole("status", { name: "Sparko piše odgovor" })).toHaveCount(0, { timeout: 20_000 });
+      expect(posts, step).toEqual(["/api/chat/v2"]);
+      await expect(lastReply(page), step).toHaveAttribute("data-chat-engine", "v2");
+    }
+  });
+
+  test("throttled network (slow 3G-like): the first message still uses V2", async ({ browser, baseURL, browserName }) => {
+    test.skip(browserName !== "chromium", "network emulation via CDP is Chromium-only");
+    const { context, page } = await contextFor(browser, baseURL!, "admin");
+    await freshLoad(page, "/");
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Network.enable");
+    await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 400, downloadThroughput: 200 * 1024, uploadThroughput: 100 * 1024 });
+    const posts = recordPosts(page);
+    await page.reload({ waitUntil: "domcontentloaded", timeout: 45_000 });
+    await sendAsap(page, "Koliko stane mleko?");
+    await expect.poll(() => posts.length, { timeout: 30_000 }).toBeGreaterThan(0);
+    await expect(page.getByRole("status", { name: "Sparko piše odgovor" })).toHaveCount(0, { timeout: 30_000 });
+    expect(posts).toEqual(["/api/chat/v2"]);
+    await expect(lastReply(page)).toHaveAttribute("data-chat-engine", "v2");
+  });
+});
+
 // ------------------------------------------------------------------------------------------- storage isolation
 
 async function signOut(page: Page) {

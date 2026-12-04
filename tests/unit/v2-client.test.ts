@@ -4,7 +4,22 @@
  * fetch is stubbed; no network, no model.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { applyStoreActions, archiveMarkerOf, readProbe, retryMessageV2, sendMessageV2, turnProductIds } from "@/components/chat/v2/chatV2";
+import {
+  __resetChatEngineForTests,
+  applyStoreActions,
+  archiveMarkerOf,
+  ENGINE_PROBE_WAIT_MS,
+  engineMarkerOf,
+  getChatEngine,
+  readProbe,
+  resolveEngine,
+  retryChatMessage,
+  retryMessageV2,
+  sendChatFromHome,
+  sendChatMessage,
+  sendMessageV2,
+  turnProductIds,
+} from "@/components/chat/v2/chatV2";
 import { __resetForTests, getConversation, getState, saveProduct } from "@/lib/store/store";
 import type { Message } from "@/lib/types";
 
@@ -32,6 +47,7 @@ const assistant = (cid: string): Message => getConversation(cid)!.messages.at(-1
 
 beforeEach(() => {
   __resetForTests();
+  __resetChatEngineForTests();
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
 });
@@ -202,5 +218,121 @@ describe("save / remove directives are gated to this turn (F-9)", () => {
     expect(lines).toHaveLength(2);
     // An unsaved id gives the existing "not removed" line and no store change.
     expect(lines[0]).not.toBe(lines[1]);
+  });
+});
+
+describe("init race: one send wrapper, engine probe cached per page load", () => {
+  const probeV2 = () => Response.json({ engine: "v2", enabled: true });
+  const v2Answer = (text = "Odgovor V2.") => sse({ type: "text_delta", text }, { type: "done", mode: "live", contextProductIds: [] });
+  /** A probe the test answers later (a slow connection). */
+  function deferredProbe() {
+    let answer!: (r: Response) => void;
+    const promise = new Promise<Response>((r) => (answer = r));
+    return { promise, answer };
+  }
+
+  it("a message sent while the probe is still pending runs on V2 once the probe says v2 (no V1 call)", async () => {
+    const probe = deferredProbe();
+    fetchMock.mockImplementation((url: string) => (url === "/api/chat/v2" && fetchMock.mock.calls.length === 1 ? probe.promise : Promise.resolve(v2Answer())));
+    void resolveEngine(); // a mount started the probe; it has not answered yet
+    expect(getChatEngine()).toBe("pending");
+    expect(sendChatMessage("Kaj je v akciji?")).toBe(true);
+    const cid = getState().activeConversationId!;
+    // Shown at once: the user message and the typing placeholder.
+    expect(getConversation(cid)!.messages.map((m) => [m.role, m.status])).toEqual([
+      ["user", "ok"],
+      ["assistant", "pending"],
+    ]);
+    // A second send during the wait is refused (one request per conversation).
+    expect(sendChatMessage("Še eno")).toBe(false);
+    probe.answer(probeV2());
+    await settle(cid);
+    expect(getChatEngine()).toBe("v2");
+    expect(fetchMock.mock.calls.map((c) => `${(c[1] as RequestInit | undefined)?.method ?? "GET"} ${c[0]}`)).toEqual(["GET /api/chat/v2", "POST /api/chat/v2"]);
+    expect(assistant(cid)).toMatchObject({ status: "ok", text: "Odgovor V2." });
+    expect(engineMarkerOf(assistant(cid))).toBe("v2");
+  });
+
+  it("the Home send during a pending probe also runs on V2", async () => {
+    const probe = deferredProbe();
+    fetchMock.mockImplementation(() => (fetchMock.mock.calls.length === 1 ? probe.promise : Promise.resolve(v2Answer("Iz doma."))));
+    const cid = sendChatFromHome("Mleko")!;
+    expect(cid).toBeTruthy();
+    probe.answer(probeV2());
+    await settle(cid);
+    expect(urls()).toEqual(["/api/chat/v2", "/api/chat/v2"]);
+    expect(engineMarkerOf(assistant(cid))).toBe("v2");
+  });
+
+  it("a probe that does not answer within the wait runs the turn on V1 (safe fallback), not cached", async () => {
+    vi.useFakeTimers();
+    try {
+      fetchMock.mockImplementation((url: string) => (url === "/api/chat/v2" ? new Promise(() => undefined) : Promise.resolve(v1Ok("Iz V1."))));
+      expect(sendChatMessage("Kruh")).toBe(true);
+      const cid = getState().activeConversationId!;
+      await vi.advanceTimersByTimeAsync(ENGINE_PROBE_WAIT_MS - 50);
+      expect(urls()).toEqual(["/api/chat/v2"]);
+      expect(assistant(cid).status).toBe("pending");
+      await vi.advanceTimersByTimeAsync(100);
+      await vi.runOnlyPendingTimersAsync();
+      expect(urls()).toEqual(["/api/chat/v2", "/api/chat"]);
+      expect(assistant(cid)).toMatchObject({ status: "ok", text: "Iz V1." });
+      expect(engineMarkerOf(assistant(cid))).toBe("v1");
+      expect(getChatEngine()).toBe("pending"); // the timeout itself is not an answer
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("probe 404 (V2 off) caches v1: the send uses V1 /api/chat and never POSTs to V2", async () => {
+    fetchMock.mockImplementation((url: string) => Promise.resolve(url === "/api/chat/v2" ? new Response("not found", { status: 404 }) : v1Ok()));
+    expect(sendChatMessage("Jajca")).toBe(true);
+    const cid = getState().activeConversationId!;
+    await settle(cid);
+    expect(getChatEngine()).toBe("v1");
+    expect(urls()).toEqual(["/api/chat/v2", "/api/chat"]);
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: "GET" });
+    // Cached: the next send goes straight to V1 (src/lib/chat/useChat.ts), no second probe.
+    expect(sendChatMessage("Še")).toBe(true);
+    await settle(cid);
+    expect(urls()).toEqual(["/api/chat/v2", "/api/chat", "/api/chat"]);
+  });
+
+  it("remounts and repeated resolves reuse the cached answer (one probe per page load)", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(probeV2()));
+    await Promise.all([resolveEngine(), resolveEngine()]); // Home composer + Chat mounting together
+    expect(await resolveEngine()).toBe("v2"); // a later remount (navigation between tabs)
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fetchMock.mockImplementation(() => Promise.resolve(v2Answer()));
+    expect(sendChatMessage("Skuta")).toBe(true); // cached v2 → direct V2 POST, no probe
+    const cid = getState().activeConversationId!;
+    await settle(cid);
+    expect(urls()).toEqual(["/api/chat/v2", "/api/chat/v2"]);
+    expect((fetchMock.mock.calls[1][1] as RequestInit).method).toBe("POST");
+  });
+
+  it("a probe network error answers v1 for the waiting turn and is retried on the next resolve", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("offline"));
+    expect(await resolveEngine()).toBe("v1");
+    expect(getChatEngine()).toBe("pending");
+    fetchMock.mockResolvedValueOnce(probeV2());
+    expect(await resolveEngine()).toBe("v2");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("retry while the probe is pending waits for it too; a V1 retry clears stale V2 markers", async () => {
+    // A failed V2 answer (rate limited) to retry.
+    fetchMock.mockResolvedValueOnce(Response.json({ error: "Preveč", code: "rate_limited" }, { status: 429 }));
+    sendMessageV2("Hitro");
+    const cid = getState().activeConversationId!;
+    await settle(cid);
+    const failed = assistant(cid);
+    expect(failed.status).toBe("error");
+    // Probe answers v1 (404); the pending retry runs on V1.
+    fetchMock.mockImplementation((url: string) => Promise.resolve(url === "/api/chat/v2" ? new Response("", { status: 404 }) : v1Ok("V1 ponovno.")));
+    expect(retryChatMessage(cid, failed.id)).toBe(true);
+    await settle(cid);
+    expect(assistant(cid)).toMatchObject({ status: "ok", text: "V1 ponovno." });
+    expect(engineMarkerOf(assistant(cid))).toBe("v1");
   });
 });
