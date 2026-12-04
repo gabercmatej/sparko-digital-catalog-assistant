@@ -280,6 +280,12 @@ export function cheaperReference(text: string): NamedReference | null {
   return { brand, other: words.filter((w) => !brand.includes(w)) };
 }
 
+/** "sveže ali trajno mleko", "X al Y", "X proti Y": at least two named sides (product words on each). */
+export function eitherOrComparison(text: string): boolean {
+  const sides = fold(text).split(/\s+(?:ali|al|vs\.?|proti)\s+/);
+  return sides.length >= 2 && sides.every((s) => contentWords(s).length > 0);
+}
+
 /** Is this product the named reference? Every brand word matches, and at least half of the other words do. */
 export function matchesNamedReference(name: string, ref: NamedReference): boolean {
   if (!ref.brand.length || !ref.brand.every((w) => nameMatches(name, [w]))) return false;
@@ -470,8 +476,12 @@ export function interpretFollowUp(text: string, state: SessionState): FollowUp {
     out.hints.push(`Uporabnik želi še druge zadetke za "${state.referents.lastQuery}" (naslednja stran od zadetka ${offset}); ne ponavljaj že prikazanih izdelkov.`);
   }
 
-  // "Enako, ampak ceneje" / "kaj cenejšega od skute?" → cheaper alternative to a known product; its price is a ceiling.
-  if (CHEAPER.test(f)) {
+  // "Kaj je cenejše, sveže ali trajno mleko?" compares the products it names: no reference, no ceiling (the either/or
+  // question is answered by both prices; a ceiling from an earlier focus rejected the very prices it asks for).
+  if (CHEAPER.test(f) && eitherOrComparison(text)) {
+    out.hints.push("Uporabnik primerja izdelke, ki jih imenuje v sporočilu (eden ali drugi): poišči vse in povej, kateri je cenejši, s cenami iz rezultata.");
+  } else if (CHEAPER.test(f)) {
+    // "Enako, ampak ceneje" / "kaj cenejšega od skute?" → cheaper alternative to a known product; its price is a ceiling.
     out.kinds.push("cheaper");
     const words = contentWords(text);
     const named = words.length ? shown.find((r) => nameMatches(getProduct(r.productId)?.name ?? "", words)) : undefined;
