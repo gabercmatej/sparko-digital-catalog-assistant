@@ -353,7 +353,7 @@ export class StreamGate {
   }
 
   private directive(body: string, out: GateOutput[]): void {
-    const r = resolveDirective(body, this.ledger);
+    const r = resolveDirective(body, this.ledger, this.released + this.pending.map((p) => p.text).join("") + this.held);
     if (r.kind === "block") {
       const { block, shown } = this.textOrder(r.block, r.shown);
       this.flushHeld(out);

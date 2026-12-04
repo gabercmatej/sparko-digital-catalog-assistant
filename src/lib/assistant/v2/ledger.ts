@@ -140,17 +140,26 @@ export class TurnLedger {
   /** Archive mode: no catalog is valid on asOf; answers draw on these (expired) catalogs. null = current mode. */
   private archiveWindow: ArchiveWindow | null = null;
 
+  /** Products seeded only from earlier answers (<kontekst>), and products a tool or the prefetch surfaced this turn. */
+  private contextProducts = new Set<string>();
+  private toolProducts = new Set<string>();
+
   constructor(readonly asOf: string) {
     this.addFacts([{ kind: "date", ref: "asOf", iso: asOf, label: "as_of" }]);
   }
 
-  /** Record one tool (or prefetch) result. */
-  addResult(r: { facts: LedgerFact[]; productIds: string[]; offerIds: string[]; catalogMode?: CatalogMode; archive?: ArchiveWindow }): void {
+  /** Record one tool (or prefetch) result; `context` marks products seeded from earlier answers, not found now. */
+  addResult(r: { facts: LedgerFact[]; productIds: string[]; offerIds: string[]; catalogMode?: CatalogMode; archive?: ArchiveWindow }, opts?: { context?: boolean }): void {
     if (r.catalogMode === "archive" && r.archive) this.setArchive(r.archive);
     this.addFacts(r.facts);
+    const origin = opts?.context ? this.contextProducts : this.toolProducts;
+    for (const id of r.productIds) origin.add(id);
     for (const offerId of r.offerIds) {
       const o = getOffer(offerId);
-      if (o) this.linkOffer(o.productId, o.id);
+      if (o) {
+        this.linkOffer(o.productId, o.id);
+        origin.add(o.productId);
+      }
     }
     for (const productId of r.productIds) {
       const p = getProduct(productId);
@@ -290,6 +299,14 @@ export class TurnLedger {
   }
 
   /** May this product / offer be shown as a card under the display policy? */
+  /**
+   * A product of an earlier answer that this turn's searches did not surface, while they did surface others: after
+   * »Drugo vprašanje: kaj je v akciji za mačke?« the coffee shown before is not a card of this answer.
+   */
+  staleContext(productId: string): boolean {
+    return this.toolProducts.size > 0 && this.contextProducts.has(productId) && !this.toolProducts.has(productId);
+  }
+
   displayable(productId: string, offerId: string): boolean {
     if (this.hidden(productId) || this.offKind(productId)) return false;
     if (getOffer(offerId)?.productId !== productId) return false;
