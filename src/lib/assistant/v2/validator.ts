@@ -545,6 +545,14 @@ function productMentions(text: string, ledger: TurnLedger, ids?: readonly string
     // R4-4: a word the catalog's names use for several brands is a descriptor, not a brand: "Heineken Svetlo" is not
     // "Svetlo pivo Tuborg" (»svetlo« is also in "Pivo Laško Zlatorog svetlo").
     if (catalogBrandsOfWord(word.w) > 1) return [];
+    // R7-4: a word of another priced product's brand names that brand, not a name it merely shares a stem with:
+    // »Vinska« in "Cviček PTP, Vinska klet Colnar" is not "Vino Refošk" (»vin-«). A brand word that is itself a priced
+    // product's name word ("Scotty" in "Briketi za pse Scotty") stays a brand-like word (R4-4).
+    if (
+      priced.some((id) => foldWords(getProduct(id)?.brand ?? "").includes(word.w) && !(tokensOf.get(id) ?? []).includes(word.w)) &&
+      !priced.some((id) => (tokensOf.get(id) ?? []).includes(word.w))
+    )
+      return [];
     const owners = priced.filter((id) => (tokensOf.get(id) ?? []).some((t) => wordMatches(word.w, t)));
     const brandOfId = (id: string) => foldWords(getProduct(id)?.brand ?? "").join("");
     if (owners.length !== 1) {
@@ -559,6 +567,15 @@ function productMentions(text: string, ledger: TurnLedger, ids?: readonly string
     if (!brand || !wordMatches(word.w, brand)) return owners;
     return priced.filter((id) => id === owners[0] || brandOfId(id) === brand);
   };
+  // R7-4: one-word aliases that are also name words ("cviček", "refošk"); a shared category alias ("vino") names no one.
+  const oneWordAliases = new Map(priced.map((id) => [id, (getProduct(id)?.aliases ?? []).map((a) => foldWords(a)).filter((a) => a.length === 1).map((a) => a[0])]));
+  // Only to tell compared products apart (≥ 2 priced), and only as an inflection of the alias itself ("cvička", not the
+  // looser stem of »mlečnih« for "mleko"): a lone product's one word stays unnamed as before ("Za 15 € lahko kupiš sopek").
+  const aliasForm = (w: string, a: string) => a.length >= 4 && w.startsWith(a.slice(0, Math.max(4, a.length - 2))) && w.length <= a.length + 3;
+  const ownWord = (w: string, productId: string): boolean =>
+    priced.length >= 2 &&
+    (oneWordAliases.get(productId) ?? []).some((a) => (tokensOf.get(productId) ?? []).includes(a) && aliasForm(w, a)) &&
+    !priced.some((id) => id !== productId && [...(tokensOf.get(id) ?? []), ...(oneWordAliases.get(id) ?? [])].some((t) => wordMatches(w, t)));
   for (const productId of priced) {
     const tokens = tokensOf.get(productId) ?? [];
     if (!tokens.length) continue;
@@ -592,8 +609,9 @@ function productMentions(text: string, ledger: TurnLedger, ids?: readonly string
         out.push({ productId, index: words[i].index, end, hits: hit.size });
         // Skip past this mention so one name is one mention.
         while (i + 1 < words.length && tokens.some((t) => wordMatches(words[i + 1].w, t))) i++;
-      } else if (brandOf(words[i]).includes(productId)) {
-        // A brand alone ("Perwoll stane 15,99 €") names its product with one word.
+      } else if (brandOf(words[i]).includes(productId) || ownWord(words[i].w, productId)) {
+        // A brand alone ("Perwoll stane 15,99 €") names its product with one word; so does a name word the catalog
+        // lists as the product's own one-word name, used by no other priced product ("cviček" for "Cviček PTP").
         out.push({ productId, index: words[i].index, end: words[i].end, hits: 1 });
       }
     }

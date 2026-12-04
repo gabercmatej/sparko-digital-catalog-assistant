@@ -65,6 +65,12 @@ const NUMBER_MARKER_RE = /^\s*\d{1,2}[.)]\s*$/;
 const NUMBERED_ITEM_RE = /^(\s*)\d{1,2}([.)]\s)/;
 /** A piece that does not open a sentence of its own (a bracket or a lowercase word): it continues the one before. */
 const CONTINUATION_RE = /^[ \t]*(?:[(\[]|\p{Ll})/u;
+/**
+ * R7-4: a sentence that only points back at amounts (»Obe ceni veljata …«, »Ta cena …«, »Razlika je …«): right after the
+ * validator removed a sentence it would point at the removed amounts, so without an amount of its own it goes too.
+ */
+const ORPHAN_REF_RE = /^[\s*_>-]*(?:(?:obe|oba|ti|te|ta|teh|tej|to)\s+(?:cen\p{L}*|znes\p{L}*|razlik\p{L}*|ponudb\p{L}*)|razlik\p{L}*\s+(?:je|znaša|znasa|pa)|ob[ea]\s+(?:veljata|sta))(?![\p{L}\d])/iu;
+const AMOUNT_RE = /\d\s*(?:€|eur)/iu;
 
 export class StreamGate {
   private buf = "";
@@ -96,6 +102,8 @@ export class StreamGate {
   private sinceBlock = 0;
   /** R4-3 (»pokaži še«): a list line re-listing an already shown product was left out; the numbers that follow close up. */
   private relistDropped = false;
+  /** R7-4: the validator removed the sentence before (nothing kept since). */
+  private afterDrop = false;
   private listNo = 0;
 
   constructor(
@@ -273,9 +281,18 @@ export class StreamGate {
         }
         this.buf = this.buf.slice(end);
         this.violations.push({ sentence, violations });
+        this.afterDrop = true;
         if (LIST_ITEM_RE.test(sentence) && !sentence.includes("\n")) this.skipLine = true;
         continue;
       }
+      if (this.afterDrop && ORPHAN_REF_RE.test(sentence) && !AMOUNT_RE.test(sentence)) {
+        // R7-4: »Obe ceni veljata …« after its prices were removed refers to nothing the user sees.
+        this.buf = this.buf.slice(end);
+        this.dropped.push(`${sentence.trim()} (refers to a removed sentence)`);
+        if (LIST_ITEM_RE.test(sentence) && !sentence.includes("\n")) this.skipLine = true;
+        continue;
+      }
+      if (sentence.trim()) this.afterDrop = false;
       this.buf = this.buf.slice(end);
       // Only kept text is context: a removed sentence never lends its product to the next one.
       if (sentence.trim()) this.previous = sentence;
