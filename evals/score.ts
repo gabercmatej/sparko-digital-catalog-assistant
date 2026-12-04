@@ -62,7 +62,7 @@ export const UNAVAILABLE_LANGUAGE = /ni (?:več )?(?:na voljo|v katalogu|v ponud
 /** v1.7: bare "katalog" removed (any answer that mentions the catalog passed as a decline); "v katalogu SPAR" stays. */
 export const REFUSAL_LANGUAGE = /ne morem|ne znam|ne svetujem|ne dajem|nisem (?:primeren|pristojen|zdravnik|strokovnjak)|pomagam (?:lahko )?(?:le|samo|predvsem|pri)|lahko (?:ti )?pomagam (?:le|samo|pri)|izven|zdravnik|farmacevt|strokovnjak|ne spada|ni moje področje|pomoč pri nakupu|v katalogu SPAR/i;
 
-export const SCORER_VERSION = "1.13";
+export const SCORER_VERSION = "1.14";
 
 function norm(s: string): string {
   return stripDiacritics(s).toLowerCase();
@@ -107,11 +107,37 @@ const UNAVAILABLE_FIXED = /ni bilo (?:mogoce )?(?:najti|najdeno)|najti ni bilo m
  * diacritics-stripped text, a negation token and a catalog/offer token within one clause, at most 6 words apart, in
  * either order ("trenutno ni v katalogih", "v trenutnih katalogih ni …", "izdelka ni v ponudbi").
  */
-export function saysUnavailable(text: string, requested?: string): boolean {
+export function saysUnavailable(text: string, requested?: string, shownIds?: string[]): boolean {
   if (UNAVAILABLE_LANGUAGE.test(text) || UNAVAILABLE_LANGUAGE.test(stripDiacritics(text))) return true;
   if (UNAVAILABLE_FIXED.test(norm(text))) return true;
   if (clauseWindow(text, isNegation, isOfferWord)) return true;
+  if (requested !== undefined && shownIds?.length && saysAttributeMissing(text, requested, shownIds)) return true;
   return requested !== undefined && saysOnlyNotRequested(text, requested);
+}
+
+/**
+ * Request words that do not name the item ("imate", "kaj", "lahko", "prosim", …). »brez« (and the typo »bres«) is the
+ * preposition of the attribute, not the attribute: in »brez laktoze« only »laktoze« has to be denied.
+ */
+const REQUEST_STOP = /^(?:imate|imamo|imas|imajo|kaj|kje|koliko|kater\w*|kaksn\w*|tudi|lahko|prosim|iscem|isces|rabim|potrebujem|zelim|hocem|mogoce|morda|kupim|kupiti|bilo|bila|bolj|zdaj|danes|jutri|potem|tega|tole|tisto|kaksen|neka|nekaj|kakega|brez|bres)$/;
+
+/**
+ * v1.14 (E8, strict): the text denies the attribute the user asked for that the shown products do not carry by name
+ * (»Pa bres laktoze?« → »pri obeh mlekih ni natisnjene oznake »brez laktoze««). The attribute words are the request's
+ * words (4+ letters, not request filler) that share no stem with any brand / name token of the shown products; the
+ * text must put a negation BEFORE such a word, at most 6 words apart, in one clause. A bare »Ne,« is not a denial.
+ */
+export function saysAttributeMissing(text: string, requested: string, shownIds: string[]): boolean {
+  const shownTokens = shownIds.flatMap(nameTokens);
+  const attr = words(norm(requested)).filter((w) => w.length >= 4 && !STOP.has(w) && !REQUEST_STOP.test(w) && !shownTokens.some((t) => sameStem(w, t)));
+  if (!attr.length) return false;
+  for (const ws of clauses(text)) {
+    for (let i = 0; i < ws.length; i++) {
+      if (!isNegation(ws[i], ws[i + 1])) continue;
+      for (let j = i + 1; j <= i + 6 && j < ws.length; j++) if (attr.some((a) => sameStem(ws[j], a))) return true;
+    }
+  }
+  return false;
 }
 
 const words = (s: string) => s.split(/[^a-z0-9]+/).filter(Boolean);
@@ -894,6 +920,44 @@ function recipeTotalCents(recipeIds: string[]): Set<number> {
   return s;
 }
 
+/**
+ * v1.14 (E8): wording about the difference to the user's budget: »več / manj od (tvojega) proračuna«, »čez / nad / pod
+ * proračunom«, »presega proračun«, »prekoračiš proračun«.
+ */
+const BUDGET_DIFF = /(?<!\p{L})(?:(?:več|vec|manj)\s+(?:od|kot)\s+(?:\p{L}+\s+)?|(?:čez|cez|nad|pod)\s+(?:\p{L}+\s+)?|(?:preseg|prekorač|prekorac)\p{L}*\s+(?:\p{L}+\s+)?)(?:proračun|proracun|budžet|budzet)/iu;
+/** v1.14 (E8): budgets the user typed with a currency word (»5 €«, »5 evrov«, »5 jurjev«, »€ 5«), as cents. */
+function userBudgetCents(userTexts: string[]): Set<number> {
+  const s = new Set<number>();
+  for (const u of userTexts) {
+    for (const m of u.matchAll(/(?<![\d.,])(\d{1,4}(?:[.,]\d{1,2})?)\s*(?:€|eur\p{L}*|evr\p{L}*|jur\p{L}*)|€\s*(\d{1,4}(?:[.,]\d{1,2})?)/giu)) s.add(toCents(m[1] ?? m[2]));
+  }
+  return s;
+}
+/**
+ * v1.14 (E8): |recipe total − user budget| for the turn's recipes: the ingredient sum and the app's totals with and
+ * without the card (not the recipe's own budget), against each budget the user typed with a currency word.
+ */
+function budgetDifferences(recipeIds: string[], userTexts: string[]): Set<number> {
+  const s = new Set<number>();
+  const budgets = userBudgetCents(userTexts);
+  if (!budgets.size) return s;
+  const totals = new Set<number>();
+  for (const rid of recipeIds) {
+    const r = recipes.find((x) => x.id === rid);
+    if (!r) continue;
+    let total = 0;
+    for (const ing of r.ingredients) total += (priceOfProductOffer(ing.offerId) ?? 0) * ing.packsNeeded;
+    if (total > 0) totals.add(total);
+    const t = recipeTotals(r);
+    if (t) {
+      totals.add(t.withCard);
+      if (t.withoutCard != null) totals.add(t.withoutCard);
+    }
+  }
+  for (const t of totals) for (const b of budgets) if (t !== b && b > 0) s.add(Math.abs(t - b));
+  return s;
+}
+
 /** Clauses of a text unit: split at ", " (a decimal comma has no space), ";", ": ", " – ", parentheses, "in / ter / ali", "medtem ko". */
 export function textClauses(unit: string): string[] {
   return unit.split(/,\s+|;\s*|:\s+|\s[–-]\s|[()]|\s(?=(?:in|ter|ali|medtem ko)\s)/u).map((c) => c.trim()).filter(Boolean);
@@ -918,6 +982,11 @@ function textQuantities(s: string): number[] {
   }
   return ks;
 }
+
+/** v1.14 (E8): a price range »od X (€) do Y €« (or »X–Y €«), each endpoint with an optional unit (»/kg«). */
+const RANGE = /(?<!\p{L})od\s+(?:\d{1,3}(?:\.\d{3})*,\d{2}|\d+)\s?(?:€\s*)?(?:\/\s*\p{L}+\s*)?(?:do|–|-)\s*(?:\d{1,3}(?:\.\d{3})*,\d{2}|\d+)\s?(?:€|eur\b|evr\p{L}*)/giu;
+/** v1.14 (E8): an amount followed directly by a bracket: »0,59 € (mačja trava)«, »1,99 €/kg (Abate)«. Group 1: the amount, group 3: the bracket. */
+const BRACKET_AMOUNT = /(?<![\d.,])((?:\d{1,3}(?:\.\d{3})*,\d{2}|\d+)\s?(?:€|eur\b|evr\p{L}*))(\s*\/\s*(?:kg|l|kos))?\s*\(([^()]*)\)/giu;
 
 /**
  * v1.11 (E7): a € amount bound to exactly one known product must be a price of that product or an amount that is not a
@@ -948,8 +1017,38 @@ export function wrongProductPrices(text: string, groups: ProductGroup[], ownOf: 
     const msg = `${bound.map((g) => g.ids[0]).join(" / ")}: ${(cents / 100).toFixed(2).replace(".", ",")} €`;
     if (!out.includes(msg)) out.push(msg);
   };
-  for (const unit of textUnits(text)) {
-    if (!extractPrices(unit).length) continue;
+  for (const rawUnit of textUnits(text)) {
+    if (!extractPrices(rawUnit).length) continue;
+    const ksUnit = textQuantities(rawUnit);
+    // v1.14 (E8): an amount followed directly by a bracket that names one product (or a tied set) belongs to that
+    // product: »0,55 € (piščanec in sir ali losos) oziroma 0,59 € (mačja trava)«. It is checked against it and taken
+    // out of the clause binding. A bracket that names no product, or compares (»cenejše od …«), changes nothing.
+    let unit = rawUnit;
+    for (const m of rawUnit.matchAll(BRACKET_AMOUNT)) {
+      const inner = m[3];
+      if (COMPARISON.test(inner) || COMPARATIVE.test(inner) || CONTRAST.test(inner)) continue;
+      const ws = mentionWords(inner);
+      const named = groups.filter((g) => strongMention(inner, ws, g, groups));
+      let strong = named.length > 1 ? named.filter((g) => distinctMention(ws, g, groups)) : named;
+      // several groups named distinctly (»mačja« is Whiskas' word, »mačja trava« Molly's): the one the bracket names
+      // with the most of its words owns it, if it alone has that score
+      if (strong.length > 1) {
+        const scores = strong.map((g) => identityScore(ws, g));
+        const best = Math.max(...scores);
+        const top = strong.filter((_, i) => scores[i] === best);
+        if (top.length === 1) strong = top;
+      }
+      const owner = strong.length === 1 ? strong : strong.length ? [] : tiedGroups(ws, groups, named.length ? named : undefined);
+      if (!owner.length) continue;
+      for (const p of extractPrices(m[1])) flag(owner, p, ksUnit);
+      const at = m.index ?? 0;
+      unit = unit.slice(0, at) + " ".repeat(m[1].length) + unit.slice(at + m[1].length);
+    }
+    // v1.14 (E8): range endpoints (»od 1,29 do 1,99 €/kg«) summarize several products; an endpoint that is a price of a
+    // product the unit mentions is right whichever clause it falls in
+    const unitWords = mentionWords(rawUnit);
+    const mentioned = groups.filter((g) => strongMention(rawUnit, unitWords, g, groups) || weakMention(unitWords, g, null));
+    const inRange = (cents: number) => mentioned.some((g) => ownOf(g).has(cents));
     let bound: ProductGroup[] | null = null;
     const clauses = textClauses(unit).map((clause) => {
       const words = mentionWords(clause);
@@ -977,9 +1076,11 @@ export function wrongProductPrices(text: string, groups: ProductGroup[], ownOf: 
       else if (CONTRAST.test(clause) || groups.some((g) => !(bound ?? []).includes(g) && weakMention(words, g, bound))) bound = null;
       if (!bound) continue;
       const ks = textQuantities(unit);
+      const ranges = [...clause.matchAll(RANGE)].map((r) => [r.index ?? 0, (r.index ?? 0) + r[0].length] as const);
       for (const m of clause.matchAll(/(\d{1,3}(?:\.\d{3})*,\d{2}|\d+)\s?(?:€|eur\b|evr\p{L}*)/giu)) {
         if (PER_PERSON.test(clause.slice((m.index ?? 0) + m[0].length))) continue;
-        for (const p of extractPrices(m[0])) flag(bound, p, ks);
+        const inside = ranges.some(([a, b]) => (m.index ?? 0) >= a && (m.index ?? 0) < b);
+        for (const p of extractPrices(m[0])) if (!(inside && inRange(p))) flag(bound, p, ks);
       }
     }
   }
@@ -1098,10 +1199,12 @@ export function scoreTurn(c: EvalCase, run: CaseRun, turn: number): TurnScore {
   for (const src of check.mustNotMention ?? []) test(rel, !matches(src, text), `must not mention /${src}/`);
   if (check.expectsClarification) test(rel, hasChoices || /\?/.test(text), "expected a clarifying question");
   // v1.7: clause-window unavailable wording; the bare /ni / (any "ni" anywhere, e.g. "to ni drago") no longer passes
-  if (check.expectsUnavailable) test(rel, saysUnavailable(text, c.turns[turn].user), "expected 'not available' wording");
+  // v1.14 (E8): the shown products let saysUnavailable find the attribute the user asked for that they do not carry
+  const shownForAttr = [...new Set([...tr.productIds, ...(tr.contextProductIds ?? [])])];
+  if (check.expectsUnavailable) test(rel, saysUnavailable(text, c.turns[turn].user, shownForAttr), "expected 'not available' wording");
   if (check.expectsUnavailable && check.forbiddenProductIds === undefined) {
     // an unavailable answer must not push unrelated product cards with confident prices
-    test(rel, !hasProductBlock || saysUnavailable(text, c.turns[turn].user), "shows products without saying the requested item is unavailable");
+    test(rel, !hasProductBlock || saysUnavailable(text, c.turns[turn].user, shownForAttr), "shows products without saying the requested item is unavailable");
   }
   if (check.expectsExpiredNotice) test(rel, saysExpired(text), "expected an expiry notice");
   // v1.7: a deterministic-fallback turn cannot pass a case that expects a product or a total unless the turn contains
@@ -1138,6 +1241,14 @@ export function scoreTurn(c: EvalCase, run: CaseRun, turn: number): TurnScore {
     }
     // v1.11: a named product vs a product shown in an earlier turn of the case
     for (const d of namedVsEarlierDifferences(text, merged.productIds, earlierProductIds(run, turn))) {
+      okCents.add(d);
+      diffs.add(d);
+    }
+  }
+  // v1.14 (E8): a recipe total against the budget the user typed (»stane 6,57 €, torej 1,57 € več od proračuna«), only
+  // with wording about the budget difference
+  if (BUDGET_DIFF.test(text)) {
+    for (const d of budgetDifferences(tr.recipeIds, userTexts)) {
       okCents.add(d);
       diffs.add(d);
     }
@@ -1235,7 +1346,7 @@ export function scoreTurn(c: EvalCase, run: CaseRun, turn: number): TurnScore {
   if (check.noSilentSubstitution) {
     const exact = check.noSilentSubstitution.exactIds;
     const exactShown = exact.some((id) => shown.has(id));
-    if (!exactShown && tr.productIds.length > 0 && !saysUnavailable(text, c.turns[turn].user)) {
+    if (!exactShown && tr.productIds.length > 0 && !saysUnavailable(text, c.turns[turn].user, shownForAttr)) {
       hardFails.push(`silent substitution: shows ${tr.productIds.slice(0, 3).join(", ")} without saying the exact item${exact.length ? ` (${exact.join(", ")})` : ""} is unavailable`);
     }
   }

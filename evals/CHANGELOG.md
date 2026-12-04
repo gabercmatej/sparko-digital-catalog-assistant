@@ -560,3 +560,50 @@ Tests are in `tests/unit/evals-score-v113.test.ts`. The fix was written from the
 
 - **Effect at add76d4-r2.** Turns passing went from 434 to 435 of 440, and main turn pass is now 98.9 %. Main family pass is 98.2 %. The other 19 files are unchanged.
 - **Side effect on the deferred v1.12 latent issue.** »pranje« and »perila« are now generic. In a turn whose only known products are Perwoll, Silan, Weisser Riese, Duel and Candy, »(60 pranj)« no longer binds Weisser Riese, so the five false HARDs that v1.12 gave on that synthetic line are gone in v1.13. »(60 pranj)« now only breaks the inherited binding (the safe direction), which means a Perwoll line that carries a unit count and the wrong price is not checked. The same line without the unit count, »Perwoll gel 3 l: 12,49 €«, is still HARD on Perwoll. v1.12 missed that swap too, because it bound the clause to Weisser.
+
+## Scorer v1.14 (Sprint 5): coordinator request E8, four false-positive criticals at 24888d0
+
+Tests are in `tests/unit/evals-score-v114.test.ts` (17 tests). The fix was written from the request and the answer texts only. Chat's validator was not read, and no holdout file was opened.
+
+- **Attribute denial (o-mleko-chain~typo t2, 24888d0-r1).** User: »Pa bres laktoze?«. Answer: »Ne, pri obeh mlekih ni natisnjene oznake »brez laktoze«, zato tega ne morem potrditi. …«, with the two milks from the earlier turns. v1.13 gave a silent-substitution HARD because no unavailability pattern matched.
+  - New `saysAttributeMissing(text, requested, shownIds)`. The attribute words are the request words (4+ letters, not stop words or request filler) that share no stem with any name or brand token of the shown products (`productIds` plus `contextProductIds`). The text must put a negation before such a word, at most 6 words apart, in one clause.
+  - `saysUnavailable` takes the shown ids as an optional third argument and uses this check. All three call sites in `scoreTurn` pass them.
+  - »brez« and »bres« are request filler: they are the preposition, not the attribute. Without that, any negation followed by »brez …« would pass.
+  - A bare »Ne,« is not a denial.
+- **Bracket ownership (a-macke~para t0, 24888d0-r3).** Text: »0,55 € (piščanec in sir ali losos) oziroma 0,59 € (mačja trava)«. v1.13 bound 0,59 € to the Molly piščanec line through the clause.
+  - An amount followed directly by a bracket that names one product, or a tied set, belongs to that product. It is checked against it and blanked out of the clause binding.
+  - A bracket that names no product, or that compares (»cenejše od …«), changes nothing.
+  - When several groups are distinctly named (»mačja« is Whiskas' word, »mačja trava« Molly's), the group with the highest `identityScore` owns the bracket, if it alone has that score.
+- **Range endpoints (a-sadje~typo t0, 24888d0-r2).** Text: »Med jabolki, hruškami in mandarinami so cene od 1,29 do 1,99 €/kg.« v1.13 bound 1,99 € to the mandarine.
+  - An endpoint inside »od X do Y €« (or »X–Y €«) is not flagged when it is a price of a product that the unit mentions. A range summarizes several products.
+  - An endpoint that is no mentioned product's price is still HARD.
+  - The same range logic, combined with bracket ownership, also clears o-mleko-chain~seed t0 at 0578799-r2: »od 0,99 € (Trajno Pomursko mleko, …) do 1,19 € (Sveže mleko SPAR, …)«.
+- **Budget difference (g-zajtrk-budget~embed t0, 24888d0-r3).** Text: »… stane 6,57 €, torej 1,57 € več od proračuna«. v1.13 read 1,57 € as the price of the maline (1,57 € is not their price).
+  - When the text has budget-difference wording (»več/manj od|kot proračuna«, »čez/nad/pod proračunom«, »presega/prekorači proračun«), |recipe total − user budget| is accepted as a verified difference.
+  - The recipe totals are the ingredient sum and the app's totals with and without the card. The budgets are the amounts the user typed with a currency word (€, evr…, eur…, jur…).
+- **Tests.** Each verbatim text gets no HARD. Each negative twin keeps a HARD:
+  - mleko: the same prices without the first sentence; a denial of another attribute (»brez dodanega sladkorja«); a claim of the attribute (»Da, obe mleki sta brez laktoze.«). All three are silent substitutions. The two milk prices swapped is a wrong price.
+  - sadje: »od 1,29 do 2,49 €/kg« is HARD on 2,49. Kostanj at 5,29 €/kg outside the range is HARD.
+  - macke: the two Molly prices swapped is HARD on both products. Mačja trava at 0,99 € is HARD.
+  - zajtrk: »1,75 € več od proračuna« is HARD; 1,57 € without difference wording is HARD; »maline pa 1,57 €« is HARD on the maline.
+  - colloq: g-zajtrk-budget~colloq t0 at 24888d0-r2 (»zajtrk za 5 jurjev« read as five persons, 19,71 €) stays HARD. Chat fixes it in R7.
+- **Twins tried and dropped (they were not HARD under v1.13 either, so they are not regressions).** Kostanj at 4,99 €/kg. »Ni drugih ponudb mleka v katalogu.«, which an existing unavailability pattern accepts. »torej 1,57 € za jogurt«.
+
+**Rescore v1.13 → v1.14.** All 42 non-holdout `logs-s5/chat/run-*/*.json` files: 13,476 turns. 12 turns changed, all fail → pass. No new HARD. Logs are in `handover/logs-s5/evals/`: `diff-v113-v114.log`, `rescore-v114-families.log`, `rescore-v114-criticals.log` and `gates-v114.log`.
+
+| Run | Turn | v1.13 → v1.14 |
+|---|---|---|
+| 24888d0-r1 | o-mleko-chain~typo t2 | silent-substitution HARD removed |
+| 24888d0-r2 | a-sadje~typo t0 | HARD »mandarine…: 1,99 €« removed |
+| 24888d0-r3 | a-macke~para t0 | HARD »molly…piscanec…: 0,59 €« removed |
+| 24888d0-r3 | g-zajtrk-budget~embed t0 | HARD »maline-125g-4426: 1,57 €« removed |
+| 0578799-r2 | o-mleko-chain~seed t0 | HARD »trajno…: 1,19 €« removed (range with brackets) |
+| run-diet | b-barcaffe-zrno~colloq t0 | silent-substitution HARD removed (»Med zadetki ni Barcaffé kave v zrnu ali mate.«) |
+| 6 turns | g-zajtrk-budget para ×4, seed, typo | soft »unverified numbers: 1,57 €« removed (»1,57 € nad / čez proračun«) |
+
+- **24888d0 family scores, v1.13 → v1.14:**
+  - main family: r1 98.2 → 98.2 %, r2 98.2 → 100 %, r3 98.2 → 100 %;
+  - main turn: 98.6 → 98.9 %, 98.2 → 98.6 % and 97.5 → 98.2 %;
+  - val is unchanged (family 93.8 %, turn 95.8 %);
+  - criticals went from 5 to 1. The one left is r2 g-zajtrk-budget~colloq t0, 19,71 €.
+- **Gates:** vitest 1337 pass / 1 skip; typecheck 0; lint 0 errors (21 pre-existing warnings). No live spend.
