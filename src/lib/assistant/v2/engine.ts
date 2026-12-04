@@ -22,6 +22,7 @@ import type { CompareData } from "./tools/compareProducts";
 import type { RecipeDto, RecipesData } from "./tools/findRecipes";
 import { carriesBrand } from "./tools/searchProducts";
 import { hideFuzzyNameGuesses } from "./guesses";
+import { brandIndex, brandTypo, type BrandIndex } from "./brandTypo";
 import { gatePerPerson } from "./perPersonGate";
 import { offerValidOn, packCentsOf, todayOffer, TurnLedger, userDates } from "./ledger";
 import { basketLines, existingLinesOf, hideAlternativesReference, runOrchestrator, type LoopUsage, type ModelClient, type OrchestratorOutcome, type RepairOutcome } from "./orchestrator";
@@ -695,7 +696,7 @@ export function remapToToday(state: SessionState, asOf: string): SessionState {
 /** The deterministic lookup of the turn (also the basis of the degraded answer). */
 type NextCatalog = { title: string; validFrom: string; validTo: string } | null;
 
-async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: ToolDefinition[], ctx: ToolContext, next: NextCatalog = null, archive: ArchiveWindow | null = null): Promise<Prefetch | null> {
+async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: ToolDefinition[], ctx: ToolContext, next: NextCatalog = null, archive: ArchiveWindow | null = null, brands: (() => Promise<BrandIndex>) | null = null): Promise<Prefetch | null> {
   const byName = (n: string) => tools.find((t) => t.name === n);
   const c = state.constraints;
   const filters = {
@@ -1004,8 +1005,40 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
   // constraints; any new product word ("vino do 5 €") is a new search (the tool parses the budget from the text).
   // A new search gets the message's content words (greetings and chat filler dropped, structure words kept).
   const query = fu.noNewQuery && state.referents.lastQuery ? state.referents.lastQuery : prefetchQuery(text);
+  // R4-2: a misspelt brand the parser leaves a plain word (»Imate cokolado lint?«: 4 letters, one edit from Lindt and
+  // from Lino) is answered by fuzzy name hits of another brand — a silent substitution. A word that is no catalog word
+  // but a near miss of exactly one catalog brand re-runs the search with the brand spelled out; the tool's brand
+  // reading then decides. Only a substitution is corrected: the word was matched loosely by a shown row (»lint« ≈ Lino)
+  // and no shown row carries the brand. »zato« ≈ Zlato polje with Zlato polje shown, or a word no row matches
+  // (»stari« ≈ Stark), keeps the hits as they are.
+  type BrandFlag = { brand?: string | null; brand_unmatched?: boolean } | undefined;
+  const brandTypoSearch = async (p: Prefetch | null): Promise<Prefetch | null> => {
+    if (!brands || !p || !p.result.ok || p.expiredOnly || p.dietRelaxed || fu.noNewQuery) return null;
+    if ((p.result.data as BrandFlag)?.brand) return null;
+    const typo = brandTypo(query, await brands());
+    if (!typo) return null;
+    const shown = rowsOf(p.result) as (Row & { brand?: string | null })[];
+    const carries = (r: Row & { brand?: string | null }, brand: string) => carriesBrand({ brand: r.brand ?? null, line: null, name: r.name }, brand);
+    if (!shown.some((r) => nameWords(r.name).some((n) => n !== typo.word && wordScore(typo.word, n) > 0))) return null;
+    if (shown.some((r) => carries(r, typo.brand))) return null;
+    const fixed = await search(typo.query, 0);
+    if (!fixed) return null;
+    if (fixed.expiredOnly) return fixed;
+    const f = fixed.result.ok ? (fixed.result.data as BrandFlag) : undefined;
+    const brand = f?.brand;
+    if (!brand) return null;
+    if (archive || !f.brand_unmatched) return fixed;
+    const retry = { ...fixed.input, include_expired: true };
+    const all = await runTool(byName("search_products"), retry, ctx);
+    const expired = all?.ok ? (rowsOf(all) as (Row & { brand?: string | null })[]).filter((r) => r.offer.status === "expired" && carriesBrand({ brand: r.brand ?? null, line: null, name: r.name }, brand)) : [];
+    if (!all || !expired.length) return fixed;
+    const keep = new Set(expired.map((r) => r.product_id));
+    return { tool: "search_products", input: retry, result: filterResult(all, (id) => keep.has(id), PAGE_SIZE), expiredOnly: true };
+  };
   const first = await search(query, 0);
   const p = fu.noNewQuery && state.referents.lastQuery ? await relaxed(first, query, 0) : first;
+  const typoFixed = await brandTypoSearch(p);
+  if (typoFixed) return typoFixed;
   if (!p || !p.result.ok || p.expiredOnly || archive || p.dietRelaxed) return p;
   // Current hits that do not name everything asked for ("sveže mleko SPAR 3,5" outside its week → other milks), while
   // an expired offer does: the honest answer is that this offer has expired, not a list of something else.
@@ -1225,7 +1258,8 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       if (info && !infoOnly) fu.hints.push(`Katalogi po seznamu publikacij (uporabi te datume, če uporabnik sprašuje po katalogu):\n${info}`);
       if (override) fu.hints.push("Uporabnik je želel spremeniti datum. Uvod, da datuma ne moreš spremeniti, je že izpisan: ne ponavljaj ga in ne omenjaj datuma, ki ga je predlagal uporabnik. Takoj odgovori na vprašanje o izdelkih za današnji datum.");
       const preText = sameKind ? `${sameKind.kindLabel} ${sameKind.brandLabel}` : queryText;
-      const pre = refusal || infoOnly ? null : await withDeadline(prefetch(preText, fu, working, preTools, toolCtx, next, archive), budget.prefetchMs);
+      const brands = async () => brandIndex(await repo.listProducts());
+      const pre = refusal || infoOnly ? null : await withDeadline(prefetch(preText, fu, working, preTools, toolCtx, next, archive, brands), budget.prefetchMs);
       preClosed = true;
       const preCallsDone = preCalls;
       // The prefetch is a real tool call: report it like the model's own (evals: tool correctness; UI: activity).

@@ -2,6 +2,12 @@ import { describe, expect, it } from "vitest";
 import { TurnLedger } from "@/lib/assistant/v2/ledger";
 import { StreamGate, type GateOutput } from "@/lib/assistant/v2/stream";
 import { sentenceEnd, splitSentences, validateSentence, validateText } from "@/lib/assistant/v2/validator";
+import type { EngineEvent } from "@/lib/assistant/v2/contracts";
+import { createV2Engine } from "@/lib/assistant/v2/engine";
+import { InMemorySessionStore } from "@/lib/assistant/v2/sessionStore";
+import { brandIndex, brandTypo } from "@/lib/assistant/v2/brandTypo";
+import { getCatalogRepository } from "@/lib/catalog/repository";
+import { prefetchQuery } from "@/lib/search/query";
 
 const SVEZE = "sveze-mleko-spar-3-5-pet-1l-4426"; // 1,19 € (reg. 1,55)
 const TRAJNO = "trajno-pomursko-mleko-3-5-1l-4426"; // 0,99 € (reg. 1,65)
@@ -101,5 +107,48 @@ describe("R4-1 o-mleko-chain: a drop never leaves a price on the wrong product",
     expect(shown).not.toContain("0,99");
     // »Stane 1,19 €« has no kept subject: never attached to a product the user cannot see.
     expect(validateText(g.released, milkLedger())).toEqual([]);
+  });
+});
+
+// R4-2: j-lindt~typo »Imate cokolado lint?« answered Lino Lada / Milka cards without a word about Lindt.
+async function ask(text: string, now = "2026-10-30T10:00:00+01:00") {
+  const engine = createV2Engine({ client: null, sessionStore: new InMemorySessionStore(), log: () => {} });
+  const out = { text: "", offerIds: [] as string[] };
+  for await (const ev of engine.run({ userId: "u", conversationId: "c", turnId: "t0", text, history: [], spPlus: true, savedProductIds: [], now: new Date(now) }) as AsyncIterable<EngineEvent>) {
+    if (ev.type === "text_delta") out.text += ev.text;
+    else if (ev.type === "block" && ev.block.type === "products") out.offerIds.push(...ev.block.offerIds);
+  }
+  return out;
+}
+
+describe("R4-2 j-lindt~typo: a misspelt brand is never silently substituted", () => {
+  it("»lint« reads as Lindt (dropped letter beats Lino's swapped letter)", async () => {
+    const idx = brandIndex(await getCatalogRepository().listProducts());
+    expect(brandTypo("cokolado lint", idx)).toMatchObject({ word: "lint", brand: "lindt", query: "cokolado lindt" });
+    // Catalog words and their inflections are never brand typos.
+    expect(brandTypo("cokolada lindt", idx)).toBeNull();
+    expect(brandTypo("lino lada", idx)).toBeNull();
+    // Too short, or no brand within reach.
+    expect(brandTypo("lin", idx)).toBeNull();
+    expect(brandTypo("mleko", idx)).toBeNull();
+  });
+
+  it("»Imate cokolado lint?« says Lindt has expired and shows no other brand", async () => {
+    const r = await ask("Imate cokolado lint?");
+    expect(r.text).toMatch(/Lindt/);
+    expect(r.text).toMatch(/potekl/);
+    expect(r.offerIds.filter((id) => /lino-lada|milka/.test(id))).toEqual([]);
+    // Same answer as the correctly spelt brand.
+    expect(r).toEqual(await ask("Imate čokolado Lindt?"));
+  });
+
+  it("a near-brand Slovene word with no loose match keeps the ordinary answer", async () => {
+    const idx = brandIndex(await getCatalogRepository().listProducts());
+    // »stari« is one edit from a brand, but no shown row matches it loosely: the hits stay.
+    const q = "Stari sesalnik se mi je pokvaril, rabim pokončnega. Kateri je najcenejši?";
+    expect(brandTypo(prefetchQuery(q), idx)).not.toBeNull();
+    const r = await ask(q);
+    expect(r.offerIds.length).toBeGreaterThan(0);
+    expect(r.text).not.toMatch(/potekl/);
   });
 });
