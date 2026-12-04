@@ -22,8 +22,18 @@ function ledger(prices: [string, number, number?][]): TurnLedger {
   return l;
 }
 
+const SCOTTY_WET = "scotty-mokra-hrana-za-pse-12x100g-4426"; // 3,09 € (reg. 3,89); name has no »Scotty«
+const SCOTTY_DRY = "scotty-briketi-za-pse-3kg-4426"; // 3,19 € (reg. 3,99); »Briketi za pse Scotty«
+const SCOTTY_STICKS = "scotty-priboljsek-za-pse-dental-sticks-720g-4426"; // 3,19 € (reg. 3,99)
+const WHISKAS_WET = "whiskas-macja-mokra-hrana-4x85g-4426"; // 4,96 €
+const SEGAFREDO = "segafredo-kava-v-zrnu-1kg-4426"; // 19,99 € (reg. 26,99); aliases »selezione crema«, »selezione espresso«
+const SEGAFREDO_CREMA = "segafredo-kava-v-zrnu-selezione-crema-despar1626"; // 21,59 € (reg. 26,99), Despar Koper
+
 const MILKS = (): TurnLedger => ledger([[MILK, 119, 155], [UHT, 99, 165]]);
 const COFFEES = (): TurnLedger => ledger([[STARBUCKS, 159, 229], [NESCAFE, 699, 1049], [BARCAFFE, 719]]);
+
+const DOGS = (): TurnLedger => ledger([[SCOTTY_WET, 309, 389], [SCOTTY_DRY, 319, 399], [SCOTTY_STICKS, 319, 399], [WHISKAS_WET, 496]]);
+const BEANS = (): TurnLedger => ledger([[SEGAFREDO, 1999, 2699], [SEGAFREDO_CREMA, 2159, 2699]]);
 
 const money = (text: string, l: TurnLedger) => validateText(text, l).filter((v) => v.kind === "money");
 
@@ -54,5 +64,34 @@ describe("R4-4: the owner named right after the amount", () => {
     expect(money("Sveže mleko SPAR je dražje, stane 0,99 € (Pomursko je cenejše).", MILKS())).not.toEqual([]);
     expect(money("Sveže mleko SPAR stane 0,99 €.", MILKS())).not.toEqual([]);
     expect(money("Sveže mleko SPAR stane 1,19 € (Pomursko mleko je cenejše).", MILKS())).toEqual([]);
+  });
+});
+
+describe("R4-4: a brand shared by several products", () => {
+  it("»Mokra hrana Scotty«: the brand after the product's own name is part of it, not »Briketi za pse Scotty«", () => {
+    expect(money("- Mokra hrana Scotty 12 × 100 g: 3,09 € s kartico SPAR plus (redna cena 3,89 €)", DOGS())).toEqual([]);
+  });
+  it("the other Scotty product's price on »Mokra hrana Scotty« is still a swap", () => {
+    expect(money("- Mokra hrana Scotty 12 × 100 g: 3,19 €", DOGS())).not.toEqual([]);
+    expect(money("Briketi za pse Scotty stanejo 3,09 €.", DOGS())).not.toEqual([]);
+    expect(money("Mokra hrana Whiskas stane 3,09 €.", DOGS())).not.toEqual([]);
+  });
+  it("the brand alone names every product of the brand, and no other", () => {
+    expect(money("Scotty stane 3,09 €.", DOGS())).toEqual([]);
+    expect(money("Scotty stane 4,96 €.", DOGS())).not.toEqual([]);
+  });
+});
+
+describe("R4-4: a variant the catalog lists for a product names that product too", () => {
+  it("»Kava v zrnu Segafredo (Selezione Crema ali Selezione Espresso)« at 19,99 € is the SPAR product, not only Despar's Selezione Crema", () => {
+    expect(money("- Kava v zrnu Segafredo (Selezione Crema ali Selezione Espresso) stane 19,99 € s kartico SPAR plus, redna cena je 26,99 €.", BEANS())).toEqual([]);
+    expect(money("- Segafredo Selezione Crema v zrnu, 1 kg: 19,99 € s SPAR plus (prej 26,99 €).", BEANS())).toEqual([]);
+    expect(money("Kava v zrnu Segafredo Selezione Crema stane 21,59 € v Despar Koper.", BEANS())).toEqual([]);
+  });
+  it("a price of neither, or another product's, is still blocked", () => {
+    const l = ledger([[SEGAFREDO, 1999, 2699], [SEGAFREDO_CREMA, 2159, 2699], [BARCAFFE, 719]]);
+    expect(money("Kava v zrnu Segafredo Selezione Crema stane 17,99 €.", l)).not.toEqual([]);
+    expect(money("Kava v zrnu Segafredo Selezione Crema stane 7,19 €.", l)).not.toEqual([]);
+    expect(money("Barcaffé Classic mleta kava XXL stane 19,99 €.", l)).not.toEqual([]);
   });
 });

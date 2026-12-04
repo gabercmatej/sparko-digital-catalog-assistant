@@ -507,17 +507,38 @@ function productMentions(text: string, ledger: TurnLedger, ids?: readonly string
   const priced = ids ? [...ids] : ledger.pricedProductIds();
   const tokensOf = new Map(priced.map((id) => [id, nameTokens(getProduct(id)?.name ?? "")]));
   // A brand-like word: capitalised in the text, ≥ 4 letters, in the name of exactly one priced product ("Perwoll").
-  const brandOf = (word: { w: string; index: number }): string | null => {
-    if (word.w.length < 4 || !/\p{Lu}/u.test(sentence[word.index] ?? "")) return null;
+  // R4-4: when that word is also the brand of other priced products ("Scotty" is in the name of "Briketi za pse Scotty"
+  // only, but "Mokra hrana za pse multipack" is a Scotty product too), it names all of them (ambiguous: all count).
+  const brandMemo = new Map<number, string[]>();
+  const brandOf = (word: { w: string; index: number }): string[] => {
+    if (!brandMemo.has(word.index)) brandMemo.set(word.index, brandOwners(word));
+    return brandMemo.get(word.index)!;
+  };
+  const brandOwners = (word: { w: string; index: number }): string[] => {
+    if (word.w.length < 4 || !/\p{Lu}/u.test(sentence[word.index] ?? "")) return [];
     const owners = priced.filter((id) => (tokensOf.get(id) ?? []).some((t) => wordMatches(word.w, t)));
-    return owners.length === 1 ? owners[0] : null;
+    if (owners.length !== 1) return [];
+    const brand = foldWords(getProduct(owners[0])?.brand ?? "").join("");
+    if (!brand || !wordMatches(word.w, brand)) return owners;
+    return priced.filter((id) => id === owners[0] || foldWords(getProduct(id)?.brand ?? "").join("") === brand);
   };
   for (const productId of priced) {
     const tokens = tokensOf.get(productId) ?? [];
     if (!tokens.length) continue;
     const need = Math.min(2, tokens.length);
     for (let i = 0; i < words.length; i++) {
-      if (!tokens.some((t) => wordMatches(words[i].w, t))) continue;
+      if (!tokens.some((t) => wordMatches(words[i].w, t))) {
+        // The brand, not in this product's name, shared with the one product whose name has it. Right after this
+        // product's own name ("Mokra hrana Scotty") it is part of that name; alone it names every product of the brand.
+        if (brandOf(words[i]).includes(productId)) {
+          const own = out.find((m) => m.productId === productId && m.end <= words[i].index && /^[\s*_]*(?:[\p{L}]+[\s*_]+){0,2}$/u.test(sentence.slice(m.end, words[i].index)));
+          if (own) {
+            own.end = words[i].end;
+            own.hits += 1;
+          } else out.push({ productId, index: words[i].index, end: words[i].end, hits: 1 });
+        }
+        continue;
+      }
       const hit = new Set<string>();
       let end = words[i].end;
       for (let j = i; j < Math.min(words.length, i + 7); j++) {
@@ -531,7 +552,7 @@ function productMentions(text: string, ledger: TurnLedger, ids?: readonly string
         out.push({ productId, index: words[i].index, end, hits: hit.size });
         // Skip past this mention so one name is one mention.
         while (i + 1 < words.length && tokens.some((t) => wordMatches(words[i + 1].w, t))) i++;
-      } else if (brandOf(words[i]) === productId) {
+      } else if (brandOf(words[i]).includes(productId)) {
         // A brand alone ("Perwoll stane 15,99 €") names its product with one word.
         out.push({ productId, index: words[i].index, end: words[i].end, hits: 1 });
       }
@@ -589,7 +610,25 @@ function boundProducts(c: Claim, mentions: Mention[], sentence?: string): string
   // Only names that start before the claim can overlap a name before it (a list line binds to its own name).
   const cluster = mentions.filter((m) => m.index < to && m.end > from && (pick < at ? m.index < at : true));
   const best = Math.max(...cluster.map((m) => m.hits));
-  return [...new Set(cluster.filter((m) => m.hits === best).map((m) => m.productId))];
+  const winners = [...new Set(cluster.filter((m) => m.hits === best).map((m) => m.productId))];
+  // R4-4: a name that wins only by words the catalog lists as a variant of another named product also names that one:
+  // "Kava v zrnu Segafredo (Selezione Crema ali Espresso)" is "Kava v zrnu Segafredo Selezione Crema" (Despar) by the
+  // most words, but »Selezione Crema« is a listed variant of "Kava v zrnu Segafredo" (SPAR), so both count.
+  // The winner's name may run on before the cluster ("Kava v zrnu Segafredo (Selezione Crema …"): its whole span counts.
+  const span = mentions.filter((m) => winners.includes(m.productId) && m.index < to && m.end > from);
+  const lo = Math.min(...span.map((m) => m.index));
+  const hi = Math.max(...span.map((m) => m.end));
+  const variants = mentions.filter((m) => m.index < hi && m.end > lo && (pick < at ? m.index < at : true) && !winners.includes(m.productId) && winners.some((w) => coveredByVariant(w, m.productId)));
+  return [...new Set([...winners, ...variants.map((m) => m.productId)])];
+}
+
+/** Every name word of `winner` that `other`'s name lacks is a word of `other`'s catalog aliases (a variant it covers). */
+function coveredByVariant(winner: string, other: string): boolean {
+  const own = nameTokens(getProduct(other)?.name ?? "");
+  const extra = nameTokens(getProduct(winner)?.name ?? "").filter((t) => !own.includes(t));
+  if (!extra.length) return false;
+  const aliasWords = new Set((getProduct(other)?.aliases ?? []).flatMap((a) => nameTokens(a)));
+  return extra.every((t) => aliasWords.has(t));
 }
 
 /** An amount, then »(« or »pri«, right before a product name: the name says whose amount it is. */
