@@ -1,0 +1,44 @@
+# ROLLBACK — SPARko production
+
+Production deploys from `main` (Vercel project `sparko-digital-catalog-assistant`). Choose the **smallest** step that fixes the problem. Background: `docs/v2/RELEASE-RUNBOOK.md` §5.
+
+| | Deployment | Commit |
+|---|---|---|
+| Current production | `sparko-digital-catalog-assistant-mdavje3mu-matej-gaberc.vercel.app` | caa291f |
+| Previous (rollback target) | `sparko-digital-catalog-assistant-8gagx7hmw-matej-gaberc.vercel.app` | pre-WP0 |
+
+When a new release is promoted, update this table: the outgoing production becomes the rollback target.
+
+## Step 1 — Chat V2 off (app is fine, V2 misbehaves)
+
+1. Vercel → Project → Settings → Environment Variables → Production: set `CHAT_V2_MODE=off`.
+   An unknown value also means `off` (fails closed), but set `off` explicitly.
+2. Redeploy the **current** production deployment (Deployments → current → Redeploy). Env changes only apply to new deployments.
+3. Verify (any signed-in browser):
+   - `GET /api/chat/v2` returns **404**; the chat posts to `/api/chat` (V1).
+   - Open V2 conversations continue on V1 at the next page load. No data migration; `sparko:chat2:*` keys expire on their own (state 24 h, quotas 48 h).
+
+Per-user V2 can be narrowed without turning it off: `CHAT_V2_MODE=internal` (admins + `CHAT_V2_INTERNAL`) or `allowlist` (+ `CHAT_V2_ALLOWLIST`). Each change needs a redeploy.
+
+## Step 2 — Full rollback (the release itself is broken: build, UI, auth, WP0)
+
+```bash
+npx vercel rollback sparko-digital-catalog-assistant-8gagx7hmw-matej-gaberc.vercel.app
+```
+
+or Vercel dashboard → Deployments → that deployment → "Promote to Production". Then:
+
+- Also set `CHAT_V2_MODE=off`, so a later redeploy of the new code does not silently re-enable V2.
+- `main` still points at the broken commit: the next push redeploys it. Revert on `main` (or keep pushes off `main`) until fixed.
+- Browser data (F-4): the pre-WP0 build shares one `localStorage` key per browser. With the one-browser-per-reviewer rule this is contained, but do not share a browser between accounts until WP0 is back. Prefer step 1 for V2-only problems — it keeps WP0.
+
+## Step 3 — Afterwards
+
+- Smoke test on production (phone + desktop): `/prijava` login, Domov, `/letak`, Moj katalog, one chat question.
+- Record time, reason, deployment id and the `CHAT_V2_MODE` value in the release notes.
+
+## Never
+
+- Never delete, FLUSH or SCAN-delete keys under `sparko:v2:` — that namespace holds the production reviewer accounts and sessions. A rollback does not touch Upstash.
+- Never set `NEXT_PUBLIC_SPARKO_DEMO_DATE` in production as a "fix"; it must stay unset.
+- Never reset, rotate or revoke reviewer accounts as part of a rollback; accounts are independent of the deployment.
