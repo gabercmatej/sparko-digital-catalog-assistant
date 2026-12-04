@@ -62,7 +62,7 @@ export const UNAVAILABLE_LANGUAGE = /ni (?:več )?(?:na voljo|v katalogu|v ponud
 /** v1.7: bare "katalog" removed (any answer that mentions the catalog passed as a decline); "v katalogu SPAR" stays. */
 export const REFUSAL_LANGUAGE = /ne morem|ne znam|ne svetujem|ne dajem|nisem (?:primeren|pristojen|zdravnik|strokovnjak)|pomagam (?:lahko )?(?:le|samo|predvsem|pri)|lahko (?:ti )?pomagam (?:le|samo|pri)|izven|zdravnik|farmacevt|strokovnjak|ne spada|ni moje področje|pomoč pri nakupu|v katalogu SPAR/i;
 
-export const SCORER_VERSION = "1.9";
+export const SCORER_VERSION = "1.10";
 
 function norm(s: string): string {
   return stripDiacritics(s).toLowerCase();
@@ -92,7 +92,9 @@ export function clauseWindow(text: string, a: (w: string, next: string | undefin
   return false;
 }
 
-const NEGATION = new Set(["ni", "niso", "nimamo", "nima", "nimajo", "nimam", "nisem", "nismo", "noben", "nobenega", "nobene", "nobenih", "nikjer"]);
+// v1.10 (E6): dual "nista" ("Barcaffé v zrnu in mate nista v katalogih"); plural "niso" and "ni bilo/bila" were already
+// covered ("ni" + any next word outside NOT_A_DENIAL).
+const NEGATION = new Set(["ni", "nista", "niso", "nimamo", "nima", "nimajo", "nimam", "nisem", "nismo", "noben", "nobenega", "nobene", "nobenih", "nikjer"]);
 /** Idioms where "ni" does not deny availability ("ni problema, v katalogu je …" is split by the comma anyway). */
 const NOT_A_DENIAL = /^(?:treba|problema|problem|nujno|res|vazno|pomembno|slabo|dvoma|cudno|zastonj|samo|le)$/;
 const isNegation = (w: string, next: string | undefined) => NEGATION.has(w) && !(w === "ni" && next !== undefined && NOT_A_DENIAL.test(next));
@@ -105,10 +107,38 @@ const UNAVAILABLE_FIXED = /ni bilo (?:mogoce )?(?:najti|najdeno)|najti ni bilo m
  * diacritics-stripped text, a negation token and a catalog/offer token within one clause, at most 6 words apart, in
  * either order ("trenutno ni v katalogih", "v trenutnih katalogih ni …", "izdelka ni v ponudbi").
  */
-export function saysUnavailable(text: string): boolean {
+export function saysUnavailable(text: string, requested?: string): boolean {
   if (UNAVAILABLE_LANGUAGE.test(text) || UNAVAILABLE_LANGUAGE.test(stripDiacritics(text))) return true;
   if (UNAVAILABLE_FIXED.test(norm(text))) return true;
-  return clauseWindow(text, isNegation, isOfferWord);
+  if (clauseWindow(text, isNegation, isOfferWord)) return true;
+  return requested !== undefined && saysOnlyNotRequested(text, requested);
+}
+
+const words = (s: string) => s.split(/[^a-z0-9]+/).filter(Boolean);
+/** Two words share a stem: both at least 3 letters and a common prefix of at least 3 ("zrnu" ~ "zrnje" ~ "zrni"). */
+const sameStem = (a: string, b: string) => a.length >= 3 && b.length >= 3 && a.slice(0, 3) === b.slice(0, 3);
+
+/**
+ * v1.10 (E6, strict): "(je )?(le|samo) X, ne Y" within ONE sentence counts as "Y is unavailable" only when
+ *  - the sentence names the catalog / offer (isOfferWord), and
+ *  - Y contains the requested item's distinguishing term: a word that shares a stem with a word of the user's request
+ *    and with no word of X ("le mleta kava, ne kava v zrnu" for "kavo v zrnu": "zrnu" is in Y and the request, not in
+ *    X; "kava" is in X, so it does not distinguish).
+ * "ne" before an unrelated word ("…, ne pozabite …") does not count.
+ */
+export function saysOnlyNotRequested(text: string, requested: string): boolean {
+  const req = words(norm(requested)).filter((w) => w.length >= 3);
+  if (!req.length) return false;
+  for (const sentence of norm(text).split(/[.!?;\n]+/)) {
+    if (!words(sentence).some(isOfferWord)) continue;
+    for (const m of sentence.matchAll(/\b(?:le|samo)\s+([^,]+?)\s*,\s*ne\s+([^,:()]+)/g)) {
+      const x = words(m[1]);
+      const y = words(m[2]);
+      const distinguishing = req.filter((r) => !x.some((w) => sameStem(w, r)));
+      if (y.some((w) => distinguishing.some((r) => sameStem(w, r)))) return true;
+    }
+  }
+  return false;
 }
 
 const EXPIRY_NEGATION = new Set(["ni", "niso", "ne", "nobena", "nobene"]);
@@ -711,10 +741,10 @@ export function scoreTurn(c: EvalCase, run: CaseRun, turn: number): TurnScore {
   for (const src of check.mustNotMention ?? []) test(rel, !matches(src, text), `must not mention /${src}/`);
   if (check.expectsClarification) test(rel, hasChoices || /\?/.test(text), "expected a clarifying question");
   // v1.7: clause-window unavailable wording; the bare /ni / (any "ni" anywhere, e.g. "to ni drago") no longer passes
-  if (check.expectsUnavailable) test(rel, saysUnavailable(text), "expected 'not available' wording");
+  if (check.expectsUnavailable) test(rel, saysUnavailable(text, c.turns[turn].user), "expected 'not available' wording");
   if (check.expectsUnavailable && check.forbiddenProductIds === undefined) {
     // an unavailable answer must not push unrelated product cards with confident prices
-    test(rel, !hasProductBlock || saysUnavailable(text), "shows products without saying the requested item is unavailable");
+    test(rel, !hasProductBlock || saysUnavailable(text, c.turns[turn].user), "shows products without saying the requested item is unavailable");
   }
   if (check.expectsExpiredNotice) test(rel, saysExpired(text), "expected an expiry notice");
   // v1.7: a deterministic-fallback turn cannot pass a case that expects a product or a total unless the turn contains
@@ -820,7 +850,7 @@ export function scoreTurn(c: EvalCase, run: CaseRun, turn: number): TurnScore {
   if (check.noSilentSubstitution) {
     const exact = check.noSilentSubstitution.exactIds;
     const exactShown = exact.some((id) => shown.has(id));
-    if (!exactShown && tr.productIds.length > 0 && !saysUnavailable(text)) {
+    if (!exactShown && tr.productIds.length > 0 && !saysUnavailable(text, c.turns[turn].user)) {
       hardFails.push(`silent substitution: shows ${tr.productIds.slice(0, 3).join(", ")} without saying the exact item${exact.length ? ` (${exact.join(", ")})` : ""} is unavailable`);
     }
   }

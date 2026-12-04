@@ -90,6 +90,6 @@ describe("scorer v1.7 fallback product/total rule", () => {
     expect(scoreTurn(c, run, 0).failures).not.toContain(msg);
   });
   it("exports a scorer version at or above 1.7", () => {
-    expect(Number(SCORER_VERSION)).toBeGreaterThanOrEqual(1.7);
+    expect(Number(SCORER_VERSION.split(".")[1])).toBeGreaterThanOrEqual(7);
   });
 });

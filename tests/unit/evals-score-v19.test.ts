@@ -20,7 +20,7 @@ const VIOLETA = "violeta-toaletni-papir-strong-soft-mega0826"; // 20 rol, 539 c
 const NOW = "2026-12-04T10:00:00+01:00";
 
 describe("scorer v1.9 version", () => {
-  it("exports 1.9", () => expect(SCORER_VERSION).toBe("1.9"));
+  it("exports 1.9 or later", () => expect(Number(SCORER_VERSION.split(".")[1])).toBeGreaterThanOrEqual(9));
 });
 
 describe("scorer v1.9 pieceCount (E2)", () => {

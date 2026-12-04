@@ -444,3 +444,30 @@ Rep 1 is `baseline-caa291f/…T09-30-39-899Z-r1-…`. The clean rep 2 was re-run
   - g-zajtrk-budget amounts;
   - a hallucinated De Cecco x4 line in h-kosilo-gobe~colloq.
 - **Borderline: h-kosilo-gobe~colloq 1,84 €.** The user wrote "testenine z gobami za 4, kaj rabim", which has no meal word and no person noun. Under the strict ruling N is not read, so 1,84 € stays flagged.
+
+## Scorer v1.10 (Sprint 5, round 3 prep): Director ruling E6, strict
+
+Tests: `tests/unit/evals-score-v110.test.ts`. The version tests now compare the minor number (`Number("1.10")` is 1.1).
+
+- **Dual negation »nista«.** Added to `NEGATION`. »niso«, »ni bilo« and »ni bila« were already covered, because »ni« plus any next word outside `NOT_A_DENIAL` already counted as a negation. Like »ni«, the token must sit in the same clause as an offer or catalog word, at most 6 words away. »Obe kavi nista dragi. Obe sta v katalogu.« does not count.
+- **»(je )?(le|samo) X, ne Y« (`saysOnlyNotRequested`).** This counts as "Y is unavailable" only when all of these hold:
+  - the match lies within ONE sentence, and that sentence also names an offer or catalog word;
+  - Y shares a stem (first 3 letters, word length >= 3) with a term of the user's message for that turn;
+  - X does not contain that term, so the term distinguishes the requested variant;
+  - the user's request was given. `saysUnavailable(text)` without a request never applies the pattern. All three call sites (expectsUnavailable, the products-without-unavailable check, noSilentSubstitution) pass the turn's user message.
+
+  These do not count: »ne pozabite …«, »le mleta kava, ne instant kava«, a requested term that sits in X, a split across sentences, and a sentence with no offer word (»Priporočam le mleto kavo, ne kave v zrnu.«).
+- **Unchanged.** A substitution with no unavailable wording stays HARD. Nothing else was loosened.
+
+**Rescore v1.9 → v1.10** (`families.ts --rescore`; logs `handover/logs-s5/evals/rescore-v110-*.log`):
+
+| Run | Main families | Main criticals v1.9 → v1.10 | Turn verdicts that changed |
+|---|---|---|---|
+| chat 57b6841-r1 | 56/56 | 0 → 0 | none |
+| chat 57b6841-r2 | 55/56 | 1 → 0 | b-barcaffe-zrno~colloq (»nista v katalogih«) |
+| chat 57b6841-r3 | 55/56 | 1 → 0 | b-barcaffe-zrno~embed (»le mleta kava, ne kava v zrnu«) |
+| chat 57b6841-val | validation 16/16 | 1 → 1 | none; k-real-katalog~colloq is still critical (missing archive notice) |
+| baseline caa291f r1 | 50/56 | 1 → 0 | b-barcaffe-zrno~colloq (»… nista na voljo«) |
+| baseline caa291f r2clean | 50/56 | 1 → 0 | b-barcaffe-zrno~colloq (»… nista na voljo …«) |
+
+- **No family verdict changed.** The only flips outside the two named cases are the baseline's own honest »nista na voljo« answers to the same case.
