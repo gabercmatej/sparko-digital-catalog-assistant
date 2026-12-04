@@ -351,6 +351,24 @@ describe("R7-5b/c misspelt and colloquial category words resolve to the category
     expect(deniesCategory("kokosovega mleka ni v katalogih", a.categories, a.stems)).toBe(false);
   });
 
+  it("a denial of a brand / kind within the found category stands (»Barcaffè kave v zrnu ni« with only ground coffee found)", () => {
+    const k = categoryAsk("Imate Barcaffe kavo v zrnu?")!;
+    expect(k.categories).toContain("kava");
+    expect(deniesCategory("Barcaffè kave v zrnu ni v katalogih", k.categories, k.stems)).toBe(false);
+    expect(deniesCategory("kave v zrnu žal ni", k.categories, k.stems)).toBe(false);
+    expect(deniesCategory("Kave ni v katalogih.", k.categories, k.stems)).toBe(true);
+    // A diet or price limit narrows it too: »Kruha brez glutena ni« with ordinary bread found is true.
+    const b = categoryAsk("Imate kruh brez glutna?")!;
+    expect(deniesCategory("Kruha brez glutena v katalogih SPAR ni", b.categories, b.stems)).toBe(false);
+    expect(deniesCategory("Kruha v katalogih ni", b.categories, b.stems)).toBe(true);
+    const p = categoryAsk("Pivo do 1 evra?")!;
+    expect(deniesCategory("Piva do 1 € v katalogih ni", p.categories, p.stems)).toBe(false);
+    const l = new TurnLedger(ASOF);
+    l.setCategoryHits({ ...k, count: 3 });
+    expect(flagged("Barcaffè kave v zrnu v katalogih ni, na voljo je mleta Barcaffè Classic XXL.", l)).toEqual([]);
+    expect(flagged("Ni v katalogih.", l).join()).toMatch(/kategorije »kava«/);
+  });
+
   it("validator: »Ni v katalogih.« with cleaners found is a violation; without category hits, or for an expired offer, it is not", () => {
     const l = new TurnLedger(ASOF);
     expect(flagged("Ni v katalogih.", l)).toEqual([]);

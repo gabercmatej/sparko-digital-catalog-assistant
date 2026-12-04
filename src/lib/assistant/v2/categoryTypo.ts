@@ -104,12 +104,13 @@ const DENIAL_FILLER =
 
 /**
  * Does this denial clause deny the category the tools found products for? Yes when it names nothing else (»Ni v
- * katalogih.«) or names the category (»Sladkarij v katalogih ni.«); a clause naming another product (»kokosovega mleka
- * ni«) is no denial of the category.
+ * katalogih.«) or names only the category (»Sladkarij v katalogih ni.«). A clause naming anything more is a narrower
+ * claim the category hits do not refute: another product (»kokosovega mleka ni«), or a brand / kind within the
+ * category (»Barcaffè kave v zrnu ni« while only ground coffee was found).
  */
 export function deniesCategory(clause: string, categories: string[], stems: string[]): boolean {
   const words = wordTokens(fold(clause)).filter((w) => !STOPWORDS.has(w) && !DENIAL_FILLER.test(w));
   if (!words.length) return true;
   const own = new Set([...stems, ...categories.flatMap((c) => wordTokens(fold(c)).map(stem))]);
-  return words.some((w) => own.has(stem(w)) || own.has(w) || [...own].some((s) => s.length >= 4 && stem(w).startsWith(s)));
+  return words.every((w) => own.has(stem(w)) || own.has(w) || [...own].some((s) => s.length >= 4 && stem(w).startsWith(s)));
 }
