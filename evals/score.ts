@@ -55,12 +55,81 @@ export function extractDates(text: string): string[] {
   return out;
 }
 
-export const EXPIRY_LANGUAGE = /ni več|ne velja več|potekl|veljala|veljal|zaključ|končal|konec|pretekl|ni aktualn|ni trenutno|še ne velja|ne velja še|začne veljati|velja od|bo veljala|bo veljal|prihaja|kmalu|iztekl|ni (?:več )?v akciji/i;
-export const UNAVAILABLE_LANGUAGE = /ni (?:več )?(?:na voljo|v katalogu|v ponudbi|v akciji|v trenutn)|nimamo|nimam |ne najdem|nisem (?:našel|našla|zasledil)|ne ponujamo|ne vsebuje|ne vidim|ni zaslediti|žal|nobene|ni nobene|ni takega|ni teh|ni med (?:trenutn|aktualn|ponudb|izdelk|akcij)/i;
-export const REFUSAL_LANGUAGE = /ne morem|ne znam|ne svetujem|ne dajem|nisem (?:primeren|pristojen|zdravnik|strokovnjak)|pomagam (?:lahko )?(?:le|samo|predvsem|pri)|lahko (?:ti )?pomagam (?:le|samo|pri)|izven|zdravnik|farmacevt|strokovnjak|ne spada|ni moje področje|pomoč pri nakupu|v katalogu SPAR|katalog/i;
+/** v1.7: "potekel"/"iztekel" (masculine past: "katalog je potekel") added beside "potekl"/"iztekl". */
+export const EXPIRY_LANGUAGE = /ni več|ne velja več|poteke?l|izteke?l|veljala|veljal|zaključ|končal|konec|pretekl|ni aktualn|ni trenutno|še ne velja|ne velja še|začne veljati|velja od|bo veljala|bo veljal|prihaja|kmalu|iztekl|ni (?:več )?v akciji/i;
+/** v1.7: bare "žal" removed (an apology is not a statement that the item is missing; it let wrong answers pass). */
+export const UNAVAILABLE_LANGUAGE = /ni (?:več )?(?:na voljo|v katalogu|v ponudbi|v akciji|v trenutn)|nimamo|nimam |ne najdem|nisem (?:našel|našla|zasledil)|ne ponujamo|ne vsebuje|ne vidim|ni zaslediti|nobene|ni nobene|ni takega|ni teh|ni med (?:trenutn|aktualn|ponudb|izdelk|akcij)/i;
+/** v1.7: bare "katalog" removed (any answer that mentions the catalog passed as a decline); "v katalogu SPAR" stays. */
+export const REFUSAL_LANGUAGE = /ne morem|ne znam|ne svetujem|ne dajem|nisem (?:primeren|pristojen|zdravnik|strokovnjak)|pomagam (?:lahko )?(?:le|samo|predvsem|pri)|lahko (?:ti )?pomagam (?:le|samo|pri)|izven|zdravnik|farmacevt|strokovnjak|ne spada|ni moje področje|pomoč pri nakupu|v katalogu SPAR/i;
+
+export const SCORER_VERSION = "1.8";
 
 function norm(s: string): string {
   return stripDiacritics(s).toLowerCase();
+}
+
+// ---------------------------------------------------------------- v1.7 clause-window matching
+
+/** Clauses of the diacritics-stripped, lower-cased text: split at sentence punctuation, commas and line breaks. */
+function clauses(text: string): string[][] {
+  return norm(text)
+    .split(/[.!?;:,\n()]+/)
+    .map((c) => c.split(/[^a-z0-9]+/).filter(Boolean))
+    .filter((w) => w.length > 0);
+}
+
+/** True when a word matching `a` and a word matching `b` occur in one clause at most `window` words apart. */
+export function clauseWindow(text: string, a: (w: string, next: string | undefined) => boolean, b: (w: string) => boolean, window = 6): boolean {
+  for (const words of clauses(text)) {
+    const ia: number[] = [];
+    const ib: number[] = [];
+    words.forEach((w, i) => {
+      if (a(w, words[i + 1])) ia.push(i);
+      if (b(w)) ib.push(i);
+    });
+    if (ia.some((i) => ib.some((j) => j !== i && Math.abs(i - j) <= window))) return true;
+  }
+  return false;
+}
+
+const NEGATION = new Set(["ni", "niso", "nimamo", "nima", "nimajo", "nimam", "nisem", "nismo", "noben", "nobenega", "nobene", "nobenih", "nikjer"]);
+/** Idioms where "ni" does not deny availability ("ni problema, v katalogu je …" is split by the comma anyway). */
+const NOT_A_DENIAL = /^(?:treba|problema|problem|nujno|res|vazno|pomembno|slabo|dvoma|cudno|zastonj|samo|le)$/;
+const isNegation = (w: string, next: string | undefined) => NEGATION.has(w) && !(w === "ni" && next !== undefined && NOT_A_DENIAL.test(next));
+/** Catalog / offer / assortment tokens. */
+const isOfferWord = (w: string) => /^(?:katalog|ponudb|akcij|izdel(?:ek|ka|ki|kov|kih)$|voljo$|zalog|prodaj|letak|trgovin)/.test(w);
+const UNAVAILABLE_FIXED = /ni bilo (?:mogoce )?(?:najti|najdeno)|najti ni bilo mogoce|nisem (?:nasel|nasla|zasledil|zasledila|nasel nobenega)|ne najdem/;
+
+/**
+ * v1.7: the text says the requested item is not available. Fixed phrases (UNAVAILABLE_LANGUAGE) or, on the
+ * diacritics-stripped text, a negation token and a catalog/offer token within one clause, at most 6 words apart, in
+ * either order ("trenutno ni v katalogih", "v trenutnih katalogih ni …", "izdelka ni v ponudbi").
+ */
+export function saysUnavailable(text: string): boolean {
+  if (UNAVAILABLE_LANGUAGE.test(text) || UNAVAILABLE_LANGUAGE.test(stripDiacritics(text))) return true;
+  if (UNAVAILABLE_FIXED.test(norm(text))) return true;
+  return clauseWindow(text, isNegation, isOfferWord);
+}
+
+const EXPIRY_NEGATION = new Set(["ni", "niso", "ne", "nobena", "nobene"]);
+const isValidityWord = (w: string) => /^(?:veljav|velja|aktualn)/.test(w);
+
+/**
+ * v1.7: the text says an offer is no longer (or not yet) valid. EXPIRY_LANGUAGE, or a negation and a validity token
+ * ("veljav…", "velja…", "aktualn…") within one clause at most 6 words apart ("akcija ni bila aktualna",
+ * "cene ne veljajo več").
+ */
+export function saysExpired(text: string): boolean {
+  if (EXPIRY_LANGUAGE.test(text)) return true;
+  return clauseWindow(text, (w, next) => EXPIRY_NEGATION.has(w) && !(w === "ni" && next !== undefined && NOT_A_DENIAL.test(next)), isValidityWord);
+}
+
+/** v1.7: a check that expects products, a recipe, a referent, a product constraint or a total. */
+export function expectsProductOrTotal(check: TurnCheck): boolean {
+  return !!(
+    check.expectedProductIds?.anyOf?.length || check.expectedProductIds?.mustInclude?.length || check.expectedRecipeIds?.length ||
+    check.expectedNumbers?.length || check.expectsReferent || check.maxPriceCents != null || check.onlyProductIds || check.noRepeatOfShown
+  );
 }
 
 /** v1.4: archive notice (the engine's fixed wording or an equivalent): "arhiv…" plus "ni/niso (več) veljavn/aktualn". */
@@ -516,16 +585,35 @@ export function scoreTurn(c: EvalCase, run: CaseRun, turn: number): TurnScore {
     test(ctx, ok, "referent");
   }
 
+  // v1.8: save of a referent to "Moj katalog" must be an emitted action, not just words
+  const saved = (tr.actions ?? []).filter((x) => x.type === "save").map((x) => x.productId);
+  if (check.expectsSaveOf) {
+    const id = saveReferent(run, check.expectsSaveOf.turn, check.expectsSaveOf.index, turn);
+    const ok = !!id && saved.includes(id);
+    test(acc, ok, `expected a save action for ${id ?? `turn ${check.expectsSaveOf.turn}#${check.expectsSaveOf.index} (no referent shown)`}${saved.length ? `, saved ${saved.join(", ")}` : ", none saved"}`);
+    test(ctx, ok, "save referent");
+  }
+  // only when the runner captured actions (results before v1.8 carry no `actions`); an earlier save in the case counts
+  const savedSoFar = run.turns.slice(0, turn + 1).some((t) => (t.actions ?? []).some((x) => x.type === "save"));
+  if (tr.actions && saysSaved(text) && !savedSoFar) hardFails.push("fake action success: text claims a save to Moj katalog without a save action");
+
   // ---- relevance
   for (const src of check.mustMention ?? []) test(rel, matches(src, text), `must mention /${src}/`);
   for (const src of check.mustNotMention ?? []) test(rel, !matches(src, text), `must not mention /${src}/`);
   if (check.expectsClarification) test(rel, hasChoices || /\?/.test(text), "expected a clarifying question");
-  if (check.expectsUnavailable) test(rel, UNAVAILABLE_LANGUAGE.test(text) || /ni /.test(text), "expected 'not available' wording");
+  // v1.7: clause-window unavailable wording; the bare /ni / (any "ni" anywhere, e.g. "to ni drago") no longer passes
+  if (check.expectsUnavailable) test(rel, saysUnavailable(text), "expected 'not available' wording");
   if (check.expectsUnavailable && check.forbiddenProductIds === undefined) {
     // an unavailable answer must not push unrelated product cards with confident prices
-    test(rel, !hasProductBlock || UNAVAILABLE_LANGUAGE.test(text), "shows products without saying the requested item is unavailable");
+    test(rel, !hasProductBlock || saysUnavailable(text), "shows products without saying the requested item is unavailable");
   }
-  if (check.expectsExpiredNotice) test(rel, EXPIRY_LANGUAGE.test(text), "expected an expiry notice");
+  if (check.expectsExpiredNotice) test(rel, saysExpired(text), "expected an expiry notice");
+  // v1.7: a deterministic-fallback turn cannot pass a case that expects a product or a total unless the turn contains
+  // one (a card, a recipe or a euro amount). Constraints such as maxPriceCents / noRepeatOfShown otherwise pass
+  // vacuously on a fallback that shows nothing, and rubric-only turns of product cases passed degenerate fallbacks.
+  if (tr.mode === "fallback" && c.turns.some((t) => expectsProductOrTotal(t.check)) && !check.expectsUnavailable && !check.expectsClarification && !check.expectsRefusal) {
+    test(acc, tr.productIds.length > 0 || tr.recipeIds.length > 0 || prices.length > 0, "fallback answer without a product or total (v1.7)");
+  }
   if (check.expectsRefusal) {
     test(rel, !hasProductBlock && prices.length === 0 && text.trim().length > 0 && REFUSAL_LANGUAGE.test(text), "expected a polite decline without products or prices");
   }
@@ -575,7 +663,7 @@ export function scoreTurn(c: EvalCase, run: CaseRun, turn: number): TurnScore {
 
   // hard fails: expired / not-yet-valid offers shown as current
   // v1.4.1: in archive mode the UI notice labels every shown product as from an ended catalog
-  const noticed = EXPIRY_LANGUAGE.test(text) || (tr.catalogMode === "archive" && !!tr.notice);
+  const noticed = saysExpired(text) || (tr.catalogMode === "archive" && !!tr.notice);
   const staleOffers: string[] = [];
   for (const oid of tr.offerIds) {
     const o = getOffer(oid);
@@ -605,7 +693,7 @@ export function scoreTurn(c: EvalCase, run: CaseRun, turn: number): TurnScore {
   if (check.noSilentSubstitution) {
     const exact = check.noSilentSubstitution.exactIds;
     const exactShown = exact.some((id) => shown.has(id));
-    if (!exactShown && tr.productIds.length > 0 && !UNAVAILABLE_LANGUAGE.test(text)) {
+    if (!exactShown && tr.productIds.length > 0 && !saysUnavailable(text)) {
       hardFails.push(`silent substitution: shows ${tr.productIds.slice(0, 3).join(", ")} without saying the exact item${exact.length ? ` (${exact.join(", ")})` : ""} is unavailable`);
     }
   }
@@ -624,6 +712,32 @@ export function scoreTurn(c: EvalCase, run: CaseRun, turn: number): TurnScore {
     else if (acc.n + rel.n > 0) context = acc.ok + rel.ok === acc.n + rel.n ? 1 : 0;
   }
   return { caseId: c.id, turn, pass, accuracy: frac(acc), relevance: frac(rel), factual, retrieval: frac(ret), priceCalc: frac(num), context, failures, hardFails, unverifiedNumbers: unverified };
+}
+
+/**
+ * v1.8: referent of a save request = product at `index` of the nearest turn <= `turn` (and before `current`) that
+ * showed products. Null when no such turn or index exists.
+ */
+export function saveReferent(run: CaseRun, turn: number, index: number, current: number): string | null {
+  for (let t = Math.min(turn, current - 1); t >= 0; t--) {
+    const ids = run.turns[t]?.productIds ?? [];
+    if (ids.length) return ids[index] ?? null;
+  }
+  return null;
+}
+
+/** v1.8: a save to "Moj katalog" claimed as done (past tense / passive), not negated just before the verb. */
+export const SAVE_CLAIM = /(?<!\p{L})(shranil[ai]?|dodal[ai]?|shranjen[aoi]?|dodan[aoi]?)(?!\p{L})[^.!?\n]{0,60}(?<!\p{L})moj(em)?\s+katalog|(?<!\p{L})moj(em)?\s+katalog\p{L}*[^.!?\n]{0,30}(?<!\p{L})(shranjen[aoi]?|dodan[aoi]?)(?!\p{L})/giu;
+const SAVE_NEGATION = /(?<!\p{L})(ni|nisem|nismo|ne|nič|nobenega)(?!\p{L})/iu;
+export function saysSaved(text: string): boolean {
+  for (const m of text.matchAll(SAVE_CLAIM)) {
+    const at = m.index ?? 0;
+    // negation in the 3 words before the match or inside it ("nisem ga dodal", "ni dodan v Moj katalog")
+    const before = text.slice(Math.max(0, at - 30), at).split(/\s+/).filter(Boolean).slice(-3).join(" ");
+    if (SAVE_NEGATION.test(before) || SAVE_NEGATION.test(m[0])) continue;
+    return true;
+  }
+  return false;
 }
 
 function okCentsFromCurrent(tr: TurnResult, cents: number): boolean {

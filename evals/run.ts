@@ -23,6 +23,7 @@ import { DEFAULT_JUDGE_MODEL, judgeTurn } from "./judge";
 import { installClock } from "./lib/clock";
 import type { BlockSummary, CaseFile, CaseRun, EvalCase, JudgeScore, Metrics, TurnDiag, TurnResult, TurnScore, TurnUsage } from "./lib/types";
 import { aggregate, costUsd, parseEngineLogLine, passByTag, scoreCase } from "./score";
+import { familyMarkdown, familyOf, familyScores, type FamilyReport } from "./families";
 import { resolveModel } from "../src/lib/assistant/v2/config";
 import { clockTag, REPLAY_PROFILE, replayMarkdown, resolveClock, scoreReplayCase, summarizeReplay, type ReplayTurnScore } from "./replay";
 
@@ -54,10 +55,14 @@ type Args = {
   outDirExplicit: boolean;
   /** v1.7: replay clock (ISO, or a named clock such as "archive"); scored with the separate replay profile. */
   clock?: string;
+  /** v1.8 (dev v3): only cases of this split ("main" | "validation"); cases without a split count as main. */
+  split?: "main" | "validation";
+  /** v1.8 (dev v3): only cases of these families. */
+  families: string[];
 };
 
 function parseArgs(argv: string[]): Args {
-  const a: Args = { engine: "v1", sets: ["dev"], live: false, budgetUsd: 3, concurrency: 4, judge: false, judgeModel: DEFAULT_JUDGE_MODEL, timeoutMs: 12_000, only: [], limit: 0, outDir: join(here, "results"), allowHoldoutLive: false, repeat: 1, tags: [], sample: 0, outDirExplicit: false };
+  const a: Args = { engine: "v1", sets: ["dev"], live: false, budgetUsd: 3, concurrency: 4, judge: false, judgeModel: DEFAULT_JUDGE_MODEL, timeoutMs: 12_000, only: [], limit: 0, outDir: join(here, "results"), allowHoldoutLive: false, repeat: 1, tags: [], sample: 0, outDirExplicit: false, families: [] };
   const val = (i: number) => {
     const v = argv[i + 1];
     if (v === undefined) throw new Error(`missing value for ${argv[i]}`);
@@ -84,6 +89,8 @@ function parseArgs(argv: string[]): Args {
       case "--model": a.model = val(i++); break;
       case "--allow-holdout-live": a.allowHoldoutLive = true; break;
       case "--at-clock": case "--clock": a.clock = val(i++); break;
+      case "--split": { const v = val(i++); if (v !== "main" && v !== "validation") throw new Error("--split must be main or validation"); a.split = v; break; }
+      case "--family": a.families.push(...val(i++).split(",").filter(Boolean)); break;
       default: throw new Error(`unknown flag ${k}`);
     }
   }
@@ -250,7 +257,7 @@ function v1Adapter(args: Args, budget: Budget | null): Adapter {
       const cost = live ? costUsd(model, usage) : 0;
       return {
         contextProductIds: body.message.contextProductIds,
-        result: { user: c.turns[turn].user, text: body.message.text, ...s, contextProductIds: [...(body.message.contextProductIds ?? [])], toolCalls: [], mode: body.mode, ...(body.notice ? { notice: body.notice } : {}), latencyMs, usage: live ? usage : null, costUsd: cost },
+        result: { user: c.turns[turn].user, text: body.message.text, ...s, contextProductIds: [...(body.message.contextProductIds ?? [])], toolCalls: [], actions: (body.actions ?? []).map((x) => ({ type: x.type, productId: x.productId })), mode: body.mode, ...(body.notice ? { notice: body.notice } : {}), latencyMs, usage: live ? usage : null, costUsd: cost },
       };
     },
   };
@@ -285,6 +292,7 @@ async function v2Adapter(args: Args, budget: Budget | null): Promise<Adapter | n
       let text = "";
       const blocks: MessageBlock[] = [];
       const toolCalls: TurnResult["toolCalls"] = [];
+      const actions: NonNullable<TurnResult["actions"]> = [];
       let mode = "live";
       let notice: string | undefined;
       let error: string | undefined;
@@ -309,6 +317,7 @@ async function v2Adapter(args: Args, budget: Budget | null): Promise<Adapter | n
         if (ev.type === "text_delta") text += ev.text;
         else if (ev.type === "block") blocks.push(ev.block);
         else if (ev.type === "tool") toolCalls.push({ name: ev.name, ok: ev.ok, ms: ev.ms });
+        else if (ev.type === "action") actions.push({ type: ev.action.type, productId: ev.action.productId });
         else if (ev.type === "error") error = `${ev.code}: ${ev.message}`;
         else if (ev.type === "done") {
           mode = ev.mode;
@@ -329,7 +338,7 @@ async function v2Adapter(args: Args, budget: Budget | null): Promise<Adapter | n
       const s = summarizeBlocks(blocks);
       diag ??= engineLog.get(turnId);
       engineLog.delete(turnId);
-      return { contextProductIds: ctx, result: { user: c.turns[turn].user, text, ...s, contextProductIds: [...ctx], toolCalls, mode, ...(notice ? { notice } : {}), ...(catalogMode ? { catalogMode } : {}), ...(error ? { error } : {}), latencyMs, usage, costUsd: cost, ...(diag ? { diag } : {}) } };
+      return { contextProductIds: ctx, result: { user: c.turns[turn].user, text, ...s, contextProductIds: [...ctx], toolCalls, actions, mode, ...(notice ? { notice } : {}), ...(catalogMode ? { catalogMode } : {}), ...(error ? { error } : {}), latencyMs, usage, costUsd: cost, ...(diag ? { diag } : {}) } };
       } finally {
         release();
       }
@@ -460,8 +469,10 @@ export function stratifiedSample<T extends { id: string; tags: string[] }>(cases
   return cases.filter((c) => chosen.has(c.id));
 }
 
-export function selectCases<T extends { id: string; tags: string[] }>(cases: T[], opts: { only?: string[]; tags?: string[]; sample?: number; limit?: number }): T[] {
+export function selectCases<T extends { id: string; tags: string[]; family?: string; split?: string }>(cases: T[], opts: { only?: string[]; tags?: string[]; sample?: number; limit?: number; split?: "main" | "validation"; families?: string[] }): T[] {
   let out = cases;
+  if (opts.split) out = out.filter((c) => (c.split === "validation" ? "validation" : "main") === opts.split);
+  if (opts.families?.length) out = out.filter((c) => opts.families!.includes(familyOf(c)));
   if (opts.only?.length) out = out.filter((c) => opts.only!.includes(c.id));
   if (opts.tags?.length) out = out.filter((c) => c.tags.some((t) => opts.tags!.includes(t)));
   if (opts.sample) out = stratifiedSample(out, opts.sample);
@@ -549,11 +560,11 @@ async function main(): Promise<void> {
   const jobs: { set: string; file: string }[] = args.casesFile
     ? [{ set: "ext-" + (args.casesFile.split(/[\\/]/).pop() ?? "cases").replace(/\.json$/i, ""), file: args.casesFile }]
     : args.sets.map((set) => ({ set, file: join(here, "cases", `${set}.json`) }));
-  const repeatSummary: { set: string; rep: number; passRate: number; critical: number; cost: number }[] = [];
+  const repeatSummary: { set: string; rep: number; passRate: number; critical: number; cost: number; famMain: number | null; famVal: number | null }[] = [];
   for (const job of jobs) for (let rep = 1; rep <= args.repeat; rep++) {
     const set = job.set;
     if (budget?.aborted) break;
-    const selected = selectCases(loadCases(job.file), { only: args.only, tags: args.tags, sample: args.sample, limit: args.limit });
+    const selected = selectCases(loadCases(job.file), { only: args.only, tags: args.tags, sample: args.sample, limit: args.limit, split: args.split, families: args.families });
     // Replay: the same user turns at another clock. The case's own clock is kept in meta.originalNow.
     const clockIso = args.clock !== undefined ? resolveClock(args.clock) : null;
     const cases = clockIso ? selected.map((c) => ({ ...c, now: clockIso })) : selected;
@@ -605,6 +616,8 @@ async function main(): Promise<void> {
     }
 
     const byTag = passByTag(cases, scores);
+    // dev v3: family scoring when the cases carry families (never for replay runs)
+    const families: FamilyReport | null = !clockIso && cases.some((c) => c.family) ? familyScores(cases, scores) : null;
     const stamp = startedAt.toISOString().replace(/[:.]/g, "-") + (args.repeat > 1 ? `-r${rep}` : "");
     const label = adapter.id + (args.engine === "v1" ? (args.live ? "-live" : "-det") : args.live ? "-live" : "") + (args.clock !== undefined ? `-${clockTag(args.clock)}` : "");
     const meta = {
@@ -612,7 +625,7 @@ async function main(): Promise<void> {
       engine: adapter.id,
       set,
       casesFile: job.file,
-      selection: { only: args.only, tags: args.tags, sample: args.sample, limit: args.limit, repeat: rep, of: args.repeat },
+      selection: { only: args.only, tags: args.tags, sample: args.sample, limit: args.limit, split: args.split ?? null, families: args.families, repeat: rep, of: args.repeat },
       live: args.live,
       model: !args.live ? null : args.engine === "v2" ? (args.model ?? resolveModel()) : (args.model ?? process.env.AI_MODEL ?? "claude-haiku-4-5"),
       startedAt: startedAt.toISOString(),
@@ -626,14 +639,14 @@ async function main(): Promise<void> {
       clockArg: args.clock ?? null,
       originalNow: clockIso ? Object.fromEntries(selected.map((c) => [c.id, c.now])) : null,
     };
-    const report = { meta, metrics, byTag, scores, judge: judged, runs, ...(replay ? { replay } : {}) };
+    const report = { meta, metrics, byTag, ...(families ? { families } : {}), scores, judge: judged, runs, ...(replay ? { replay } : {}) };
     const base = join(args.outDir, `${stamp}-${label}-${set}`);
     writeFileSync(`${base}.json`, JSON.stringify(report, null, 2));
-    writeFileSync(`${base}.md`, replay ? replayMarkdown(meta, metrics, replay, scores as ReplayTurnScore[]) : markdown(meta, metrics, byTag, cases, scores, null));
-    console.log(JSON.stringify(replay ? { set, rep, report: `${base}.json`, scoringProfile: REPLAY_PROFILE, replay, latencyP50Ms: metrics.latencyP50Ms, latencyP95Ms: metrics.latencyP95Ms, totalCostUsd: metrics.totalCostUsd, judge: metrics.judge, budgetAborted: meta.budgetAborted } : { set, rep, report: `${base}.json`, ...metrics, budgetAborted: meta.budgetAborted }, null, 2));
-    repeatSummary.push({ set, rep, passRate: metrics.passRate, critical: metrics.hardFailCount, cost: metrics.totalCostUsd });
+    writeFileSync(`${base}.md`, replay ? replayMarkdown(meta, metrics, replay, scores as ReplayTurnScore[]) : markdown(meta, metrics, byTag, cases, scores, null) + (families ? "\n" + familyMarkdown(families) : ""));
+    console.log(JSON.stringify(replay ? { set, rep, report: `${base}.json`, scoringProfile: REPLAY_PROFILE, replay, latencyP50Ms: metrics.latencyP50Ms, latencyP95Ms: metrics.latencyP95Ms, totalCostUsd: metrics.totalCostUsd, judge: metrics.judge, budgetAborted: meta.budgetAborted } : { set, rep, report: `${base}.json`, ...metrics, ...(families ? { familySummary: { main: families.main, validation: families.validation } } : {}), budgetAborted: meta.budgetAborted }, null, 2));
+    repeatSummary.push({ set, rep, passRate: metrics.passRate, critical: metrics.hardFailCount, cost: metrics.totalCostUsd, famMain: families?.main.familyPassRate ?? null, famVal: families?.validation.familyPassRate ?? null });
   }
-  if (args.repeat > 1) console.error(`repeats: ${repeatSummary.map((r) => `${r.set}#${r.rep} pass ${pct(r.passRate)} crit ${r.critical} $${r.cost.toFixed(4)}`).join(" | ")}`);
+  if (args.repeat > 1) console.error(`repeats: ${repeatSummary.map((r) => `${r.set}#${r.rep} pass ${pct(r.passRate)}${r.famMain != null ? ` fam main ${pct(r.famMain)} val ${pct(r.famVal)}` : ""} crit ${r.critical} $${r.cost.toFixed(4)}`).join(" | ")}`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
