@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { getProduct, leafletHref } from "@/lib/catalog";
 import { asChatMessage, displayText } from "@/lib/chat/messages";
-import { archiveMarkerOf } from "./v2/chatV2";
+import { archiveMarkerOf, engineMarkerOf } from "./v2/chatV2";
 import { requestHighlight } from "@/lib/store/store";
 import type { Message, MessageBlock } from "@/lib/types";
 import { Icon } from "../ui/Icon";
@@ -26,6 +26,8 @@ export function MessageItem({
 }) {
   const router = useRouter();
   const m = asChatMessage(message);
+  // Which engine wrote this answer (diagnostic, non-sensitive); absent for answers written by src/lib/chat/useChat.ts.
+  const engine = engineMarkerOf(message);
 
   if (m.role === "user") {
     return (
@@ -37,7 +39,7 @@ export function MessageItem({
 
   if (m.status === "pending") {
     return (
-      <div className={styles.assistant} data-role="assistant">
+      <div className={styles.assistant} data-role="assistant" data-chat-engine={engine}>
         <span className={styles.label}>Sparko</span>
         <div className={styles.typing} role="status" aria-label="Sparko piše odgovor">
           <span />
@@ -50,7 +52,7 @@ export function MessageItem({
 
   if (m.status === "error") {
     return (
-      <div className={styles.assistant} data-role="assistant">
+      <div className={styles.assistant} data-role="assistant" data-chat-engine={engine}>
         <span className={styles.label}>Sparko</span>
         <p className={styles.errorText} role="alert">
           <Icon name="info" size={18} />
@@ -71,7 +73,7 @@ export function MessageItem({
   const leafletProducts = (m.actions ?? []).filter((a) => a.type === "open_leaflet" && getProduct(a.productId)).map((a) => a.productId);
 
   return (
-    <div className={styles.assistant} data-role="assistant">
+    <div className={styles.assistant} data-role="assistant" data-chat-engine={engine}>
       <div className={styles.labelRow}>
         <span className={styles.label}>Sparko</span>
         {m.mode === "fallback" && (
