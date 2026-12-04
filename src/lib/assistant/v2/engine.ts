@@ -709,6 +709,25 @@ export function compareParts(folded: string): string[] | null {
 }
 
 /**
+ * "Je cenejši toaletni papir Paloma ali Violeta?": the kind words lead only the first side, so a bare brand side
+ * ("violeta") may pick another kind of that brand (Mehčalec Violeta). The side with the most words sets the kind; a
+ * shorter side takes, from its own results, the first product sharing more categories with that kind than its pick.
+ */
+export function sameKindSides(sides: { part: string; rows: Row[]; row?: Row }[]): void {
+  const cats = (id: string) => getProduct(id)?.categories ?? [];
+  const overlap = (a: string, b: string) => cats(a).filter((c) => cats(b).includes(c)).length;
+  const len = (s: { part: string }) => contentWords(s.part).length;
+  const anchor = sides.filter((s) => s.row).reduce<(typeof sides)[number] | null>((m, s) => (!m || len(s) > len(m) ? s : m), null);
+  if (!anchor?.row) return;
+  for (const side of sides) {
+    if (side === anchor || !side.row || len(side) >= len(anchor)) continue;
+    const kind = anchor.row.product_id;
+    const best = Math.max(...side.rows.map((r) => overlap(r.product_id, kind)));
+    if (best > overlap(side.row.product_id, kind)) side.row = side.rows.find((r) => overlap(r.product_id, kind) === best) ?? side.row;
+  }
+}
+
+/**
  * R7-5h: a comparison answer names every compared product with its pack price. When the released answer omits one
  * (the model wrote only the per-piece verdict, or a sentence was dropped), this sentence states them all, from
  * compare_products' rows only. Null when every pack price is already in the answer, or fewer than two rows are priced.
@@ -926,12 +945,15 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
   if (parts) {
     const picked: Row[] = [];
     const extra: Prefetch[] = [];
+    const sides: { part: string; rows: Row[]; row?: Row }[] = [];
     for (const part of parts) {
       const found = await search(part, 0, 10);
       if (found) extra.push(found);
-      const row = found?.result.ok && !found.expiredOnly ? pickItem(rowsOf(found.result), part, "rank") ?? rowsOf(found.result)[0] : undefined;
-      if (row && !picked.some((x) => x.product_id === row.product_id)) picked.push(row);
+      const rows = found?.result.ok && !found.expiredOnly ? rowsOf(found.result) : [];
+      sides.push({ part, rows, row: rows.length ? pickItem(rows, part, "rank") ?? rows[0] : undefined });
     }
+    sameKindSides(sides);
+    for (const { row } of sides) if (row && !picked.some((x) => x.product_id === row.product_id)) picked.push(row);
     if (picked.length >= 2) {
       const input = { product_ids: picked.map((r) => r.product_id) };
       const result = await runTool(byName("compare_products"), input, ctx);
