@@ -12,6 +12,7 @@ import {
   DIETS,
   comparablePrice, derivedFor,
   defineTool,
+  archiveMark,
   err,
   matchesDiet,
   matchesExclusion,
@@ -99,6 +100,8 @@ export type SearchResult = ProductDto & {
     /** Attribute / variant words of the query this product lacks (say so; never present it as that variant). */
     missing_attributes: string[];
   };
+  /** Archive mode / include_expired: the offer is from an expired catalog (a past price; never say it is valid now). */
+  archived?: true;
 };
 export type SearchData = {
   query: string;
@@ -275,6 +278,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
         variant_match: hit.variantMatch,
         missing_attributes: hit.missingAttributes,
       },
+      ...archiveMark(view),
     });
   }
   facts.push({ kind: "count", ref: "search_total", value: rows.length });
@@ -306,6 +310,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
           variant_match: hit.variantMatch,
           missing_attributes: hit.missingAttributes,
         },
+        ...archiveMark(view),
       });
     }
   }
@@ -438,7 +443,7 @@ export function diversify<T extends { view: OfferView }>(rows: readonly T[]): T[
 export const searchProductsSpec = {
   name: "search_products" as const,
   description:
-    "Search catalog products by free text (Slovenian). Returns ranked products with their current offer, per-term match report (matched/unmatched), dropped_terms and applied_filters. Understands '3,5 %' as an attribute, 'do 5 €' as a budget and 'cenejše od X' as a cheaper-than intent. Weak or unrelated matches are dropped: when nothing is relevant, results is empty and dropped_terms says which words found nothing — say so instead of suggesting unrelated items. When a price limit (max_price_cents or a price in the query, e.g. '1 €') removed every match, results is empty but over_budget lists those matches with their real price and dropped_terms marks the words over_budget: say the product costs more and give its price, never that it is missing. limit 1-20, offset 0-200, max_price_cents 0-1000000 (0 = no budget), exclude_terms up to 10 words. Expired offers only with include_expired; in archive mode (no catalog valid today) results come from the latest expired catalogs with status=expired. Each result has match.variant_match (exact|partial|none) and match.missing_attributes: a result missing an asked attribute (zero, bio, 3,5 %, 1 l) is NOT that variant. 'najcenejši …' in the query orders by comparable price (per kg / l), cheapest first. diet is one filter or 'none'; exclude_terms is a comma-separated string. Broad queries (sadje, nekaj sladkega) are diversified: one product per kind first. sort=unit_price compares within one basis (kg, l or piece; see unit_sort); offer.derived_unit_price (basis derived) is computed from an exact pack, not printed.",
+    "Search catalog products by free text (Slovenian). Returns ranked products with their current offer, per-term match report (matched/unmatched), dropped_terms and applied_filters. Understands '3,5 %' as an attribute, 'do 5 €' as a budget and 'cenejše od X' as a cheaper-than intent. Weak or unrelated matches are dropped: when nothing is relevant, results is empty and dropped_terms says which words found nothing — say so instead of suggesting unrelated items. When a price limit (max_price_cents or a price in the query, e.g. '1 €') removed every match, results is empty but over_budget lists those matches with their real price and dropped_terms marks the words over_budget: say the product costs more and give its price, never that it is missing. limit 1-20, offset 0-200, max_price_cents 0-1000000 (0 = no budget), exclude_terms up to 10 words. Expired offers only with include_expired; in archive mode (no catalog valid today) results come from the latest expired catalogs with status=expired and archived: true (a past price: say so, never present it as valid now). Each result has match.variant_match (exact|partial|none) and match.missing_attributes: a result missing an asked attribute (zero, bio, 3,5 %, 1 l) is NOT that variant. 'najcenejši …' in the query orders by comparable price (per kg / l), cheapest first. diet is one filter or 'none'; exclude_terms is a comma-separated string. Broad queries (sadje, nekaj sladkega) are diversified: one product per kind first. sort=unit_price compares within one basis (kg, l or piece; see unit_sort); offer.derived_unit_price (basis derived) is computed from an exact pack, not printed.",
   inputSchema,
   zod,
   run,

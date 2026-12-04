@@ -5,7 +5,7 @@ import { archiveCatalogIds, type CatalogRepository, type OfferView } from "@/lib
 import { basketTotals, linePrice } from "@/lib/pricing";
 import { fold } from "@/lib/search/normalize";
 import type { Recipe } from "@/lib/types";
-import { defineTool, err, ok, upcomingHint } from "./common";
+import { archiveMark, defineTool, err, ok, upcomingHint } from "./common";
 import { s } from "./schema";
 
 /** max_total_cents: 0 (sentinel, no union in the JSON schema) or null = no budget. */
@@ -38,6 +38,8 @@ export type RecipeIngredientLine = {
   conversion_note: string;
   spar_plus_required: boolean;
   valid_to: string;
+  /** Archive mode: the offer is from the latest expired catalogs (a past price; never say it is valid now). */
+  archived?: true;
 };
 
 export type RecipeDto = {
@@ -55,6 +57,8 @@ export type RecipeDto = {
   pantry_assumptions: string[];
   steps: string[];
   valid_through: string;
+  /** Archive mode: priced with offers of the latest expired catalogs (a past total; never say it is valid now). */
+  archived?: true;
 };
 
 export type RecipesData = {
@@ -131,6 +135,7 @@ async function priceRecipe(repo: CatalogRepository, r: Recipe, asOf: string): Pr
       conversion_note: ing.conversionNote,
       spar_plus_required: v.offer.conditions.spPlusRequired,
       valid_to: v.window.to,
+      ...archiveMark(v),
     });
   }
   const t = basketTotals(lines.map((l) => ({ lineCents: l.line_cents, regularLineCents: l.regular_line_cents })));
@@ -148,6 +153,7 @@ async function priceRecipe(repo: CatalogRepository, r: Recipe, asOf: string): Pr
       pantry_assumptions: r.pantryAssumptions,
       steps: r.steps,
       valid_through: lines.map((l) => l.valid_to).sort()[0],
+      ...(lines.some((l) => l.archived) ? { archived: true as const } : {}),
     },
     views,
   };
@@ -219,7 +225,7 @@ export async function findRecipesWith(all: readonly Recipe[], input: z.output<ty
 export const findRecipesSpec = {
   name: "find_recipes" as const,
   description:
-    "Find catalog recipes (breakfast / lunch / dinner) whose ingredients are all on offer today and price them in whole packs. Use for meal, lunch, dinner, breakfast and budget-meal questions. Returns up to 3 recipes with ingredient lines (product_id, offer_id, packs, unit/line cents), total_cents, regular_total_cents and savings_cents (null when unknown), servings, minutes, pantry assumptions, steps and valid_through; over_budget lists matching recipes above max_total_cents. not_found when nothing matches.",
+    "Find catalog recipes (breakfast / lunch / dinner) whose ingredients are all on offer today and price them in whole packs. Use for meal, lunch, dinner, breakfast and budget-meal questions. Returns up to 3 recipes with ingredient lines (product_id, offer_id, packs, unit/line cents), total_cents, regular_total_cents and savings_cents (null when unknown), servings, minutes, pantry assumptions, steps and valid_through; over_budget lists matching recipes above max_total_cents. not_found when nothing matches. Recipes/lines with archived: true marks a past price from the latest (expired) catalog: say so, never present it as valid now.",
   inputSchema,
   zod,
   run: (input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogRepository) => findRecipesWith(catalogRecipes, input, ctx, repo),

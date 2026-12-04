@@ -184,6 +184,15 @@ export async function pickOffer(repo: CatalogRepository, productId: string, asOf
   return includeExpired ? expired[0] : null;
 }
 
+/**
+ * Archive marker shared by every catalog tool: `{ archived: true }` when the row's offer comes from an expired
+ * catalog (offer.status "expired": archive mode, or an expired reference), else nothing. Spread it into the row.
+ * An archived row's price was valid only in its window: never say it is valid now.
+ */
+export function archiveMark(v: { status: OfferView["status"] } | null | undefined): { archived?: true } {
+  return v && v.status === "expired" ? { archived: true } : {};
+}
+
 /** Comparable price: unit price per kg/l when known, else pack price; null when neither is exact. */
 export function comparablePrice(v: OfferView): { cents: number; per: "kg" | "l" | "pack" } | null {
   const u = unitPrice(v.offer, v.product);

@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { LedgerFact, ToolContext } from "@/lib/assistant/v2/contracts";
 import type { CatalogRepository, OfferView } from "@/lib/catalog/repository";
 import { packPrice, unitPrice } from "@/lib/pricing";
-import { defineTool, err, offerDto, offerFacts, ok, pickOffer, productDto, upcomingHint, type OfferDto, type ProductDto } from "./common";
+import { archiveMark, defineTool, err, offerDto, offerFacts, ok, pickOffer, productDto, upcomingHint, type OfferDto, type ProductDto } from "./common";
 import { attributeFacts, differences, type AttributeFacts, type Difference } from "./differences";
 import { s } from "./schema";
 
@@ -26,6 +26,8 @@ type Row = ProductDto & {
   facts: AttributeFacts;
   /** Differences vs the first product of product_ids (empty for the first). */
   differences_vs_first: Difference[];
+  /** Archive mode: the offer is from the latest expired catalogs (a past price; never say it is valid now). */
+  archived?: true;
 };
 type Pick = { product_id: string; offer_id: string; cents: number; per: "kg" | "l" | "pack" } | null;
 
@@ -60,7 +62,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     const dto = await offerDto(repo, v);
     facts.push(...offerFacts(v, dto));
     views.push(v);
-    rows.push({ ...productDto(p), offer: dto, pack_price_cents: packPrice(v.offer, v.product)?.cents ?? null, unavailable_reason: null, facts: af, differences_vs_first: diff });
+    rows.push({ ...productDto(p), offer: dto, pack_price_cents: packPrice(v.offer, v.product)?.cents ?? null, unavailable_reason: null, facts: af, differences_vs_first: diff, ...archiveMark(v) });
   }
   if (views.length < 2) {
     return err(ctx, "unavailable", `Fewer than two of the products have an offer valid on ${ctx.asOf}.`, {
@@ -112,7 +114,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
 export const compareProductsSpec = {
   name: "compare_products" as const,
   description:
-    "Compare 2-6 products by their current offers: pack price and price per kg / l (only products of the same unit dimension are unit-compared). Returns cheapest_by_unit, cheapest_by_pack and difference facts; each product carries facts (kind, brand, pack size, fat %, printed variants / diet) and differences_vs_first. not_found for unknown ids; unavailable when fewer than two have a valid offer.",
+    "Compare 2-6 products by their current offers: pack price and price per kg / l (only products of the same unit dimension are unit-compared). Returns cheapest_by_unit, cheapest_by_pack and difference facts; each product carries facts (kind, brand, pack size, fat %, printed variants / diet) and differences_vs_first. not_found for unknown ids; unavailable when fewer than two have a valid offer. Rows with archived: true marks a past price from the latest (expired) catalog: say so, never present it as valid now.",
   inputSchema,
   zod,
   run,

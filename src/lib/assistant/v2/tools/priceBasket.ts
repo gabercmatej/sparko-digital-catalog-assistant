@@ -3,7 +3,7 @@ import type { LedgerFact, ToolContext } from "@/lib/assistant/v2/contracts";
 import type { CatalogRepository, OfferView } from "@/lib/catalog/repository";
 import { basketTotals, linePrice, type PricedLine } from "@/lib/pricing";
 import type { Product } from "@/lib/types";
-import { defineTool, err, ok, pickOffer, upcomingHint } from "./common";
+import { archiveMark, defineTool, err, ok, pickOffer, upcomingHint } from "./common";
 import { resolveIngredient, type IngredientHit } from "./ingredients";
 import { s } from "./schema";
 
@@ -47,6 +47,8 @@ export type BasketLine = {
   regular_line_cents: number | null;
   basis: "printed" | "computed";
   valid_to: string;
+  /** Archive mode: the offer is from the latest expired catalogs (a past price; never say it is valid now). */
+  archived?: true;
   /** Present when the line was given as a free-text ingredient (not a product id): the text it was resolved from. */
   resolved_from?: string;
   /** "exact" = the product is named by the ingredient words; "derived" = by a derived form ("rižev" for "riž"). */
@@ -57,7 +59,7 @@ export type BasketLine = {
 /** An ingredient that could not be resolved to a current product. Never substituted: say it is missing. */
 export type MissingIngredient = { query: string; packs: number; reason: "no_match" | "no_current_offer" };
 /** A cheaper current product that is the same ingredient, offered only when the basket is over budget. */
-export type CheaperSwap = { query: string; from_product_id: string; product_id: string; name: string; offer_id: string; line_cents: number; saves_cents: number };
+export type CheaperSwap = { query: string; from_product_id: string; product_id: string; name: string; offer_id: string; line_cents: number; saves_cents: number; archived?: true };
 export type UnpricedBasketLine = { product_id: string; packs: number; reason: "not_found" | "no_current_offer" | "weight_priced_unknown_weight" };
 export type BasketRequirement =
   | { kind: "spar_plus"; offer_id: string; product_id: string; spar_plus_missing: boolean }
@@ -156,6 +158,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
       regular_line_cents: lp.regularLineCents,
       basis: lp.basis,
       valid_to: v.window.to,
+      ...archiveMark(v),
     };
     if (resolved) {
       line.resolved_from = resolved.from;
@@ -207,7 +210,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
         if (!lp.priced || lp.lineCents >= line.line_cents) continue;
         if (best && lp.lineCents >= best.swap.line_cents) continue;
         best = {
-          swap: { query: line.resolved_from!, from_product_id: line.product_id, product_id: o.id, name: o.name, offer_id: v.offer.id, line_cents: lp.lineCents, saves_cents: line.line_cents - lp.lineCents },
+          swap: { query: line.resolved_from!, from_product_id: line.product_id, product_id: o.id, name: o.name, offer_id: v.offer.id, line_cents: lp.lineCents, saves_cents: line.line_cents - lp.lineCents, ...archiveMark(v) },
           view: v,
           unitCents: lp.unitCents,
         };
@@ -255,7 +258,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
 export const priceBasketSpec = {
   name: "price_basket" as const,
   description:
-    "Price a basket of 1-30 lines {product_id, packs 1-99} with the offers valid today. Returns per-line unit/line/regular cents, total_cents, regular_total_cents and savings_cents (null when any regular price is unknown), unpriced lines with reasons, requires (SPAR plus, coupon, conditions, store restrictions) and valid_through (earliest valid_to). Optional budget_cents (0 = none) returns budget {within, over_by_cents, remaining_cents}; optional servings (0 = none) returns per_serving_cents. partial = some lines unpriced (totals exclude them: say so). A line given as an ingredient name is resolved only to a product that IS that ingredient (line.resolved_from, match, other_matches); otherwise it is listed in missing {query, reason}: say it is missing, never substitute. Over budget: budget.over_budget and cheaper_swaps {query, product_id, name, line_cents, saves_cents} to propose. unavailable when no line can be priced.",
+    "Price a basket of 1-30 lines {product_id, packs 1-99} with the offers valid today. Returns per-line unit/line/regular cents, total_cents, regular_total_cents and savings_cents (null when any regular price is unknown), unpriced lines with reasons, requires (SPAR plus, coupon, conditions, store restrictions) and valid_through (earliest valid_to). Optional budget_cents (0 = none) returns budget {within, over_by_cents, remaining_cents}; optional servings (0 = none) returns per_serving_cents. partial = some lines unpriced (totals exclude them: say so). A line given as an ingredient name is resolved only to a product that IS that ingredient (line.resolved_from, match, other_matches); otherwise it is listed in missing {query, reason}: say it is missing, never substitute. Over budget: budget.over_budget and cheaper_swaps {query, product_id, name, line_cents, saves_cents} to propose. unavailable when no line can be priced. Lines/swaps with archived: true marks a past price from the latest (expired) catalog: say so, never present it as valid now.",
   inputSchema,
   zod,
   run,

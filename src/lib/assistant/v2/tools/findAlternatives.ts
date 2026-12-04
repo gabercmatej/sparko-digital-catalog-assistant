@@ -4,7 +4,7 @@ import { archiveOffers, dedupeByIdentity, recentFirst, resolveCatalogMode, type 
 import { packPrice, unitPrice } from "@/lib/pricing";
 import { fold, stem, STOPWORDS, wordTokens } from "@/lib/search/normalize";
 import type { Product } from "@/lib/types";
-import { DIET_BASIS, defineTool, type Diet, err, matchesDiet, noOffersAtAllError, offerDto, offerFacts, ok, productDto, type OfferDto, type ProductDto } from "./common";
+import { archiveMark, DIET_BASIS, defineTool, type Diet, err, matchesDiet, noOffersAtAllError, offerDto, offerFacts, ok, productDto, type OfferDto, type ProductDto } from "./common";
 import { attributeFacts, differences, sameForm, sizeRatio, type AttributeFacts, type Difference } from "./differences";
 import { s } from "./schema";
 import { BANNER_FILTER, bannerFilter } from "./searchProducts";
@@ -48,9 +48,11 @@ export type Alternative = ProductDto & {
   relaxed?: ("form" | "basis")[];
   /** Relaxed "basis" rows: candidate minus reference per kg / l (positive = dearer per unit); null when not comparable. */
   unit_difference?: { cents: number; per: "kg" | "l" } | null;
+  /** Offer of an expired catalog (archive mode): a past price, never valid now. */
+  archived?: true;
 };
 export type AlternativesData = {
-  reference: ProductDto & { offer: OfferDto | null; facts: AttributeFacts };
+  reference: ProductDto & { offer: OfferDto | null; facts: AttributeFacts; archived?: true };
   mode: Mode;
   basis: string;
   results: Alternative[];
@@ -209,10 +211,11 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
       differences: differences(refFacts, x.facts),
       size_ratio: x.ratio === null ? null : Math.round(x.ratio * 100) / 100,
       ...(x.relaxed ? { relaxed: x.relaxed, unit_difference: x.unitDiff ?? null } : {}),
+      ...archiveMark(x.v),
     });
   }
   const data: AlternativesData = {
-    reference: { ...productDto(ref), offer: refOffer, facts: refFacts },
+    reference: { ...productDto(ref), offer: refOffer, facts: refFacts, ...archiveMark(refView) },
     mode: input.mode,
     basis: `${DIET_MODES.has(input.mode) ? DIET_BASIS[input.mode as Diet] + "; " : ""}price compared per ${basis}`,
     results,
@@ -224,7 +227,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
 export const findAlternativesSpec = {
   name: "find_alternatives" as const,
   description:
-    "Alternatives to a product among offers valid today (same specific category or shared name words, other identity; never just the same department). mode: cheaper (lower price per kg / l, else per pack; same form and same zero / alcohol-free / lactose-free variants only; when no same-form product is cheaper, other forms come back with relaxed[] — say so, never as a like-for-like swap), similar, larger / smaller (pack size), same_line (same brand / line), lactose_free / vegan / vegetarian / gluten_free. Each result carries differences[] vs the reference (kind, brand, pack size, fat %, variants, diet, form) and size_ratio: mention material differences. The reference offer may be expired and is then marked. limit 1-10. Empty results = none found.",
+    "Alternatives to a product among offers valid today — in archive mode (no catalog valid today) among the offers of the latest expired catalogs, every such row archived: true (a past price; never say it is valid now). Same specific category or shared name words, other identity; never just the same department. mode: cheaper (lower price per kg / l, else per pack; same form and same zero / alcohol-free / lactose-free variants only; when no same-form product is cheaper, other forms come back with relaxed[] — say so, never as a like-for-like swap), similar, larger / smaller (pack size), same_line (same brand / line), lactose_free / vegan / vegetarian / gluten_free. Each result carries differences[] vs the reference (kind, brand, pack size, fat %, variants, diet, form) and size_ratio: mention material differences. The reference offer may be expired and is then marked. limit 1-10. Empty results = none found.",
   inputSchema,
   zod,
   run,

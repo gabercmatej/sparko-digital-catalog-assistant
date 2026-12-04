@@ -23,7 +23,7 @@ const zod = z.strictObject({
 });
 
 const inputSchema = s.object({
-  category: s.string("Category slug or word, e.g. 'sir', 'pivo', 'sadje', 'mlecni-izdelki'. '' = all categories."),
+  category: s.string("Category slug or word, e.g. 'sir', 'pivo', 'sadje', 'mlecni-izdelki'. '' = all categories (also 'all', 'vse'; time / offer words like 'ta teden', 'akcije' are ignored)."),
   banner: s.enumOf(BANNER_FILTER, "Store format filter; 'all' = every store format."),
   sort: s.enumOf(
     SORTS,
@@ -115,6 +115,22 @@ export function spreadByCategory(sorted: readonly OfferView[], block = 10, cap =
   return out;
 }
 
+/**
+ * Folded words that never name a category: "all" words, offer / time framing ("akcije ta teden", "this week",
+ * "aktualni katalog"). A category argument made only of them (or of nothing, e.g. "*") means every category.
+ */
+const NO_CATEGORY_WORD =
+  /^(all|any|every(thing)?|vs[eia]h?|vsega|vsak\w*|kater\w*|kategorij\w*|categor\w*|ta|ti|to|te|teden|tedn\w*|tedensk\w*|this|week\w*|akcij\w*|popust\w*|ponudb\w*|aktualn\w*|katalog\w*|danes|today|current\w*|trenutn\w*|offers?|deals?|sales?|zdaj|sedaj|nov[aoei]?|najnovejs\w*|znizan\w*|ugodn\w*|cen[aeio]?|izdel\w*|products?|v|na|za|iz|in|the|of|from|on)$/;
+
+/**
+ * Splits a category argument into its content words; null when it holds none (every category). Pure.
+ * "ta teden" → null, "vse akcije" → null, "*" → null, "akcije sir" → "sir".
+ */
+export function categoryContent(input: string): string | null {
+  const words = wordTokens(fold(input)).filter((w) => !NO_CATEGORY_WORD.test(w));
+  return words.length ? words.join(" ") : null;
+}
+
 /** Category slug from a slug or a (Slovenian, inflected) category word; null when unknown. */
 export function resolveCategory(input: string, known: ReadonlyMap<string, number>): string | null {
   const f = fold(input).trim();
@@ -132,12 +148,15 @@ export function resolveCategory(input: string, known: ReadonlyMap<string, number
 
 async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogRepository) {
   let category: string | null = null;
-  if (input.category !== null) {
+  // "all" / "vse" / "*" / "ta teden" / "akcije" … carry no category: the unfiltered list, never an error.
+  const content = input.category === null ? null : categoryContent(input.category);
+  if (content !== null) {
     const known = await repo.categories();
-    category = resolveCategory(input.category, known);
+    category = resolveCategory(input.category!, known) ?? resolveCategory(content, known);
     if (!category) {
-      return err(ctx, "invalid_input", `Unknown category "${input.category}".`, {
+      return err(ctx, "invalid_input", `Unknown category "${input.category}". For a product word use search_products with this word as the query; for every category pass category "".`, {
         categories: [...known.entries()].sort((a, b) => b[1] - a[1]).map(([c]) => c),
+        use_search: content,
       });
     }
   }
@@ -207,7 +226,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
 export const activeOffersSpec = {
   name: "get_active_offers" as const,
   description:
-    "List offers valid on the current date, optionally by category and store format, deduplicated by product identity, ranked (rank 1 = first). Without a category, discount / savings lists are spread across categories (spread: true, at most 2 per category in each 10 ranks). sort: discount ('najbolj znižano') | savings | price | relevance. limit 1-30, offset 0-500. When no catalog is valid today (reason no_current_catalog) the list holds the offers of the most recent, already expired catalogs (status expired, archived: true, window in latest_archive; say they are from the last catalog and no longer valid — never present them as current) plus next_catalog when known. Unknown category → invalid_input with the category list; before the first catalog → unavailable with the next catalog.",
+    "List offers valid on the current date, optionally by category and store format, deduplicated by product identity, ranked (rank 1 = first). Without a category, discount / savings lists are spread across categories (spread: true, at most 2 per category in each 10 ranks). sort: discount ('najbolj znižano') | savings | price | relevance. limit 1-30, offset 0-500. When no catalog is valid today (reason no_current_catalog) the list holds the offers of the most recent, already expired catalogs (status expired, archived: true, window in latest_archive; say they are from the last catalog and no longer valid — never present them as current) plus next_catalog when known. category '', 'all', 'vse' or only time / offer words ('ta teden', 'akcije') = every category. A product word that is no category (e.g. 'čokolada') → invalid_input with the category list and use_search (call search_products with it); before the first catalog → unavailable with the next catalog.",
   inputSchema,
   zod,
   run,
