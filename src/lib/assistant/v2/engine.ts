@@ -214,7 +214,7 @@ async function runTool(tool: ToolDefinition | undefined, raw: Record<string, unk
   if (!tool) return null;
   const parsed = tool.parse(raw);
   if (!parsed.ok) return null;
-  return await tool.run(parsed.value, ctx);
+  return await tool.run(raw, ctx); // validated raw input: run() parses it itself (see the orchestrator)
 }
 
 /**

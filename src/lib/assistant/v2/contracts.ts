@@ -69,6 +69,7 @@ export type ToolDefinition<I = unknown, O = unknown> = {
   inputSchema: Record<string, unknown>;
   /** zod parse of the raw model input; returns invalid_input on failure. */
   parse: (raw: unknown) => { ok: true; value: I } | { ok: false; message: string };
+  /** Takes the raw (validated) model input and parses it itself; parse()'s output is not always valid input again. */
   run: (input: I, ctx: ToolContext) => Promise<ToolResult<O>> | ToolResult<O>;
 };
 

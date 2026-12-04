@@ -166,6 +166,32 @@ describe("runOrchestrator", () => {
     expect(seen).toEqual([{ lines: [{ product_id: PID, packs: 1 }], existing_lines: [{ product_id: "p1", packs: 2 }] }]);
   });
 
+  it("runs a tool on its raw input, not on parse()'s output (get_active_offers without scope succeeds)", async () => {
+    // Root cause: run() re-parses its input, and get_active_offers' zod turns a missing scope into "auto", which its own
+    // schema rejects, so every offers call without a scope failed as invalid_input.
+    const offers = CATALOG_TOOLS.find((t) => t.name === "get_active_offers")!;
+    const raw = { category: '""', banner: "all", sort: "discount", include_restricted: true, limit: 3, offset: 0 };
+    const f = fakeClient([
+      { blocks: [toolUse("ao", raw, "get_active_offers")], stop_reason: "tool_use" },
+      { blocks: [text("Tu so akcije.")], stop_reason: "end_turn" },
+    ]);
+    const { outcome, events } = await drive(f.client, { tools: [offers] });
+    expect(events).toContainEqual(expect.objectContaining({ type: "tool", name: "get_active_offers", ok: true }));
+    expect(outcome.trace.toolErrors).toEqual([]);
+  });
+
+  it("update_session parses its raw input itself (missing keys are null)", async () => {
+    let state = emptyState();
+    const session = createUpdateSessionTool({ get: () => state, set: (s) => (state = s) });
+    const f = fakeClient([
+      { blocks: [toolUse("us", { budget_eur: 2 }, "update_session"), toolUse("bad", { budget_eur: "dva" }, "update_session")], stop_reason: "tool_use" },
+      { blocks: [text("Upošteval bom proračun.")], stop_reason: "end_turn" },
+    ]);
+    const { outcome } = await drive(f.client, { tools: [session as ToolDefinition] });
+    expect(state.constraints.budgetCents).toBe(200);
+    expect(outcome.trace.toolErrors).toEqual(["update_session:invalid_input"]);
+  });
+
   it("returns invalid_input for an unknown tool and unavailable for a throwing tool", async () => {
     const f = fakeClient([
       { blocks: [toolUse("a", {}, "nope_tool"), toolUse("b", {}, "get_product_details")], stop_reason: "tool_use" },

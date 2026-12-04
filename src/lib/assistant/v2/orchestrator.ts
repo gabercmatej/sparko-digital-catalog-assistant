@@ -264,7 +264,10 @@ const ALL_CATEGORIES_RE = /^(?:vse(?:\s+kategorije)?|vsi|vsa|all(?:\s+categories
 export function allCategories(name: string, value: unknown): unknown {
   if (name !== "get_active_offers" || !value || typeof value !== "object") return value;
   const v = value as Record<string, unknown>;
-  return typeof v.category === "string" && ALL_CATEGORIES_RE.test(v.category.trim()) ? { ...v, category: null } : value;
+  if (typeof v.category !== "string") return value;
+  // The model sometimes sends an empty string with its quotes (`"\"\""`): strip quotes before deciding.
+  const word = v.category.trim().replace(/^["'`]+|["'`]+$/g, "").trim();
+  return word === "" || ALL_CATEGORIES_RE.test(word) ? { ...v, category: null } : value;
 }
 
 export type ExistingLine = { product_id: string; packs: number };
@@ -598,9 +601,12 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
           const parsed = tool.parse(u.input);
           if (!parsed.ok) return { use: u, ran: true, ms: now() - t0, result: { ok: false, asOf: input.toolCtx.asOf, code: "invalid_input", message: parsed.message } };
           const timeout = Math.max(1, Math.min(budget.toolTimeoutMs, remainingMs()));
+          // run() gets the validated raw input, never parse()'s output: a tool parses its input itself, and a zod
+          // default is not always valid input (get_active_offers turned a missing scope into "auto", which its own
+          // schema rejects, so every call without a scope failed as invalid_input).
           const result = await withTimeout<ToolResult<unknown>>(
             Promise.resolve()
-              .then(() => tool.run(basketInput(u.name, archiveInput(u.name, parsed.value, ledger), input.existingLines), input.toolCtx))
+              .then(() => tool.run(basketInput(u.name, archiveInput(u.name, u.input, ledger), input.existingLines), input.toolCtx))
               .catch((e: unknown) => ({ ok: false as const, asOf: input.toolCtx.asOf, code: "unavailable" as const, message: e instanceof Error ? e.message : "Napaka orodja." })),
             timeout,
             () => ({ ok: false, asOf: input.toolCtx.asOf, code: "timeout", message: "Orodje se ni odzvalo pravočasno." }),

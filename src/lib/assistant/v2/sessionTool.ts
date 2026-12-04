@@ -143,8 +143,11 @@ export function createUpdateSessionTool(handle: SessionHandle, allowFocus?: (pro
       "Zapiše, kar si razumel o pogovoru: cilj, proračun, prehranske omejitve, izključitve, želeno velikost pakiranja, trgovino, izdelek v fokusu (po zaporedni številki prej prikazanih ali productId) in kratek povzetek. Polja, ki se ne spreminjajo, nastavi na null. Uporabi, ko uporabnik doda ali spremeni omejitev; za dejstva o izdelkih uporabi druga orodja.",
     inputSchema: INPUT_SCHEMA as unknown as Record<string, unknown>,
     parse,
-    run(input, ctx): ToolResult<UpdateSessionOutput> {
-      const { state, error, code } = applySessionUpdate(handle.get(), input, allowFocus);
+    run(raw, ctx): ToolResult<UpdateSessionOutput> {
+      // The orchestrator passes the raw model input (the schema has no transforms, so parsing is idempotent).
+      const parsed = parse(raw);
+      if (!parsed.ok) return { ok: false, asOf: ctx.asOf, code: "invalid_input", message: parsed.message };
+      const { state, error, code } = applySessionUpdate(handle.get(), parsed.value, allowFocus);
       if (error) return { ok: false, asOf: ctx.asOf, code: code ?? "not_found", message: error };
       handle.set(state);
       const facts: LedgerFact[] = [];
