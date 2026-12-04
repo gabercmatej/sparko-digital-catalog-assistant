@@ -478,6 +478,9 @@ export function archiveCurrentness(sentence: string): string | null {
 
 // ---------------------------------------------------------------- price ↔ product binding
 
+/** The SPAR loyalty card (»kartica SPAR plus«, »s kartico SPAR Plus«, »SPAR plus«): a price condition, not a brand. */
+const LOYALTY_CARD_RE = /(?<![\p{L}\d])(?:(?:s\s+)?kartic\p{L}*\s+)?SPAR\s*plus(?![\p{L}\d])/giu;
+
 /** A product named in the sentence: where its name starts and ends (character indexes), how many name words matched. */
 type Mention = { productId: string; index: number; end: number; hits: number };
 
@@ -485,7 +488,9 @@ type Mention = { productId: string; index: number; end: number; hits: number };
  * Products of this turn's ledger (with price facts) named in the sentence: ≥ min(2, name tokens) significant name
  * words within a short window. Same matching as the auto product cards (blocks.ts).
  */
-function productMentions(sentence: string, ledger: TurnLedger): Mention[] {
+function productMentions(text: string, ledger: TurnLedger): Mention[] {
+  // R4-1: the loyalty card (»s kartico SPAR plus«) is not the SPAR brand — it names no product.
+  const sentence = text.replace(LOYALTY_CARD_RE, (m) => " ".repeat(m.length));
   const words = [...sentence.matchAll(/[\p{L}\d]+/gu)].map((m) => ({ w: foldWords(m[0]).join(""), index: m.index ?? 0, end: (m.index ?? 0) + m[0].length }));
   if (!words.length) return [];
   const out: Mention[] = [];
@@ -716,6 +721,7 @@ export function factProvenance(text: string, ledger: TurnLedger): { productIds: 
 // ---------------------------------------------------------------- sentence splitting (shared with the stream gate)
 
 const ABBREV = /(?:^|[\s(])(?:npr|itd|ipd|oz|št|tj|t\.i|prib|cca|ca|max|min|vkl|kos|str|gl|dr|mag|ga|g|jan|feb|mar|apr|avg|sept?|okt|nov|dec)\.$/i;
+const LETTER_CHAIN_RE = /(?:^|[\s(])\p{Ll}\.[  ]?\p{Ll}\.$/u;
 
 /**
  * Index just after the end of the first complete sentence in `buf`, or -1 when no sentence is confirmed yet.
@@ -740,6 +746,8 @@ export function sentenceEnd(buf: string, from = 0): number {
       const head = buf.slice(0, i + 1);
       if (/(?:^|[^\d])\d{1,2}\.$/.test(head) && /\d/.test(next)) continue; // "28. 10." date
       if (ABBREV.test(head)) continue;
+      // R4-1: a chain of one-letter abbreviations ("3,5 % m. m.", "d. o. o.", "t. i.") does not end the sentence.
+      if (LETTER_CHAIN_RE.test(head)) continue;
     }
     if (next === "\n" || next === "⟦" || next === "-" || next === "•" || next === "*" || /[\p{Lu}\d"„»(]/u.test(next)) return j;
   }

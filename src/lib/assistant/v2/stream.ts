@@ -60,6 +60,8 @@ export type GateOptions = {
 
 /** A list line ("- …", "• …", "1. …"): a dropped sentence that starts one takes the rest of the line with it. */
 const LIST_ITEM_RE = /^\s*(?:[-•*]|\d{1,2}[.)])\s/;
+/** A piece that does not open a sentence of its own (a bracket or a lowercase word): it continues the one before. */
+const CONTINUATION_RE = /^[ \t]*(?:[(\[]|\p{Ll})/u;
 
 export class StreamGate {
   private buf = "";
@@ -230,7 +232,12 @@ export class StreamGate {
         continue;
       }
       const violations = validateSentence(sentence, this.ledger, this.previous);
-      if (sentence.trim()) this.previous = sentence;
+      // R4-1: a piece that continues the kept text before it ("… mleko 3,5 % m. m. " + "(1,19 € …)") is also checked
+      // joined to it, so an amount can never end up next to the wrong product's name in what the user sees.
+      if (!violations.length && this.previous && !/\n\s*$/.test(this.previous) && CONTINUATION_RE.test(sentence)) {
+        const joined = this.previous + sentence;
+        violations.push(...validateSentence(joined, this.ledger).filter((v) => (v.index ?? 0) >= this.previous!.length));
+      }
       if (violations.length) {
         if (!this.opts.drop) {
           this.stopped = true;
@@ -242,6 +249,8 @@ export class StreamGate {
         continue;
       }
       this.buf = this.buf.slice(end);
+      // Only kept text is context: a removed sentence never lends its product to the next one.
+      if (sentence.trim()) this.previous = sentence;
       if (sentence) {
         if (/:\s*$/.test(sentence) || (this.held && !sentence.trim())) {
           this.held += sentence;
