@@ -129,8 +129,7 @@ describe("prefetchQuery", () => {
 
 describe("get_active_offers category words (requests P1, P2)", () => {
   const offers = tools.find((x) => x.name === "get_active_offers")!;
-  const run = (category: string | null): Promise<Any> =>
-    offers.run({ category } as Any, ctx);
+  const run = async (category: string | null): Promise<Any> => offers.run({ category } as Any, ctx);
   it("generic 'all' words, '*' and blank mean every category", async () => {
     for (const c of ["vse", "all", "akcije", "deals", "popusti", "*", "", "   "]) {
       const r = await run(c);
