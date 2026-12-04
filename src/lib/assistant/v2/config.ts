@@ -106,8 +106,8 @@ export type V2Budget = {
   /** max_tokens of one model call (adaptive thinking counts toward it). */
   maxTokens: number;
   /**
-   * max_tokens of the single repair call. The repair rewrites the rest of a full answer (thinking included), so it gets
-   * the same room as a normal call; a repair that still hits the limit is discarded (see orchestrator `repair`).
+   * max_tokens of the single repair call. The repair rewrites the rest of a full answer (thinking included, at low
+   * effort), so it gets more room than a loop call; a repair that still hits the limit is discarded (see orchestrator `repair`).
    */
   repairMaxTokens: number;
 };
@@ -119,7 +119,7 @@ export const DEFAULT_BUDGET: V2Budget = {
   prefetchMs: 150,
   toolTimeoutMs: 4_000,
   maxTokens: 2_000,
-  repairMaxTokens: 2_000,
+  repairMaxTokens: 3_000,
 };
 
 /**

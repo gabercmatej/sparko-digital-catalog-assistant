@@ -500,6 +500,9 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
     const params = baseParams(0, { type: "none" }, budget.repairMaxTokens);
     params.messages = repaired;
     if (input.repairModel) params.model = input.repairModel;
+    // The repair only rewrites a few sentences from the digest: low effort keeps adaptive thinking (which counts toward
+    // max_tokens) from eating the budget and cutting the repair off (seen as repair:max_tokens → fallback).
+    (params as Anthropic.MessageStreamParams & { output_config?: Anthropic.OutputConfig }).output_config = { effort: "low" };
     const gate = new StreamGate(ledger, { drop: true });
     gates.push(gate);
     const held: EngineEvent[] = [];

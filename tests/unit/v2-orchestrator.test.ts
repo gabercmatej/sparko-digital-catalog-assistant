@@ -281,6 +281,19 @@ describe("runOrchestrator", () => {
     expect(outcome.trace.stopReasons).toContain("repair:end_turn");
   });
 
+  it("the repair call runs at low effort with more room than a loop call (thinking counts toward max_tokens)", async () => {
+    const f = fakeClient([
+      { blocks: [toolUse("a")], stop_reason: "tool_use" },
+      { blocks: [text("Našel sem sopek. Stane 2,49 €. Več ne vem.")], stop_reason: "end_turn" },
+      { blocks: [text("Stane 3,99 €.")], stop_reason: "end_turn" },
+    ]);
+    await drive(f.client);
+    const cfg = (c: unknown) => (c as { output_config?: { effort?: string } }).output_config;
+    expect(cfg(f.calls[0])).toBeUndefined();
+    expect(cfg(f.calls[2])).toEqual({ effort: "low" });
+    expect(DEFAULT_BUDGET.repairMaxTokens).toBeGreaterThan(DEFAULT_BUDGET.maxTokens);
+  });
+
   it("S5 Change 8: the repair call runs on repairModel and tokens are split by model", async () => {
     const f = fakeClient([
       { blocks: [toolUse("a")], stop_reason: "tool_use" },
