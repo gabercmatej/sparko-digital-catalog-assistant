@@ -128,6 +128,13 @@ export const SYNONYMS: Record<string, string[]> = {
   zmehcalca: ["mehcalec"],
   toaletc: ["toaletni"],
   sekret: ["toaletni"],
+  toalet: ["toaletni"],
+  // "jogi" is the spoken short form of "jogurt" (also the Rubin "Jogi" bedding line: the parser marks it ambiguous)
+  jogi: ["jogurt"],
+  jogij: ["jogurt"],
+  jogic: ["jogurt"],
+  // "šlag" (whipped cream) is bought as sladka smetana
+  slag: ["smetana"],
 };
 
 /**
@@ -147,6 +154,12 @@ export function diminutiveBases(s: string): string[] {
 export const IDIOMS: [RegExp, string][] = [
   [/\bza pod zob\b/g, " prigrizki "],
   [/\bpod zob\b/g, " prigrizki "],
+  // "sir / salama / šunka za na kruh" = sliced, for sandwiches; a bare "za na kruh" asks for spreads, not bread
+  [/\b(sir\w*|salam\w*|sunk\w*|prsut\w*|pastet\w*)\s+za\s+na\s+kruh\b/g, " $1 rezine "],
+  [/\bza\s+na\s+kruh\b/g, " namaz "],
+  // pack words: "six pack", "šestpak", "6-pack" are a pack count
+  [/\b(?:six\s*pack|sest\s*pak\w*|sest\s*pack)\b/g, " 6 x "],
+  [/\b(\d+)\s*pack\b/g, " $1 x "],
 ];
 
 /**
@@ -242,10 +255,13 @@ export const INTENT_CATEGORIES: Record<string, string[]> = {
  * Fresh produce words: a query for "banane" asks for the fruit, never a banana cake or a strawberry yogurt. Stem →
  * the category a product must have to match the word at all (the word still matches literally inside that category).
  */
-export const PRODUCE_STEMS: Record<string, string> = Object.fromEntries([
+const PRODUCE: [string, string][] = [
   ...["banana", "banane", "jabolka", "jabolko", "hruske", "hruska", "pomarance", "pomaranca", "mandarine", "mandarina", "limone", "limona",
     "grozdje", "jagode", "jagoda", "maline", "borovnice", "ananas", "kivi", "slive", "breskve", "marelice", "lubenica", "lubenice", "avokado"]
-    .map((w) => [stem(w), "sadje"]),
+    .map((w): [string, string] => [w, "sadje"]),
   ...["paradiznik", "paradiznika", "kumare", "kumara", "paprika", "paprike", "korenje", "cebula", "cesen", "brokoli", "cvetaca", "bucke"]
-    .map((w) => [stem(w), "zelenjava"]),
-]);
+    .map((w): [string, string] => [w, "zelenjava"]),
+];
+export const PRODUCE_STEMS: Record<string, string> = Object.fromEntries(PRODUCE.map(([w, c]) => [stem(w), c]));
+/** Produce stem → the first (plural) word listed for it: the spelling a typo correction suggests. */
+export const PRODUCE_WORDS: Record<string, string> = Object.fromEntries([...PRODUCE].reverse().map(([w]) => [stem(w), w]));

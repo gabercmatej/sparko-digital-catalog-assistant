@@ -27,6 +27,8 @@ const MODIFIER_FACTOR = 0.4;
 const PREFIX = 0.7;
 const REVERSE_PREFIX = 0.6;
 const FUZZY = 0.45;
+/** Minimum length (query candidate and index stem) for a typo in the first letter. */
+export const LONG_TYPO = 6;
 const PHRASE_BONUS = 2.5;
 const BRAND_BONUS = 2;
 /** Primary-key penalty per variant word the product lacks. */
@@ -212,8 +214,13 @@ function literalMatch(term: Extract<QueryTerm, { kind: "word" }>, e: IndexEntry,
     if (c.length < 4 || /^\d/.test(c)) continue;
     const max = c.length >= 7 ? 2 : 1;
     for (const t of e.stems) {
-      // Guard: a typo keeps the first letter ("jgurt" → jogurt), so "mleko" never becomes "kleko"-like noise.
-      if (t.length < 3 || /^\d/.test(t) || e.brandStems.has(t) || t[0] !== c[0]) continue;
+      // Guard: a typo keeps the first letter ("jgurt" → jogurt), so "mleko" never becomes "kleko"-like noise. Long
+      // words (6+ letters on both sides) may differ in the first letter at distance 1 only ("kogurt" → jogurt).
+      if (t.length < 3 || /^\d/.test(t) || e.brandStems.has(t)) continue;
+      if (t[0] !== c[0]) {
+        if (c.length >= LONG_TYPO && t.length >= LONG_TYPO && editDistance(c, t, 1) <= 1) best = Math.max(best, e.weights.get(t)! * FUZZY);
+        continue;
+      }
       if (editDistance(c, t, max) <= max) best = Math.max(best, e.weights.get(t)! * FUZZY);
     }
   }

@@ -131,14 +131,35 @@ export function categoryContent(input: string): string | null {
   return words.length ? words.join(" ") : null;
 }
 
-/** Category slug from a slug or a (Slovenian, inflected) category word; null when unknown. */
+/** English category words (singular; a trailing "s" / "es" is stripped) → category slug, for English questions. */
+const ENGLISH_CATEGORY: Record<string, string> = {
+  cheese: "sir", beer: "pivo", wine: "vino", fruit: "sadje", vegetable: "zelenjava", veggie: "zelenjava",
+  meat: "meso", poultry: "perutnina", chicken: "perutnina", fish: "ribe", seafood: "ribe", bread: "kruh",
+  bakery: "pekovsko", pastry: "pekovsko", coffee: "kava", tea: "caj", juice: "sokovi", water: "voda",
+  drink: "pijace", beverage: "pijace", yogurt: "jogurti", yoghurt: "jogurti", milk: "mlecni-izdelki",
+  dairy: "mlecni-izdelki", sweet: "sladkarije", candy: "sladkarije", chocolate: "sladkarije", dessert: "slascice",
+  snack: "grickalke", chip: "grickalke", pasta: "testenine", spice: "zacimbe", sauce: "omake", spread: "namazi",
+  frozen: "zamrznjeno", cereal: "zita", breakfast: "zajtrk", lunch: "kosilo", dinner: "vecerja",
+  alcohol: "alkoholne-pijace", liquor: "alkoholne-pijace", spirit: "alkoholne-pijace", deli: "mesni-izdelki",
+  sausage: "mesni-izdelki", ham: "mesni-izdelki", cleaning: "cistila", cleaner: "cistila", detergent: "cistila",
+  hygiene: "higiena", toiletry: "higiena", cosmetic: "nega", beauty: "nega", household: "gospodinjstvo",
+  home: "dom", garden: "vrt", kitchen: "kuhinja", textile: "tekstil", pets: "hisni-ljubljencki", "pet food": "hisni-ljubljencki",
+  kid: "otroci", children: "otroci", baby: "otroska-hrana", staple: "osnovna-zivila", grocery: "osnovna-zivila",
+  "side dish": "prilogi", side: "prilogi",
+};
+const englishCategory = (w: string) =>
+  ENGLISH_CATEGORY[w] ?? (w.endsWith("es") ? ENGLISH_CATEGORY[w.slice(0, -2)] : undefined) ?? (w.endsWith("s") ? ENGLISH_CATEGORY[w.slice(0, -1)] : undefined);
+
+/** Category slug from a slug or a (Slovenian, inflected, or English) category word; null when unknown. */
 export function resolveCategory(input: string, known: ReadonlyMap<string, number>): string | null {
   const f = fold(input).trim();
   const slug = f.replace(/\s+/g, "-");
   if (known.has(slug)) return slug;
+  const en = ENGLISH_CATEGORY[f];
+  if (en && known.has(en)) return en;
   const words = wordTokens(f);
   for (const w of words) {
-    const c = CATEGORY_WORDS[stem(w)] ?? CATEGORY_WORDS[w];
+    const c = CATEGORY_WORDS[stem(w)] ?? CATEGORY_WORDS[w] ?? englishCategory(w);
     if (c && known.has(c)) return c;
   }
   if (words.length !== 1 || stem(words[0]).length < 4) return null;

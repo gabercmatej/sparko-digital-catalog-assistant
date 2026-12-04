@@ -11,11 +11,11 @@ import { BANNER_FILTER, bannerFilter } from "./searchProducts";
 
 /**
  * cheaper / similar: same kind; larger / smaller: same kind, bigger / smaller pack (same unit); same_line: same brand
- * (and line when known), any kind; lactose_free / vegan / vegetarian / gluten_free: same kind meeting the diet.
+ * (and line when known), any kind; lactose_free / vegan / vegetarian / gluten_free / organic: same kind meeting the diet.
  */
-const MODES = ["cheaper", "similar", "larger", "smaller", "same_line", "lactose_free", "vegan", "vegetarian", "gluten_free"] as const;
+const MODES = ["cheaper", "similar", "larger", "smaller", "same_line", "lactose_free", "vegan", "vegetarian", "gluten_free", "organic"] as const;
 type Mode = (typeof MODES)[number];
-const DIET_MODES = new Set<Mode>(["lactose_free", "vegan", "vegetarian", "gluten_free"]);
+const DIET_MODES = new Set<Mode>(["lactose_free", "vegan", "vegetarian", "gluten_free", "organic"]);
 
 const zod = z.strictObject({
   product_id: z.string().trim().min(1).max(200),
@@ -26,7 +26,7 @@ const zod = z.strictObject({
 
 const inputSchema = s.object({
   product_id: s.string("Reference product id (may have an expired offer)."),
-  mode: s.enumOf(MODES, "cheaper = same kind at a lower comparable price; similar = same kind; larger / smaller = same kind in a bigger / smaller pack; same_line = other products of the same brand / line; lactose_free / vegan / vegetarian / gluten_free = same kind meeting that diet (printed marker)."),
+  mode: s.enumOf(MODES, "cheaper = same kind at a lower comparable price; similar = same kind; larger / smaller = same kind in a bigger / smaller pack; same_line = other products of the same brand / line; lactose_free / vegan / vegetarian / gluten_free / organic = same kind meeting that diet (printed marker; organic = printed Bio/Eko)."),
   banner: s.enumOf(BANNER_FILTER, "Store format filter for alternatives; 'all' = every store format."),
   // limit (1-10, default 5) stays zod-only: grammar budget (S5 moved its weight to price_basket grams).
 });
