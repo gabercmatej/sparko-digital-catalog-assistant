@@ -415,6 +415,8 @@ const CURRENT_RE = /(?<![\p{L}\d])(trenutn\p{L}*|ta\s+teden|ta\s+vikend|ta\s+mes
 const ON_SALE_NOW_RE = /(?<![\p{L}\d])(je|so|sta)\s+v\s+akciji(?![\p{L}\d])/iu;
 /** A clause that speaks about the archive / a named catalog states what that catalog had ("v arhivskem katalogu je … v akciji"). */
 const CATALOG_FRAME_RE = /(?<![\p{L}\d])(arhiv\p{L}*|katalog\p{L}*|letak\p{L}*)(?![\p{L}\d])/iu;
+/** The claim explicitly names the archive or the last / previous catalog: then even "ta teden" / "trenutno" is honest. */
+const ARCHIVE_FRAME_RE = /(?<![\p{L}\d])(arhiv\p{L}*|zadnj\p{L}*\s+(?:arhivsk\p{L}*\s+)?katalog\p{L}*|prej[sš]nj\p{L}*\s+katalog\p{L}*|pretekl\p{L}*\s+katalog\p{L}*|potekl\p{L}*\s+katalog\p{L}*)(?![\p{L}\d])/iu;
 /** Past tense in the claim's clauses: the sentence reports what was ("je stalo", "je bil v akciji", "je veljala"). */
 const PAST_RE = /(?<![\p{L}\d])(bil[aoie]?|stal[aoi]?|veljal[aoi]?|trajal[aoi]?|potekl\p{L}*)(?![\p{L}\d])/iu;
 /** Clause boundaries: punctuation and the conjunctions that start a new statement. */
@@ -446,6 +448,9 @@ export function archiveCurrentness(sentence: string): string | null {
     const text = span.join(" ");
     if (NEGATION_RE.test(text) || PAST_RE.test(text)) continue;
     if (weak && CATALOG_FRAME_RE.test(text)) continue;
+    // "Ta teden imam le arhivske akcije iz zadnjega kataloga:" answers the user's "this week" honestly. A bare
+    // "katalog" is not enough ("V katalogu je ta teden X po 1,99 €." still presents the offer as current).
+    if (strong && ARCHIVE_FRAME_RE.test(text)) continue;
     return hit[0];
   }
   return null;

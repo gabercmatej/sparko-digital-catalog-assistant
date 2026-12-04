@@ -251,11 +251,22 @@ export function toolStatus(names: string[]): string | null {
   return null;
 }
 
+/** A category the model sends for "every category" ("vse", "all", "akcije", "deals"): the tool's no-category input. */
+const ALL_CATEGORIES_RE = /^(?:vse(?:\s+kategorije)?|vsi|vsa|all(?:\s+categories)?|any|every\p{L}*|none|null|[*-]|akcij\p{L}*|popust\p{L}*|ponudb\p{L}*|deals?|offers?|discounts?|sales?|on\s+sale)$/iu;
+
+/** get_active_offers with a generic "all" category word would fail as an unknown category: it means no category. */
+export function allCategories(name: string, value: unknown): unknown {
+  if (name !== "get_active_offers" || !value || typeof value !== "object") return value;
+  const v = value as Record<string, unknown>;
+  return typeof v.category === "string" && ALL_CATEGORIES_RE.test(v.category.trim()) ? { ...v, category: null } : value;
+}
+
 /**
  * Archive mode: nothing is valid today, so a lookup restricted to valid offers can only fail. Tools that can include
  * expired offers are asked to (the result rows are archive offers, presented with the archive notice).
  */
 export function archiveInput(name: string, value: unknown, ledger: TurnLedger): unknown {
+  value = allCategories(name, value);
   if (ledger.catalogMode !== "archive" || !value || typeof value !== "object") return value;
   if (name !== "search_products" && name !== "get_product_details") return value;
   const v = value as Record<string, unknown>;

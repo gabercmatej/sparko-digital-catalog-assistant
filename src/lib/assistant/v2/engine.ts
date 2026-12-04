@@ -291,7 +291,12 @@ export function catalogInfoText(publications: readonly PublicationMeta[], asOf: 
 /** "Kaj je najbolj znižano?" / "največji popusti": get_active_offers sorted by discount. */
 // "Najbolj poceni X" asks for the lowest price, not the biggest discount: that stays an ordinary search.
 const DEALS = /\bnajbolj\s+(znizan|akcijsk)\w*|\bnajvecj\w*\s+(popust|znizan|prihran|akcij)\w*|\bnajboljs\w*\s+(akcij|ponudb|popust)\w*|\bnajvec\s+(popust|prihran)\w*/;
-const DEAL_WORDS = /^(najbolj|najvecj\w*|najboljs\w*|najvec|znizan\w*|ugodn\w*|pocen\w*|akcijsk\w*|popust\w*|prihran\w*|akcij\w*|ponudb\w*|trenutn\w*|teden\w*|danes|zdaj|sedaj|kaj|kateri\w*|katere|izdelk\w*|stvar\w*|vec|ima\w*|so|je|ta|ta|ki)$/;
+const DEAL_WORDS = /^(najbolj|najvecj\w*|najboljs\w*|najvec|znizan\w*|ugodn\w*|pocen\w*|akcijsk\w*|popust\w*|prihran\w*|akcij\w*|ponudb\w*|trenutn\w*|teden\w*|tednu|danes|zdaj|sedaj|kaj|kateri\w*|katere|izdelk\w*|stvar\w*|vec|ima\w*|so|je|ta|ta|ki|pokazi|vse|what|whats|any|this|week|today|now|current\w*|sale|deals?|offers?|discount\w*|best|show)$/;
+/**
+ * Archive mode: "kaj je ta teden v akciji?" / "what's on sale this week?" asks for the offer list too. Nothing is
+ * current, so the answer is the latest archived offers sorted by discount (the model would otherwise guess a category).
+ */
+const ARCHIVE_DEALS = /\bv\s+akcij\w*|\bakcij\w*|\bpopust\w*|\bznizan\w*|\bon\s+sale\b|\bdeals?\b|\bdiscounts?\b|\bspecial\s+offers?\b/;
 
 type DealsData = { category?: string | null; results: (Row & { offer: Row["offer"] & { discount_percent?: number | null } })[] };
 
@@ -680,7 +685,8 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
 
   // "Kaj je najbolj znižano?" / "največji popusti pri siru": the offer list sorted by discount (archive mode: the
   // latest archived offers, said plainly). An unknown category word falls through to the ordinary search.
-  if (DEALS.test(folded) && !fu.basket && !fu.cheaper && !fu.focus) {
+  const archiveDeals = !!archive && ARCHIVE_DEALS.test(folded) && !MEAL.test(folded) && !compareParts(folded);
+  if ((DEALS.test(folded) || archiveDeals) && !fu.basket && !fu.cheaper && !fu.focus) {
     const category = contentWords(text).filter((w) => !DEAL_WORDS.test(foldText(w))).join(" ");
     // The scope is explicit: the tool's own "auto" is resolved by the model-facing path, not by run().
     const input = { category, banner: filters.banner, sort: "discount", scope: archive ? "latest_archive" : "current", include_restricted: true, limit: PAGE_SIZE, offset: 0 };
@@ -1409,12 +1415,17 @@ export async function* withArchiveNotice(events: AsyncIterable<EngineEvent>, fla
         offerIds.push(...b.currentOfferIds);
       }
     } else if (ev.type === "done" && ev.catalogMode === "archive" && ev.archive && !(flags?.refusal) && (carded || !archiveExempt(text, flags ?? null))) {
-      const notice = archiveNoticeText(ev.archive, offerIds);
+      let notice = archiveNoticeText(ev.archive, offerIds);
+      // The answer already said that no catalog is valid: say it once, keep only the archive dates.
+      if (!text.includes(notice) && NO_VALID_CATALOG.test(text)) notice = notice.replace(/^[^.]*\.\s*/, "");
       if (!text.includes(notice)) yield { type: "text_delta", text: `${text && !/\n\s*$/.test(text) ? "\n\n" : ""}${notice}` };
     }
     yield ev;
   }
 }
+
+/** The answer's own "no catalog is valid now" (then the notice drops its identical first sentence). */
+const NO_VALID_CATALOG = /ni\s+(?:nobenega\s+)?veljavnega\s+kataloga|ne\s+velja\s+noben\s+katalog/i;
 
 /** A card-less answer that states nothing from the catalog (see withArchiveNotice). */
 function archiveExempt(text: string, flags: NoticeFlags | null): boolean {
