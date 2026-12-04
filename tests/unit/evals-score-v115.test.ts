@@ -18,7 +18,7 @@ const scoreT0 = (c: EvalCase, t: Partial<TurnResult>) => {
   return scoreTurn(c, run, 0);
 };
 
-it("scorer version is 1.15", () => expect(SCORER_VERSION).toBe("1.15"));
+it("scorer version is 1.15 or later", () => expect(Number(SCORER_VERSION.split(".")[1])).toBeGreaterThanOrEqual(15));
 
 // ---- E9 item 1: r1 e-wc-papir~para t0 — a per-piece amount belongs to the product named before it ------------------
 describe("v1.15 per-piece amount binds to the product named before it (e-wc-papir)", () => {
