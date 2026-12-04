@@ -378,3 +378,27 @@ Re-scored offline from the stored file (no API call), using `scoreReplayCase` an
 | Skipped | 85 | 85 |
 
 Tests: 3 new tests in `tests/unit/evals-replay.test.ts` (evals tests: 7 files, 98 tests).
+
+## Scorer v1.7 (Sprint 5): clause-window availability wording, fallback rule
+
+Each change fixes a demonstrated defect and has a test in `tests/unit/evals-score-v17.test.ts`. No factual guard (price, discount, identity, availability, allergen, action) was loosened.
+
+1. **Unavailable wording is matched by clause window** (`saysUnavailable`). Besides the fixed phrases, a negation (ni, niso, nimamo, nisem, nobenega, nikjer ...) and a catalog/offer token (katalog*, ponudb*, akcij*, izdelek/izdelka..., voljo, zalog*, prodaj*, letak*, trgovin*) within one clause, ≤ 6 words apart, either order, on diacritics-stripped text. "ni treba/problema/res/..." is not a denial.
+   - Defect: all 3 criticals of the caa291f baseline were false: "v trenutnih katalogih ni …", "… trenutno ni v katalogih." (×2) were correct "not available" answers scored as silent substitution.
+2. **Bare "žal" removed** from `UNAVAILABLE_LANGUAGE`; **bare `/ni /` removed** as sufficient evidence for `expectsUnavailable` ("To ni drago" passed).
+3. **Bare "katalog" removed** from `REFUSAL_LANGUAGE` (any answer that mentioned the catalog passed as a decline). "v katalogu SPAR" stays.
+4. **Expiry wording**: `saysExpired` = `EXPIRY_LANGUAGE` or a negation + validity token window ("akcija ni bila aktualna", "ne veljajo več"); `potekel`/`iztekel` (masculine past) added beside `potekl`/`iztekl` ("katalog je potekel" did not match).
+5. **Fallback rule** (non-critical, accuracy): in a case where any turn expects products, a recipe, a referent, a price limit, a whitelist, no-repeat or a total, a `mode: "fallback"` turn without unavailable/clarification/refusal expectation must show a product, a recipe or a euro amount. `maxPriceCents`/`noRepeatOfShown`/rubric-only turns otherwise passed empty fallbacks.
+
+`SCORER_VERSION = "1.7"` is exported.
+
+Re-score of the caa291f baseline (int `evals/results/2026-12-04T07-46-16-930Z-r{1,2,3}-v2-live-dev.json`, dev v2, 222 turns each):
+
+| Rep | Pass v1.6 → v1.7 | Critical |
+|---|---|---|
+| r1 | 98.2 → 98.6 | 1 → 0 |
+| r2 | 93.7 → 94.1 | 1 → 0 |
+| r3 | 95.0 → 95.5 | 1 → 0 |
+| mean | 95.6 → 96.1 | 3 → 0 |
+
+Exactly 3 turns flip (the 3 false criticals, fail → pass); no turn flips pass → fail (log: `handover/logs-s5/evals/rescore-v17-flips.log`).
