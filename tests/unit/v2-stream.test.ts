@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { EngineEvent } from "@/lib/assistant/v2/contracts";
 import { autoProductsBlock, resolveDirective, stripDirectives } from "@/lib/assistant/v2/blocks";
-import { buildFallback, UNRESOLVED_REFERENT_TEXT } from "@/lib/assistant/v2/fallback";
+import { buildFallback, UNRESOLVED_REFERENT_NONE_SHOWN_TEXT, UNRESOLVED_REFERENT_TEXT } from "@/lib/assistant/v2/fallback";
 import { buildRepairInstruction } from "@/lib/assistant/v2/prompt";
 import { TurnLedger } from "@/lib/assistant/v2/ledger";
 import { actionOfClaim, isActionClaim, parseSse, StreamGate, toSse, type GateOutput } from "@/lib/assistant/v2/stream";
@@ -280,6 +280,17 @@ describe("buildFallback", () => {
 
   it("asks which product is meant for an unresolved referent", () => {
     expect(buildFallback({ ...base, prefetch: null, followUp: { unresolvedReferent: true } }).text).toBe(UNRESOLVED_REFERENT_TEXT);
+    expect(buildFallback({ ...base, prefetch: null, followUp: { unresolvedReferent: true, hasShown: true } }).text).toBe(UNRESOLVED_REFERENT_TEXT);
+  });
+
+  it("the unresolved-referent answer is a question and points to shown products only when some were shown", () => {
+    const shown = buildFallback({ ...base, prefetch: null, followUp: { unresolvedReferent: true, hasShown: true } }).text;
+    const none = buildFallback({ ...base, prefetch: null, followUp: { unresolvedReferent: true, hasShown: false } }).text;
+    expect(shown).toContain("?");
+    expect(shown).toMatch(/prikazanimi/);
+    expect(none).toContain("?");
+    expect(none).not.toMatch(/prikazan/);
+    expect(none).toBe(UNRESOLVED_REFERENT_NONE_SHOWN_TEXT);
   });
 
   it("performs a resolved action with a card for the product", () => {

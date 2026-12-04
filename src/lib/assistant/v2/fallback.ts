@@ -37,6 +37,8 @@ export type FallbackAnswer = {
 export type FallbackFollowUp = {
   /** "Shrani tisti prvi" but no product is shown/in focus: ask which one instead of searching the literal words. */
   unresolvedReferent?: boolean;
+  /** Products shown in earlier turns of this conversation (false: do not point the user to a list that is not there). */
+  hasShown?: boolean;
   /** A client action on a resolved product ("shrani ga", "odstrani drugega", "pokaži ga v letaku"). */
   action?: { type: ChatAction["type"]; productId: string; offerId: string; name: string };
 };
@@ -60,7 +62,9 @@ export type FallbackInput = {
 /** Archive mode, a current-only lookup answered unavailable. */
 export const ARCHIVE_UNAVAILABLE_TEXT = "Trenutno ni veljavnega kataloga, zato tega ne morem preveriti s trenutnimi cenami. Lahko pa poiščem izdelek v zadnjem arhivskem katalogu – napiši, kaj iščeš.";
 
-export const UNRESOLVED_REFERENT_TEXT = "Ne vem točno, kateri izdelek misliš. Napiši ime izdelka ali ga izberi med prikazanimi.";
+/** An unresolved "tisti prvi" / "ga": ask (a question, not a statement); offer the shown list only when there is one. */
+export const UNRESOLVED_REFERENT_TEXT = "Kateri izdelek misliš? Napiši ime izdelka ali ga izberi med prikazanimi.";
+export const UNRESOLVED_REFERENT_NONE_SHOWN_TEXT = "Kateri izdelek misliš? Napiši ime izdelka.";
 
 const ACTION_TEXT: Record<ChatAction["type"], (name: string) => string> = {
   save: (n) => `Izdelek ${n} sem dodal med shranjene izdelke.`,
@@ -156,7 +160,7 @@ export function buildFallback(input: FallbackInput): FallbackAnswer {
       actions: [{ type: a.type, productId: a.productId }],
     };
   }
-  if (fu?.unresolvedReferent) return { text: UNRESOLVED_REFERENT_TEXT, blocks: [], contextProductIds: [], notice };
+  if (fu?.unresolvedReferent) return { text: fu.hasShown === false ? UNRESOLVED_REFERENT_NONE_SHOWN_TEXT : UNRESOLVED_REFERENT_TEXT, blocks: [], contextProductIds: [], notice };
   if (input.composed) {
     const c = input.composed;
     return { text: c.text, blocks: c.blocks, contextProductIds: c.shown.map((x) => x.productId), notice, referents: c.shown };

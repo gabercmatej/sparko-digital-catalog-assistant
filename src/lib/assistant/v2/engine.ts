@@ -1313,6 +1313,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
         archive: !!ledger.archive,
         followUp: {
           unresolvedReferent: fu.unresolvedReferent,
+          hasShown: working.referents.shown.length > 0,
           action:
             fu.action && fu.focus && !actionRefusal(fu.action, fu.focus.productId, fu.focus.offerId, ledger)
               ? { type: fu.action, productId: fu.focus.productId, offerId: fu.focus.offerId, name: getProduct(fu.focus.productId)?.name ?? fu.focus.productId }
@@ -1573,15 +1574,17 @@ const FACT_SIGNAL = /\d|€|\beur\b|evr|cent|odstot|procent|%|polovic|pol\s+cene
 
 /**
  * Anything that may state a catalog fact: digits, money in any spelling (€, EUR, evro/evrov/evra, words-only prices),
- * percents in any spelling ("33-odstotni"), price / offer / validity words. Used only to BLOCK the exemption below, so
- * it may over-match (an extra notice is harmless; a missing one is not).
+ * percents in any spelling ("33-odstotni"), price / offer / validity words, and any talk about catalogs or currency
+ * (katalog, letak, aktual…, trenut…, "ta teden"): an archive answer about which catalog is current keeps the dated
+ * notice even with no card and no number. Used only to BLOCK the exemption below, so it may over-match (an extra
+ * notice is harmless; a missing one is not).
  */
-const CATALOG_SIGNAL = /\d|€|\beur\b|evr|cent|odstot|procent|%|\bcen|stan|stal|akcij|popust|ponudb|ponuj|velja|veljav|znizan|ugodn|prihran|polovic|pol\s+cene|redn|kupi|dobis|na\s+voljo|v\s+katalogu\s+(je|so|imam)|\bimam\b/;
+const CATALOG_SIGNAL = /\d|€|\beur\b|evr|cent|odstot|procent|%|\bcen|stan|stal|akcij|popust|ponudb|ponuj|velja|veljav|znizan|ugodn|prihran|polovic|pol\s+cene|redn|kupi|dobis|na\s+voljo|\bimam\b|katalog|letak|letk|aktual|trenut|\bta\s+tedn?\w*|\btega\s+tedna|\bthis\s+week|\bcatalog|\bleaflet|\bcurrent/;
 
 /**
  * Archive mode: every answer that may state anything from the catalog ends with exactly one deterministic notice
- * paragraph (before `done`). Exempt only: a fixed refusal, and an answer with no card and no catalog signal that names
- * no product of this turn's ledger (a greeting, small talk, an out-of-scope reply, "tega ni v katalogu").
+ * paragraph (before `done`). Exempt only: a fixed refusal, and an answer with no card and no catalog signal (catalog or
+ * currency talk included) that names no product of this turn's ledger (a greeting, small talk, an out-of-scope reply).
  */
 export async function* withArchiveNotice(events: AsyncIterable<EngineEvent>, flags?: NoticeFlags): AsyncGenerator<EngineEvent> {
   let carded = false;
