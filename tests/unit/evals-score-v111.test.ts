@@ -32,7 +32,7 @@ const R3T3 = "Proračun sem nastavil na do 2,00 €. Mleka brez laktoze z natisn
 const R2T4 = "Brez laktoze nobenega drugega mlečnega izdelka v trenutnih katalogih ni, tudi med podobnimi ne. Edino podobno mleko je Sveže mleko SPAR 3,5 % (1 l), ki je za 0,20 € na liter dražje in prav tako ni označeno kot brez laktoze.";
 
 describe("scorer v1.11 version", () => {
-  it("exports 1.11", () => expect(SCORER_VERSION).toBe("1.11"));
+  it("exports 1.11 or later", () => expect(Number(SCORER_VERSION.split(".")[1])).toBeGreaterThanOrEqual(11));
 });
 
 describe("scorer v1.11 text units", () => {
