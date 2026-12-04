@@ -211,7 +211,8 @@ function parseEuroCents(raw: string): number {
   return Number(eur) * 100 + Number((dec + "00").slice(0, 2));
 }
 
-const SAVE = /\b(shrani\w*|zapomni\w*|dodaj\w*)\b/;
+// "Dej ga v moj katalog" / "daj ga v Moj katalog": a colloquial save, only when it names the catalog list.
+const SAVE = /\b(shrani\w*|zapomni\w*|dodaj\w*)\b|\b(?:daj|dej|dajte|dejte|vrzi|spravi)\b(?=.*\bkatalog)/;
 const REMOVE = /\b(odstrani\w*|izbrisi\w*|zbrisi\w*)\b/;
 const LEAFLET = /\bletak\w*/;
 const REFERENT = /\b(tist\w*|tega|ta|to|ga|jo|ju|jih|onega|slednj\w*)\b|#\d/;
@@ -237,7 +238,9 @@ const FILLER = new Set(
     "najugodnejse najugodnejsi najugodnejsa najugodnejso najcenejse najcenejsi najcenejsa najcenejso " +
     // Letting a diet go ("v redu, potem pa navadno", "ni treba brez laktoze", "lahko tudi z laktozo").
     // ("navadno" itself is stripped by contentWords only when it names no product: "navadni jogurt" is a product.)
-    "redu potem nato treba nujno potrebno pomembno laktozo laktoza glutenom"
+    "redu potem nato treba nujno potrebno pomembno laktozo laktoza glutenom " +
+    // Colloquial chat words ("dej ga v moj katalog", "Super, to bom kupil.", "kaj pa drug detergent?"): no product named.
+    "dej dejte dajte vrzi spravi super odlicno fajn kupil kupila kupili vzel vzela drug drugacen drugacna drugacno drugacnega"
   ).split(/\s+/),
 );
 

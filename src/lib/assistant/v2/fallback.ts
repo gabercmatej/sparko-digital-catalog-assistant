@@ -6,6 +6,7 @@
 import { formatDate, formatPrice } from "@/lib/catalog";
 import type { ChatAction, MessageBlock } from "@/lib/types";
 import type { ToolResult } from "./contracts";
+import { contentWords } from "./state";
 
 export type FallbackReason = "not_configured" | "unavailable" | "rejected" | "quota" | "timeout";
 
@@ -145,10 +146,20 @@ export function expiredText(name: string, validTo: string, next: { title: string
   return parts.join(" ");
 }
 
-/** Search terms the tool reported as matching nothing (dropped_terms with reason no_match). */
+/** Sale words a search may report as unmatched ("znižane", "v akcij"): they ask for offers, they name no product. */
+const DEAL_WORD = /^(znizan|akcij|popust|ponudb|ugodn|pocen|prihran|cenej|najcen)\w*$/;
+/** Product words of a phrase: chat verbs, colloquial filler and sale words removed ("dodaj drugo", "pocem" → none). */
+function productWords(phrase: string): string[] {
+  return contentWords(phrase).filter((w) => !DEAL_WORD.test(w));
+}
+
+/**
+ * Search terms the tool reported as matching nothing (dropped_terms with reason no_match), without the words that name
+ * no product: a timed-out "tuborg pocem" found Tuborg; "pocem" is not a product the catalog lacks.
+ */
 function noMatchTerms(data: unknown): string[] {
   const d = (data as { dropped_terms?: { term?: unknown; reason?: unknown }[] } | null)?.dropped_terms;
-  return Array.isArray(d) ? d.filter((x) => x?.reason === "no_match" && typeof x.term === "string").map((x) => x.term as string) : [];
+  return Array.isArray(d) ? d.filter((x) => x?.reason === "no_match" && typeof x.term === "string" && productWords(x.term).length > 0).map((x) => x.term as string) : [];
 }
 
 /** search_products found matches only above the price limit (data.over_budget): the words, the limit and the cheapest price. */
@@ -248,8 +259,8 @@ export function buildFallback(input: FallbackInput): FallbackAnswer {
   const terms = noMatchTerms(p.data).filter((t) => /[a-zčšž]{3}/i.test(t));
   if (terms.length) {
     // Most of what was asked matched nothing: say so and show no unrelated cards; otherwise show the closest hits.
-    const asked = String((p.data as { query?: unknown } | null)?.query ?? "").split(/[^a-zA-ZčšžČŠŽ]+/).filter((w) => w.length >= 3).length;
-    const missed = terms.join(" ").split(/\s+/).length;
+    const asked = productWords(String((p.data as { query?: unknown } | null)?.query ?? "")).length;
+    const missed = productWords(terms.join(" ")).length;
     if (missed * 2 >= asked) {
       return { text: `»${terms.join(" ")}« ni na voljo ${where} – nisem našel ponudbe. Poskusi z drugim izrazom ali bolj splošnim imenom izdelka.`, blocks: [], contextProductIds: [], notice };
     }
