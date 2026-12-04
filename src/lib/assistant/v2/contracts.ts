@@ -89,8 +89,9 @@ export type SessionState = {
     preferLargerPack?: boolean;
     banner?: "spar" | "interspar" | "despar" | "spar-online";
   };
-  /** lastOffset = index of the next search result not yet shown for lastQuery. */
-  referents: { shown: Referent[]; focusProductId?: string; lastQuery?: string; lastOffset?: number };
+  /** lastOffset = index of the next search result not yet shown for lastQuery. `seen` = every product shown on the
+   *  current topic (newest last), so "pokaži še" never repeats one from an earlier turn. */
+  referents: { shown: Referent[]; focusProductId?: string; lastQuery?: string; lastOffset?: number; seen?: string[] };
   /** Written by the engine from price_basket lines (quantity / total follow-ups). */
   /** `item` = the user's own word for a line of a list they composed ("mleko"), so "vzamem sveže mleko" refines it. */
   basket: { lines: { n: number; productId: string; packs: number; status: "to_buy" | "have_at_home" | "removed"; item?: string }[] } | null;

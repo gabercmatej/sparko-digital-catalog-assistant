@@ -155,14 +155,45 @@ describe("withArchiveNotice", () => {
     expect(r2.text).toMatch(/arhiv/);
   });
 
-  it("adds nothing to a fixed refusal, small talk or a 'ni v katalogu' answer", async () => {
+  it("adds nothing to a fixed refusal, small talk or an out-of-scope reply", async () => {
     let text = "";
     const refusal = "Pri tem ti ne morem pomagati, pomagam le pri nakupih v SPAR-u.";
     for await (const e of withArchiveNotice(stream([{ type: "text_delta", text: refusal }, doneEvent(WINDOW)]), { refusal: true, ledger: null })) if (e.type === "text_delta") text += e.text;
     expect(text).toBe(refusal);
-    for (const s of ["Hvala, z veseljem!", "Tega izdelka žal nimam v katalogu.", "Pri tem ti ne morem pomagati."]) {
+    for (const s of ["Hvala, z veseljem!", "Pri tem ti ne morem pomagati.", "Živjo! Kako ti lahko pomagam?"]) {
       expect((await collect([{ type: "text_delta", text: s }, doneEvent(WINDOW)])).text, s).toBe(s);
     }
+  });
+
+  // Round 3 (d): a card-less archive answer about catalogs or currency keeps the dated notice.
+  it.each([
+    "Zadnji katalogi so bili za SPAR, MEGA SPAR in INTERSPAR.",
+    "Tega izdelka žal nimam v katalogu.",
+    "Novega letaka še ni.",
+    "Aktualnega kataloga trenutno nimam.",
+    "Ta teden ni novih ponudb v letakih.",
+    "Kateri katalog velja, ne morem povedati.",
+  ])("catalog/currency talk without a card keeps the dated notice: %s", async (s) => {
+    const r = await collect([{ type: "text_delta", text: s }, doneEvent(WINDOW)]);
+    expect(r.text).toMatch(/ki je veljal od 21\. 10\. 2026 do 10\. 11\. 2026/);
+    expect(count(r.text.toLowerCase(), "ni veljavnega kataloga")).toBe(1);
+  });
+
+  it("small talk keeps its exemption even when the reply mentions catalogs; a fact in it still gets the notice", async () => {
+    const run = async (s: string) => {
+      let text = "";
+      for await (const e of withArchiveNotice(stream([{ type: "text_delta", text: s }, doneEvent(WINDOW)]), { refusal: false, ledger: null, smallTalk: true })) if (e.type === "text_delta") text += e.text;
+      return text;
+    };
+    const hello = "Živjo! Pomagam ti z izdelki in akcijami iz katalogov SPAR.";
+    expect(await run(hello)).toBe(hello);
+    expect(await run("Hvala tebi! Letak je bil zanimiv.")).toBe("Hvala tebi! Letak je bil zanimiv.");
+    expect(await run("Ni za kaj! Kava je bila 7,19 €.")).toMatch(/ki je veljal od/);
+  });
+
+  it("current mode never gets the notice, even for catalog talk", async () => {
+    const s = "Zadnji katalogi so za SPAR in INTERSPAR.";
+    expect((await collect([{ type: "text_delta", text: s }, doneEvent(null)])).text).toBe(s);
   });
 });
 

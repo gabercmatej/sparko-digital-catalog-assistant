@@ -37,6 +37,12 @@ describe("a named brand whose only offer expired", () => {
     expect(t.offerIds).toEqual([]);
   });
 
+  it("a one-edit brand typo ('pralni prašek Persli') is read by the tool as Persil and still says it expired", async () => {
+    const t = await ask("Koliko stane pralni prašek Persli?");
+    expect(t.text).toMatch(/potekl/);
+    expect(t.offerIds).toEqual([]);
+  });
+
   it("a brand that is current ('Koliko stane Ariel?') shows its current offer", async () => {
     const t = await ask("Koliko stane Ariel?");
     expect(t.text).not.toMatch(/potekl/);

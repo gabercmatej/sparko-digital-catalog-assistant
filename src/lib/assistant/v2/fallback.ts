@@ -37,6 +37,8 @@ export type FallbackAnswer = {
 export type FallbackFollowUp = {
   /** "Shrani tisti prvi" but no product is shown/in focus: ask which one instead of searching the literal words. */
   unresolvedReferent?: boolean;
+  /** Products shown in earlier turns of this conversation (false: do not point the user to a list that is not there). */
+  hasShown?: boolean;
   /** A client action on a resolved product ("shrani ga", "odstrani drugega", "pokaži ga v letaku"). */
   action?: { type: ChatAction["type"]; productId: string; offerId: string; name: string };
 };
@@ -60,13 +62,44 @@ export type FallbackInput = {
 /** Archive mode, a current-only lookup answered unavailable. */
 export const ARCHIVE_UNAVAILABLE_TEXT = "Trenutno ni veljavnega kataloga, zato tega ne morem preveriti s trenutnimi cenami. Lahko pa poiščem izdelek v zadnjem arhivskem katalogu – napiši, kaj iščeš.";
 
-export const UNRESOLVED_REFERENT_TEXT = "Ne vem točno, kateri izdelek misliš. Napiši ime izdelka ali ga izberi med prikazanimi.";
+/** An unresolved "tisti prvi" / "ga": ask (a question, not a statement); offer the shown list only when there is one. */
+export const UNRESOLVED_REFERENT_TEXT = "Kateri izdelek misliš? Napiši ime izdelka ali ga izberi med prikazanimi.";
+export const UNRESOLVED_REFERENT_NONE_SHOWN_TEXT = "Kateri izdelek misliš? Napiši ime izdelka.";
 
 const ACTION_TEXT: Record<ChatAction["type"], (name: string) => string> = {
   save: (n) => `Izdelek ${n} sem dodal med shranjene izdelke.`,
   remove: (n) => `Izdelek ${n} sem odstranil iz shranjenih izdelkov.`,
   open_leaflet: (n) => `Odpiram letak z izdelkom ${n}.`,
 };
+
+/** "Kislo mleko 3,2 % m. m., 180 g (Zelene Doline)": catalog name, pack and brand (no price, no offer data). */
+export function actionProductLabel(p: { name: string; brand?: string | null; packSize?: string | null }): string {
+  const pack = p.packSize?.trim() && !p.name.includes(p.packSize.trim()) ? `, ${p.packSize.trim()}` : "";
+  const brand = p.brand?.trim() && !p.name.toLowerCase().includes(p.brand.trim().toLowerCase()) ? ` (${p.brand.trim()})` : "";
+  return `${p.name}${pack}${brand}`;
+}
+
+const DONE_TEXT: Record<ChatAction["type"], (label: string) => string> = {
+  save: (l) => `${l} sem dodal v Moj katalog.`,
+  remove: (l) => `${l} sem odstranil iz Mojega kataloga.`,
+  open_leaflet: (l) => `Odpiram letak z izdelkom ${l}.`,
+};
+
+/**
+ * R6-2: the confirmation of the actions a turn carried out, for a live answer that ended with no text (the model wrote
+ * only directives). Built from the executed actions and the catalog product only; null when no action names a
+ * catalog product (the caller then answers with the deterministic fallback).
+ */
+export function actionsDoneText(actions: ChatAction[], product: (id: string) => { name: string; brand?: string | null; packSize?: string | null } | undefined): string | null {
+  const lines: string[] = [];
+  for (const a of actions) {
+    const p = product(a.productId);
+    if (!p) continue;
+    const line = DONE_TEXT[a.type](actionProductLabel(p));
+    if (!lines.includes(line)) lines.push(line);
+  }
+  return lines.length ? lines.join(" ") : null;
+}
 
 const MAX_CARDS = 5;
 
@@ -156,7 +189,7 @@ export function buildFallback(input: FallbackInput): FallbackAnswer {
       actions: [{ type: a.type, productId: a.productId }],
     };
   }
-  if (fu?.unresolvedReferent) return { text: UNRESOLVED_REFERENT_TEXT, blocks: [], contextProductIds: [], notice };
+  if (fu?.unresolvedReferent) return { text: fu.hasShown === false ? UNRESOLVED_REFERENT_NONE_SHOWN_TEXT : UNRESOLVED_REFERENT_TEXT, blocks: [], contextProductIds: [], notice };
   if (input.composed) {
     const c = input.composed;
     return { text: c.text, blocks: c.blocks, contextProductIds: c.shown.map((x) => x.productId), notice, referents: c.shown };

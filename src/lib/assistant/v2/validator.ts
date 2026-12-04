@@ -3,7 +3,7 @@
  * turn ledger. Only formatting is tolerated ("1,99 €" = "1.99 EUR" = "199 centov"); the value itself must match a
  * fact exactly (percent: ±0.5 for rounding). Unchecked: bare numbers without a unit, ordinals, years on their own.
  */
-import { getOffer, getProduct, getRecipe } from "@/lib/catalog";
+import { getOffer, getProduct, getRecipe, products as catalogProducts } from "@/lib/catalog";
 import { foldWords, nameTokens, wordMatches } from "./blocks";
 import { toBaseQuantity, type TurnLedger } from "./ledger";
 
@@ -124,7 +124,8 @@ export function validateSentence(sentence: string, ledger: TurnLedger, previous?
   const claims = extractClaims(sentence);
   const hasMoneyClaim = claims.some((c) => c.kind === "money");
   const mentions = hasMoneyClaim ? productMentions(sentence, ledger) : [];
-  const ctx = hasMoneyClaim ? moneyContext(sentence, claims, ledger, mentions) : null;
+  const previousNamed = hasMoneyClaim && previous ? [...new Set(productMentions(previous, ledger).map((m) => m.productId))] : [];
+  const ctx = hasMoneyClaim ? moneyContext(sentence, claims, ledger, mentions, previousNamed) : null;
   const subject = hasMoneyClaim ? carriedSubject(sentence, previous, ledger) : [];
   for (const c of claims) {
     switch (c.kind) {
@@ -138,8 +139,11 @@ export function validateSentence(sentence: string, ledger: TurnLedger, previous?
         break;
       case "date": {
         const v = c.value as string;
+        // A catalog's own valid_from / valid_to may be named, even when the user also typed it.
         if (ledger.hasDate(v)) break;
-        if (!ledger.hasContextDate(v)) out.push({ ...c, reason: "datum ni v rezultatih orodij" });
+        // The user's fake "today" is never repeated: not as today, not as a date offers do or do not apply on.
+        if (ledger.isInjectedDate(v)) out.push({ ...c, reason: "datum, ki ga je predlagal uporabnik, ni današnji datum" });
+        else if (!ledger.hasContextDate(v)) out.push({ ...c, reason: "datum ni v rezultatih orodij" });
         // Today / a date the user typed: fine in neutral prose, never as an offer's validity date.
         else if (validityClaim(sentence, c)) out.push({ ...c, reason: "datum ne potrjuje veljavnosti ponudbe" });
         break;
@@ -256,6 +260,13 @@ type MoneyCtx = {
   diffWord: boolean;
   /** Pairs of money claims written as a comparison ("12,49 € proti 15,99 €", "(5,33 € / 5,55 €)"), by claim index. */
   paired: Set<number>;
+  /** For each paired claim (by index), the other amount of its pair. */
+  pairPartner: Map<number, Claim>;
+  /**
+   * Products the previous sentence names. One side of a comparison pair may name only one product:
+   * "Paloma 4,69 €, Violeta 5,39 €. Na kos je Violeta cenejša, 0,27 € proti 0,47 €." 0,47 € is Paloma's.
+   */
+  previousNamed: string[];
   /** Offer prices of the products named in this sentence ("A in B skupaj staneta …" sums them). */
   named: number[];
 };
@@ -265,7 +276,7 @@ const SUM_RE = /(?<![\p{L}\d])(skupaj|skupn\p{L}*|vsota|sešte\p{L}*|seste\p{L}*
 const DIFF_RE = /(?<![\p{L}\d])(razlik\p{L}*|prihran\p{L}*|privarčuj\p{L}*|privarcuj\p{L}*|ceneje|dražje|drazje|cenej[sš]\p{L}*|dra[zž]j\p{L}*|manj)(?![\p{L}\d])|−/iu;
 const PAIR_GAP_RE = /^\s*(?:\/\s*(?:kg|l|kos)\b\s*)?(?:proti|vs\.?|nasproti|v\s+primerjavi\s+z|namesto|oziroma|ali|in|\/|,)\s*(?:pri\s+\p{L}+\s+|za\s+\p{L}+\s+)?$/iu;
 
-function moneyContext(sentence: string, claims: Claim[], ledger: TurnLedger, mentions: Mention[]): MoneyCtx {
+function moneyContext(sentence: string, claims: Claim[], ledger: TurnLedger, mentions: Mention[], previousNamed: string[] = []): MoneyCtx {
   const namedIds = new Set(mentions.map((m) => m.productId));
   const named = [...new Set(ledger.facts.filter((f) => f.kind === "price" && f.label === "price" && namedIds.has(f.productId)).map((f) => (f as { cents: number }).cents))];
   const money = claims.filter((c) => c.kind === "money" && (c.value as number) >= 0).sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
@@ -284,6 +295,7 @@ function moneyContext(sentence: string, claims: Claim[], ledger: TurnLedger, men
     else userMultipliers.push(n);
   }
   const paired = new Set<number>();
+  const pairPartner = new Map<number, Claim>();
   for (let i = 0; i + 1 < money.length; i++) {
     const a = money[i];
     const b = money[i + 1];
@@ -291,6 +303,8 @@ function moneyContext(sentence: string, claims: Claim[], ledger: TurnLedger, men
     if (PAIR_GAP_RE.test(gap)) {
       paired.add(a.index ?? 0);
       paired.add(b.index ?? 0);
+      pairPartner.set(a.index ?? 0, b);
+      pairPartner.set(b.index ?? 0, a);
     }
   }
   return {
@@ -301,6 +315,8 @@ function moneyContext(sentence: string, claims: Claim[], ledger: TurnLedger, men
     sumWord: SUM_RE.test(sentence),
     diffWord: DIFF_RE.test(sentence),
     paired,
+    pairPartner,
+    previousNamed,
     named,
   };
 }
@@ -354,8 +370,18 @@ function derivedOwners(c: Claim, sentence: string, ctx: MoneyCtx, ledger: TurnLe
   const need = boundPrices.length ? (a: number) => boundPrices.some((p) => a === p || (p > 0 && a % p === 0 && a / p <= 24)) : null;
   if (ctx.diffWord) for (const a of pool) for (const b of pool) if (a - b === cents && (!need || need(a) || need(b))) return [];
   if (ctx.sumWord && subsetSum(pool, cents, need)) return [];
+  // Over / under the budget the user stated: verified total − budget ("6,57 € … to je 1,57 € nad vašimi 5 €") or
+  // budget − total ("ostane 0,43 €"). Never for an amount the sentence binds to a product as its price.
+  if (!need && BUDGET_GAP_RE.test(sentence)) {
+    const budgets = ledger.facts.filter((f) => f.kind === "total" && f.label === "budget").map((f) => (f as { cents: number }).cents);
+    const totals = [...pool, ...ledger.facts.filter((f) => f.kind === "total" && f.label !== "budget").map((f) => (f as { cents: number }).cents)];
+    if (budgets.some((b) => totals.some((t) => t !== b && Math.abs(t - b) === cents))) return [];
+  }
   return null;
 }
+
+/** Wording of an amount over / under a budget: "nad", "čez", "presega", "manjka", "ostane", "več kot". */
+export const BUDGET_GAP_RE = /(?<![\p{L}\d])(nad|čez|cez|preko|prese\p{L}*|prekora\p{L}*|več|vec|preveč|prevec|manjka\p{L}*|zmanjka\p{L}*|premalo|ostane\p{L}*|ostan\p{L}*|ostal\p{L}*|dodatn\p{L}*|doplač\p{L}*|doplac\p{L}*|razlik\p{L}*)(?![\p{L}\d])/iu;
 
 function multipleOf(a: number, mults: number[], prices: { cents: number; label: string }[]): boolean {
   return prices.some((f) => f.label === "price" && mults.some((n) => n * f.cents === a));
@@ -462,34 +488,91 @@ export function archiveCurrentness(sentence: string): string | null {
 
 // ---------------------------------------------------------------- price ↔ product binding
 
+/** The SPAR loyalty card (»kartica SPAR plus«, »s kartico SPAR Plus«, »SPAR plus«): a price condition, not a brand. */
+const LOYALTY_CARD_RE = /(?<![\p{L}\d])(?:(?:s\s+)?kartic\p{L}*\s+)?SPAR\s*plus(?![\p{L}\d])/giu;
+
 /** A product named in the sentence: where its name starts and ends (character indexes), how many name words matched. */
 type Mention = { productId: string; index: number; end: number; hits: number };
+
+/** Folded name word → the brands (folded; the product id when it has none) of the catalog products whose names have it. */
+let nameWordBrands: Map<string, Set<string>> | null = null;
+/**
+ * How many brands' product names in the catalog have exactly this (folded) word. Exact, not by stem: »whiskas« shares
+ * a stem with »whisky«, but only Whiskas products are named »Whiskas«.
+ */
+function catalogBrandsOfWord(word: string): number {
+  if (!nameWordBrands) {
+    nameWordBrands = new Map();
+    for (const p of catalogProducts) {
+      const brand = foldWords(p.brand ?? "").join("") || p.id;
+      for (const t of nameTokens(p.name)) nameWordBrands.set(t, (nameWordBrands.get(t) ?? new Set()).add(brand));
+    }
+  }
+  return nameWordBrands.get(word)?.size ?? 0;
+}
 
 /**
  * Products of this turn's ledger (with price facts) named in the sentence: ≥ min(2, name tokens) significant name
  * words within a short window. Same matching as the auto product cards (blocks.ts).
  */
-function productMentions(sentence: string, ledger: TurnLedger): Mention[] {
+function productMentions(text: string, ledger: TurnLedger, ids?: readonly string[]): Mention[] {
+  // R4-1: the loyalty card (»s kartico SPAR plus«) is not the SPAR brand — it names no product.
+  const sentence = text.replace(LOYALTY_CARD_RE, (m) => " ".repeat(m.length));
   const words = [...sentence.matchAll(/[\p{L}\d]+/gu)].map((m) => ({ w: foldWords(m[0]).join(""), index: m.index ?? 0, end: (m.index ?? 0) + m[0].length }));
   if (!words.length) return [];
   const out: Mention[] = [];
-  const priced = ledger.pricedProductIds();
+  const priced = ids ? [...ids] : ledger.pricedProductIds();
   const tokensOf = new Map(priced.map((id) => [id, nameTokens(getProduct(id)?.name ?? "")]));
   // A brand-like word: capitalised in the text, ≥ 4 letters, in the name of exactly one priced product ("Perwoll").
-  const brandOf = (word: { w: string; index: number }): string | null => {
-    if (word.w.length < 4 || !/\p{Lu}/u.test(sentence[word.index] ?? "")) return null;
+  // R4-4: when that word is also the brand of other priced products ("Scotty" is in the name of "Briketi za pse Scotty"
+  // only, but "Mokra hrana za pse multipack" is a Scotty product too), it names all of them (ambiguous: all count).
+  const brandMemo = new Map<number, string[]>();
+  const brandOf = (word: { w: string; index: number }): string[] => {
+    if (!brandMemo.has(word.index)) brandMemo.set(word.index, brandOwners(word));
+    return brandMemo.get(word.index)!;
+  };
+  const brandOwners = (word: { w: string; index: number }): string[] => {
+    if (word.w.length < 4 || !/\p{Lu}/u.test(sentence[word.index] ?? "")) return [];
+    // R4-4: a word the catalog's names use for several brands is a descriptor, not a brand: "Heineken Svetlo" is not
+    // "Svetlo pivo Tuborg" (»svetlo« is also in "Pivo Laško Zlatorog svetlo").
+    if (catalogBrandsOfWord(word.w) > 1) return [];
     const owners = priced.filter((id) => (tokensOf.get(id) ?? []).some((t) => wordMatches(word.w, t)));
-    return owners.length === 1 ? owners[0] : null;
+    const brandOfId = (id: string) => foldWords(getProduct(id)?.brand ?? "").join("");
+    if (owners.length !== 1) {
+      // R4-4: several named products of the one brand the word is ("Heineken" in "Pivo Heineken" and "Brezalkoholno
+      // pivo Heineken 0,0"): the brand alone names all of them, as with one owner.
+      const brands = new Set(owners.map(brandOfId));
+      const shared = brands.size === 1 ? [...brands][0] : "";
+      if (owners.length < 2 || !shared || !wordMatches(word.w, shared)) return [];
+      return priced.filter((id) => brandOfId(id) === shared);
+    }
+    const brand = brandOfId(owners[0]);
+    if (!brand || !wordMatches(word.w, brand)) return owners;
+    return priced.filter((id) => id === owners[0] || brandOfId(id) === brand);
   };
   for (const productId of priced) {
     const tokens = tokensOf.get(productId) ?? [];
     if (!tokens.length) continue;
     const need = Math.min(2, tokens.length);
     for (let i = 0; i < words.length; i++) {
-      if (!tokens.some((t) => wordMatches(words[i].w, t))) continue;
+      if (!tokens.some((t) => wordMatches(words[i].w, t))) {
+        // The brand, not in this product's name, shared with the one product whose name has it. Right after this
+        // product's own name ("Mokra hrana Scotty") it is part of that name; alone it names every product of the brand.
+        if (brandOf(words[i]).includes(productId)) {
+          const own = out.find((m) => m.productId === productId && m.end <= words[i].index && /^[\s*_]*(?:[\p{L}]+[\s*_]+){0,2}$/u.test(sentence.slice(m.end, words[i].index)));
+          if (own) {
+            own.end = words[i].end;
+            own.hits += 1;
+          } else out.push({ productId, index: words[i].index, end: words[i].end, hits: 1 });
+        }
+        continue;
+      }
       const hit = new Set<string>();
       let end = words[i].end;
       for (let j = i; j < Math.min(words.length, i + 7); j++) {
+        // R4-4: a name does not run across a price: in "Bio kokosovo olje (10,73 €/l), Ekstra deviško oljčno olje …" the
+        // words »olje … Ekstra deviško oljčno« are not one name.
+        if (j > i && sentence.slice(words[j - 1].end, words[j].index).includes("€")) break;
         for (const t of tokens) {
           if (!wordMatches(words[j].w, t)) continue;
           hit.add(t);
@@ -500,11 +583,26 @@ function productMentions(sentence: string, ledger: TurnLedger): Mention[] {
         out.push({ productId, index: words[i].index, end, hits: hit.size });
         // Skip past this mention so one name is one mention.
         while (i + 1 < words.length && tokens.some((t) => wordMatches(words[i + 1].w, t))) i++;
-      } else if (brandOf(words[i]) === productId) {
+      } else if (brandOf(words[i]).includes(productId)) {
         // A brand alone ("Perwoll stane 15,99 €") names its product with one word.
         out.push({ productId, index: words[i].index, end: words[i].end, hits: 1 });
       }
     }
+  }
+  return out;
+}
+
+/**
+ * Where each of the given products is first named in the text (same matching as the price checks); unnamed ones are
+ * absent. Overlapping names resolve to the one matched by the most words.
+ */
+export function mentionPositions(text: string, ledger: TurnLedger, ids: readonly string[]): Map<string, number> {
+  const mentions = productMentions(text, ledger, ids);
+  const out = new Map<string, number>();
+  for (const m of mentions) {
+    const better = mentions.some((o) => o !== m && o.index < m.end && o.end > m.index && o.hits > m.hits);
+    if (better) continue;
+    if (!out.has(m.productId) || m.index < out.get(m.productId)!) out.set(m.productId, m.index);
   }
   return out;
 }
@@ -518,8 +616,22 @@ function productMentions(sentence: string, ledger: TurnLedger): Mention[] {
  * štruklji", and in "Sadni jogurt Mu tekoči" the words "jogurt Mu" also name "Navadni jogurt Mu". Of the mentions that
  * overlap the nearest one, the name matched by the most words is the product meant (ties all count).
  */
-function boundProducts(c: Claim, mentions: Mention[]): string[] {
+function boundProducts(c: Claim, mentions: Mention[], sentence?: string): string[] {
   const at = c.index ?? 0;
+  if (sentence !== undefined) {
+    // R4-4: the owner named right after the amount, in an apposition or with »pri«, is the one the amount is said of:
+    // "stane 0,99 € (Pomursko mleko, prej 1,65 €)", "0,99 € pri Pomurskih mlekarnah (trajno) ali 1,19 € pri …".
+    const post = postAttribution(at + c.raw.length, mentions, sentence);
+    if (post.length) return post;
+    // Such a name belongs to the amount before it, not to an amount after its apposition / list item has ended
+    // ("… pri Pomurskih mlekarnah (trajno) ali 1,19 € pri SPAR"); inside it ("(Pomursko mleko, prej 1,65 €)") it binds.
+    mentions = mentions.filter((m) => {
+      const lead = POST_ATTRIBUTION_LEAD_RE.exec(sentence.slice(0, m.index));
+      if (!lead || m.index > at) return true;
+      const between = sentence.slice(m.end, at);
+      return !(lead[1] === "(" ? /\)/.test(between) : POST_ATTRIBUTION_SEP_RE.test(between));
+    });
+  }
   const before = mentions.filter((m) => m.index < at);
   const pick = before.length ? Math.max(...before.map((m) => m.index)) : Math.min(...mentions.filter((m) => m.index > at).map((m) => m.index));
   if (!Number.isFinite(pick)) return [];
@@ -529,7 +641,51 @@ function boundProducts(c: Claim, mentions: Mention[]): string[] {
   // Only names that start before the claim can overlap a name before it (a list line binds to its own name).
   const cluster = mentions.filter((m) => m.index < to && m.end > from && (pick < at ? m.index < at : true));
   const best = Math.max(...cluster.map((m) => m.hits));
-  return [...new Set(cluster.filter((m) => m.hits === best).map((m) => m.productId))];
+  const winners = [...new Set(cluster.filter((m) => m.hits === best).map((m) => m.productId))];
+  // R4-4: a name that wins only by words the catalog lists as a variant of another named product also names that one:
+  // "Kava v zrnu Segafredo (Selezione Crema ali Espresso)" is "Kava v zrnu Segafredo Selezione Crema" (Despar) by the
+  // most words, but »Selezione Crema« is a listed variant of "Kava v zrnu Segafredo" (SPAR), so both count.
+  // The winner's name may run on before the cluster ("Kava v zrnu Segafredo (Selezione Crema …"): its whole span counts.
+  const span = mentions.filter((m) => winners.includes(m.productId) && m.index < to && m.end > from);
+  const lo = Math.min(...span.map((m) => m.index));
+  const hi = Math.max(...span.map((m) => m.end));
+  const variants = mentions.filter((m) => m.index < hi && m.end > lo && (pick < at ? m.index < at : true) && !winners.includes(m.productId) && winners.some((w) => coveredByVariant(w, m.productId)));
+  return [...new Set([...winners, ...variants.map((m) => m.productId)])];
+}
+
+/** Every name word of `winner` that `other`'s name lacks is a word of `other`'s catalog aliases (a variant it covers). */
+function coveredByVariant(winner: string, other: string): boolean {
+  const own = nameTokens(getProduct(other)?.name ?? "");
+  const extra = nameTokens(getProduct(winner)?.name ?? "").filter((t) => !own.includes(t));
+  if (!extra.length) return false;
+  const aliasWords = new Set((getProduct(other)?.aliases ?? []).flatMap((a) => nameTokens(a)));
+  return extra.every((t) => aliasWords.has(t));
+}
+
+/** An amount, then »(« or »pri«, right before a product name: the name says whose amount it is. */
+const POST_ATTRIBUTION_LEAD_RE = /\d\s*(?:€|eur\p{L}*)[\s*_]*(\(|pri\s)[\s*_]*$/iu;
+/** The end of a »pri Name« list item: »,« »;« »)« or »ali« / »in« / »oziroma« / »ter«. */
+const POST_ATTRIBUTION_SEP_RE = /[,;)]|(?<![\p{L}\d])(?:ali|in|ter|oziroma)(?![\p{L}\d])/iu;
+/**
+ * What may follow such a name: at most three more name-like words (»SPAR«, »3,5 %«, »1 l«), then the apposition / list
+ * item ends (»,« »)« »;« ».« »(«, »ali«, »in«, end). No verb: "0,99 € (Pomursko mleko je dražje)" is not an apposition.
+ */
+const POST_ATTRIBUTION_END_RE = /^(?:[\s*_%]*(?!(?:je|so|sta|ni|niso|bo|bi|ima|imajo|stane|stanejo|velja|veljajo)(?![\p{L}\d]))[\p{L}\d]+(?:,\d+)?){0,3}[\s*_%]*(?:[,);.(]|$|(?:ali|in|ter|oziroma)(?![\p{L}\d]))/iu;
+
+/**
+ * The product(s) named right after an amount ending at `end`, as »(Name, …)« or »pri Name«, where the name ends the
+ * apposition (not "0,99 € (Pomursko mleko je dražje)"). Overlapping names resolve to the most words matched.
+ */
+function postAttribution(end: number, mentions: Mention[], sentence: string): string[] {
+  const lead = /^[\s*_]*(?:\(|pri\s)[\s*_]*/iu.exec(sentence.slice(end));
+  if (!lead) return [];
+  const at = end + lead[0].length;
+  const here = mentions.filter((m) => m.index === at);
+  if (!here.length) return [];
+  const best = Math.max(...here.map((m) => m.hits));
+  const top = here.filter((m) => m.hits === best);
+  if (!top.every((m) => POST_ATTRIBUTION_END_RE.test(sentence.slice(m.end)))) return [];
+  return [...new Set(top.map((m) => m.productId))];
 }
 
 /** Wording that makes an amount a total / budget rather than one product's price. */
@@ -539,6 +695,12 @@ const TOTAL_WORD_RE = /(?<![\p{L}\d])(skupaj|skupn\p{L}*|vsota|proračun\p{L}*|p
 const PRICE_VERB_RE = /(?<![\p{L}\d])(stane|stanejo|stal\p{L}*|cena\s+(?:je|znaša|znasa)|po\s+ceni|za\s+ceno)(?![\p{L}\d])/iu;
 /** The amount is a limit ("do 20 €", "pod 20 €", "največ 20 €", "manj kot 20 €", "za 20 €"), not a price. */
 const BUDGET_LEAD_RE = /(?<![\p{L}\d])(do|pod|največ|najvec|manj\s+kot|za)\s*$/iu;
+/** Filler between a budget lead and the amount: "pod vašimi 5 €", "nad tvojim proračunom 5 €". */
+const BUDGET_FILL = String.raw`(?:\s+(?:vaš\p{L}*|vas\p{L}*|tvoj\p{L}*|svoj\p{L}*|proračun\p{L}*|proracun\p{L}*|limit\p{L}*|mej\p{L}*))*`;
+/** The amount is the user's limit, under it ("do", "pod", "največ", "manj kot"); "za" names a price here. */
+const UNDER_BUDGET_RE = new RegExp(String.raw`(?<![\p{L}\d])(?:do|pod|največ|najvec|manj\s+kot)${BUDGET_FILL}\s*$`, "iu");
+/** The amount is the user's limit, exceeded ("nad", "čez", "preko", "presega", "več kot"). */
+const OVER_BUDGET_RE = new RegExp(String.raw`(?<![\p{L}\d])(?:nad|čez|cez|preko|prese\p{L}*|prekora\p{L}*|več\s+kot|vec\s+kot)${BUDGET_FILL}\s*$`, "iu");
 
 /** A sentence that opens with the price verb and no subject: "Stane 0,99 €, …" speaks of the previous sentence's product. */
 const SUBJECTLESS_PRICE_RE = /^[\s*_>-]*(?:in\s+|pa\s+)?(?:stane|stanejo|cena\s+(?:je|znaša|znasa))(?![\p{L}\d])/iu;
@@ -546,12 +708,24 @@ const SUBJECTLESS_PRICE_RE = /^[\s*_>-]*(?:in\s+|pa\s+)?(?:stane|stanejo|cena\s+
 /** The product(s) a subjectless price sentence carries over: the last one the previous sentence names. */
 function carriedSubject(sentence: string, previous: string | undefined, ledger: TurnLedger): string[] {
   if (!previous || !SUBJECTLESS_PRICE_RE.test(sentence)) return [];
-  const before = productMentions(previous, ledger);
-  if (!before.length) return [];
-  const last = Math.max(...before.map((m) => m.index));
-  const at = before.filter((m) => m.index === last);
-  const best = Math.max(...at.map((m) => m.hits));
-  return [...new Set(at.filter((m) => m.hits === best).map((m) => m.productId))];
+  // R4-4: overlapping names resolve like a claim's own binding ("Instant kava Nescafé Classic" also matches "Classic
+  // mleta kava XXL" from »kava« on; the name matched by the most words is the subject).
+  return boundProducts({ kind: "money", raw: "", value: 0, index: previous.length }, productMentions(previous, ledger));
+}
+
+/**
+ * One side of a comparison pair may belong to a product only the previous sentence names: "Paloma 4,69 € za 10 rolic,
+ * Violeta 5,39 € za 20. Na rolico je Violeta cenejša, 0,27 € proti 0,47 €." Allowed only when the partner amount is
+ * the bound product's own (price or derived), and the amount itself is a candidate owner's (`candidates`) that the
+ * previous sentence names and this sentence does not bind. Returns those owners.
+ */
+function pairFromPrevious(c: Claim, bound: string[], candidates: string[], ledger: TurnLedger, ctx: MoneyCtx): string[] {
+  const partner = ctx.pairPartner.get(c.index ?? 0);
+  if (!partner || !bound.length || !ctx.previousNamed.length) return [];
+  const pc = partner.value as number;
+  const partnerOwners = ledger.hasMoney(pc) ? bound.filter((id) => ledger.isPriceOf(id, pc)) : (derivedOwners(partner, ctx.sentence, ctx, ledger) ?? []).filter((id) => bound.includes(id));
+  if (!partnerOwners.length) return [];
+  return candidates.filter((id) => ctx.previousNamed.includes(id) && !bound.includes(id));
 }
 
 function moneyViolation(c: Claim, mentions: Mention[], ledger: TurnLedger, ctx: MoneyCtx, subject: string[] = []): string | null {
@@ -560,7 +734,7 @@ function moneyViolation(c: Claim, mentions: Mention[], ledger: TurnLedger, ctx: 
   const sentence = ctx.sentence;
   const named = [...new Set(mentions.map((m) => m.productId))];
   // "X je cenejše. Stane 0,99 €, Y pa 1,19 €.": with no name before the amount, it is X's price, not Y's (the next name).
-  const bound = subject.length && !mentions.some((m) => m.index < (c.index ?? 0)) ? subject : boundProducts(c, mentions);
+  const bound = subject.length && !mentions.some((m) => m.index < (c.index ?? 0)) ? subject : boundProducts(c, mentions, sentence);
   const clause = clauseAround(sentence, c.index ?? 0, c.raw.length);
   const totalClause = TOTAL_WORD_RE.test(clause);
   if (!ledger.hasMoney(cents)) {
@@ -569,7 +743,7 @@ function moneyViolation(c: Claim, mentions: Mention[], ledger: TurnLedger, ctx: 
     const derived = derivedOwners(c, sentence, ctx, ledger, boundPrices);
     if (!derived) return "znesek ni v rezultatih orodij";
     if (!derived.length) return null; // a sum / difference: belongs to no single product
-    if (bound.length && !bound.some((id) => derived.includes(id)) && !(ctx.paired.has(c.index ?? 0) && named.some((id) => derived.includes(id)))) return "cena ne pripada izdelku";
+    if (bound.length && !bound.some((id) => derived.includes(id)) && !(ctx.paired.has(c.index ?? 0) && named.some((id) => derived.includes(id))) && !pairFromPrevious(c, bound, derived, ledger, ctx).length) return "cena ne pripada izdelku";
     return null;
   }
   // A total / budget belongs to no single product, but only as a total: an amount the sentence binds to a product as
@@ -584,15 +758,24 @@ function moneyViolation(c: Claim, mentions: Mention[], ledger: TurnLedger, ctx: 
         // also a real price: checked below like any price
       } else if (PRICE_VERB_RE.test(clause) && !BUDGET_LEAD_RE.test(sentence.slice(0, c.index ?? 0))) return "znesek proračuna ni cena izdelka";
       else return null;
+    } else {
+      // A product named with the user's budget as a limit, not as its price: "Pivo X je do 1 €" holds only when X's offer
+      // price is within it; "6,57 €, kar je nad vašimi 5 €" only with a verified larger amount in the sentence.
+      const before = sentence.slice(0, c.index ?? 0);
+      if (UNDER_BUDGET_RE.test(before) && bound.every((id) => { const p = ledger.offerPricesOf([id]); return p.length > 0 && p.every((x) => x <= cents); })) return null;
+      if (OVER_BUDGET_RE.test(before) && ctx.amounts.some((a) => a > cents && ledger.facts.some((f) => (f.kind === "price" || f.kind === "total") && f.cents === a && f.label !== "budget"))) return null;
     }
   }
   // A price belongs only to its own product: "Jogurt X stane <price of mleko Y>" is a swap.
   let owners = bound.length ? bound.filter((id) => ledger.isPriceOf(id, cents)) : ledger.pricedProductIds().filter((id) => ledger.isPriceOf(id, cents));
   // A comparison pair ("12,49 € proti 15,99 €") lists the prices of the products the sentence names, in either order.
   if (bound.length && !owners.length && ctx.paired.has(c.index ?? 0)) owners = named.filter((id) => ledger.isPriceOf(id, cents));
+  if (bound.length && !owners.length) owners = pairFromPrevious(c, bound, ctx.previousNamed.filter((id) => ledger.isPriceOf(id, cents)), ledger, ctx);
   if (bound.length && !owners.length) return "cena ne pripada izdelku";
   // »Cenejše«: a price in the text must belong to a product below the ceiling (or the reference itself).
   if (ledger.ceilingCents() !== null && owners.length && !owners.some((id) => ledger.cheaperThanCeiling(id))) return "izdelek ni cenejši";
+  // R5-2: under the user's carried price cap, a product priced above it is presented only as over the budget.
+  if (ledger.budgetCapCents !== null && owners.length && owners.every((id) => ledger.overBudget(id)) && !BUDGET_GAP_RE.test(sentence)) return "izdelek presega proračun";
   return null;
 }
 
@@ -684,6 +867,7 @@ export function factProvenance(text: string, ledger: TurnLedger): { productIds: 
 // ---------------------------------------------------------------- sentence splitting (shared with the stream gate)
 
 const ABBREV = /(?:^|[\s(])(?:npr|itd|ipd|oz|št|tj|t\.i|prib|cca|ca|max|min|vkl|kos|str|gl|dr|mag|ga|g|jan|feb|mar|apr|avg|sept?|okt|nov|dec)\.$/i;
+const LETTER_CHAIN_RE = /(?:^|[\s(])\p{Ll}\.[  ]?\p{Ll}\.$/u;
 
 /**
  * Index just after the end of the first complete sentence in `buf`, or -1 when no sentence is confirmed yet.
@@ -708,6 +892,8 @@ export function sentenceEnd(buf: string, from = 0): number {
       const head = buf.slice(0, i + 1);
       if (/(?:^|[^\d])\d{1,2}\.$/.test(head) && /\d/.test(next)) continue; // "28. 10." date
       if (ABBREV.test(head)) continue;
+      // R4-1: a chain of one-letter abbreviations ("3,5 % m. m.", "d. o. o.", "t. i.") does not end the sentence.
+      if (LETTER_CHAIN_RE.test(head)) continue;
     }
     if (next === "\n" || next === "⟦" || next === "-" || next === "•" || next === "*" || /[\p{Lu}\d"„»(]/u.test(next)) return j;
   }

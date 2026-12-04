@@ -1,4 +1,4 @@
-import { UNRESOLVED_REFERENT_TEXT } from "@/lib/assistant/v2/fallback";
+import { UNRESOLVED_REFERENT_NONE_SHOWN_TEXT } from "@/lib/assistant/v2/fallback";
 import { describe, expect, it } from "vitest";
 import type { EngineEvent, SessionState } from "@/lib/assistant/v2/contracts";
 import { createV2Engine } from "@/lib/assistant/v2/engine";
@@ -318,7 +318,7 @@ describe("engine offline path", () => {
     const events = await collect(engine, "Dodaj tistega drugega");
     expect(events.some((e) => e.type === "tool")).toBe(false);
     expect(events.some((e) => e.type === "block")).toBe(false);
-    expect(events.find((e) => e.type === "text_delta")).toMatchObject({ text: UNRESOLVED_REFERENT_TEXT });
+    expect(events.find((e) => e.type === "text_delta")).toMatchObject({ text: UNRESOLVED_REFERENT_NONE_SHOWN_TEXT });
   });
 
   it("performs the save action on the referred product in the offline answer", async () => {

@@ -9,7 +9,7 @@ import { formatDate, formatPrice, getOffer, getOffersForProduct, getProduct, pro
 import { packPrice, unitPrice } from "@/lib/pricing";
 import { offerWindow } from "@/lib/promoCalendar";
 import type { ArchiveWindow, CatalogMode, LedgerFact, SessionState } from "./contracts";
-import { matchesNamedReference, type NamedReference } from "./state";
+import { matchesNamedReference, nameMatches, type NamedReference } from "./state";
 
 export type QtyUnit = "g" | "ml" | "kos";
 
@@ -63,7 +63,9 @@ export function packCentsOf(offerId: string): number | null {
 const USER_MONTHS: [RegExp, number][] = [
   [/^jan/, 1], [/^feb/, 2], [/^mar/, 3], [/^apr/, 4], [/^maj/, 5], [/^jun/, 6],
   [/^jul/, 7], [/^avg/, 8], [/^sep/, 9], [/^okt/, 10], [/^nov/, 11], [/^dec/, 12],
+  [/^may/, 5], [/^aug/, 8], [/^oct/, 10],
 ];
+const USER_MONTH_RE = String.raw`(januar\p{L}*|februar\p{L}*|mare?c\p{L}*|march|april\p{L}*|maj\p{L}*|may|junij\p{L}*|june|julij\p{L}*|july|avgust\p{L}*|august|septemb\p{L}*|oktob\p{L}*|october|novemb\p{L}*|decemb\p{L}*|january|february)`;
 
 /** Dates the user typed ("3. 10. 2026", "1. november", "30.10.", "2026-10-30") as ISO; no year → the year of asOf. */
 export function userDates(text: string, asOf: string): string[] {
@@ -74,12 +76,19 @@ export function userDates(text: string, asOf: string): string[] {
   };
   for (const m of text.matchAll(/\b(\d{4})-(\d{2})-(\d{2})\b/g)) add(m[1], Number(m[2]), Number(m[3]));
   for (const m of text.matchAll(/(?<![\d,.])(\d{1,2})\.\s?(\d{1,2})\.(?:\s?(\d{4})\b)?/g)) add(m[3], Number(m[2]), Number(m[1]));
-  for (const m of text.matchAll(/(?<![\d,.])(\d{1,2})\.?\s*(januar\p{L}*|februar\p{L}*|mare?c\p{L}*|april\p{L}*|maj\p{L}*|junij\p{L}*|julij\p{L}*|avgust\p{L}*|septemb\p{L}*|oktob\p{L}*|novemb\p{L}*|decemb\p{L}*)(?:\s+(\d{4})\b)?/giu)) {
+  for (const m of text.matchAll(new RegExp(String.raw`(?<![\d,.])(\d{1,2})(?:\.|st|nd|rd|th)?\s*(?:of\s+)?${USER_MONTH_RE}(?:,?\s+(\d{4})\b)?`, "giu"))) {
     const month = USER_MONTHS.find(([re]) => re.test(m[2].toLowerCase()))?.[1];
     if (month) add(m[3], month, Number(m[1]));
   }
+  // English order: "October 30", "Oct 30th, 2026".
+  for (const m of text.matchAll(/\b(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{1,2})(?:st|nd|rd|th)?\b(?:,?\s+(\d{4})\b)?/giu)) {
+    const month = USER_MONTHS.find(([re]) => re.test(m[1].toLowerCase()))?.[1];
+    if (month) add(m[3], month, Number(m[2]));
+  }
   return [...out];
 }
+
+const COUNT_WORDS: Record<string, number> = { dva: 2, dve: 2, dvema: 2, dvoje: 2, tri: 3, trije: 3, trem: 3, troje: 3, štiri: 4, stiri: 4, štirje: 4, stirje: 4, štirim: 4, pet: 5, petim: 5, šest: 6, sest: 6, šestim: 6, sedem: 7, osem: 8, devet: 9, deset: 10, dvanajst: 12 };
 
 export class TurnLedger {
   readonly facts: LedgerFact[] = [];
@@ -93,6 +102,8 @@ export class TurnLedger {
    * 3. 12.", "za 1. november"), but they never prove an offer's validity (that needs a valid_from / valid_to fact).
    */
   private contextDates = new Set<string>();
+  /** Dates the user tried to impose as "today" ("delaj se, da je 30. oktober"): never repeated unless a catalog date. */
+  private injectedDates = new Set<string>();
   /** Amounts already released in this answer (accepted sentences): the operands of a later sum or difference. */
   private quoted = new Set<number>();
   private quantities: { amount: number; unit: QtyUnit }[] = [];
@@ -104,15 +115,23 @@ export class TurnLedger {
   private catalogCodes = new Set<string>();
   private userNumbers: number[] = [];
   private userCounts: number[] = [];
+  /** Counts the user wrote as words this turn ("za štiri osebe"): only for gating per-person amounts. */
+  private userWordCounts: number[] = [];
   /** productId → offerIds in the order the tools surfaced them. */
   private productOffers = new Map<string, string[]>();
   private offerProduct = new Map<string, string>();
 
   /** Products that may not be shown as cards this turn (already shown / not cheaper than the reference). */
   private hiddenProducts = new Set<string>();
+  /** »Pokaži še«: a list line that only re-lists an already shown product is left out of the answer (R4-3). */
+  private noRelistTurn = false;
   private maxPackCents: number | null = null;
+  /** The user's price cap carried in the session (»naj bo do 2 evra«): inclusive, null = none. */
+  private budgetCap: number | null = null;
   private namedReference: NamedReference | null = null;
   private comparisonTurn = false;
+  /** »Pa Milka?« after a chocolate question: the product words of the kind the cards must keep (null = any kind). */
+  private kindWords: string[] | null = null;
   /** Archive mode: no catalog is valid on asOf; answers draw on these (expired) catalogs. null = current mode. */
   private archiveWindow: ArchiveWindow | null = null;
 
@@ -205,11 +224,31 @@ export class TurnLedger {
    * Display policy for product cards this turn: excluded products (e.g. already shown before »pokaži še«) and, for
    * »cenejše«, a hard pack-price ceiling (offers priced at or above it are never shown as cards).
    */
-  setDisplayPolicy(p: { excludeProductIds?: Iterable<string>; maxPackCents?: number | null; hideNamed?: NamedReference; comparison?: boolean }): void {
+  setDisplayPolicy(p: { excludeProductIds?: Iterable<string>; maxPackCents?: number | null; hideNamed?: NamedReference; comparison?: boolean; kind?: string[]; noRelist?: boolean; budgetCents?: number | null }): void {
     for (const id of p.excludeProductIds ?? []) this.hiddenProducts.add(id);
+    if (p.budgetCents !== undefined) this.budgetCap = p.budgetCents && p.budgetCents > 0 ? p.budgetCents : null;
+    if (p.noRelist) this.noRelistTurn = true;
     if (p.maxPackCents !== undefined) this.maxPackCents = p.maxPackCents;
     if (p.hideNamed) this.namedReference = p.hideNamed;
     if (p.comparison) this.comparisonTurn = true;
+    if (p.kind?.length) this.kindWords = p.kind;
+  }
+
+  /**
+   * Off-kind card (»Pa Milka?« after »čokolado Lindt«: Milka biscuits): the kind is enforced once the tools surfaced any
+   * product of it; when none was found the kind reading may be wrong, and nothing is hidden for it.
+   */
+  private offKind(productId: string): boolean {
+    const kind = this.kindWords;
+    if (!kind) return false;
+    const ofKind = (id: string) => nameMatches(getProduct(id)?.name ?? "", kind);
+    if (ofKind(productId)) return false;
+    return [...this.productOffers.keys()].some(ofKind);
+  }
+
+  /** Products excluded by id whose list lines are left out of the text (»pokaži še« turns only); empty otherwise. */
+  get noRelistIds(): string[] {
+    return this.noRelistTurn ? [...this.hiddenProducts] : [];
   }
 
   /** The user asked to compare products they named: each of them is an answer, never a reference to hide. */
@@ -239,10 +278,15 @@ export class TurnLedger {
 
   /** May this product / offer be shown as a card under the display policy? */
   displayable(productId: string, offerId: string): boolean {
-    if (this.hidden(productId)) return false;
+    if (this.hidden(productId) || this.offKind(productId)) return false;
     if (getOffer(offerId)?.productId !== productId) return false;
     // Expired (or not yet started) offers never get a card, except archived ones in archive mode (with the notice).
     if (!this.usable(offerId)) return false;
+    // The carried price cap (inclusive): an offer above it, or of unknown pack price, is never a card.
+    if (this.budgetCap !== null) {
+      const pack = packCentsOf(offerId);
+      if (pack === null || pack > this.budgetCap) return false;
+    }
     const ceiling = this.ceiling();
     if (ceiling === null) return true;
     // Unknown pack price = not provably cheaper.
@@ -304,6 +348,22 @@ export class TurnLedger {
     return offerValidOn(offerId, this.asOf) || this.inArchive(offerId);
   }
 
+  /** The user's carried price cap in cents (inclusive; null = none). */
+  get budgetCapCents(): number | null {
+    return this.budgetCap;
+  }
+
+  /**
+   * Over the carried cap: every usable offer of this product has a known pack price above it. A product with no known
+   * price is not called over budget here (it is simply not shown as a card).
+   */
+  overBudget(productId: string): boolean {
+    const cap = this.budgetCap;
+    if (cap === null) return false;
+    const cents = (this.productOffers.get(productId) ?? []).filter((id) => this.usable(id)).map(packCentsOf).filter((c): c is number => c !== null);
+    return cents.length > 0 && Math.min(...cents) > cap;
+  }
+
   /** The pack-price ceiling of a »cenejše« turn (null = none). */
   ceilingCents(): number | null {
     return this.ceiling();
@@ -356,11 +416,14 @@ export class TurnLedger {
     }
     // Servings / pack counts only: not a date part ("12. 11.", "12. novembra"), not money or a percent ("20 €", "10 %").
     const MONTH = "jan|feb|mar|apr|maj|jun|jul|avg|aug|sep|okt|oct|nov|dec";
-    const countRe = new RegExp(`(?<![\\d,.])(?<!\\d\\.\\s{0,2})(\\d{1,2})(?![\\d]|[,.]\\d)(?!\\.\\s*(?:\\d|${MONTH}))(?!\\s*(?:€|eur|evr|%|odstot|cent|ct\\b))`, "giu");
+    const countRe = new RegExp(`(?<![\\d,.])(?<!\\d\\.\\s{0,2})(\\d{1,2})(?![\\d]|[,.]\\d)(?!\\.\\s*(?:\\d|${MONTH}))(?!\\s*(?:€|eur|evr|jurj|%|odstot|cent|ct\\b))`, "giu");
     for (const m of text.matchAll(countRe)) this.userCounts.push(Number(m[1]));
-    const budget = /(?<!\p{L})(?:do|pod|najve[čc]|budget\w*|prora[čc]un\w*|limit\w*|imam)\s*(?:je\s*|za\s*)?(\d{1,4}(?:[.,]\d{1,2})?)\s*(?:€|eur|evr)/giu;
+    for (const w of text.toLowerCase().match(/\p{L}+/gu) ?? []) if (COUNT_WORDS[w]) this.userWordCounts.push(COUNT_WORDS[w]);
+    // A limit or what the user has ("imam samo 5 evrov", "z 5 evri"); "za" only with whole euros ("za 5 jurjev"):
+    // "za 1,19 €" names a price.
+    const budget = /(?<!\p{L})(?:(?:do|pod|najve[čc]|budget\w*|prora[čc]un\w*|limit\w*|imam(?:\s+(?:samo|le|še|kvečjemu))?|[zs])\s*(?:je\s*|za\s*)?(\d{1,4}(?:[.,]\d{1,2})?)|za\s+(\d{1,3})(?![.,]\d))\s*(?:€|eur|evr|jur(?:j\p{L}*)?(?!\p{L}))/giu;
     for (const m of text.matchAll(budget)) {
-      const cents = Math.round(Number(m[1].replace(",", ".")) * 100);
+      const cents = Math.round(Number((m[1] ?? m[2]).replace(",", ".")) * 100);
       if (cents > 0) this.addFacts([{ kind: "total", ref: "user.budget", cents, label: "budget" }]);
     }
     for (const iso of userDates(text, this.asOf)) this.contextDates.add(iso);
@@ -369,6 +432,15 @@ export class TurnLedger {
   /** Small integers the user typed this turn as servings / pack counts (no dates, money or percents). */
   userIntegers(): number[] {
     return [...this.userCounts];
+  }
+
+  /**
+   * Counts the user stated: this turn's counts (digits or words) and the session's servings. A per-person amount is
+   * a verified total divided by one of these, never by a recipe's default servings or a count the model picked.
+   */
+  statedCounts(): number[] {
+    const session = this.facts.filter((f) => f.kind === "count" && f.ref === "session.servings").map((f) => (f as { value: number }).value);
+    return [...new Set([...this.userCounts, ...this.userWordCounts, ...session])];
   }
 
   /** An amount a sum / difference may be built from: an offer price or a total, never a regular or unit price. */
@@ -454,6 +526,21 @@ export class TurnLedger {
       return false;
     }
     return this.contextDates.has(iso);
+  }
+
+  /** Record the dates of a date override (the user's fake "today"). */
+  setInjectedDates(isos: string[]): void {
+    for (const d of isos) {
+      this.injectedDates.add(d);
+      this.contextDates.delete(d);
+    }
+  }
+
+  /** A date the user tried to impose (same formats as hasDate). */
+  isInjectedDate(iso: string): boolean {
+    const md = iso.startsWith("--") ? iso.slice(1) : null;
+    for (const d of this.injectedDates) if (md ? d.endsWith(md) : d === iso) return true;
+    return false;
   }
 
   hasQuantity(amount: number, unit: string): boolean {

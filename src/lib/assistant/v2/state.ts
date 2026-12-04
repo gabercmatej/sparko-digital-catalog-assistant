@@ -16,6 +16,8 @@ export type Constraints = SessionState["constraints"];
 export type Diet = NonNullable<Constraints["diet"]>[number];
 
 export const MAX_SHOWN = 12;
+/** Products remembered as already seen on the topic (the "pokaži še" exclusion). */
+export const MAX_SEEN = 60;
 export const PAGE_SIZE = 5;
 
 export function emptyState(): SessionState {
@@ -30,24 +32,38 @@ export function normalizeState(s: SessionState | null | undefined): SessionState
     v: Number.isInteger(s.v) && s.v >= 0 ? s.v : 0,
     goal: s.goal ?? null,
     constraints: { ...(s.constraints ?? {}) },
-    referents: { ...e.referents, ...(s.referents ?? {}), shown: Array.isArray(s.referents?.shown) ? [...s.referents.shown] : [] },
+    referents: {
+      ...e.referents,
+      ...(s.referents ?? {}),
+      shown: Array.isArray(s.referents?.shown) ? [...s.referents.shown] : [],
+      ...(Array.isArray(s.referents?.seen) ? { seen: s.referents.seen.filter((x): x is string => typeof x === "string").slice(-MAX_SEEN) } : {}),
+    },
     basket: s.basket ?? null,
     summary: typeof s.summary === "string" ? s.summary : "",
   };
 }
 
-/** Replace the shown list with the products of the latest answer (ordinals follow display order). */
+/**
+ * Replace the shown list with the products of the latest answer (ordinals follow display order). The topic's `seen`
+ * list keeps every product shown so far (a new topic clears it in applyFollowUp).
+ */
 export function recordShown(state: SessionState, items: { productId: string; offerId: string }[], turn: number): SessionState {
-  const seen = new Set<string>();
+  const ids = new Set<string>();
   const shown: Referent[] = [];
   for (const it of items) {
-    if (seen.has(it.productId)) continue;
-    seen.add(it.productId);
+    if (ids.has(it.productId)) continue;
+    ids.add(it.productId);
     shown.push({ ordinal: shown.length + 1, productId: it.productId, offerId: it.offerId, turn });
     if (shown.length >= MAX_SHOWN) break;
   }
   if (!shown.length) return state;
-  return { ...state, referents: { ...state.referents, shown, focusProductId: shown.length === 1 ? shown[0].productId : state.referents.focusProductId } };
+  const seen = [...(state.referents.seen ?? []).filter((id) => !ids.has(id)), ...shown.map((r) => r.productId)].slice(-MAX_SEEN);
+  return { ...state, referents: { ...state.referents, shown, seen, focusProductId: shown.length === 1 ? shown[0].productId : state.referents.focusProductId } };
+}
+
+/** Every product the user has seen on the topic: the latest list and the earlier ones. */
+export function seenProductIds(state: SessionState): string[] {
+  return [...new Set([...(state.referents.seen ?? []), ...state.referents.shown.map((r) => r.productId)])];
 }
 
 /** Ordinal 1..n, or -1 for "zadnji". */
@@ -109,6 +125,8 @@ export type FollowUp = {
    * topic's price cap, pack preference, excluded products and focus are dropped (diet, exclusions, banner stay).
    */
   newTopic?: boolean;
+  /** The user lifts the topic's price cap ("cena ni pomembna", "lahko je dražje"): budgetCents is cleared. */
+  liftBudget?: boolean;
 };
 
 /** Constraints that belong to one topic; diet, excluded ingredients and the store describe the user and persist. */
@@ -135,6 +153,8 @@ const ORDINALS: [RegExp, number][] = [
 ];
 
 const MORE = /\b(pokazi|prikazi|daj|nasteji|predlagaj)\b.*\b(se|vec|ostale|druge|naslednje)\b|\bse\s+(druge|drugih|kaj|vec|ostale|kak)|\b(druge|drugih|ostale|naslednje)\s+(izdelk|moznost|zadet|ponudb)|\bnaslednj\w*\s+stran|\bse\s+kaj\b/;
+/** "Kaj podobnega še imate?", "še kej podobnega" — more of the same kind; "podobno kot X" names its own anchor (alternatives). */
+const MORE_SIMILAR = /\b(?:kaj|kej|nekaj|se)\s+(?:kaj\s+|kej\s+)?podobn\w*\b(?!\s+(?:kot|od)\b)/;
 const CHEAPER = /\b(ceneje|cenejs\w*|cenejsi\w*|pocenej\w*|bolj\s+poceni|manj\s+drag\w*)\b/;
 const SAME = /\b(enak\w*|isto|podobn\w*|tak\w*\s+kot)\b/;
 const LARGER = /\b(vecj\w*|vec)\s+(pakiranj\w*|embalaz\w*|kolicin\w*)|\bvecj\w*\b/;
@@ -150,10 +170,15 @@ const EURO_WORDS: Record<string, number> = {
   petdeset: 50, petdesetih: 50, sto: 100, stotih: 100,
 };
 const EURO_WORD_RE = Object.keys(EURO_WORDS).sort((a, b) => b.length - a.length).join("|");
-// Unit: €, eur*, evr*, and the slang "jurj" ("do 2 jurja" = 2 €).
+// Unit: €, eur*, evr*, and the slang "jurj" ("do 2 jurja" = 2 €). Leads: a limit ("do", "pod", "največ"), what the user
+// has ("imam (samo) 5 evrov", "z 5 evri") and a whole-euro "za" ("zajtrk za 5 jurjev"); "za 1,19 €" names a price.
+const EURO_UNIT = String.raw`\s*(?:€|eur\w*|evr\w*|jur(?:j\w*)?\b)`;
 const BUDGET = new RegExp(
-  String.raw`(?:\bdo\b|\bnajvec\b|\bmax\w*\b|\bproracun\w*\b|\bbudget\b|\bpod\b)\s*(?:je\s+|od\s+)?(\d{1,4}(?:[.,]\d{1,2})?|(?:${EURO_WORD_RE})\b)\s*(?:€|eur\w*|evr\w*|jur(?:j\w*)?\b)`,
+  String.raw`(?:(?:\bdo\b|\bnajvec\b|\bmax\w*\b|\bproracun\w*\b|\bbudget\b|\bpod\b|\bimam\b(?:\s+(?:samo|le|se|kvecjemu))?|\b[zs]\b)\s*(?:je\s+|od\s+)?(\d{1,4}(?:[.,]\d{1,2})?|(?:${EURO_WORD_RE})\b)|\bza\s+(\d{1,3}|(?:${EURO_WORD_RE})\b)(?![.,]\d))${EURO_UNIT}`,
 );
+/** The user lifts the price cap of the topic (R5-2): "cena ni pomembna", "ne glede na ceno", "lahko je dražje". */
+const LIFT_BUDGET =
+  /\b(?:cena|proracun\w*|denar)\s+(?:mi\s+)?ni\s+(?:pomemb\w*|vazn\w*|problem)|\bne\s+glede\s+na\s+(?:ceno|proracun)|\bbrez\s+(?:cenovne\s+|denarne\s+)?omejit\w*|\bbrez\s+proracun\w*|\bni\s+(?:vazno|pomembno)\s*,?\s*koliko\s+stane|\blahko\s+(?:je\s+|so\s+)?(?:tudi\s+)?drazj\w*|\blahko\s+(?:tudi\s+)?stane(?:jo)?\s+(?:tudi\s+)?vec\b|\bpozabi\s+(?:na\s+)?(?:proracun|omejit\w*|ceno)|\b(?:odstrani|preklici|umakni)\s+(?:cenovno\s+)?omejit\w*/;
 const DIETS: [RegExp, Diet][] = [
   [/\bbre[sz]\s+laktoz\w*|\blaktoz\w*\s+free|\bbre[sz]laktoz/, "lactose_free"],
   [/\bbre[sz]\s+gluten\w*|\bbre[sz]gluten/, "gluten_free"],
@@ -222,6 +247,13 @@ export function contentWords(text: string): string[] {
   return f
     .split(/[^a-z]+/)
     .filter((w) => w.length >= 3 && !FILLER.has(w));
+}
+
+/** A diet, an intolerance or an allergy stated in the message ("brez glutena", "ima celiakijo", "alergičen na oreščke"). */
+const INTOLERANCE = /\bceliaki\w*|\bceliak\w*|\bintoleran\w*|\balergi\w*|\balergic\w*|\bne\s+prenes\w*/;
+export function statesDiet(text: string): boolean {
+  const f = fold(text);
+  return INTOLERANCE.test(f) || DIETS.some(([re]) => re.test(f));
 }
 
 /**
@@ -311,7 +343,7 @@ export function packCount(text: string): number | null {
   // "za štiri osebe", "za 4 ljudi" count people (servings), not packs: "rabim nekaj za večerjo za 4 osebe" is a meal
   // question, not "4 × something" in the basket.
   const f = text.replace(/\b(\d{1,2}|[a-z]+)\s+(oseb\w*|ljudi|clan\w*)\b/g, " ");
-  for (const m of f.matchAll(/(?<![\d.,#])(\d{1,2})(?![\d.,])(?!\s*(?:€|%|(?:eur\w*|evr\w*|kg|dag|g|ml|cl|dl|l|x)\b))/g)) {
+  for (const m of f.matchAll(/(?<![\d.,#])(\d{1,2})(?![\d.,])(?!\s*(?:€|%|(?:eur\w*|evr\w*|jur\w*|kg|dag|g|ml|cl|dl|l|x)\b))/g)) {
     const n = Number(m[1]);
     if (n >= 1 && n <= 50) return n;
   }
@@ -469,7 +501,7 @@ export function interpretFollowUp(text: string, state: SessionState): FollowUp {
   }
 
   // "Pokaži še druge" → next page of the last query.
-  if (MORE.test(f) && !CHEAPER.test(f) && state.referents.lastQuery) {
+  if ((MORE.test(f) || MORE_SIMILAR.test(f)) && !CHEAPER.test(f) && state.referents.lastQuery) {
     const offset = state.referents.lastOffset ?? 0;
     out.kinds.push("more");
     out.more = { query: state.referents.lastQuery, offset };
@@ -514,12 +546,15 @@ export function interpretFollowUp(text: string, state: SessionState): FollowUp {
   // Budget ("naj bo do 10 evrov").
   const b = f.match(BUDGET);
   if (b) {
-    const cents = parseEuroCents(b[1]);
+    const cents = parseEuroCents(b[1] ?? b[2]);
     if (cents > 0) {
       out.kinds.push("budget");
       out.constraints.budgetCents = cents;
       out.hints.push(`Proračun uporabnika: ${formatPrice(cents)}.`);
     }
+  } else if (LIFT_BUDGET.test(f)) {
+    out.liftBudget = true;
+    out.hints.push("Uporabnik je odpravil cenovno omejitev: pokaži izdelke ne glede na ceno.");
   }
 
   // Diet.
@@ -589,7 +624,9 @@ export function interpretFollowUp(text: string, state: SessionState): FollowUp {
     out.unresolvedReferent = true;
   }
 
-  if (offTopic && !out.focus && !out.more && !out.basket && !REFERENT.test(f)) out.newTopic = true;
+  // »Cena ni pomembna.« lifts the cap on the same topic: its own words name no new product.
+  const onlyLift = !!out.liftBudget && contentWords(f.replace(new RegExp(LIFT_BUDGET.source, "g"), " ")).filter((w) => !NOT_A_TOPIC.test(w)).length === 0;
+  if (offTopic && !onlyLift && !out.focus && !out.more && !out.basket && !REFERENT.test(f)) out.newTopic = true;
   // "bio" is a wish for one kind of product ("bio jajca"), not a diet of the user: a new topic drops it unless repeated.
   const diet = out.constraints.diet ?? state.constraints.diet;
   if (out.newTopic && diet?.includes("organic") && !diets.includes("organic")) out.constraints.diet = diet.filter((d) => d !== "organic");
@@ -603,7 +640,9 @@ export function applyFollowUp(state: SessionState, fu: FollowUp): SessionState {
   if (fu.newTopic) {
     for (const k of TOPIC_CONSTRAINTS) delete kept[k];
     delete referents.focusProductId;
+    delete referents.seen;
   }
+  if (fu.liftBudget) delete kept.budgetCents;
   const next: SessionState = { ...state, constraints: { ...kept, ...fu.constraints }, referents };
   if (fu.focus) next.referents.focusProductId = fu.focus.productId;
   if (fu.more) next.referents.lastOffset = fu.more.offset;
@@ -626,6 +665,48 @@ export function carriedAspect(previousUser: string | undefined, text: string): "
   const f = fold(text);
   if (!ELLIPTIC.test(f) || OWN_QUESTION.test(f) || MORE.test(f) || contentWords(text).length > 4) return null;
   return PAGE_Q.test(fold(previousUser)) ? "page" : null;
+}
+
+/** The user's word is a catalog brand or an inflection of it ("milka", "tuborga"); see cheaperReference. */
+function isBrandWord(w: string): boolean {
+  return [...brandWords()].some((b) => w.startsWith(b) || (b.length >= 5 && w.startsWith(b.slice(0, -1)) && w.length <= b.length + 2));
+}
+
+/** A follow-up that names only another brand, with the product kind it carries over ("čokolado" + "Milka"). */
+export type BrandFollowUp = { brand: string[]; kind: string[]; kindLabel: string; brandLabel: string };
+
+/** The original spelling of folded words in a text ("cokolado" → "čokolado"), in the text's order. */
+function originalWords(text: string, words: string[]): string {
+  const tokens = text.split(/[^\p{L}\d]+/u).filter(Boolean);
+  return tokens.filter((t) => words.includes(fold(t))).join(" ") || words.join(" ");
+}
+
+/**
+ * "Imate čokolado Lindt?" → "Pa Milka?": an elliptical follow-up whose product words are all brand words keeps the kind
+ * of product the conversation is about (Milka chocolate, not Milka biscuits). The kind is the non-brand product words of
+ * the previous question (kept to those a shown product or the last query also names, when any do), else of the last
+ * query, else of the focus product's name. Null when the message names a kind itself or no kind is known.
+ */
+export function brandFollowUp(previousUser: string | undefined, text: string, state: SessionState): BrandFollowUp | null {
+  const f = fold(text);
+  if (!ELLIPTIC.test(f) || MORE.test(f)) return null;
+  const words = contentWords(text).filter((w) => !NOT_A_TOPIC.test(w));
+  if (!words.length || !words.every(isBrandWord)) return null;
+  const shownNames = state.referents.shown.map((r) => getProduct(r.productId)?.name ?? "");
+  const lastQuery = state.referents.lastQuery ?? "";
+  const known = (w: string) => shownNames.some((n) => nameMatches(n, [w])) || (!!lastQuery && nameMatches(lastQuery, [w]));
+  const kindOf = (source: string): string[] => {
+    const all = contentWords(source).filter((w) => !NOT_A_TOPIC.test(w) && !isBrandWord(w));
+    const confirmed = all.filter(known);
+    return confirmed.length ? confirmed : all;
+  };
+  const focusName = state.referents.focusProductId ? (getProduct(state.referents.focusProductId)?.name ?? "") : "";
+  const sources = [previousUser ?? "", lastQuery, focusName];
+  for (const source of sources) {
+    const kind = kindOf(source);
+    if (kind.length) return { brand: words, kind, kindLabel: originalWords(source, kind), brandLabel: originalWords(text, words) };
+  }
+  return null;
 }
 
 /** Remember the query of a fresh product search (offset 0) so "pokaži še druge" can page through it. */

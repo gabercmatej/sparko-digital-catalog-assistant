@@ -16,6 +16,7 @@ import type { FallbackReason } from "./fallback";
 import { hideFuzzyNameGuesses } from "./guesses";
 import type { TurnLedger } from "./ledger";
 import { buildRepairInstruction, neutralize } from "./prompt";
+import { gatePerPerson } from "./perPersonGate";
 import { StreamGate, type DroppedSentence, type GateResult } from "./stream";
 import { countUnions, grammarWeight, STRICT_UNION_BUDGET, strictSchemaProblems } from "./tools/schema";
 
@@ -213,6 +214,18 @@ function withLoopBreakpoint(messages: Anthropic.MessageParam[]): Anthropic.Messa
   if (b && (b.type === "text" || b.type === "tool_result")) content[i] = { ...b, cache_control: { type: "ephemeral" } } as typeof b;
   out[out.length - 1] = { ...last, content };
   return out;
+}
+
+/** Diagnostics (SPARKO_V2_LOG_RAW=1): what one model call returned, block by block, before the gate. */
+export function rawSummary(message: Anthropic.Message): string {
+  const parts = message.content.map((b) => {
+    if (b.type === "text") return `text=${JSON.stringify(b.text)}`;
+    if (b.type === "thinking") return `thinking(${b.thinking.length} chars)`;
+    if (b.type === "redacted_thinking") return "redacted_thinking";
+    if (b.type === "tool_use") return `tool_use=${b.name}`;
+    return b.type;
+  });
+  return `stop=${message.stop_reason} out=${message.usage.output_tokens} [${parts.join(" | ")}]`;
 }
 
 /** Dates (YYYY-MM-DD) anywhere in a tool error hint — e.g. next_catalog.valid_from — become ledger facts. */
@@ -450,6 +463,7 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
         return { message: null, violation, aborted: true };
       }
       const message = await stream.finalMessage();
+      if (process.env.SPARKO_V2_LOG_RAW === "1") console.info(`[chat-v2 raw] ${rawSummary(message)}`);
       const r = gate.endBlock();
       yield* emit(r);
       account();
@@ -627,7 +641,8 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
         }),
       );
       const toolResults: Anthropic.ToolResultBlockParam[] = [];
-      for (const { use, result, ms, ran } of results) {
+      for (const { use, result: raw, ms, ran } of results) {
+        const result = gatePerPerson(use.name, raw, ledger.statedCounts());
         if (ran) usage.toolCalls++;
         trace.toolInputs.push({ name: use.name, input: use.input, ok: result.ok });
         if (result.ok) {

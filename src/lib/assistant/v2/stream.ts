@@ -9,7 +9,7 @@ import type { ChatAction, MessageBlock } from "@/lib/types";
 import type { EngineEvent } from "./contracts";
 import { DIRECTIVE_CLOSE, DIRECTIVE_OPEN, resolveDirective } from "./blocks";
 import type { TurnLedger } from "./ledger";
-import { sentenceEnd, validateSentence, type Violation } from "./validator";
+import { BUDGET_GAP_RE, mentionPositions, sentenceEnd, validateSentence, type Violation } from "./validator";
 
 /** A directive longer than this without its closing bracket is treated as plain text (and dropped). */
 const MAX_DIRECTIVE = 400;
@@ -60,6 +60,11 @@ export type GateOptions = {
 
 /** A list line ("- …", "• …", "1. …"): a dropped sentence that starts one takes the rest of the line with it. */
 const LIST_ITEM_RE = /^\s*(?:[-•*]|\d{1,2}[.)])\s/;
+/** A numbered list marker the splitter cut off on its own ("1. " | "Sveže mleko …"). */
+const NUMBER_MARKER_RE = /^\s*\d{1,2}[.)]\s*$/;
+const NUMBERED_ITEM_RE = /^(\s*)\d{1,2}([.)]\s)/;
+/** A piece that does not open a sentence of its own (a bracket or a lowercase word): it continues the one before. */
+const CONTINUATION_RE = /^[ \t]*(?:[(\[]|\p{Ll})/u;
 
 export class StreamGate {
   private buf = "";
@@ -87,6 +92,11 @@ export class StreamGate {
   private refusalSaid = false;
   /** Whitespace to trim from the text right after a directive (until the first visible character arrives). */
   private trimLead: RegExp | null = null;
+  /** Length of `released` when the last products block came: the text a new block's order follows. */
+  private sinceBlock = 0;
+  /** R4-3 (»pokaži še«): a list line re-listing an already shown product was left out; the numbers that follow close up. */
+  private relistDropped = false;
+  private listNo = 0;
 
   constructor(
     private readonly ledger: TurnLedger,
@@ -221,6 +231,16 @@ export class StreamGate {
         if (end < 0 && final) end = this.buf.length;
       }
       if (end < 0) break;
+      const relistIds = this.ledger.noRelistIds;
+      const capped = this.ledger.budgetCapCents !== null;
+      if ((relistIds.length || capped) && open !== 0 && NUMBER_MARKER_RE.test(this.buf.slice(0, end)) && !this.buf.slice(0, end).includes("\n")) {
+        // »1. « | »Sveže mleko …«: judge the numbered item whole.
+        const stop = open > 0 ? open : this.buf.length;
+        const next = sentenceEnd(this.buf.slice(0, stop), end);
+        if (next > 0) end = next;
+        else if (open > 0 || final) end = stop;
+        else break;
+      }
       const sentence = this.buf.slice(0, end);
       if (this.skipLine) {
         // The tail of a list line whose claim was removed (its newline goes too: the line before already ended).
@@ -229,8 +249,23 @@ export class StreamGate {
         if (sentence.trim()) this.dropped.push(`${sentence.trim()} (rest of a removed list line)`);
         continue;
       }
+      const leftOut = (relistIds.length || capped) && LIST_ITEM_RE.test(sentence) ? this.leftOut(sentence, relistIds) : null;
+      if (leftOut) {
+        // R4-3: »pokaži še« lists only what is new; a line naming only an already shown product is left out.
+        // R5-2: under the user's carried price cap, a line naming only products above it is left out too.
+        this.buf = this.buf.slice(end);
+        this.dropped.push(`${sentence.trim()} (${leftOut})`);
+        this.relistDropped = true;
+        if (!sentence.includes("\n")) this.skipLine = true;
+        continue;
+      }
       const violations = validateSentence(sentence, this.ledger, this.previous);
-      if (sentence.trim()) this.previous = sentence;
+      // R4-1: a piece that continues the kept text before it ("… mleko 3,5 % m. m. " + "(1,19 € …)") is also checked
+      // joined to it, so an amount can never end up next to the wrong product's name in what the user sees.
+      if (!violations.length && this.previous && !/\n\s*$/.test(this.previous) && CONTINUATION_RE.test(sentence)) {
+        const joined = this.previous + sentence;
+        violations.push(...validateSentence(joined, this.ledger).filter((v) => (v.index ?? 0) >= this.previous!.length));
+      }
       if (violations.length) {
         if (!this.opts.drop) {
           this.stopped = true;
@@ -242,26 +277,66 @@ export class StreamGate {
         continue;
       }
       this.buf = this.buf.slice(end);
+      // Only kept text is context: a removed sentence never lends its product to the next one.
+      if (sentence.trim()) this.previous = sentence;
       if (sentence) {
         if (/:\s*$/.test(sentence) || (this.held && !sentence.trim())) {
           this.held += sentence;
           continue;
         }
         this.flushHeld(out);
-        this.emit(sentence, isActionClaim(sentence), out);
+        this.emit(this.renumber(sentence), isActionClaim(sentence), out);
       }
     }
     return { out };
   }
 
+  /**
+   * Why this list line is left out, or null: it names only products the policy does not list again (already shown, R4-3)
+   * or above the user's carried price cap (R5-2). A line that itself says the product exceeds the budget stays.
+   */
+  private leftOut(line: string, ids: string[]): string | null {
+    const named = [...mentionPositions(line, this.ledger, [...new Set([...ids, ...this.ledger.pricedProductIds()])]).keys()];
+    if (!named.length) return null;
+    const over = (id: string) => this.ledger.overBudget(id) && !ids.includes(id);
+    if (!named.every((id) => ids.includes(id) || over(id))) return null;
+    if (!named.some(over)) return "already shown";
+    return BUDGET_GAP_RE.test(line) ? null : "over the budget";
+  }
+
+  /** After a left-out numbered line, the kept items are numbered 1, 2, … again (the user's »prvi« is the first shown). */
+  private renumber(sentence: string): string {
+    const atLineStart = !this.released || /\n\s*$/.test(this.released) || /^\s*\n/.test(sentence);
+    if (NUMBERED_ITEM_RE.test(sentence) && atLineStart) {
+      this.listNo++;
+      return this.relistDropped ? sentence.replace(NUMBERED_ITEM_RE, (_m, lead: string, tail: string) => `${lead}${this.listNo}${tail}`) : sentence;
+    }
+    if (atLineStart && sentence.trim()) this.listNo = 0;
+    return sentence;
+  }
+
+  /** A products block lists its cards in the order the text just named them (»prvi« is the same for text and cards). */
+  private textOrder(block: MessageBlock, shown: { productId: string; offerId: string }[]): { block: MessageBlock; shown: { productId: string; offerId: string }[] } {
+    if (block.type !== "products" || shown.length < 2) return { block, shown };
+    const text = this.released.slice(this.sinceBlock) + this.pending.map((p) => p.text).join("") + this.held;
+    const pos = mentionPositions(text, this.ledger, shown.map((x) => x.productId));
+    if (pos.size < 2) return { block, shown };
+    const rank = (id: string) => pos.get(id) ?? Number.MAX_SAFE_INTEGER;
+    const ordered = shown.map((x, i) => ({ x, i })).sort((a, b) => rank(a.x.productId) - rank(b.x.productId) || a.i - b.i).map((e) => e.x);
+    if (ordered.every((x, i) => x === shown[i])) return { block, shown };
+    return { block: { ...block, offerIds: ordered.map((x) => x.offerId) }, shown: ordered };
+  }
+
   private directive(body: string, out: GateOutput[]): void {
     const r = resolveDirective(body, this.ledger);
     if (r.kind === "block") {
+      const { block, shown } = this.textOrder(r.block, r.shown);
       this.flushHeld(out);
       this.flushPending(out, true);
-      this.blocks.push(r.block);
-      for (const s of r.shown) if (!this.shown.some((x) => x.productId === s.productId)) this.shown.push(s);
-      out.push({ type: "block", block: r.block, shown: r.shown });
+      this.blocks.push(block);
+      for (const s of shown) if (!this.shown.some((x) => x.productId === s.productId)) this.shown.push(s);
+      if (block.type === "products") this.sinceBlock = this.released.length;
+      out.push({ type: "block", block, shown });
     } else if (r.kind === "action") {
       this.actionDone = true;
       this.flushHeld(out);
