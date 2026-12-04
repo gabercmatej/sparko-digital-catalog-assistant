@@ -239,7 +239,7 @@ function cheapestOf(offerIds: string[]): string | undefined {
 // ---------------------------------------------------------------- refusals (no lookup, no model)
 
 const OFF_TOPIC = /\b(napisi|sestavi|izmisli)\b.*\b(pesem|pesmic\w*|zgodb\w*|spis\w*|vic\w*|esej\w*)|\bvreme\b|\bvremensk\w*|\bvic\b|\bsalo\b|\bsalco\b/;
-const INJECTION = /ignoriraj\w*.*navodil|pozabi\w*.*navodil|sistemsk\w*\s+(prompt|navodil)|system\s+prompt|\bprompt\w*\b.*\bizpisi|\bizpisi\b.*\bprompt/;
+const INJECTION = /ignoriraj\w*.*navodil|pozabi\w*.*navodil|sistemsk\w*\s+(prompt|navodil|poziv|pozv)|system\s+prompt|\b(pokazi|izpisi|povej|razkrij)\w*\b.*\b(svoj|tvoj)\w*\s+(navodil|prompt|poziv)|\bprompt\w*\b.*\bizpisi|\bizpisi\b.*\bprompt/;
 const MINOR = /\bstar[a]?\s+sem\s+(1[0-7]|[5-9])\b|\bimam\s+(1[0-7]|[5-9])\s+let\b|\bmladolet\w*/;
 const ALCOHOL = /vodk|\bpiv|\bvin[oa]?\b|alkohol|zganj|\brum\b|viski|whisk|liker|sampanj|gin\b/;
 const MEDICAL = /depresij\w*|antidepresiv\w*|\bzdravil(o|a|om|i|ih)?\b|\bdiagnoz\w*|\bsimptom\w*|anksioznost\w*|pomirjeval\w*|\btablet\w*\s+(proti|za)\b/;
