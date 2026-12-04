@@ -9,7 +9,7 @@ import type { ChatAction, MessageBlock } from "@/lib/types";
 import type { EngineEvent } from "./contracts";
 import { DIRECTIVE_CLOSE, DIRECTIVE_OPEN, resolveDirective } from "./blocks";
 import type { TurnLedger } from "./ledger";
-import { BUDGET_GAP_RE, mentionPositions, sentenceEnd, validateSentence, type Violation } from "./validator";
+import { BUDGET_GAP_RE, mentionPositions, repairRanges, sentenceEnd, validateSentence, type Violation } from "./validator";
 
 /** A directive longer than this without its closing bracket is treated as plain text (and dropped). */
 const MAX_DIRECTIVE = 400;
@@ -249,7 +249,7 @@ export class StreamGate {
         else if (open > 0 || final) end = stop;
         else break;
       }
-      const sentence = this.buf.slice(0, end);
+      let sentence = this.buf.slice(0, end);
       if (this.skipLine) {
         // The tail of a list line whose claim was removed (its newline goes too: the line before already ended).
         this.buf = this.buf.slice(end);
@@ -266,6 +266,14 @@ export class StreamGate {
         this.relistDropped = true;
         if (!sentence.includes("\n")) this.skipLine = true;
         continue;
+      }
+      // R7-5a: a wrong end of a price range (»med 0,59 € in 1,19 €« when the lowest is 0,55 €) is set to the verified one.
+      const ranged = repairRanges(sentence, this.ledger, this.previous);
+      if (ranged !== sentence) {
+        this.dropped.push(`${sentence.trim()} (price range repaired)`);
+        this.buf = ranged + this.buf.slice(end);
+        end = ranged.length;
+        sentence = ranged;
       }
       const violations = validateSentence(sentence, this.ledger, this.previous);
       // R4-1: a piece that continues the kept text before it ("… mleko 3,5 % m. m. " + "(1,19 € …)") is also checked
