@@ -4,7 +4,7 @@ import { repairRanges, validateText } from "@/lib/assistant/v2/validator";
 import { StreamGate } from "@/lib/assistant/v2/stream";
 import { getTool } from "@/lib/assistant/v2/tools";
 import { brandFollowUp, chatQuery, contentWords, emptyState, fold, rememberQuery } from "@/lib/assistant/v2/state";
-import { basketTotalNote, compareParts, comparePricesNote, createV2Engine, withSessionCap } from "@/lib/assistant/v2/engine";
+import { basketTotalNote, compareParts, comparePricesNote, createV2Engine, restrictionNote, withSessionCap } from "@/lib/assistant/v2/engine";
 import { dropRepeatedOpening, type ModelClient } from "@/lib/assistant/v2/orchestrator";
 import { InMemorySessionStore } from "@/lib/assistant/v2/sessionStore";
 import { UNRESOLVED_REFERENT_NONE_SHOWN_TEXT } from "@/lib/assistant/v2/fallback";
@@ -280,5 +280,36 @@ describe("R7-5d/h »A ali/al B, kaj je ceneje« is a comparison that names both 
     expect(comparePricesNote(data, "Paloma stane 4,69 €.", false)).toBe("Cena pakiranja: Paloma 4,69 €, Violeta 5,39 €.");
     expect(comparePricesNote(data, "", true)).toBe("Cene pakiranj v arhivskem katalogu: Paloma 4,69 €, Violeta 5,39 €.");
     expect(comparePricesNote({ products: [row(PALOMA, "Paloma", 469)] } as never, "", false)).toBeNull();
+  });
+});
+
+describe("R7-5h a store-restricted offer keeps its restriction in a short answer", () => {
+  const ORADA = "ocisceina-orada-sveza-postrezno-4426"; // 12,99 €, »velja v trgovinah z ribarnico«
+  const ask = async (text: string, answer: string) => {
+    const engine = createV2Engine({ client: textClient(answer), sessionStore: new InMemorySessionStore(), log: () => {} });
+    const events: EngineEvent[] = [];
+    for await (const e of engine.run({ userId: "u", conversationId: "c", turnId: "t", text, history: [], spPlus: true, savedProductIds: [], now: new Date("2026-10-30T10:00:00+01:00") })) events.push(e);
+    return events.flatMap((e) => (e.type === "text_delta" ? [e.text] : [])).join("");
+  };
+
+  it("the model priced the orada without the fish-counter condition: the engine adds it", async () => {
+    const out = await ask("Koliko stane orada?", "Očiščena orada stane 12,99 €.");
+    expect(out).toContain("12,99 €");
+    expect(out).toMatch(/Omejitev ponudbe \(Očiščena orada\): Ponudba svežih postrežnih rib velja v trgovinah z ribarnico\./);
+  });
+
+  it("an answer that already names the fish counter gets no second note", async () => {
+    const out = await ask("Koliko stane orada?", "Očiščena orada stane 12,99 € (samo v trgovinah z ribarnico).");
+    expect(out).not.toContain("Omejitev ponudbe");
+  });
+
+  it("restrictionNote: unrestricted or already-said → nothing; store names keep their case; archive wording", () => {
+    const orada = [{ productId: ORADA, offerId: `offer-${ORADA}` }];
+    expect(restrictionNote(orada, "Orada je na voljo pri ribarnici.", false)).toBeNull();
+    expect(restrictionNote([{ productId: "sveze-mleko-spar-3-5-pet-1l-4426", offerId: "offer-sveze-mleko-spar-3-5-pet-1l-4426" }], "", false)).toBeNull();
+    const sopek = [{ productId: "sopek-nageljnov-4426", offerId: "offer-sopek-nageljnov-4426" }];
+    expect(restrictionNote(sopek, "", false)).toMatch(/: V INTERSPARIH in hipermarketih SPAR\.$/);
+    expect(restrictionNote(sopek, "Šopek je v akciji v Intersparu.", false)).toBeNull();
+    expect(restrictionNote(orada, "", true)).toBe("Omejitev ponudbe v arhivskem katalogu (Očiščena orada): Ponudba svežih postrežnih rib velja v trgovinah z ribarnico.");
   });
 });

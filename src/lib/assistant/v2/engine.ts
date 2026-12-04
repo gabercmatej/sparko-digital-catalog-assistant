@@ -506,6 +506,41 @@ export function basketTotalNote(data: BasketData, released: string, archive = fa
   return `Skupaj za ves seznam${archive ? " (po cenah iz arhivskega kataloga)" : ""}: ${sum}.${data.partial ? " Vsota ne vključuje postavk brez veljavne ponudbe." : ""}`;
 }
 
+// Words that say where a restricted offer applies (»v trgovinah z ribarnico«, »samo v INTERSPARIH«, »spletna trgovina«).
+const RESTRICTION_WORDS = /ribarnic|izbran\w* trgovin|interspar|hipermarket|spletn|online|koper/g;
+
+/**
+ * R7-5h: an answer that presents a store-restricted offer states the restriction (»velja v trgovinah z ribarnico«). When
+ * the released answer does not, this sentence names it, from the offer's own availability note. Null when every
+ * restriction is already said (any of its place words), or no shown offer is restricted.
+ */
+export function restrictionNote(shown: readonly Shown[], released: string, archive: boolean): string | null {
+  const said = foldText(released);
+  const byNote = new Map<string, string[]>();
+  for (const s of shown) {
+    const o = s.offerId ? getOffer(s.offerId) : undefined;
+    if (!o?.availability?.restricted || !o.availability.note) continue;
+    const note = o.availability.note.trim().replace(/\.+$/, "");
+    const places = foldText(note).match(RESTRICTION_WORDS) ?? [];
+    if (places.length ? places.some((w) => said.includes(w)) : said.includes(foldText(note))) continue;
+    const name = getProduct(o.productId)?.name ?? o.productId;
+    byNote.set(note, [...(byNote.get(note) ?? []), name]);
+  }
+  if (!byNote.size) return null;
+  const lead = archive ? "Omejitev ponudbe v arhivskem katalogu" : "Omejitev ponudbe";
+  return [...byNote]
+    .slice(0, 3)
+    .map(([note, names]) => {
+      const who = names.length > 3 ? `${names.slice(0, 3).join(", ")} …` : names.join(", ");
+      // »V INTERSPARIH IN HIPERMARKETIH SPAR« → »V INTERSPARIH in hipermarketih SPAR« (store names stay as SPAR writes them).
+      const text = /^[A-ZČŠŽ\s]+$/.test(note)
+        ? note.charAt(0) + note.slice(1).toLowerCase().replace(/\b(interspar\w*|despar|spar)\b/g, (m) => m.toUpperCase())
+        : note;
+      return `${lead} (${who}): ${text}.`;
+    })
+    .join(" ");
+}
+
 type OfferRow = { offer_id: string; status: string; price_cents: number; valid_from: string; valid_to: string };
 
 /** get_product_details answer: validity (current, upcoming or expired) for the product in focus; never an expired card. */
@@ -1664,6 +1699,12 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       // R7-5h: "A ali B, kaj je ceneje": the answer names both products with both pack prices (compare_products' rows).
       if (!fixed && mode === "live" && outcome?.status === "live" && pre?.tool === "compare_products" && pre.result.ok) {
         const note = comparePricesNote(pre.result.data as CompareData, outcome.released, !!ledger.archive);
+        if (note) yield { type: "text_delta", text: `\n\n${note}` };
+      }
+      // R7-5h: a product the answer prices whose offer is store-restricted (»samo v trgovinah z ribarnico«): the
+      // restriction is said, also in a short answer (the offer's own note, when the answer does not name the place).
+      if (!fixed && mode === "live" && outcome?.status === "live") {
+        const note = restrictionNote(pricedMentions(outcome.released, ledger, { displayableOnly: false }), outcome.released, !!ledger.archive);
         if (note) yield { type: "text_delta", text: `\n\n${note}` };
       }
 
