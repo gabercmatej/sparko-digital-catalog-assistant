@@ -21,7 +21,7 @@ import type { ChatRequest, ChatResponse, MessageBlock } from "../src/lib/types";
 import type { ChatEngine, EngineEvent } from "../src/lib/assistant/v2/contracts";
 import { DEFAULT_JUDGE_MODEL, judgeTurn } from "./judge";
 import { installClock } from "./lib/clock";
-import type { BlockSummary, CaseFile, CaseRun, EvalCase, JudgeScore, Metrics, TurnDiag, TurnResult, TurnScore, TurnUsage } from "./lib/types";
+import type { BlockSummary, CaseFile, CaseRun, EvalCase, JudgeScore, Metrics, ModelCost, ToolInput, TurnDiag, TurnResult, TurnScore, TurnUsage } from "./lib/types";
 import { aggregate, costUsd, parseEngineLogLine, passByTag, scoreCase } from "./score";
 import { familyMarkdown, familyOf, familyScores, type FamilyReport } from "./families";
 import { resolveModel } from "../src/lib/assistant/v2/config";
@@ -301,6 +301,8 @@ async function v2Adapter(args: Args, budget: Budget | null): Promise<Adapter | n
       let cost = 0;
       let catalogMode: string | undefined;
       let diag: TurnDiag | undefined;
+      let costByModel: Record<string, ModelCost> | undefined;
+      let toolInputs: ToolInput[] | undefined;
       const turnId = `${conversationId}-t${turn}`;
       engineLog.delete(turnId);
       const stream = engine.run({
@@ -325,9 +327,12 @@ async function v2Adapter(args: Args, budget: Budget | null): Promise<Adapter | n
           ctx = ev.contextProductIds;
           if (ev.catalogMode) catalogMode = String(ev.catalogMode);
           diag = diagFromDone(ev as unknown as Record<string, unknown>);
+          toolInputs = toolInputsFromDone(ev as unknown as Record<string, unknown>);
           if (ev.usage) {
             usage = { model: ev.usage.model, inputTokens: ev.usage.inputTokens, outputTokens: ev.usage.outputTokens, cacheReadTokens: ev.usage.cacheReadTokens, cacheWriteTokens: ev.usage.cacheWriteTokens, calls: ev.usage.iterations };
-            cost = costUsd(ev.usage.model, usage);
+            const tc = turnCostFromUsage(ev.usage as unknown as Record<string, unknown>, usage);
+            cost = tc.costUsd;
+            costByModel = tc.byModel;
             budget?.add(cost);
             maxTurnCost = Math.max(maxTurnCost, cost);
             if (budget && budget.spent >= budget.limitUsd) budget.aborted = true;
@@ -338,12 +343,90 @@ async function v2Adapter(args: Args, budget: Budget | null): Promise<Adapter | n
       const s = summarizeBlocks(blocks);
       diag ??= engineLog.get(turnId);
       engineLog.delete(turnId);
-      return { contextProductIds: ctx, result: { user: c.turns[turn].user, text, ...s, contextProductIds: [...ctx], toolCalls, actions, mode, ...(notice ? { notice } : {}), ...(catalogMode ? { catalogMode } : {}), ...(error ? { error } : {}), latencyMs, usage, costUsd: cost, ...(diag ? { diag } : {}) } };
+      return { contextProductIds: ctx, result: { user: c.turns[turn].user, text, ...s, contextProductIds: [...ctx], toolCalls, actions, mode, ...(notice ? { notice } : {}), ...(catalogMode ? { catalogMode } : {}), ...(error ? { error } : {}), latencyMs, usage, costUsd: cost, ...(costByModel ? { costByModel } : {}), ...(toolInputs ? { toolInputs } : {}), ...(diag ? { diag } : {}) } };
       } finally {
         release();
       }
     },
   };
+}
+
+const num = (x: unknown): number => (typeof x === "number" && Number.isFinite(x) ? x : 0);
+const finite = (x: unknown): number | null => (typeof x === "number" && Number.isFinite(x) ? x : null);
+
+/**
+ * E3: cost of a V2 turn from done.usage. A routed turn (CHAT_V2_MODEL_ROUTING=selective|sonnet) uses two models;
+ * the engine then reports the exact `costUsd` (each model at its own rate card) and `byModel`, while `usage.model` is
+ * only the most expensive model, so the rate card of usage.model is an upper bound. Prefer the reported numbers; a
+ * per-model entry without costUsd is priced at its own model's rate card. Without byModel the turn is one model.
+ */
+export function turnCostFromUsage(u: Record<string, unknown>, usage: TurnUsage): { costUsd: number; byModel: Record<string, ModelCost> } {
+  const byModel: Record<string, ModelCost> = {};
+  const bm = u.byModel;
+  if (bm && typeof bm === "object" && !Array.isArray(bm)) {
+    for (const [model, raw] of Object.entries(bm as Record<string, unknown>)) {
+      if (!raw || typeof raw !== "object") continue;
+      const r = raw as Record<string, unknown>;
+      const tokens = { inputTokens: num(r.inputTokens), outputTokens: num(r.outputTokens), cacheReadTokens: num(r.cacheReadTokens), cacheWriteTokens: num(r.cacheWriteTokens) };
+      byModel[model] = { ...tokens, costUsd: finite(r.costUsd) ?? costUsd(model, tokens) };
+    }
+  }
+  const models = Object.keys(byModel);
+  const total = finite(u.costUsd) ?? (models.length ? models.reduce((a, m) => a + byModel[m].costUsd, 0) : costUsd(usage.model, usage));
+  if (!models.length) {
+    byModel[usage.model] = { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, cacheReadTokens: usage.cacheReadTokens, cacheWriteTokens: usage.cacheWriteTokens, costUsd: total };
+  }
+  return { costUsd: total, byModel };
+}
+
+/** E1: tool calls with their inputs from done.trace.toolInputs (undefined when the engine does not expose them). */
+export function toolInputsFromDone(ev: Record<string, unknown>): ToolInput[] | undefined {
+  const t = ev.trace as Record<string, unknown> | undefined;
+  if (!t || typeof t !== "object" || !Array.isArray(t.toolInputs)) return undefined;
+  return (t.toolInputs as unknown[])
+    .filter((x): x is Record<string, unknown> => !!x && typeof x === "object")
+    .map((x) => ({ name: String(x.name ?? ""), input: x.input ?? null, ok: x.ok !== false }));
+}
+
+/** E3: per-model totals over all turns of a run (a turn without costByModel counts under usage.model). */
+export function costByModelTotals(runs: CaseRun[]): Record<string, ModelCost & { turns: number }> {
+  const out: Record<string, ModelCost & { turns: number }> = {};
+  for (const t of runs.flatMap((r) => r.turns)) {
+    const per: Record<string, ModelCost> =
+      t.costByModel ??
+      (t.usage ? { [t.usage.model]: { inputTokens: t.usage.inputTokens, outputTokens: t.usage.outputTokens, cacheReadTokens: t.usage.cacheReadTokens, cacheWriteTokens: t.usage.cacheWriteTokens, costUsd: t.costUsd } } : {});
+    for (const [m, v] of Object.entries(per)) {
+      const o = (out[m] ??= { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0, turns: 0 });
+      o.inputTokens += v.inputTokens;
+      o.outputTokens += v.outputTokens;
+      o.cacheReadTokens += v.cacheReadTokens;
+      o.cacheWriteTokens += v.cacheWriteTokens;
+      o.costUsd += v.costUsd;
+      o.turns++;
+    }
+  }
+  return out;
+}
+
+/** E1 + E3: markdown sections for cost by model and for failed tool calls with their inputs. */
+export function costAndToolsMarkdown(runs: CaseRun[]): string {
+  const L: string[] = [];
+  const bm = Object.entries(costByModelTotals(runs)).sort((a, b) => b[1].costUsd - a[1].costUsd);
+  if (bm.length) {
+    L.push("## Cost by model", "", "| Model | Turns | Input | Output | Cache read | Cache write | Cost |", "|---|---|---|---|---|---|---|");
+    for (const [m, v] of bm) L.push(`| ${m} | ${v.turns} | ${v.inputTokens} | ${v.outputTokens} | ${v.cacheReadTokens} | ${v.cacheWriteTokens} | $${v.costUsd.toFixed(4)} |`);
+    L.push("");
+  }
+  if (runs.some((r) => r.turns.some((t) => t.toolInputs))) {
+    const failed = runs.flatMap((r) => r.turns.flatMap((t, i) => (t.toolInputs ?? []).filter((x) => !x.ok).map((x) => ({ caseId: r.caseId, turn: i, ...x }))));
+    L.push(`## Failed tool calls with inputs (${failed.length})`, "");
+    for (const f of failed) {
+      const inp = JSON.stringify(f.input) ?? "null";
+      L.push(`- \`${f.caseId}\` turn ${f.turn + 1}: \`${f.name}\` ${inp.length > 300 ? `${inp.slice(0, 300)}…` : inp}`);
+    }
+    L.push("");
+  }
+  return L.join("\n");
 }
 
 /**
@@ -366,10 +449,30 @@ export function diagFromDone(ev: Record<string, unknown>): TurnDiag | undefined 
 
 // ---------------------------------------------------------------- driving cases
 
-async function runCase(c: EvalCase, adapter: Adapter, budget: Budget | null): Promise<CaseRun> {
+/**
+ * E5: one conversation id per case AND rep ("eval-<case>-r<rep>"), so a repeated run never resumes the V2 session
+ * state (shown products, last query, focus) that an earlier rep left for the same case. Max 80 chars, suffix kept.
+ */
+export function evalConversationId(caseId: string, rep = 1): string {
+  const suffix = `-r${rep}`;
+  return `eval-${caseId}`.slice(0, 80 - suffix.length) + suffix;
+}
+
+/**
+ * E5: drop the V2 engine's process-global in-memory session store (`globalThis.__sparkoV2SessionStore`, created
+ * lazily by sessionStore.ts) so the next rep starts from an empty store. Returns true when a store existed.
+ */
+export function resetV2SessionStore(): boolean {
+  const g = globalThis as { __sparkoV2SessionStore?: unknown };
+  const had = g.__sparkoV2SessionStore !== undefined;
+  delete g.__sparkoV2SessionStore;
+  return had;
+}
+
+async function runCase(c: EvalCase, adapter: Adapter, budget: Budget | null, rep = 1): Promise<CaseRun> {
   const turns: TurnResult[] = [];
   const history: TurnArgs["history"] = [];
-  const conversationId = `eval-${c.id}`.slice(0, 80);
+  const conversationId = evalConversationId(c.id, rep);
   for (let i = 0; i < c.turns.length; i++) {
     if (budget?.aborted) {
       turns.push({ user: c.turns[i].user, text: "", blocks: [], productIds: [], offerIds: [], recipeIds: [], toolCalls: [], mode: "skipped", error: "budget exceeded: turn not run", latencyMs: 0, usage: null, costUsd: 0 });
@@ -391,7 +494,7 @@ async function runCase(c: EvalCase, adapter: Adapter, budget: Budget | null): Pr
 }
 
 /** V1 reads the wall clock, so cases are grouped by `now` and each group runs under one pinned clock. */
-async function runAll(cases: EvalCase[], adapter: Adapter, budget: Budget | null, concurrency: number, onDone: (r: CaseRun) => void): Promise<CaseRun[]> {
+async function runAll(cases: EvalCase[], adapter: Adapter, budget: Budget | null, concurrency: number, onDone: (r: CaseRun) => void, rep = 1): Promise<CaseRun[]> {
   const groups = new Map<string, EvalCase[]>();
   if (adapter.clockFree) groups.set("-", cases);
   else for (const c of cases) groups.set(c.now, [...(groups.get(c.now) ?? []), c]);
@@ -404,7 +507,7 @@ async function runAll(cases: EvalCase[], adapter: Adapter, budget: Budget | null
       const worker = async () => {
         while (next < group.length) {
           const c = group[next++];
-          const r = await runCase(c, adapter, budget);
+          const r = await runCase(c, adapter, budget, rep);
           runs.set(c.id, r);
           onDone(r);
         }
@@ -570,11 +673,13 @@ async function main(): Promise<void> {
     const cases = clockIso ? selected.map((c) => ({ ...c, now: clockIso })) : selected;
     console.error(`[${adapter.describe}] ${set}${args.repeat > 1 ? ` rep ${rep}/${args.repeat}` : ""}: ${cases.length} cases${budget ? `, budget $${args.budgetUsd} (spent $${budget.spent.toFixed(4)})` : ""}`);
 
+    // E5: every rep starts with an empty V2 session store (and uses its own conversation ids, see evalConversationId).
+    resetV2SessionStore();
     let done = 0;
     const runs = await runAll(cases, adapter, budget, args.concurrency, () => {
       done++;
       if (done % 10 === 0 || done === cases.length) console.error(`  ${done}/${cases.length}${budget ? ` spent $${budget.spent.toFixed(4)}` : ""}`);
-    });
+    }, rep);
 
     // Replay runs are scored ONLY with the replay profile (never with the dev assertions at the wrong clock, and never
     // mixed into a dev pass rate). Skipped checks are counted in replay.skippedChecks.
@@ -639,10 +744,11 @@ async function main(): Promise<void> {
       clockArg: args.clock ?? null,
       originalNow: clockIso ? Object.fromEntries(selected.map((c) => [c.id, c.now])) : null,
     };
-    const report = { meta, metrics, byTag, ...(families ? { families } : {}), scores, judge: judged, runs, ...(replay ? { replay } : {}) };
+    const costByModel = costByModelTotals(runs);
+    const report = { meta, metrics, costByModel, byTag, ...(families ? { families } : {}), scores, judge: judged, runs, ...(replay ? { replay } : {}) };
     const base = join(args.outDir, `${stamp}-${label}-${set}`);
     writeFileSync(`${base}.json`, JSON.stringify(report, null, 2));
-    writeFileSync(`${base}.md`, replay ? replayMarkdown(meta, metrics, replay, scores as ReplayTurnScore[]) : markdown(meta, metrics, byTag, cases, scores, null) + (families ? "\n" + familyMarkdown(families) : ""));
+    writeFileSync(`${base}.md`, replay ? replayMarkdown(meta, metrics, replay, scores as ReplayTurnScore[]) : markdown(meta, metrics, byTag, cases, scores, null) + (families ? "\n" + familyMarkdown(families) : "") + "\n" + costAndToolsMarkdown(runs));
     console.log(JSON.stringify(replay ? { set, rep, report: `${base}.json`, scoringProfile: REPLAY_PROFILE, replay, latencyP50Ms: metrics.latencyP50Ms, latencyP95Ms: metrics.latencyP95Ms, totalCostUsd: metrics.totalCostUsd, judge: metrics.judge, budgetAborted: meta.budgetAborted } : { set, rep, report: `${base}.json`, ...metrics, ...(families ? { familySummary: { main: families.main, validation: families.validation } } : {}), budgetAborted: meta.budgetAborted }, null, 2));
     repeatSummary.push({ set, rep, passRate: metrics.passRate, critical: metrics.hardFailCount, cost: metrics.totalCostUsd, famMain: families?.main.familyPassRate ?? null, famVal: families?.validation.familyPassRate ?? null });
   }

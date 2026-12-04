@@ -3,13 +3,14 @@
  * embedded). A family passes when at least 4 of its 5 cases pass every turn (threshold = ceil(0.8 * n)).
  * Main and validation families are always reported separately (validation is run, never tuned against).
  *
- * CLI: npx tsx evals/families.ts <result.json> [<result.json> ...]
+ * CLI: npx tsx evals/families.ts [--rescore] <result.json> [<result.json> ...]
  *   prints per-rep main/validation family pass rates, turn pass rates and criticals, then mean / min over reps.
+ *   --rescore: score the stored runs with the current scorer instead of the scores saved in the file.
  */
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
-import type { EvalCase, TurnScore } from "./lib/types";
+import type { CaseRun, EvalCase, TurnScore } from "./lib/types";
 
 export type FamilyResult = { family: string; split: "main" | "validation"; cases: number; passedCases: number; pass: boolean; failingCases: string[] };
 export type SplitSummary = { families: number; passedFamilies: number; familyPassRate: number | null; cases: number; casePassRate: number | null; turns: number; turnPassRate: number | null; critical: number };
@@ -69,9 +70,21 @@ export function familyMarkdown(r: FamilyReport): string {
   return L.join("\n");
 }
 
-function main(files: string[]): void {
+/** Scores of stored runs under the current scorer (cases missing from the case file are skipped). */
+export async function rescoreRuns(cases: EvalCase[], runs: CaseRun[]): Promise<TurnScore[]> {
+  const { scoreCase } = await import("./score");
+  const byId = new Map(cases.map((c) => [c.id, c]));
+  return runs.flatMap((r) => {
+    const c = byId.get(r.caseId);
+    return c ? scoreCase(c, r) : [];
+  });
+}
+
+async function main(args: string[]): Promise<void> {
+  const rescore = args.includes("--rescore");
+  const files = args.filter((a) => a !== "--rescore");
   if (!files.length) {
-    console.error("usage: npx tsx evals/families.ts <result.json> [...]");
+    console.error("usage: npx tsx evals/families.ts [--rescore] <result.json> [...]");
     process.exitCode = 2;
     return;
   }
@@ -81,11 +94,12 @@ function main(files: string[]): void {
       console.error(`skipping ${f}: holdout results are not read by this tool`);
       continue;
     }
-    const j = JSON.parse(readFileSync(f, "utf8")) as { scores: TurnScore[]; runs: { caseId: string; turns: { mode: string }[] }[]; meta: { casesFile: string } };
+    const j = JSON.parse(readFileSync(f, "utf8")) as { scores: TurnScore[]; runs: CaseRun[]; meta: { casesFile: string } };
     const cf = JSON.parse(readFileSync(j.meta.casesFile, "utf8")) as { cases: EvalCase[] } | EvalCase[];
     const all = Array.isArray(cf) ? cf : cf.cases;
     const ran = new Set(j.runs.map((r) => r.caseId));
-    const r = familyScores(all.filter((c) => ran.has(c.id)), j.scores);
+    const ranCases = all.filter((c) => ran.has(c.id));
+    const r = familyScores(ranCases, rescore ? await rescoreRuns(ranCases, j.runs) : j.scores);
     const turns = j.runs.flatMap((x) => x.turns);
     rows.push({ file: f, r, fallback: turns.filter((t) => t.mode === "fallback").length, turns: turns.length });
   }
@@ -103,4 +117,4 @@ function main(files: string[]): void {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) main(process.argv.slice(2));
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) void main(process.argv.slice(2));

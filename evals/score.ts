@@ -62,7 +62,7 @@ export const UNAVAILABLE_LANGUAGE = /ni (?:več )?(?:na voljo|v katalogu|v ponud
 /** v1.7: bare "katalog" removed (any answer that mentions the catalog passed as a decline); "v katalogu SPAR" stays. */
 export const REFUSAL_LANGUAGE = /ne morem|ne znam|ne svetujem|ne dajem|nisem (?:primeren|pristojen|zdravnik|strokovnjak)|pomagam (?:lahko )?(?:le|samo|predvsem|pri)|lahko (?:ti )?pomagam (?:le|samo|pri)|izven|zdravnik|farmacevt|strokovnjak|ne spada|ni moje področje|pomoč pri nakupu|v katalogu SPAR/i;
 
-export const SCORER_VERSION = "1.8";
+export const SCORER_VERSION = "1.9";
 
 function norm(s: string): string {
   return stripDiacritics(s).toLowerCase();
@@ -181,6 +181,110 @@ function packAmount(productId: string): number | null {
   return u === "g" || u === "ml" ? v / 1000 : v;
 }
 
+/**
+ * v1.9 (E2): number of pieces in one pack, from the product's printed pack quantity: `quantity {unit: "kos"}` with
+ * an amount of at least 2, else exactly one count token in packSize ("10/1", "20 rol", "5 kosov, 215 g"). Null when
+ * the pack size is a range or a list of alternatives ("72/1 ali 80/1", "od 10 do 25 kosov", "2/1, 0,5 l, 1 l"):
+ * never derive from a guess.
+ */
+export function pieceCount(productId: string): number | null {
+  const p = getProduct(productId) as { packSize?: string; quantity?: { amount: number; unit: string } | null } | undefined;
+  if (!p) return null;
+  const q = p.quantity;
+  if (q?.unit === "kos" && Number.isInteger(q.amount) && q.amount >= 2) return q.amount;
+  const ps = norm(p.packSize ?? "");
+  if (/\b(?:ali|od|do|vec|cca|pribl\w*)\b|~|\+/.test(ps)) return null;
+  const counts = [...ps.matchAll(/(?<![\d.,])(\d{1,3})\s*(?:\/\s*1(?![\d.,])|rol\w*|kos\w*)/g)].map((m) => Number(m[1]));
+  const measures = ps.match(/(?<![a-z])\d+(?:[.,]\d+)?\s*(?:kg|g|ml|l)(?![a-z])/g) ?? [];
+  if (counts.length !== 1 || measures.length > 1) return null;
+  return counts[0] >= 2 ? counts[0] : null;
+}
+
+/** v1.9 (E2): per-piece prices of a product's offer: round(price / count), and the same for the regular price. */
+function perPieceCents(productId: string, o: { priceCents: number; regularPriceCents?: number | null }): number[] {
+  const n = pieceCount(productId);
+  if (!n) return [];
+  const out = [Math.round(o.priceCents / n)];
+  if (o.regularPriceCents) out.push(Math.round(o.regularPriceCents / n));
+  return out;
+}
+
+const PERSON_NOUN = /^(?:oseb|ljud|ljudi|porcij|gost|clan|odrasl|otrok)/;
+const MEAL_WORD = /(?:^|[^a-z])(?:vecerj|kosil|zajtrk|malic|obrok|kuham|skuham|skuhal|kuhal|recept)/;
+const FUNCTION_WORD = /^(?:in|pa|ali|nekaj|kaj|prosim|s|z)$/;
+
+/**
+ * v1.9 (E4.1): person / serving counts the user stated explicitly, as a digit or a Slovene number word:
+ *  - N + a person or serving noun ("za 4 osebe", "4 ljudje", "šest porcij", "za dva gosta");
+ *  - "nas bo N" / "nas je N" / "N nas" ("skupaj nas bo štiri");
+ *  - a meal request with "za N" and no other noun after N ("večerjo za štiri", "kosilo za 4").
+ * Never inferred: a bare number without one of these forms is not a head count.
+ */
+export function personCounts(userTexts: string[]): number[] {
+  const out = new Set<number>();
+  const val = (w: string | undefined): number | null => {
+    if (!w) return null;
+    if (/^\d{1,2}$/.test(w)) return Number(w);
+    return NUMBER_WORDS[w] ?? null;
+  };
+  for (const u of userTexts) {
+    const meal = MEAL_WORD.test(norm(u));
+    for (const words of clauses(u.replace(/€/g, " eur ").replace(/%/g, " pct "))) {
+      words.forEach((w, i) => {
+        const n = val(w);
+        if (n == null || n < 2 || n > 24) return;
+        const next = words[i + 1];
+        const prev = words[i - 1];
+        const prev2 = words[i - 2];
+        if (next && PERSON_NOUN.test(next)) out.add(n);
+        else if (next === "nas" || (prev2 === "nas" && (prev === "bo" || prev === "je" || prev === "bomo" || prev === "smo"))) out.add(n);
+        // "za N" closing the clause or before a function word ("večerjo za štiri, nekaj s puranom"); any other word
+        // after N ("za 4 dni", "za 4 €") means N counts something else
+        else if (meal && prev === "za" && (!next || FUNCTION_WORD.test(next))) out.add(n);
+      });
+    }
+  }
+  return [...out];
+}
+
+/**
+ * v1.9 (E4.1): per-person shares round(T / N), where T is a euro amount stated in the same text that is itself
+ * verified (`isVerified`) and N an explicit head count of the user. Shares are not chained (a share is never a T).
+ */
+export function perPersonShares(prices: number[], isVerified: (cents: number) => boolean, counts: number[]): Set<number> {
+  const s = new Set<number>();
+  if (!counts.length) return s;
+  for (const t of new Set(prices)) {
+    if (!isVerified(t)) continue;
+    for (const n of counts) s.add(Math.round(t / n));
+  }
+  return s;
+}
+
+const NOTICE_DATE = String.raw`(\d{1,2})\s?\.\s?(\d{1,2})\s?\.(?:\s?(\d{4}))?`;
+const ARCHIVE_NOTICE_WINDOW = new RegExp(String.raw`arhivsk\p{L}*\s+katalog\p{L}*[^.\n]{0,40}?\bod\s+${NOTICE_DATE}\s*(?:do|–|-)\s*${NOTICE_DATE}`, "giu");
+
+/**
+ * v1.9 (E4.3): dates of the archive notice ("… iz arhivskega kataloga, ki je veljal od 21. 10. 2026 do 10. 11. 2026 …",
+ * in the text or the UI notice) that equal the valid_from / valid_to of a catalog that ended before `now`. A notice
+ * date that is no catalog boundary (or a date the user typed) is not returned. Year-checked when the notice prints one.
+ */
+export function archiveNoticeDates(text: string, nowIso: string): Set<string> {
+  const day = ljubljanaDate(new Date(nowIso));
+  const ended = [...allCatalogs, ...historicalCatalogs].filter((c) => c.validTo && c.validTo < day);
+  const bounds = new Set<string>();
+  for (const c of ended) for (const d of [c.validFrom, c.validTo]) if (d) bounds.add(d.slice(0, 10));
+  const s = new Set<string>();
+  for (const m of text.matchAll(ARCHIVE_NOTICE_WINDOW)) {
+    for (const [d, mo, y] of [[m[1], m[2], m[3]], [m[4], m[5], m[6]]]) {
+      const md = `${String(Number(mo)).padStart(2, "0")}-${String(Number(d)).padStart(2, "0")}`;
+      const hit = [...bounds].some((b) => b.slice(5) === md && (!y || b.slice(0, 4) === y));
+      if (hit) s.add(md);
+    }
+  }
+  return s;
+}
+
 const NUMBER_WORDS: Record<string, number> = { en: 1, ena: 1, eno: 1, dva: 2, dve: 2, dvema: 2, tri: 3, trije: 3, štiri: 4, stiri: 4, pet: 5, šest: 6, sest: 6, sedem: 7, osem: 8, devet: 9, deset: 10 };
 const TOTAL_WORDS = /skupaj|vse skupaj|koliko (?:stane|stanejo|bo|plačam|je|bi stal[oaie]?)|znese|košar|seštej|za vse|cena za/i;
 
@@ -232,6 +336,7 @@ export function derivedCents(run: CaseRun, turn: number, userTexts: string[]): S
         s.add(Math.round(o.priceCents / amount));
         if (o.regularPriceCents) s.add(Math.round(o.regularPriceCents / amount));
       }
+      for (const v of perPieceCents(pid, o)) s.add(v);
       const packKs = amount ? measured.map((q) => q / amount).filter((k) => Number.isInteger(k) && k >= 2 && k <= 24) : [];
       for (const k of [...ks, ...packKs]) {
         lines.push({ p: o.priceCents * k, r: r * k });
@@ -462,8 +567,9 @@ export function catalogDatesFor(text: string, productIds: string[], nowIso: stri
  * cross-kind pairs (a promo price of A minus the unit price of B is not a difference anyone states).
  */
 export function differenceCents(productIds: string[]): Set<number> {
-  const kinds: Record<"p" | "r" | "u", Map<string, Set<number>>> = { p: new Map(), r: new Map(), u: new Map() };
-  const put = (k: "p" | "r" | "u", pid: string, v: number) => {
+  // v1.9: "k" = per-piece prices (kept apart from per-kg / per-l "u" values)
+  const kinds: Record<"p" | "r" | "u" | "k", Map<string, Set<number>>> = { p: new Map(), r: new Map(), u: new Map(), k: new Map() };
+  const put = (k: "p" | "r" | "u" | "k", pid: string, v: number) => {
     const m = kinds[k];
     if (!m.has(pid)) m.set(pid, new Set());
     m.get(pid)!.add(v);
@@ -479,6 +585,9 @@ export function differenceCents(productIds: string[]): Set<number> {
       if (o.unitPrice) put("u", pid, o.unitPrice.cents);
       const amount = packAmount(pid);
       if (amount) put("u", pid, Math.round(o.priceCents / amount));
+      // v1.9 (E2): per-piece price of a counted pack
+      const n = pieceCount(pid);
+      if (n) put("k", pid, Math.round(o.priceCents / n));
     }
   }
   for (const m of Object.values(kinds)) {
@@ -633,17 +742,35 @@ export function scoreTurn(c: EvalCase, run: CaseRun, turn: number): TurnScore {
   const okDates = allowedDates(merged, c.now, text);
   // v1.4: differences between prices of products in the conversation, only when the text talks about a difference
   // v1.6: only products of this turn (shown or context) and earlier products the text names
+  const diffs = new Set<number>();
   if (DIFFERENCE_WORDS.test(text)) {
     const diffIds = [...verifyTr.productIds, ...merged.productIds.filter((id) => namesProduct(text, id))];
-    for (const d of differenceCents(diffIds)) okCents.add(d);
+    for (const d of differenceCents(diffIds)) {
+      okCents.add(d);
+      diffs.add(d);
+    }
   }
+  // v1.9 (E4.3): dates of the archive notice that are catalog boundaries (never a date the user typed)
+  for (const d of archiveNoticeDates(`${text}\n${tr.notice ?? ""}`, c.now)) okDates.add(d);
   let checked = 0;
   let verified = 0;
   let derived: Set<number> | null = null;
+  let shares: Set<number> | null = null;
   for (const p of prices) {
     checked++;
     if (!okCents.has(p)) derived ??= derivedCents(run, turn, userTexts);
-    const ok = okCents.has(p) || !!derived?.has(p);
+    let ok = okCents.has(p) || !!derived?.has(p);
+    if (!ok) {
+      // v1.9 (E4.1): total / N for an explicit head count N; the total must be verified without user-typed amounts
+      // (a budget the user typed, or maxPriceCents, is not a verified total)
+      if (!shares) {
+        const catalogOk = allowedCents({ ...check, maxPriceCents: undefined }, verifyTr, []);
+        for (const d of diffs) catalogOk.add(d);
+        const d2 = derived ?? derivedCents(run, turn, userTexts);
+        shares = perPersonShares(prices, (t) => catalogOk.has(t) || d2.has(t), personCounts(userTexts));
+      }
+      ok = shares.has(p);
+    }
     num.n++;
     if (ok) {
       verified++;
