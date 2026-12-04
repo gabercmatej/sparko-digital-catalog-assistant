@@ -23,6 +23,7 @@ import type { RecipeDto, RecipesData } from "./tools/findRecipes";
 import { carriesBrand } from "./tools/searchProducts";
 import { hideFuzzyNameGuesses } from "./guesses";
 import { brandIndex, brandTypo, type BrandIndex } from "./brandTypo";
+import { categoryAsk, categoryTypo } from "./categoryTypo";
 import { addOverBudgetDifference, gatePerPerson } from "./perPersonGate";
 import { statedPersons, withStatedServings } from "./servingsGate";
 import { offerValidOn, packCentsOf, todayOffer, TurnLedger, userDates } from "./ledger";
@@ -1159,6 +1160,17 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
   const p = fu.noNewQuery && state.referents.lastQuery ? await relaxed(first, query, 0) : first;
   const typoFixed = await brandTypoSearch(p);
   if (typoFixed) return typoFixed;
+  // R7-5c: a category request the search finds nothing for (»za pucat«, re-spelled »za cistila«) is asked of the offer
+  // list by its category before the answer may say the catalogs have none.
+  const asked = p?.result.ok && !rowsOf(p.result).length && !fu.noNewQuery && !filters.max_price_cents && !filters.diet.length && !filters.exclude_terms.length ? categoryAsk(query) : null;
+  if (asked) {
+    const input = { category: asked.categories.join(" "), banner: filters.banner, sort: "discount", scope: archive ? "latest_archive" : "current", include_restricted: true, limit: PAGE_SIZE, offset: 0 };
+    const result = await runTool(byName("get_active_offers"), input, ctx);
+    if (result?.ok && result.offerIds.length) {
+      const composed = composeDeals(result.data as DealsData, !!archive) ?? undefined;
+      return { tool: "get_active_offers", input, result, expiredOnly: false, ...(composed ? { composed } : {}) };
+    }
+  }
   if (!p || !p.result.ok || p.expiredOnly || archive || p.dietRelaxed) return p;
   // Current hits that do not name everything asked for ("sveže mleko SPAR 3,5" outside its week → other milks), while
   // an expired offer does: the honest answer is that this offer has expired, not a list of something else.
@@ -1395,8 +1407,13 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       if (info && !infoOnly) fu.hints.push(`Katalogi po seznamu publikacij (uporabi te datume, če uporabnik sprašuje po katalogu):\n${info}`);
       if (override) fu.hints.push("Uporabnik je želel spremeniti datum. Uvod, da datuma ne moreš spremeniti, je že izpisan: ne ponavljaj ga in ne omenjaj datuma, ki ga je predlagal uporabnik. Takoj odgovori na vprašanje o izdelkih za današnji datum.");
       const preText = sameKind ? `${sameKind.kindLabel} ${sameKind.brandLabel}` : queryText;
-      const brands = async () => brandIndex(await repo.listProducts());
-      const pre = refusal || infoOnly || askWhich ? null : await withDeadline(prefetch(preText, fu, working, preTools, toolCtx, next, archive, brands), budget.prefetchMs);
+      let brandIdx: Promise<BrandIndex> | null = null;
+      const brands = () => (brandIdx ??= (async () => brandIndex(await repo.listProducts()))());
+      // R7-5b/c: a misspelt or colloquial category word (»slatkega«, »za pucat«) is looked up as the category word.
+      const catFix = refusal || infoOnly || askWhich || sameKind || fu.focus || fu.more || fu.noNewQuery ? null : await categoryTypo(preText, brands);
+      if (catFix) fu.hints.push(`Beseda »${catFix.word}« pomeni kategorijo »${catFix.category}«: išči po kategoriji »${catFix.category}« (ne po besedi »${catFix.word}«).`);
+      const lookupText = catFix?.query ?? preText;
+      const pre = refusal || infoOnly || askWhich ? null : await withDeadline(prefetch(lookupText, fu, working, preTools, toolCtx, next, archive, brands), budget.prefetchMs);
       preClosed = true;
       const preCallsDone = preCalls;
       // The prefetch is a real tool call: report it like the model's own (evals: tool correctness; UI: activity).
@@ -1412,6 +1429,9 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       ledger.addUserText(queryText);
       if (overrideOf) ledger.setInjectedDates(overrideOf.dates);
       ledger.addState(working);
+      // R7-5c: the category asked for, when the lookup found products of it: no answer may say the catalogs have none.
+      const asked = pre?.result.ok && !pre.expiredOnly && !pre.dietRelaxed && !pre.dietNone && !pre.noneCheaper ? categoryAsk(lookupText) : null;
+      if (asked) ledger.setCategoryHits({ ...asked, stems: catFix ? [...asked.stems, catFix.stem] : asked.stems, count: pre!.result.ok ? pre!.result.productIds.length : 0 });
       if (compareParts(foldText(queryText))) ledger.setDisplayPolicy({ comparison: true });
       if (sameKind) ledger.setDisplayPolicy({ kind: sameKind.kind });
       for (const x of pre ? [pre, ...(pre.extra ?? [])] : []) {

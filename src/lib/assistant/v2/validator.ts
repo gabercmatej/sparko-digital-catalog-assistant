@@ -5,9 +5,10 @@
  */
 import { getOffer, getProduct, getRecipe, products as catalogProducts } from "@/lib/catalog";
 import { foldWords, nameTokens, wordMatches } from "./blocks";
+import { deniesCategory } from "./categoryTypo";
 import { COUNT_WORDS, toBaseQuantity, type TurnLedger } from "./ledger";
 
-export type ClaimKind = "money" | "percent" | "date" | "quantity" | "count" | "persons" | "page" | "catalog" | "currentness";
+export type ClaimKind = "money" | "percent" | "date" | "quantity" | "count" | "persons" | "page" | "catalog" | "currentness" | "absence";
 /** `index` = position of the claim in the sentence (used to bind a price to the product named next to it). */
 export type Claim = { kind: ClaimKind; raw: string; value: number | string; unit?: string; index?: number };
 export type Violation = Claim & { reason: string };
@@ -172,6 +173,7 @@ export function validateSentence(sentence: string, ledger: TurnLedger, previous?
     }
   }
   out.push(...falseAbsence(sentence, claims, ledger));
+  out.push(...falseCategoryAbsence(sentence, ledger));
   if (hasMoneyClaim) out.push(...rangeViolations(sentence, ledger, previous));
   if (ledger.catalogMode === "archive") {
     const w = archiveCurrentness(sentence);
@@ -233,6 +235,23 @@ function falseAbsence(sentence: string, claims: Claim[], ledger: TurnLedger): Vi
     }
   }
   return out;
+}
+
+/**
+ * R7-5c: »Ni v katalogih.« / »Sladkarij ni v ponudbi.« while the tools found products of the category the user asked
+ * for: a false denial. Repaired, or dropped for the composed answer of what was found. An expired-offer clause (»ni
+ * več«, »ni veljavnega kataloga«, »v akciji«) is no denial of the category.
+ */
+function falseCategoryAbsence(sentence: string, ledger: TurnLedger): Violation[] {
+  const hits = ledger.categoryHits;
+  if (!hits) return [];
+  for (const clause of sentence.split(ABSENCE_CLAUSE_RE)) {
+    const m = clause ? ABSENCE_RE.exec(clause) : null;
+    if (!m || ABSENCE_EXCUSE_RE.test(clause) || !deniesCategory(clause, hits.categories, hits.stems)) continue;
+    const reason = `orodja so našla ${hits.count} izdelkov iz kategorije »${hits.categories.join(", ")}« – ne trdi, da jih ni; predstavi najdene`;
+    return [{ kind: "absence", raw: m[0], value: m[0], index: sentence.indexOf(m[0]), reason }];
+  }
+  return [];
 }
 
 // ---------------------------------------------------------------- context dates

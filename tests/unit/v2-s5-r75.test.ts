@@ -10,6 +10,9 @@ import { InMemorySessionStore } from "@/lib/assistant/v2/sessionStore";
 import { UNRESOLVED_REFERENT_NONE_SHOWN_TEXT } from "@/lib/assistant/v2/fallback";
 import type { EngineEvent, SessionState } from "@/lib/assistant/v2/contracts";
 import type { ToolDefinition } from "@/lib/assistant/v2/contracts";
+import { categoryAsk, categoryTypo, deniesCategory } from "@/lib/assistant/v2/categoryTypo";
+import { brandIndex } from "@/lib/assistant/v2/brandTypo";
+import { products as catalogProducts } from "@/lib/catalog";
 
 const ASOF = "2026-12-04";
 const MOLLY_XXL = "molly-priboljsek-za-macke-xxl-150g-4426"; // 1,19 €
@@ -311,5 +314,64 @@ describe("R7-5h a store-restricted offer keeps its restriction in a short answer
     expect(restrictionNote(sopek, "", false)).toMatch(/: V INTERSPARIH in hipermarketih SPAR\.$/);
     expect(restrictionNote(sopek, "Šopek je v akciji v Intersparu.", false)).toBeNull();
     expect(restrictionNote(orada, "", true)).toBe("Omejitev ponudbe v arhivskem katalogu (Očiščena orada): Ponudba svežih postrežnih rib velja v trgovinah z ribarnico.");
+  });
+});
+
+describe("R7-5b/c misspelt and colloquial category words resolve to the category; no false »ni v katalogih«", () => {
+  const index = async () => brandIndex(catalogProducts);
+  const ask = async (text: string, answer: string) => {
+    const engine = createV2Engine({ client: textClient(answer), sessionStore: new InMemorySessionStore(), log: () => {} });
+    const events: EngineEvent[] = [];
+    for await (const e of engine.run({ userId: "u", conversationId: "c", turnId: "t", text, history: [], spPlus: true, savedProductIds: [], now: new Date(`${ASOF}T10:00:00+01:00`) })) events.push(e);
+    const text_ = events.flatMap((e) => (e.type === "text_delta" ? [e.text] : [])).join("");
+    const cards = events.flatMap((e) => (e.type === "block" && e.block.type === "products" ? e.block.offerIds : []));
+    return { text: text_, cards };
+  };
+
+  it("categoryTypo: a near miss of one category stem, or a colloquial word, is re-spelled as the category word", async () => {
+    expect((await categoryTypo("Kaj je slatkega v akciji?", index))?.query).toBe("Kaj je sladko v akciji?");
+    expect((await categoryTypo("nekaj sldkega", index))?.category).toBe("sladko");
+    expect((await categoryTypo("Kaj imate za pucat?", index))?.query).toBe("Kaj imate za cistila?");
+    expect((await categoryTypo("Kaj mate za spucat kopalnico", index))?.category).toBe("cistila");
+    expect((await categoryTypo("čistla", index))?.category).toBe("cistila");
+  });
+
+  it("categoryTypo: catalog words, category words, meals and short words are left alone", async () => {
+    for (const q of ["sladkega", "slana", "omara", "pite", "večer", "mleko", "jogurti", "kosilo za 4", "cokolado lint", "kruha", "otroke", "testenine", "sladkorja", "solata", "salama"]) {
+      expect(await categoryTypo(q, index), q).toBeNull();
+    }
+  });
+
+  it("categoryAsk / deniesCategory: a bare denial or one naming the category denies it; another product does not", () => {
+    const a = categoryAsk("Kaj imate za cistila?")!;
+    expect(a.categories).toEqual(["cistila"]);
+    expect(categoryAsk("Kaj bi skuhal za kosilo?")).toBeNull();
+    expect(deniesCategory("Ni v katalogih.", a.categories, a.stems)).toBe(true);
+    expect(deniesCategory("Čistil žal ni v ponudbi", a.categories, a.stems)).toBe(true);
+    expect(deniesCategory("kokosovega mleka ni v katalogih", a.categories, a.stems)).toBe(false);
+  });
+
+  it("validator: »Ni v katalogih.« with cleaners found is a violation; without category hits, or for an expired offer, it is not", () => {
+    const l = new TurnLedger(ASOF);
+    expect(flagged("Ni v katalogih.", l)).toEqual([]);
+    l.setCategoryHits({ categories: ["cistila"], stems: ["cistil", "puca"], count: 5 });
+    expect(flagged("Ni v katalogih.", l).join()).toMatch(/kategorije »cistila«/);
+    expect(flagged("Žal za pucat nimamo ničesar.", l).join()).toMatch(/ne trdi, da jih ni/);
+    expect(flagged("Trenutno ni veljavnega kataloga.", l)).toEqual([]);
+    expect(flagged("Kokosovega mleka ni v katalogih.", l)).toEqual([]);
+  });
+
+  it("»Kaj je slatkega v akciji?« lists sweets, not cream or wine named »sladka«", async () => {
+    const { text, cards } = await ask("Kaj je slatkega v akciji?", "Ni v katalogih.");
+    expect(text).not.toMatch(/^Ni v katalogih/);
+    expect(cards.length).toBeGreaterThan(0);
+    expect(cards.some((id) => /smetana|vino/.test(id))).toBe(false);
+    expect(cards.some((id) => /keksi|slascic|puding|torta|cokolad|lino-lada/.test(id))).toBe(true);
+  });
+
+  it("»Kaj imate za pucat?« answered »Ni v katalogih.« by the model: the denial is dropped and cleaners are shown", async () => {
+    const { text, cards } = await ask("Kaj imate za pucat?", "Ni v katalogih.");
+    expect(text).not.toContain("Ni v katalogih");
+    expect(cards.some((id) => /cistil/.test(id))).toBe(true);
   });
 });

@@ -11,6 +11,9 @@ import { offerWindow } from "@/lib/promoCalendar";
 import type { ArchiveWindow, CatalogMode, LedgerFact, SessionState } from "./contracts";
 import { matchesNamedReference, nameMatches, type NamedReference } from "./state";
 
+/** A category request the tools answered: the category words, the user's word stems for it, the product count. */
+export type CategoryHits = { categories: string[]; stems: string[]; count: number };
+
 export type QtyUnit = "g" | "ml" | "kos";
 
 /** Normalise an amount + unit to grams / millilitres / pieces. Unknown unit → null. */
@@ -132,6 +135,8 @@ export class TurnLedger {
   private comparisonTurn = false;
   /** »Pa Milka?« after a chocolate question: the product words of the kind the cards must keep (null = any kind). */
   private kindWords: string[] | null = null;
+  /** R7-5c: the category the request names and how many products the tools found for it (null = no category asked). */
+  private categoryFound: CategoryHits | null = null;
   /** Archive mode: no catalog is valid on asOf; answers draw on these (expired) catalogs. null = current mode. */
   private archiveWindow: ArchiveWindow | null = null;
 
@@ -249,6 +254,14 @@ export class TurnLedger {
   /** Products excluded by id whose list lines are left out of the text (»pokaži še« turns only); empty otherwise. */
   get noRelistIds(): string[] {
     return this.noRelistTurn ? [...this.hiddenProducts] : [];
+  }
+
+  /** R7-5c: the tools found products of the category the user asked for (an answer may not deny the category). */
+  setCategoryHits(hits: CategoryHits): void {
+    this.categoryFound = hits.count > 0 ? hits : null;
+  }
+  get categoryHits(): CategoryHits | null {
+    return this.categoryFound;
   }
 
   /** The user asked to compare products they named: each of them is an answer, never a reference to hide. */
