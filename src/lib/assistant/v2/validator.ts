@@ -564,8 +564,22 @@ export function mentionPositions(text: string, ledger: TurnLedger, ids: readonly
  * štruklji", and in "Sadni jogurt Mu tekoči" the words "jogurt Mu" also name "Navadni jogurt Mu". Of the mentions that
  * overlap the nearest one, the name matched by the most words is the product meant (ties all count).
  */
-function boundProducts(c: Claim, mentions: Mention[]): string[] {
+function boundProducts(c: Claim, mentions: Mention[], sentence?: string): string[] {
   const at = c.index ?? 0;
+  if (sentence !== undefined) {
+    // R4-4: the owner named right after the amount, in an apposition or with »pri«, is the one the amount is said of:
+    // "stane 0,99 € (Pomursko mleko, prej 1,65 €)", "0,99 € pri Pomurskih mlekarnah (trajno) ali 1,19 € pri …".
+    const post = postAttribution(at + c.raw.length, mentions, sentence);
+    if (post.length) return post;
+    // Such a name belongs to the amount before it, not to an amount after its apposition / list item has ended
+    // ("… pri Pomurskih mlekarnah (trajno) ali 1,19 € pri SPAR"); inside it ("(Pomursko mleko, prej 1,65 €)") it binds.
+    mentions = mentions.filter((m) => {
+      const lead = POST_ATTRIBUTION_LEAD_RE.exec(sentence.slice(0, m.index));
+      if (!lead || m.index > at) return true;
+      const between = sentence.slice(m.end, at);
+      return !(lead[1] === "(" ? /\)/.test(between) : POST_ATTRIBUTION_SEP_RE.test(between));
+    });
+  }
   const before = mentions.filter((m) => m.index < at);
   const pick = before.length ? Math.max(...before.map((m) => m.index)) : Math.min(...mentions.filter((m) => m.index > at).map((m) => m.index));
   if (!Number.isFinite(pick)) return [];
@@ -576,6 +590,32 @@ function boundProducts(c: Claim, mentions: Mention[]): string[] {
   const cluster = mentions.filter((m) => m.index < to && m.end > from && (pick < at ? m.index < at : true));
   const best = Math.max(...cluster.map((m) => m.hits));
   return [...new Set(cluster.filter((m) => m.hits === best).map((m) => m.productId))];
+}
+
+/** An amount, then »(« or »pri«, right before a product name: the name says whose amount it is. */
+const POST_ATTRIBUTION_LEAD_RE = /\d\s*(?:€|eur\p{L}*)[\s*_]*(\(|pri\s)[\s*_]*$/iu;
+/** The end of a »pri Name« list item: »,« »;« »)« or »ali« / »in« / »oziroma« / »ter«. */
+const POST_ATTRIBUTION_SEP_RE = /[,;)]|(?<![\p{L}\d])(?:ali|in|ter|oziroma)(?![\p{L}\d])/iu;
+/**
+ * What may follow such a name: at most three more name-like words (»SPAR«, »3,5 %«, »1 l«), then the apposition / list
+ * item ends (»,« »)« »;« ».« »(«, »ali«, »in«, end). No verb: "0,99 € (Pomursko mleko je dražje)" is not an apposition.
+ */
+const POST_ATTRIBUTION_END_RE = /^(?:[\s*_%]*(?!(?:je|so|sta|ni|niso|bo|bi|ima|imajo|stane|stanejo|velja|veljajo)(?![\p{L}\d]))[\p{L}\d]+(?:,\d+)?){0,3}[\s*_%]*(?:[,);.(]|$|(?:ali|in|ter|oziroma)(?![\p{L}\d]))/iu;
+
+/**
+ * The product(s) named right after an amount ending at `end`, as »(Name, …)« or »pri Name«, where the name ends the
+ * apposition (not "0,99 € (Pomursko mleko je dražje)"). Overlapping names resolve to the most words matched.
+ */
+function postAttribution(end: number, mentions: Mention[], sentence: string): string[] {
+  const lead = /^[\s*_]*(?:\(|pri\s)[\s*_]*/iu.exec(sentence.slice(end));
+  if (!lead) return [];
+  const at = end + lead[0].length;
+  const here = mentions.filter((m) => m.index === at);
+  if (!here.length) return [];
+  const best = Math.max(...here.map((m) => m.hits));
+  const top = here.filter((m) => m.hits === best);
+  if (!top.every((m) => POST_ATTRIBUTION_END_RE.test(sentence.slice(m.end)))) return [];
+  return [...new Set(top.map((m) => m.productId))];
 }
 
 /** Wording that makes an amount a total / budget rather than one product's price. */
@@ -598,12 +638,9 @@ const SUBJECTLESS_PRICE_RE = /^[\s*_>-]*(?:in\s+|pa\s+)?(?:stane|stanejo|cena\s+
 /** The product(s) a subjectless price sentence carries over: the last one the previous sentence names. */
 function carriedSubject(sentence: string, previous: string | undefined, ledger: TurnLedger): string[] {
   if (!previous || !SUBJECTLESS_PRICE_RE.test(sentence)) return [];
-  const before = productMentions(previous, ledger);
-  if (!before.length) return [];
-  const last = Math.max(...before.map((m) => m.index));
-  const at = before.filter((m) => m.index === last);
-  const best = Math.max(...at.map((m) => m.hits));
-  return [...new Set(at.filter((m) => m.hits === best).map((m) => m.productId))];
+  // R4-4: overlapping names resolve like a claim's own binding ("Instant kava Nescafé Classic" also matches "Classic
+  // mleta kava XXL" from »kava« on; the name matched by the most words is the subject).
+  return boundProducts({ kind: "money", raw: "", value: 0, index: previous.length }, productMentions(previous, ledger));
 }
 
 /**
@@ -627,7 +664,7 @@ function moneyViolation(c: Claim, mentions: Mention[], ledger: TurnLedger, ctx: 
   const sentence = ctx.sentence;
   const named = [...new Set(mentions.map((m) => m.productId))];
   // "X je cenejše. Stane 0,99 €, Y pa 1,19 €.": with no name before the amount, it is X's price, not Y's (the next name).
-  const bound = subject.length && !mentions.some((m) => m.index < (c.index ?? 0)) ? subject : boundProducts(c, mentions);
+  const bound = subject.length && !mentions.some((m) => m.index < (c.index ?? 0)) ? subject : boundProducts(c, mentions, sentence);
   const clause = clauseAround(sentence, c.index ?? 0, c.raw.length);
   const totalClause = TOTAL_WORD_RE.test(clause);
   if (!ledger.hasMoney(cents)) {
