@@ -143,6 +143,16 @@ export async function offerDto(repo: CatalogRepository, v: OfferView): Promise<O
   };
 }
 
+/**
+ * Per-person share of a total: total_cents / count rounded half up to whole cents. Stated by the tool so the model
+ * never divides (or rounds) a money amount itself.
+ */
+export type PerPerson = { cents: number; total_cents: number; count: number; rounding: "half_up_to_cent" };
+export function perPerson(totalCents: number, count: number): PerPerson | null {
+  if (!Number.isInteger(count) || count < 1 || !Number.isFinite(totalCents)) return null;
+  return { cents: Math.floor((totalCents * 2 + count) / (2 * count)), total_cents: totalCents, count, rounding: "half_up_to_cent" };
+}
+
 /** Derived unit price of an offer view from the knowledge pack (exact packs only). */
 export function derivedFor(v: OfferView): DerivedUnitPrice | null {
   const k = getKnowledge(v.product.id);

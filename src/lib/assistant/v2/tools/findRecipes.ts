@@ -5,7 +5,7 @@ import { archiveCatalogIds, type CatalogRepository, type OfferView } from "@/lib
 import { basketTotals, linePrice } from "@/lib/pricing";
 import { fold } from "@/lib/search/normalize";
 import type { Recipe } from "@/lib/types";
-import { archiveMark, defineTool, err, ok, upcomingHint } from "./common";
+import { archiveMark, defineTool, err, ok, perPerson, upcomingHint, type PerPerson } from "./common";
 import { s } from "./schema";
 
 /** max_total_cents: 0 (sentinel, no union in the JSON schema) or null = no budget. */
@@ -70,6 +70,8 @@ export type RecipeDto = {
   minutes: number | null;
   lines: RecipeIngredientLine[];
   total_cents: number;
+  /** total_cents split across `servings` persons (half up to whole cents): quote it, never divide yourself. */
+  per_person: PerPerson | null;
   /** Null when any line lacks a verified regular price. */
   regular_total_cents: number | null;
   savings_cents: number | null;
@@ -179,6 +181,7 @@ async function priceRecipe(repo: CatalogRepository, r: Recipe, asOf: string, ser
       minutes: r.minutes,
       lines,
       total_cents: t.totalCents,
+      per_person: perPerson(t.totalCents, scaled ? (servings as number) : r.servings),
       regular_total_cents: t.regularTotalCents,
       savings_cents: t.savingsCents,
       pantry_assumptions: r.pantryAssumptions,
@@ -231,6 +234,7 @@ export async function findRecipesWith(all: readonly Recipe[], input: z.output<ty
     if (d.savings_cents !== null) facts.push({ kind: "total", ref: d.recipe_id, cents: d.savings_cents, label: "savings" });
     if (budget !== null) facts.push({ kind: "total", ref: d.recipe_id, cents: budget - d.total_cents, label: "difference" });
     facts.push({ kind: "count", ref: `${d.recipe_id}:servings`, value: d.servings });
+    if (d.per_person) facts.push({ kind: "total", ref: `${d.recipe_id}:per_person`, cents: d.per_person.cents, label: "total" });
     if (d.scaling) facts.push({ kind: "count", ref: `${d.recipe_id}:recipe_servings`, value: d.recipe_servings });
     if (d.minutes !== null) facts.push({ kind: "count", ref: `${d.recipe_id}:minutes`, value: d.minutes });
     facts.push({ kind: "date", ref: d.recipe_id, iso: d.valid_through, label: "valid_to" });
@@ -257,7 +261,7 @@ export async function findRecipesWith(all: readonly Recipe[], input: z.output<ty
 export const findRecipesSpec = {
   name: "find_recipes" as const,
   description:
-    "Find catalog recipes (breakfast / lunch / dinner) whose ingredients are all on offer today and price them in whole packs. Use for meal, lunch, dinner, breakfast and budget-meal questions. Returns up to 3 recipes with ingredient lines (product_id, offer_id, packs, unit/line cents), total_cents, regular_total_cents and savings_cents (null when unknown), servings, minutes, pantry assumptions, steps and valid_through. servings (0 = recipe default) scales packs for N persons: packs = ceil(recipe_packs*N/recipe_servings), whole packs, scaling non-null; the leftover is unknown, never state one. over_budget lists matching recipes above max_total_cents. not_found when nothing matches. Recipes/lines with archived: true marks a past price from the latest (expired) catalog: say so, never present it as valid now.",
+    "Find catalog recipes (breakfast / lunch / dinner) whose ingredients are all on offer today and price them in whole packs. Use for meal, lunch, dinner, breakfast and budget-meal questions. Returns up to 3 recipes with ingredient lines (product_id, offer_id, packs, unit/line cents), total_cents, per_person {cents, total_cents, count} (total split across servings: quote it, never divide yourself), regular_total_cents and savings_cents (null when unknown), servings, minutes, pantry assumptions, steps and valid_through. servings (0 = recipe default) scales packs for N persons: packs = ceil(recipe_packs*N/recipe_servings), whole packs, scaling non-null; the leftover is unknown, never state one. over_budget lists matching recipes above max_total_cents. not_found when nothing matches. Recipes/lines with archived: true marks a past price from the latest (expired) catalog: say so, never present it as valid now.",
   inputSchema,
   zod,
   run: (input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogRepository) => findRecipesWith(catalogRecipes, input, ctx, repo),
