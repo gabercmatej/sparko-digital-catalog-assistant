@@ -30,7 +30,7 @@ import { basketLines, existingLinesOf, hideAlternativesReference, runOrchestrato
 import { buildContext, buildMessages, buildSystem, type PrefetchSummary } from "./prompt";
 import { defaultSessionStore } from "./sessionStore";
 import { createUpdateSessionTool, type SessionHandle } from "./sessionTool";
-import { applyFollowUp, brandFollowUp, carriedAspect, contentWords, currentPackCents, describeKnownOffer, dietNoneHint, dietRelaxedHint, dietRelaxedNote, emptyState, interpretFollowUp, listBasketLines, listRequestItems, normalizeState, PAGE_SIZE, recordShown, rememberQuery, saysNotDiet, seenProductIds, statesDiet, stripDietWords, type Diet, type FollowUp } from "./state";
+import { applyFollowUp, brandFollowUp, carriedAspect, chatQuery, contentWords, currentPackCents, describeKnownOffer, dietNoneHint, dietRelaxedHint, dietRelaxedNote, emptyState, interpretFollowUp, listBasketLines, listRequestItems, normalizeState, PAGE_SIZE, recordShown, rememberQuery, saysNotDiet, seenProductIds, statesDiet, stripDietWords, type Diet, type FollowUp } from "./state";
 import { createCatalogTools } from "./tools";
 
 export type V2EngineOptions = {
@@ -1033,7 +1033,8 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
   // A message with no new product words ("naj bo brez laktoze", "do 5 €") re-runs the last query with the new
   // constraints; any new product word ("vino do 5 €") is a new search (the tool parses the budget from the text).
   // A new search gets the message's content words (greetings and chat filler dropped, structure words kept).
-  const query = fu.noNewQuery && state.referents.lastQuery ? state.referents.lastQuery : prefetchQuery(text);
+  // R7-5e: colloquial chat verbs (»mate«, »maš«, »kolko«) are never search words, in a new query or a carried one.
+  const query = chatQuery(fu.noNewQuery && state.referents.lastQuery ? state.referents.lastQuery : prefetchQuery(text));
   // R4-2: a misspelt brand the parser leaves a plain word (»Imate cokolado lint?«: 4 letters, one edit from Lindt and
   // from Lino) is answered by fuzzy name hits of another brand — a silent substitution. A word that is no catalog word
   // but a near miss of exactly one catalog brand re-runs the search with the brand spelled out; the tool's brand
@@ -1694,11 +1695,19 @@ export function withSessionCap(tool: ToolDefinition, cap: () => number | null | 
     ...tool,
     run: async (value: unknown, ctx: ToolContext) => {
       const c = cap();
-      const v = value as { max_price_cents?: unknown } | null;
+      const v = withChatQuery(value) as { max_price_cents?: unknown } | null;
       const inherit = !!c && c > 0 && !!v && typeof v === "object" && !(typeof v.max_price_cents === "number" && v.max_price_cents > 0);
-      return await tool.run(inherit ? { ...v, max_price_cents: c } : value, ctx);
+      return await tool.run(inherit ? { ...v, max_price_cents: c } : v, ctx);
     },
   };
+}
+
+/** R7-5e: the model's own search query loses colloquial chat verbs (»lindt čokolada mate« → »lindt čokolada«). */
+function withChatQuery(value: unknown): unknown {
+  const v = value as { query?: unknown } | null;
+  if (!v || typeof v !== "object" || typeof v.query !== "string") return value;
+  const query = chatQuery(v.query);
+  return query === v.query ? value : { ...v, query };
 }
 
 /** What the engine tells the archive notice about the turn (set by `turn` while it runs). */

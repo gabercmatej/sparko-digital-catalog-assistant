@@ -230,6 +230,8 @@ const FILLER = new Set(
     "teh tej bom bos bomo dodaj dodam kupi kupim vzemi vzamem rabim potrebujem ena eno dva dve tri stiri pet sest sedem osem devet deset " +
     "kos kosa kosov komad komada kom moznost izbira izbiro alternativa alternativo alternative kaksna kaksne kaksnega kaksni kaksnih " +
     "zdaj sedaj zdej cem pocem kej imate imas imajo imamo " +
+    // R7-5e: colloquial »(i)mate / maš / mam / rabim / kolko« and »al / oz.« are chat words, never product words.
+    "mate mas mam mamo maste rabis rabimo rabite kolko al oz " +
     // "Which" (incl. colloquial kero/ktero) and "pays off most / best value": a ranking of what is shown, not a product.
     "katere katerega kero kera keri kere kerega ktero ktera kteri ktere kterega najbolj najbol splaca splaci splacajo izplaca " +
     "najugodnejse najugodnejsi najugodnejsa najugodnejso najcenejse najcenejsi najcenejsa najcenejso " +
@@ -711,7 +713,41 @@ export function brandFollowUp(previousUser: string | undefined, text: string, st
 
 /** Remember the query of a fresh product search (offset 0) so "pokaži še druge" can page through it. */
 export function rememberQuery(state: SessionState, query: string, offset = 0): SessionState {
-  return { ...state, referents: { ...state.referents, lastQuery: query, lastOffset: offset } };
+  return { ...state, referents: { ...state.referents, lastQuery: chatQuery(query), lastOffset: offset } };
+}
+
+/** R7-5e: chat verbs that are never product words: (i)mate, (i)maš, mam, rabim, kolko (koliko). */
+const CHAT_VERBS = new Set(
+  "imate imas imamo imajo imata mate mas mam mamo maste rabim rabis rabimo rabite kolko koliko".split(" "),
+);
+/** R7-5d: »A ali/al/oz. B« links two products; »bolj / manj / ceneje / cenejši / poceni« there asks which is cheaper. */
+const OR_WORDS = new Set(["ali", "al", "oz"]);
+const COMPARATIVES = /^(?:bolj|manj|ceneje|cenej(?:si|se|sa|so|sega|sem|sih)|poceni|dražj\w*|drazj\w*|draze|dražje)$/;
+
+/**
+ * A product query without colloquial chat verbs (»lindt čokolada mate« → »lindt čokolada«, »a je …«), and, when it
+ * links two products with »ali / al / oz.«, without the link and the comparative words (»cenejši Paloma al Violeta« →
+ * »Paloma Violeta«). Comparatives of a cheaper-than / budget phrase (»cenejše od X«, »manj kot 3 €«) stay: the search
+ * reads them. Unchanged when nothing would be left.
+ */
+export function chatQuery(query: string): string {
+  const tokens = query.split(/\s+/).filter(Boolean);
+  const bare = (t: string) => fold(t).replace(/[^a-z0-9]/g, "");
+  const words = tokens.map(bare);
+  const linked = words.some((w, i) => OR_WORDS.has(w) && i > 0 && i < words.length - 1);
+  const kept = tokens.filter((_, i) => {
+    const w = words[i];
+    if (CHAT_VERBS.has(w)) return false;
+    // »a je …« / »a mate …«: the question particle at the start.
+    if (i === 0 && w === "a" && tokens.length > 1) return false;
+    if (w === "je" && i <= 1 && words[0] === "a") return false;
+    if (w === "al" || w === "oz") return false;
+    if (linked && w === "ali") return false;
+    if (linked && COMPARATIVES.test(w) && !["od", "kot"].includes(words[i + 1] ?? "")) return false;
+    return true;
+  });
+  const out = kept.join(" ").replace(/^[,.;:!?\s]+|[,;:\s]+$/g, "").trim();
+  return out || query.trim();
 }
 
 // ---------------------------------------------------------------- prompt rendering

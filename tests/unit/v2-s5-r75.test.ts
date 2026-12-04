@@ -3,6 +3,9 @@ import { TurnLedger } from "@/lib/assistant/v2/ledger";
 import { repairRanges, validateText } from "@/lib/assistant/v2/validator";
 import { StreamGate } from "@/lib/assistant/v2/stream";
 import { getTool } from "@/lib/assistant/v2/tools";
+import { brandFollowUp, chatQuery, contentWords, emptyState, rememberQuery } from "@/lib/assistant/v2/state";
+import { withSessionCap } from "@/lib/assistant/v2/engine";
+import type { ToolDefinition } from "@/lib/assistant/v2/contracts";
 
 const ASOF = "2026-12-04";
 const MOLLY_XXL = "molly-priboljsek-za-macke-xxl-150g-4426"; // 1,19 €
@@ -88,5 +91,44 @@ describe("R7-5a price ranges: X = lowest, Y = highest of the named products", ()
     // One product of the brand: no lowest–highest to set; the claim is not verified either.
     const g = run(l, "Poslastice Molly so med 0,10 € in 0,20 €. Želiš še kaj?");
     expect(g.released.trim()).toBe("Želiš še kaj?");
+  });
+});
+
+describe("R7-5e colloquial chat verbs are never product words", () => {
+  it("chatQuery drops (i)mate / maš / mam / rabim / kolko / »a je«, keeps the product words", () => {
+    expect(chatQuery("lindt cokolada mate")).toBe("lindt cokolada");
+    expect(chatQuery("a maš Milka čokolado")).toBe("Milka čokolado");
+    expect(chatQuery("a je Milka v akciji")).toBe("Milka v akciji");
+    expect(chatQuery("mam rabim mleko")).toBe("mleko");
+    expect(chatQuery("Kolko")).toBe("Kolko"); // nothing else: unchanged (the caller asks instead)
+    expect(chatQuery("jogurt brez laktoze do 2 €")).toBe("jogurt brez laktoze do 2 €");
+    expect(chatQuery("cenejše od Milka čokolade")).toBe("cenejše od Milka čokolade");
+  });
+
+  it("»Pa Milka?« after »lindt cokolada mate« carries »cokolada«, not »mate«", () => {
+    const f = brandFollowUp("lindt cokolada mate", "Pa Milka?", emptyState());
+    expect(f?.kind).toEqual(["cokolada"]);
+    expect(f?.kindLabel).toBe("cokolada");
+  });
+
+  it("the carried query and the model's own search query lose the chat verb", async () => {
+    expect(rememberQuery(emptyState(), "lindt cokolada mate").referents.lastQuery).toBe("lindt cokolada");
+    const inputs: unknown[] = [];
+    const tool = { name: "search_products", run: async (v: unknown) => (inputs.push(v), { ok: true }) } as unknown as ToolDefinition;
+    await withSessionCap(tool, () => undefined).run({ query: "milka cokolada mate" }, {} as never);
+    expect(inputs).toEqual([{ query: "milka cokolada" }]);
+  });
+
+  it("contentWords sees no product word in »mate« / »maš« / »kolko«", () => {
+    expect(contentWords("lindt cokolada mate")).toEqual(["lindt", "cokolada"]);
+    expect(contentWords("Kolko stane tisto?")).toEqual([]);
+  });
+});
+
+describe("R7-5d »A ali/al B, kaj je ceneje« query", () => {
+  it("drops the link and the comparatives, keeps both products", () => {
+    expect(chatQuery("Paloma al Violeta cenejši")).toBe("Paloma Violeta");
+    expect(chatQuery("bolj poceni Paloma ali Violeta")).toBe("Paloma Violeta");
+    expect(chatQuery("Paloma oz. Violeta")).toBe("Paloma Violeta");
   });
 });
