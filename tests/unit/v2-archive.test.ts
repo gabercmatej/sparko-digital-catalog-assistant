@@ -271,6 +271,21 @@ describe("archiveCurrentness (validator)", () => {
   // S5: calling the archive "the current catalog" is the claim itself, with no price in the sentence (g-seznam~colloq).
   BAD.push("Tukaj so mleko in jajca iz trenutnih katalogov.", "To je iz aktualnega letaka.");
   GOOD.push("Trenutnega kataloga ni, zato kažem zadnjega.", "Novejšega kataloga še nimam.");
+  // Review F1: an archive word in the claim does not excuse calling an expired price current.
+  BAD.push(
+    "Arhivska akcija za mleko še vedno velja: 1,99 €.",
+    "Mleko iz zadnjega kataloga je trenutno v akciji za 1,99 €.",
+    "Mleko je trenutno po 1,99 € v arhivskem katalogu.",
+    "Mleko iz arhivskega kataloga je danes v akciji za 1,99 €.",
+    "Arhivske akcije še vedno veljajo.",
+    "Akcije iz zadnjega kataloga veljajo do nedelje.",
+    "Ta teden je v zadnjem katalogu kava v akciji za 4,99 €.",
+    "Trenutno je iz arhivskega kataloga mleko znižano za 20 %.",
+  );
+  GOOD.push(
+    "Trenutno imam le arhivske ponudbe iz zadnjega kataloga.",
+    "Ta teden lahko pokažem samo akcije iz zadnjega kataloga.",
+  );
   for (const s of BAD) it(`fails: ${s}`, () => expect(archiveCurrentness(s)).not.toBeNull());
   for (const s of GOOD) it(`passes: ${s}`, () => expect(archiveCurrentness(s)).toBeNull());
 
