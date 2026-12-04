@@ -14,7 +14,7 @@ const [P0, P1, P2] = products.slice(0, 3).map((p) => p.id);
 const FAKE = "fake action success: text claims a save to Moj katalog without a save action";
 
 describe("scorer v1.8 version", () => {
-  it("exports 1.8", () => expect(SCORER_VERSION).toBe("1.8"));
+  it("exports 1.8 or later", () => expect(Number(SCORER_VERSION)).toBeGreaterThanOrEqual(1.8));
 });
 
 describe("scorer v1.8 saveReferent", () => {

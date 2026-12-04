@@ -85,6 +85,12 @@ export type BlockSummary = { type: string; offerIds?: string[]; recipeId?: strin
 
 export type TurnUsage = { model: string; inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; calls: number };
 
+/** E3: one model's share of a turn (done.usage.byModel of a routed turn; a single entry otherwise). */
+export type ModelCost = { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; costUsd: number };
+
+/** E1: a tool call with its arguments (done.trace.toolInputs). */
+export type ToolInput = { name: string; input: unknown; ok: boolean };
+
 export type TurnResult = {
   user: string;
   text: string;
@@ -109,7 +115,12 @@ export type TurnResult = {
   error?: string;
   latencyMs: number;
   usage: TurnUsage | null;
+  /** E3: done.usage.costUsd when the engine reports it (exact for routed turns), else the rate card of usage.model. */
   costUsd: number;
+  /** E3: cost per model of the turn (V2 live). */
+  costByModel?: Record<string, ModelCost>;
+  /** E1: tool calls with their inputs (V2 done.trace.toolInputs), when exposed. */
+  toolInputs?: ToolInput[];
   /**
    * v1.6: engine diagnostics of the turn (V2): model stop reasons (repair passes as "repair:<stop>"), whether a
    * validator repair ran, why a deterministic fallback answered, and the validator violation count. Source "trace" =
