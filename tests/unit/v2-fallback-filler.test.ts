@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildFallback } from "@/lib/assistant/v2/fallback";
 import { contentWords, emptyState, interpretFollowUp, recordShown } from "@/lib/assistant/v2/state";
+import { prefetchQuery } from "@/lib/search/query";
 
 // Degraded mode (timeout / no model): the deterministic answer may never quote a chat or sale word ("pocem", "znižane",
 // "drug", "dodaj drugo", "super") as a product the catalogs lack, and never drops the cards that were found for it.
@@ -41,6 +42,19 @@ describe("fallback: filler and sale words are never the missing product", () => 
       expect(fb.text).not.toMatch(/ni na voljo/);
     });
   }
+
+  it("amount words are not the missing product: 'koka kola dva litra pa pol pocem' shows the cola", () => {
+    const fb = buildFallback({ ...base, prefetch: search("koka kola dva litra pol pocem", ["dva litra pol pocem"], ["coca-cola-2l-4426"]) });
+    expect(fb.text).not.toContain("»");
+    expect(fb.blocks).toEqual([{ type: "products", offerIds: ["offer-coca-cola-2l-4426"], layout: "card" }]);
+  });
+
+  it("list framing is not the missing product: 'Delam seznam. Pokaži kave v akciji.'", () => {
+    expect(prefetchQuery("Delam seznam. Pokaži kave v akciji.")).toBe("kave");
+    const fb = buildFallback({ ...base, prefetch: search("Delam seznam kave", ["Delam seznam"], ["barcaffe-classic-mleta-kava-xxl-4426"]) });
+    expect(fb.text).not.toContain("»");
+    expect(fb.blocks.length).toBe(1);
+  });
 
   it("a filler-only no-match with no results is not quoted either", () => {
     const fb = buildFallback({ ...base, prefetch: search("pocem", ["pocem"], []) });

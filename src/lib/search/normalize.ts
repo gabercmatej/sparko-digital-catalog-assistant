@@ -68,6 +68,8 @@ export const STOPWORDS = new Set([
   "priporocate", "priporocilo", "nekaj", "kaksnega", "kaksno", "neki", "nekej",
   // colloquial / dialect fillers ("kej za cuka", "tud čips", "mau pivca", "en sokec")
   "kej", "kva", "tud", "tut", "mau", "en", "ena", "eno", "enga", "eden", "enkrat", "se", "spet",
+  // list framing ("Delam seznam. Pokaži kave v akciji."): no product word
+  "delam", "delamo", "pripravljam", "seznam", "seznama", "seznamu",
 ]);
 
 /** Folded word → equivalent folded words (both directions listed explicitly). */

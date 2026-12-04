@@ -240,7 +240,9 @@ const FILLER = new Set(
     // ("navadno" itself is stripped by contentWords only when it names no product: "navadni jogurt" is a product.)
     "redu potem nato treba nujno potrebno pomembno laktozo laktoza glutenom " +
     // Colloquial chat words ("dej ga v moj katalog", "Super, to bom kupil.", "kaj pa drug detergent?"): no product named.
-    "dej dejte dajte vrzi spravi super odlicno fajn kupil kupila kupili vzel vzela drug drugacen drugacna drugacno drugacnega"
+    "dej dejte dajte vrzi spravi super odlicno fajn kupil kupila kupili vzel vzela drug drugacen drugacna drugacno drugacnega " +
+    // List framing ("Delam seznam. Pokaži kave v akciji."): the product is what follows.
+    "delam delamo pripravljam"
   ).split(/\s+/),
 );
 

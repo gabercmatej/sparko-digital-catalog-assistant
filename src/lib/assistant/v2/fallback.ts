@@ -147,10 +147,12 @@ export function expiredText(name: string, validTo: string, next: { title: string
 }
 
 /** Sale words a search may report as unmatched ("znižane", "v akcij"): they ask for offers, they name no product. */
-const DEAL_WORD = /^(znizan|akcij|popust|ponudb|ugodn|pocen|prihran|cenej|najcen)\w*$/;
-/** Product words of a phrase: chat verbs, colloquial filler and sale words removed ("dodaj drugo", "pocem" → none). */
+const DEAL_WORD = /^(znizan|akcij|popust|ponudb|ugodn|pocen|pocem|prihran|cenej|najcen)\w*$/;
+/** Amounts and units ("dva litra pa pol", "kila", "paket"): how much, not which product. */
+const QTY_WORD = /^(pol|polovic\w*|lit(er|ra|ri|re|rov)|kil[aoe]?|kilogram\w*|gram\w*|deci|dag|paket\w*|pak|kos|kosa|kosi|kosov|\d+\w*)$/;
+/** Product words of a phrase: chat verbs, colloquial filler, sale and amount words removed ("dodaj drugo", "pocem" → none). */
 function productWords(phrase: string): string[] {
-  return contentWords(phrase).filter((w) => !DEAL_WORD.test(w));
+  return contentWords(phrase).filter((w) => !DEAL_WORD.test(w) && !QTY_WORD.test(w));
 }
 
 /**
