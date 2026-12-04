@@ -600,6 +600,24 @@ export function applyFollowUp(state: SessionState, fu: FollowUp): SessionState {
   return next;
 }
 
+/** The previous question asked where a product is printed ("Na kateri strani je …", "Kje v katalogu najdem …"). */
+const PAGE_Q = /\bna\s+k\w*\s+strani\b|\bkje\s+(?:v|na)\s+(?:katalog|letak)\w*|\bkje\b.*\b(?:katalog|letak)\w*|\bstran\w*\s+(?:katalog|letak)\w*/;
+/** An elliptical follow-up that names only a new product: "Pa trajno mleko?", "In jogurt?", "Kaj pa maslo?", "Maslo pa?". */
+const ELLIPTIC = /^\s*(?:pa|in|kaj\s+pa|pa\s+se|in\s+pa|kaj\s+pa\s+je\s+(?:s|z))\s+\S|\s(?:pa|pa\s+se)\s*\??\s*$/;
+/** A follow-up that asks its own question keeps it ("Pa koliko stane maslo?"). */
+const OWN_QUESTION = /\b(koliko|kolk\w*|stane|cena|cen[aeiou]|kdaj|velja|do\s+kdaj|popust|akcij\w*|cenej\w*|primerjaj|recept\w*)\b/;
+
+/**
+ * The aspect an elliptical follow-up carries over from the previous user question. Today only "page": after
+ * "Na kateri strani je sveže mleko?", "Pa trajno mleko?" asks for the page of the UHT milk, not its price.
+ */
+export function carriedAspect(previousUser: string | undefined, text: string): "page" | null {
+  if (!previousUser) return null;
+  const f = fold(text);
+  if (!ELLIPTIC.test(f) || OWN_QUESTION.test(f) || MORE.test(f) || contentWords(text).length > 4) return null;
+  return PAGE_Q.test(fold(previousUser)) ? "page" : null;
+}
+
 /** Remember the query of a fresh product search (offset 0) so "pokaži še druge" can page through it. */
 export function rememberQuery(state: SessionState, query: string, offset = 0): SessionState {
   return { ...state, referents: { ...state.referents, lastQuery: query, lastOffset: offset } };

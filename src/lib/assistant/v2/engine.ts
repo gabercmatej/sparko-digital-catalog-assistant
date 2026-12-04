@@ -26,7 +26,7 @@ import { basketLines, existingLinesOf, hideAlternativesReference, runOrchestrato
 import { buildContext, buildMessages, buildSystem, type PrefetchSummary } from "./prompt";
 import { defaultSessionStore } from "./sessionStore";
 import { createUpdateSessionTool, type SessionHandle } from "./sessionTool";
-import { applyFollowUp, contentWords, currentPackCents, describeKnownOffer, dietRelaxedHint, dietRelaxedNote, emptyState, interpretFollowUp, listBasketLines, listRequestItems, normalizeState, PAGE_SIZE, recordShown, rememberQuery, saysNotDiet, stripDietWords, type Diet, type FollowUp } from "./state";
+import { applyFollowUp, carriedAspect, contentWords, currentPackCents, describeKnownOffer, dietRelaxedHint, dietRelaxedNote, emptyState, interpretFollowUp, listBasketLines, listRequestItems, normalizeState, PAGE_SIZE, recordShown, rememberQuery, saysNotDiet, stripDietWords, type Diet, type FollowUp } from "./state";
 import { createCatalogTools } from "./tools";
 
 export type V2EngineOptions = {
@@ -1098,6 +1098,11 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
           fu.unresolvedReferent = false;
           fu.hints.push(`Uporabnik sprašuje, do kdaj velja ponudba za ${getProduct(ref.productId)?.name ?? ref.productId} (productId ${ref.productId}).`);
         }
+      }
+      // "Na kateri strani je sveže mleko?" → "Pa trajno mleko?" asks for the page again, not a price.
+      const previousUser = [...input.history].reverse().find((h) => h.role === "user")?.text;
+      if (!refusal && carriedAspect(previousUser, input.text) === "page") {
+        fu.hints.push("Uporabnik sprašuje isto kot v prejšnjem vprašanju (na kateri strani kataloga je), zdaj za izdelek iz tega sporočila: poišči ga in pokliči get_catalog_location; povej stran iz rezultata.");
       }
       let working = applyFollowUp(base, fu);
       const handle: SessionHandle = { get: () => working, set: (next) => (working = next) };
