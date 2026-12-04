@@ -10,7 +10,7 @@
  *  - brand detection against a lexicon of known brands; synonyms and category words are attached to terms.
  * Pure: no catalog access except the lexicon passed in.
  */
-import { CATEGORY_WORDS, IDIOMS, INTENT_CATEGORIES, OCCASIONS, PRODUCE_STEMS, STOPWORDS, SYNONYMS, VARIANT_STEMS, diminutiveBases, fold, stem, wordTokens } from "./normalize";
+import { CATEGORY_WORDS, IDIOMS, INTENT_CATEGORIES, OCCASIONS, PRODUCE_STEMS, PRODUCE_WORDS, STOPWORDS, SYNONYMS, VARIANT_STEMS, diminutiveBases, editDistance, fold, stem, wordTokens } from "./normalize";
 
 export type QueryTerm =
   | {
@@ -37,6 +37,13 @@ export type QueryTerm =
       requiredCategory?: string;
       /** Occasion / meal word ("piknik", "grob"): alt lists what it stands for, not spellings of the word itself. */
       occasion?: boolean;
+      /**
+       * Misspelt dictionary word: the folded word it was read as ("lomarance" → "pomarance"). stem / requiredCategory
+       * are those of the corrected word; text stays what the user typed.
+       */
+      correction?: string;
+      /** The word is both a colloquial synonym and a brand / line word ("jogi" = jogurt, or the Rubin Jogi line). */
+      ambiguous?: boolean;
     }
   | { kind: "percent"; text: string; value: number }
   | { kind: "size"; text: string; base: number; dim: "mass" | "volume" }
@@ -142,6 +149,7 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
 
   // 7. words. Words of the detected brand are never typo-matched ("persil" must not hit "perilo").
   const brandWords = new Set(brand ? brand.split(" ") : []);
+  const lexWords = lexiconWords(options.brands ?? []);
   // Purpose modifiers: a content word after "za" / "h" / "k", once a head word was seen ("hrana za pse"). Without a
   // head ("kaj za žar", "nekaj za otroke") the word after "za" is the request itself.
   let sawHead = false;
@@ -156,14 +164,27 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
       if (w === "za" || w === "h" || w === "k") afterFor = sawHead;
       continue;
     }
-    const s = stem(w);
+    let s = stem(w);
     const bases = diminutiveBases(s);
     const syn = SYNONYMS[w] ?? SYNONYMS[s] ?? bases.map((b) => SYNONYMS[b]).find(Boolean) ?? [];
     const occ = OCCASIONS[w] ?? OCCASIONS[s] ?? [];
     const synStems = syn.map(stem);
     // Diminutive bases are candidates only when the word itself is not a known dictionary word.
     const known = syn.length > 0 || occ.length > 0 || !!CATEGORY_WORDS[s] || !!CATEGORY_WORDS[w] || !!INTENT_CATEGORIES[s];
-    const dim = known ? [] : bases;
+    // A long unknown word one substituted / swapped letter away from a produce word is that word misspelt
+    // ("lomarance" → "pomarance"): it is read as the produce word, category restriction included, instead of
+    // typo-matching a flavour ("pomaranča" in a juice). Same length only, so "jagodni" / "breskov" stay themselves.
+    let correction: string | null = null;
+    if (!known && !PRODUCE_STEMS[s] && !lexWords.has(w) && s.length >= 6) {
+      const fix = Object.keys(PRODUCE_STEMS).find((k) => k.length === s.length && editDistance(k, s, 1) <= 1);
+      if (fix) {
+        correction = PRODUCE_WORDS[fix];
+        s = fix;
+      }
+    }
+    const dim = known || correction ? [] : bases;
+    // Spelling variants (cola / kola) are not a second meaning; only a real synonym (jogi → jogurt) is.
+    const ambiguous = lexWords.has(w) && synStems.some((a) => editDistance(a, s, 1) > 1 && editDistance(a, w, 1) > 1);
     const alt = [...new Set([...synStems, ...occ.map(stem), ...dim])].filter((a) => a !== s);
     const categories =
       INTENT_CATEGORIES[s] ??
@@ -190,10 +211,23 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
       ...(noFuzzy ? { noFuzzy } : {}),
       ...(requiredCategory ? { requiredCategory } : {}),
       ...(occ.length > 0 ? { occasion: true } : {}),
+      ...(correction ? { correction } : {}),
+      ...(ambiguous ? { ambiguous } : {}),
     });
   }
 
   return { raw, folded, terms, brand, budgetCents, intent, ignored, uninterpreted };
+}
+
+const lexWordCache = new WeakMap<readonly string[], Set<string>>();
+/** Every single word of the brand lexicon ("jogi", "coca", "cola" …). */
+function lexiconWords(brands: readonly string[]): Set<string> {
+  let s = lexWordCache.get(brands);
+  if (!s) {
+    s = new Set(brands.flatMap((b) => b.split(" ")));
+    lexWordCache.set(brands, s);
+  }
+  return s;
 }
 
 /** Folded brand lexicon from product brand / line fields. */

@@ -1,8 +1,8 @@
 import { z } from "zod";
 import type { LedgerFact, ToolContext } from "@/lib/assistant/v2/contracts";
 import type { CatalogRepository, OfferView } from "@/lib/catalog/repository";
-import { packPrice, unitPrice } from "@/lib/pricing";
-import { defineTool, err, offerDto, offerFacts, ok, pickOffer, productDto, upcomingHint, type OfferDto, type ProductDto } from "./common";
+import { packPrice, productContent, unitPrice } from "@/lib/pricing";
+import { archiveMark, defineTool, err, offerDto, offerFacts, ok, pickOffer, productDto, upcomingHint, type OfferDto, type ProductDto } from "./common";
 import { attributeFacts, differences, type AttributeFacts, type Difference } from "./differences";
 import { s } from "./schema";
 
@@ -26,6 +26,24 @@ type Row = ProductDto & {
   facts: AttributeFacts;
   /** Differences vs the first product of product_ids (empty for the first). */
   differences_vs_first: Difference[];
+  /** Typed differences vs the cheapest products (null on the cheapest itself / when not comparable). */
+  vs_cheapest: VsCheapest | null;
+  /** Archive mode: the offer is from the latest expired catalogs (a past price; never say it is valid now). */
+  archived?: true;
+};
+
+/**
+ * All amounts are this product minus the reference product (positive = dearer / bigger). Null when this product is the
+ * reference or the two are not comparable (different unit dimension, unknown pack content).
+ */
+export type VsCheapest = {
+  /** vs cheapest_by_pack: pack (or piece) price difference in cents. */
+  pack_price_difference_cents: number | null;
+  /** vs cheapest_by_unit: price per kg / l difference in cents (unit_per says which). */
+  unit_price_difference_cents: number | null;
+  unit_per: "kg" | "l" | null;
+  /** vs cheapest_by_unit (else cheapest_by_pack): pack content difference, same dimension only. */
+  pack_size_difference: { amount: number; unit: "g" | "ml"; vs_product_id: string } | null;
 };
 type Pick = { product_id: string; offer_id: string; cents: number; per: "kg" | "l" | "pack" } | null;
 
@@ -54,13 +72,13 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     const diff = i === 0 ? [] : differences(first, af);
     const v = await pickOffer(repo, p.id, ctx.asOf, false);
     if (!v) {
-      rows.push({ ...productDto(p), offer: null, pack_price_cents: null, unavailable_reason: `no offer valid on ${ctx.asOf}`, facts: af, differences_vs_first: diff });
+      rows.push({ ...productDto(p), offer: null, pack_price_cents: null, unavailable_reason: `no offer valid on ${ctx.asOf}`, facts: af, differences_vs_first: diff, vs_cheapest: null });
       continue;
     }
     const dto = await offerDto(repo, v);
     facts.push(...offerFacts(v, dto));
     views.push(v);
-    rows.push({ ...productDto(p), offer: dto, pack_price_cents: packPrice(v.offer, v.product)?.cents ?? null, unavailable_reason: null, facts: af, differences_vs_first: diff });
+    rows.push({ ...productDto(p), offer: dto, pack_price_cents: packPrice(v.offer, v.product)?.cents ?? null, unavailable_reason: null, facts: af, differences_vs_first: diff, vs_cheapest: null, ...archiveMark(v) });
   }
   if (views.length < 2) {
     return err(ctx, "unavailable", `Fewer than two of the products have an offer valid on ${ctx.asOf}.`, {
@@ -92,6 +110,25 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
       facts.push({ kind: "total", ref: `pack_difference:${x.v.product.id}`, cents: x.pp!.cents - best.pp!.cents, label: "difference" });
     }
   }
+  // Typed differences per row (the same numbers as the difference facts above, plus pack content).
+  const unitDiff = new Map(group.length >= 2 && cheapestUnit ? group.map((x) => [x.v.product.id, x.u!.cents - cheapestUnit!.cents] as const) : []);
+  const packDiff = new Map(cheapestPack ? packs.map((x) => [x.v.product.id, x.pp!.cents - cheapestPack!.cents] as const) : []);
+  const refId = cheapestUnit?.product_id ?? cheapestPack?.product_id ?? null;
+  const refContent = refId ? productContent(products.find((p) => p.id === refId)!) : null;
+  for (const row of rows) {
+    if (!row.offer) continue;
+    const p = products.find((x) => x.id === row.product_id)!;
+    const c = productContent(p);
+    const size =
+      refId && refId !== p.id && c && refContent && c.dim === refContent.dim
+        ? { amount: c.amount - refContent.amount, unit: (c.dim === "mass" ? "g" : "ml") as "g" | "ml", vs_product_id: refId }
+        : null;
+    const ud = cheapestUnit && p.id !== cheapestUnit.product_id ? (unitDiff.get(p.id) ?? null) : null;
+    const pd = cheapestPack && p.id !== cheapestPack.product_id ? (packDiff.get(p.id) ?? null) : null;
+    if (ud === null && pd === null && size === null) continue;
+    row.vs_cheapest = { pack_price_difference_cents: pd, unit_price_difference_cents: ud, unit_per: ud === null ? null : cheapestUnit!.per as "kg" | "l", pack_size_difference: size };
+    if (size && size.amount !== 0) facts.push({ kind: "quantity", productId: p.id, amount: Math.abs(size.amount), unit: size.unit });
+  }
   const inGroup = new Set(group.length >= 2 ? group.map((x) => x.v.product.id) : []);
   const data: CompareData = {
     products: rows,
@@ -112,7 +149,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
 export const compareProductsSpec = {
   name: "compare_products" as const,
   description:
-    "Compare 2-6 products by their current offers: pack price and price per kg / l (only products of the same unit dimension are unit-compared). Returns cheapest_by_unit, cheapest_by_pack and difference facts; each product carries facts (kind, brand, pack size, fat %, printed variants / diet) and differences_vs_first. not_found for unknown ids; unavailable when fewer than two have a valid offer.",
+    "Compare 2-6 products by their current offers: pack price and price per kg / l (only products of the same unit dimension are unit-compared). Returns cheapest_by_unit, cheapest_by_pack and difference facts; each priced row has vs_cheapest {pack_price_difference_cents, unit_price_difference_cents, unit_per, pack_size_difference} (this minus cheapest; null = not comparable): quote these, never subtract yourself; each product carries facts (kind, brand, pack size, fat %, printed variants / diet) and differences_vs_first. not_found for unknown ids; unavailable when fewer than two have a valid offer. Rows with archived: true marks a past price from the latest (expired) catalog: say so, never present it as valid now.",
   inputSchema,
   zod,
   run,

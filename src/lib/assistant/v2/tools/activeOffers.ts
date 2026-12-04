@@ -23,13 +23,13 @@ const zod = z.strictObject({
 });
 
 const inputSchema = s.object({
-  category: s.string("Category slug or word, e.g. 'sir', 'pivo', 'sadje', 'mlecni-izdelki'. '' = all categories."),
+  category: s.string("Category slug or word, e.g. 'sir', 'pivo', 'sadje', 'mlecni-izdelki'. '' = all categories (also 'all', 'vse'; time / offer words like 'ta teden', 'akcije' are ignored)."),
   banner: s.enumOf(BANNER_FILTER, "Store format filter; 'all' = every store format."),
   sort: s.enumOf(
     SORTS,
     "discount = highest discount % first ('najbolj znižano'); savings = largest saving in euros per pack first; price = lowest comparable (unit) price first; relevance = catalog order (usual).",
   ),
-  include_restricted: s.bool("False drops offers restricted to some stores / channels. Normally true."),
+  // include_restricted (default true) stays zod-only: grammar budget (S5 moved its weight to find_recipes servings).
   limit: s.int("1-30 (normally 10)."),
   offset: s.int("0-500 (normally 0)."),
 });
@@ -115,14 +115,51 @@ export function spreadByCategory(sorted: readonly OfferView[], block = 10, cap =
   return out;
 }
 
-/** Category slug from a slug or a (Slovenian, inflected) category word; null when unknown. */
+/**
+ * Folded words that never name a category: "all" words, offer / time framing ("akcije ta teden", "this week",
+ * "aktualni katalog"). A category argument made only of them (or of nothing, e.g. "*") means every category.
+ */
+const NO_CATEGORY_WORD =
+  /^(all|any|every(thing)?|vs[eia]h?|vsega|vsak\w*|kater\w*|kategorij\w*|categor\w*|ta|ti|to|te|teden|tedn\w*|tedensk\w*|this|week\w*|akcij\w*|popust\w*|ponudb\w*|aktualn\w*|katalog\w*|danes|today|current\w*|trenutn\w*|offers?|deals?|sales?|zdaj|sedaj|nov[aoei]?|najnovejs\w*|znizan\w*|ugodn\w*|cen[aeio]?|izdel\w*|products?|v|na|za|iz|in|the|of|from|on)$/;
+
+/**
+ * Splits a category argument into its content words; null when it holds none (every category). Pure.
+ * "ta teden" → null, "vse akcije" → null, "*" → null, "akcije sir" → "sir".
+ */
+export function categoryContent(input: string): string | null {
+  const words = wordTokens(fold(input)).filter((w) => !NO_CATEGORY_WORD.test(w));
+  return words.length ? words.join(" ") : null;
+}
+
+/** English category words (singular; a trailing "s" / "es" is stripped) → category slug, for English questions. */
+const ENGLISH_CATEGORY: Record<string, string> = {
+  cheese: "sir", beer: "pivo", wine: "vino", fruit: "sadje", vegetable: "zelenjava", veggie: "zelenjava",
+  meat: "meso", poultry: "perutnina", chicken: "perutnina", fish: "ribe", seafood: "ribe", bread: "kruh",
+  bakery: "pekovsko", pastry: "pekovsko", coffee: "kava", tea: "caj", juice: "sokovi", water: "voda",
+  drink: "pijace", beverage: "pijace", yogurt: "jogurti", yoghurt: "jogurti", milk: "mlecni-izdelki",
+  dairy: "mlecni-izdelki", sweet: "sladkarije", candy: "sladkarije", chocolate: "sladkarije", dessert: "slascice",
+  snack: "grickalke", chip: "grickalke", pasta: "testenine", spice: "zacimbe", sauce: "omake", spread: "namazi",
+  frozen: "zamrznjeno", cereal: "zita", breakfast: "zajtrk", lunch: "kosilo", dinner: "vecerja",
+  alcohol: "alkoholne-pijace", liquor: "alkoholne-pijace", spirit: "alkoholne-pijace", deli: "mesni-izdelki",
+  sausage: "mesni-izdelki", ham: "mesni-izdelki", cleaning: "cistila", cleaner: "cistila", detergent: "cistila",
+  hygiene: "higiena", toiletry: "higiena", cosmetic: "nega", beauty: "nega", household: "gospodinjstvo",
+  home: "dom", garden: "vrt", kitchen: "kuhinja", textile: "tekstil", pets: "hisni-ljubljencki", "pet food": "hisni-ljubljencki",
+  kid: "otroci", children: "otroci", baby: "otroska-hrana", staple: "osnovna-zivila", grocery: "osnovna-zivila",
+  "side dish": "prilogi", side: "prilogi",
+};
+const englishCategory = (w: string) =>
+  ENGLISH_CATEGORY[w] ?? (w.endsWith("es") ? ENGLISH_CATEGORY[w.slice(0, -2)] : undefined) ?? (w.endsWith("s") ? ENGLISH_CATEGORY[w.slice(0, -1)] : undefined);
+
+/** Category slug from a slug or a (Slovenian, inflected, or English) category word; null when unknown. */
 export function resolveCategory(input: string, known: ReadonlyMap<string, number>): string | null {
   const f = fold(input).trim();
   const slug = f.replace(/\s+/g, "-");
   if (known.has(slug)) return slug;
+  const en = ENGLISH_CATEGORY[f];
+  if (en && known.has(en)) return en;
   const words = wordTokens(f);
   for (const w of words) {
-    const c = CATEGORY_WORDS[stem(w)] ?? CATEGORY_WORDS[w];
+    const c = CATEGORY_WORDS[stem(w)] ?? CATEGORY_WORDS[w] ?? englishCategory(w);
     if (c && known.has(c)) return c;
   }
   if (words.length !== 1 || stem(words[0]).length < 4) return null;
@@ -132,12 +169,15 @@ export function resolveCategory(input: string, known: ReadonlyMap<string, number
 
 async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogRepository) {
   let category: string | null = null;
-  if (input.category !== null) {
+  // "all" / "vse" / "*" / "ta teden" / "akcije" … carry no category: the unfiltered list, never an error.
+  const content = input.category === null ? null : categoryContent(input.category);
+  if (content !== null) {
     const known = await repo.categories();
-    category = resolveCategory(input.category, known);
+    category = resolveCategory(input.category!, known) ?? resolveCategory(content, known);
     if (!category) {
-      return err(ctx, "invalid_input", `Unknown category "${input.category}".`, {
+      return err(ctx, "invalid_input", `Unknown category "${input.category}". For a product word use search_products with this word as the query; for every category pass category "".`, {
         categories: [...known.entries()].sort((a, b) => b[1] - a[1]).map(([c]) => c),
+        use_search: content,
       });
     }
   }
@@ -207,7 +247,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
 export const activeOffersSpec = {
   name: "get_active_offers" as const,
   description:
-    "List offers valid on the current date, optionally by category and store format, deduplicated by product identity, ranked (rank 1 = first). Without a category, discount / savings lists are spread across categories (spread: true, at most 2 per category in each 10 ranks). sort: discount ('najbolj znižano') | savings | price | relevance. limit 1-30, offset 0-500. When no catalog is valid today (reason no_current_catalog) the list holds the offers of the most recent, already expired catalogs (status expired, archived: true, window in latest_archive; say they are from the last catalog and no longer valid — never present them as current) plus next_catalog when known. Unknown category → invalid_input with the category list; before the first catalog → unavailable with the next catalog.",
+    "List offers valid on the current date, optionally by category and store format, deduplicated by product identity, ranked (rank 1 = first). Without a category, discount / savings lists are spread across categories (spread: true, at most 2 per category in each 10 ranks). sort: discount ('najbolj znižano') | savings | price | relevance. limit 1-30, offset 0-500. When no catalog is valid today (reason no_current_catalog) the list holds the offers of the most recent, already expired catalogs (status expired, archived: true, window in latest_archive; say they are from the last catalog and no longer valid — never present them as current) plus next_catalog when known. category '', 'all', 'vse' or only time / offer words ('ta teden', 'akcije') = every category. A product word that is no category (e.g. 'čokolada') → invalid_input with the category list and use_search (call search_products with it); before the first catalog → unavailable with the next catalog.",
   inputSchema,
   zod,
   run,
