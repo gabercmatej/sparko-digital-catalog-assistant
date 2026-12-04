@@ -76,6 +76,8 @@ export class StreamGate {
   readonly violations: DroppedSentence[] = [];
   /** Drop mode: the rest of a list line whose first sentence was removed is removed too. */
   private skipLine = false;
+  /** The sentence validated last: a subjectless "Stane 0,99 € …" speaks of its product. */
+  private previous: string | undefined;
   /** F-9: an action claim (and the text after it, to keep order) waiting for its save / remove / leaflet directive. */
   private pending: { text: string; claim: boolean }[] = [];
   private actionDone = false;
@@ -227,7 +229,8 @@ export class StreamGate {
         if (sentence.trim()) this.dropped.push(`${sentence.trim()} (rest of a removed list line)`);
         continue;
       }
-      const violations = validateSentence(sentence, this.ledger);
+      const violations = validateSentence(sentence, this.ledger, this.previous);
+      if (sentence.trim()) this.previous = sentence;
       if (violations.length) {
         if (!this.opts.drop) {
           this.stopped = true;

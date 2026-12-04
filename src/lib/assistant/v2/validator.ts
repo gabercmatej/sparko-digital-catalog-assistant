@@ -119,16 +119,17 @@ export function extractClaims(sentence: string): Claim[] {
 }
 
 /** Violations of one sentence (empty = the sentence may be released). */
-export function validateSentence(sentence: string, ledger: TurnLedger): Violation[] {
+export function validateSentence(sentence: string, ledger: TurnLedger, previous?: string): Violation[] {
   const out: Violation[] = [];
   const claims = extractClaims(sentence);
   const hasMoneyClaim = claims.some((c) => c.kind === "money");
   const mentions = hasMoneyClaim ? productMentions(sentence, ledger) : [];
   const ctx = hasMoneyClaim ? moneyContext(sentence, claims, ledger, mentions) : null;
+  const subject = hasMoneyClaim ? carriedSubject(sentence, previous, ledger) : [];
   for (const c of claims) {
     switch (c.kind) {
       case "money": {
-        const reason = moneyViolation(c, mentions, ledger, ctx!);
+        const reason = moneyViolation(c, mentions, ledger, ctx!, subject);
         if (reason) out.push({ ...c, reason });
         break;
       }
@@ -539,12 +540,27 @@ const PRICE_VERB_RE = /(?<![\p{L}\d])(stane|stanejo|stal\p{L}*|cena\s+(?:je|zna�
 /** The amount is a limit ("do 20 €", "pod 20 €", "največ 20 €", "manj kot 20 €", "za 20 €"), not a price. */
 const BUDGET_LEAD_RE = /(?<![\p{L}\d])(do|pod|največ|najvec|manj\s+kot|za)\s*$/iu;
 
-function moneyViolation(c: Claim, mentions: Mention[], ledger: TurnLedger, ctx: MoneyCtx): string | null {
+/** A sentence that opens with the price verb and no subject: "Stane 0,99 €, …" speaks of the previous sentence's product. */
+const SUBJECTLESS_PRICE_RE = /^[\s*_>-]*(?:in\s+|pa\s+)?(?:stane|stanejo|cena\s+(?:je|znaša|znasa))(?![\p{L}\d])/iu;
+
+/** The product(s) a subjectless price sentence carries over: the last one the previous sentence names. */
+function carriedSubject(sentence: string, previous: string | undefined, ledger: TurnLedger): string[] {
+  if (!previous || !SUBJECTLESS_PRICE_RE.test(sentence)) return [];
+  const before = productMentions(previous, ledger);
+  if (!before.length) return [];
+  const last = Math.max(...before.map((m) => m.index));
+  const at = before.filter((m) => m.index === last);
+  const best = Math.max(...at.map((m) => m.hits));
+  return [...new Set(at.filter((m) => m.hits === best).map((m) => m.productId))];
+}
+
+function moneyViolation(c: Claim, mentions: Mention[], ledger: TurnLedger, ctx: MoneyCtx, subject: string[] = []): string | null {
   const cents = c.value as number;
   if (cents < 0) return "znesek ni v rezultatih orodij";
   const sentence = ctx.sentence;
   const named = [...new Set(mentions.map((m) => m.productId))];
-  const bound = boundProducts(c, mentions);
+  // "X je cenejše. Stane 0,99 €, Y pa 1,19 €.": with no name before the amount, it is X's price, not Y's (the next name).
+  const bound = subject.length && !mentions.some((m) => m.index < (c.index ?? 0)) ? subject : boundProducts(c, mentions);
   const clause = clauseAround(sentence, c.index ?? 0, c.raw.length);
   const totalClause = TOTAL_WORD_RE.test(clause);
   if (!ledger.hasMoney(cents)) {
@@ -582,7 +598,7 @@ function moneyViolation(c: Claim, mentions: Mention[], ledger: TurnLedger, ctx: 
 
 /** Validate a whole text (used by the repair path and tests). */
 export function validateText(text: string, ledger: TurnLedger): Violation[] {
-  return splitSentences(text).flatMap((s) => validateSentence(s, ledger));
+  return splitSentences(text).flatMap((s, i, all) => validateSentence(s, ledger, i > 0 ? all[i - 1] : undefined));
 }
 
 // ---------------------------------------------------------------- fact provenance
