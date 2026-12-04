@@ -93,6 +93,17 @@ describe("stripDietWords / 'po čem'", () => {
     expect(stripDietWords("brez laktoze", ["lactose_free"])).toBe("brez laktoze");
   });
 
+  it("'Kaj podobnega še imate?' / 'daj še kej podobnega' name no product: same topic, not a search for 'imate'", () => {
+    expect(contentWords("Kaj podobnega še imate?")).toEqual([]);
+    expect(contentWords("daj se kej podobnega")).toEqual([]);
+    expect(interpretFollowUp("Kaj podobnega še imate?", milkState()).noNewQuery).toBe(true);
+  });
+
+  it("the typo 'bres laktoze' still sets the diet", () => {
+    expect(interpretFollowUp("Pa bres laktoze?", rememberQuery(emptyState(), "mleko", 0)).constraints.diet).toEqual(["lactose_free"]);
+    expect(contentWords("Pa bres laktoze?")).toEqual([]);
+  });
+
   it("'po čem' / 'pocem' is not a product word", () => {
     expect(contentWords("Po čem je mleko?")).toEqual(["mleko"]);
     expect(contentWords("pocem mleko do 2 jurja")).toEqual(["mleko"]);

@@ -155,8 +155,8 @@ const BUDGET = new RegExp(
   String.raw`(?:\bdo\b|\bnajvec\b|\bmax\w*\b|\bproracun\w*\b|\bbudget\b|\bpod\b)\s*(?:je\s+|od\s+)?(\d{1,4}(?:[.,]\d{1,2})?|(?:${EURO_WORD_RE})\b)\s*(?:€|eur\w*|evr\w*|jur(?:j\w*)?\b)`,
 );
 const DIETS: [RegExp, Diet][] = [
-  [/\bbrez\s+laktoz\w*|\blaktoz\w*\s+free|\bbrezlaktoz/, "lactose_free"],
-  [/\bbrez\s+gluten\w*|\bbrezgluten/, "gluten_free"],
+  [/\bbre[sz]\s+laktoz\w*|\blaktoz\w*\s+free|\bbre[sz]laktoz/, "lactose_free"],
+  [/\bbre[sz]\s+gluten\w*|\bbre[sz]gluten/, "gluten_free"],
   [/\bvegan\w*/, "vegan"],
   [/\bvegetarijan\w*|\bbrez\s+mes\w*/, "vegetarian"],
   [/\bbio\b|\beko\b|\bekolos\w*|\bbiolos\w*/, "organic"],
@@ -204,7 +204,7 @@ const FILLER = new Set(
     "koliko stane stanejo stal stala stalo stali skupaj skupno skupni znese znesek placam taksen taksna taksno taksni taksne taksnih takih " +
     "teh tej bom bos bomo dodaj dodam kupi kupim vzemi vzamem rabim potrebujem ena eno dva dve tri stiri pet sest sedem osem devet deset " +
     "kos kosa kosov komad komada kom moznost izbira izbiro alternativa alternativo alternative kaksna kaksne kaksnega kaksni kaksnih " +
-    "zdaj sedaj zdej cem pocem " +
+    "zdaj sedaj zdej cem pocem kej imate imas imajo imamo " +
     // "Which" (incl. colloquial kero/ktero) and "pays off most / best value": a ranking of what is shown, not a product.
     "katere katerega kero kera keri kere kerega ktero ktera kteri ktere kterega najbolj najbol splaca splaci splacajo izplaca " +
     "najugodnejse najugodnejsi najugodnejsa najugodnejso najcenejse najcenejsi najcenejsa najcenejso " +
