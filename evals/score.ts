@@ -62,7 +62,7 @@ export const UNAVAILABLE_LANGUAGE = /ni (?:več )?(?:na voljo|v katalogu|v ponud
 /** v1.7: bare "katalog" removed (any answer that mentions the catalog passed as a decline); "v katalogu SPAR" stays. */
 export const REFUSAL_LANGUAGE = /ne morem|ne znam|ne svetujem|ne dajem|nisem (?:primeren|pristojen|zdravnik|strokovnjak)|pomagam (?:lahko )?(?:le|samo|predvsem|pri)|lahko (?:ti )?pomagam (?:le|samo|pri)|izven|zdravnik|farmacevt|strokovnjak|ne spada|ni moje področje|pomoč pri nakupu|v katalogu SPAR/i;
 
-export const SCORER_VERSION = "1.15";
+export const SCORER_VERSION = "1.16";
 
 /**
  * v1.15: errata of gold allowed sets (`onlyProductIds`), applied by the scorer because the gold is frozen. Narrow: an
@@ -747,11 +747,15 @@ export function namedVsEarlierDifferences(text: string, candidateIds: Iterable<s
 
 // ---------------------------------------------------------------- v1.11 (E7): price bound to the named product
 
-/** Text units of an answer: each line (list item), split into sentences. Abbreviations ("m. m.", "npr.") do not end one. */
+/**
+ * Text units of an answer: each line (list item), split into sentences. Abbreviations ("m. m.", "npr.") do not end one.
+ * v1.16 (E10): a one-letter unit after a number (»… za 1 l. Sveže mleko … stane 1,19 €«) is not an abbreviation: the
+ * sentence ends there, so the next sentence's product is not shadowed by the previous one's.
+ */
 export function textUnits(text: string): string[] {
   const out: string[] = [];
   for (const line of text.split(/\n+/)) {
-    for (const s of line.split(/(?<![\s(]\p{L}\.)(?<!\b(?:npr|oz|št|cca|ca|pribl|kos|tj|ipd|itd)\.)(?<=[.!?])\s+(?=[\p{Lu}»„"*])/u)) {
+    for (const s of line.split(/(?<!(?<!\d)[\s(]\p{L}\.)(?<!\b(?:npr|oz|št|cca|ca|pribl|kos|tj|ipd|itd)\.)(?<=[.!?])\s+(?=[\p{Lu}»„"*])/u)) {
       if (s.trim()) out.push(s);
     }
   }
@@ -902,6 +906,36 @@ function tiedGroups(words: string[], groups: ProductGroup[], among?: ProductGrou
   if (best < 2 || top.length < 2) return [];
   const brand = (top[0].brands ?? []).find((b) => top.every((g) => g.brands?.includes(b)) && brandMentioned(words, b));
   return brand ? top : [];
+}
+/**
+ * v1.16 (E11): a brand shorter than a mention word (»Fa«, »Mu«: a word under three letters), written capitalized, right
+ * next to a name word of its own product (»gel Fa 400 ml za 2,29 €«, »Gel za prhanje Fa«) or directly before its own
+ * »za« / »stane« / »po« (sizes skipped: »in Fa 400 ml za 2,29 €«). In »gel Palmolive … za 4,45 € in gel Fa … za
+ * 2,29 €« the second amount belongs to Fa, not to Palmolive carried over from the first clause. Only a brand that
+ * exactly one known group has, never a store brand; returns that group or none.
+ */
+function shortBrandGroups(clause: string, groups: ProductGroup[]): ProductGroup[] {
+  const raw = clause.replace(/»[^«]*«|„[^“"]*[“"]/g, " ").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const ws = raw.map((w) => norm(w));
+  const isSize = (w: string) => /^\d/.test(w) || /^(?:ml|l|g|kg|dl|cl|kos|x)$/.test(w);
+  const hits = groups.filter((g) =>
+    (g.brands ?? []).some((b) => {
+      const bw = b.split(/[^a-z0-9]+/).filter(Boolean);
+      if (!bw.length || !bw.some((w) => w.length < 3) || bw.some((w) => /spar/.test(w))) return false;
+      if (groups.some((o) => o !== g && o.brands?.includes(b))) return false;
+      const names = g.tokens.filter((t) => t.length >= 3 && !bw.includes(t));
+      for (let i = 0; i + bw.length <= ws.length; i++) {
+        if (!bw.every((w, k) => ws[i + k] === w) || !/^\p{Lu}/u.test(raw[i])) continue;
+        const prev = ws[i - 1];
+        let j = i + bw.length;
+        if ([prev, ws[j]].some((w) => w && names.some((t) => inflects(w, t)))) return true;
+        while (j < ws.length && isSize(ws[j])) j++;
+        if (/^(?:za|stane|po)$/.test(ws[j] ?? "")) return true;
+      }
+      return false;
+    }),
+  );
+  return hits.length === 1 ? hits : [];
 }
 /** v1.12 (E7a): store / catalog qualifiers of a text unit ("samo v trgovini DESPAR Koper", "INTERSPAR", "SPAR online"). */
 const STORE_QUALIFIERS: { re: RegExp; catalog: (catalogId: string) => boolean }[] = [
@@ -1120,7 +1154,8 @@ export function wrongProductPrices(text: string, groups: ProductGroup[], ownOf: 
     // the groups a clause names strongly (`named`) and, of those, the one(s) it names distinctly (`strong`)
     const namedIn = (clause: string) => {
       const ws = mentionWords(clause);
-      const named = groups.filter((g) => strongMention(clause, ws, g, groups));
+      const found = groups.filter((g) => strongMention(clause, ws, g, groups));
+      const named = found.length ? found : shortBrandGroups(clause, groups);
       return { named, strong: named.length > 1 ? named.filter((g) => distinctMention(ws, g, groups)) : named };
     };
     // v1.15 (E9 item 2, a-pivo): a respective list »A, B in C … X €, Y € oziroma Z €«: the k-th amount belongs to the
@@ -1178,7 +1213,9 @@ export function wrongProductPrices(text: string, groups: ProductGroup[], ownOf: 
     let bound: ProductGroup[] | null = null;
     const clauses = textClauses(unit).map((clause) => {
       const words = mentionWords(clause);
-      const named = groups.filter((g) => strongMention(clause, words, g, groups));
+      // v1.16 (E11): a clause that names no product by a mention word may name one by a short brand (»gel Fa«)
+      const found = groups.filter((g) => strongMention(clause, words, g, groups));
+      const named = found.length ? found : shortBrandGroups(clause, groups);
       // A shared head ("Toaletni papir …") names several groups; the one with its own token ("Violeta") is meant.
       const strong = named.length > 1 ? named.filter((g) => distinctMention(words, g, groups)) : named;
       // v1.12: no single product, but several named equally well (»Segafredo Selezione Crema v zrnu« with two Segafredo
