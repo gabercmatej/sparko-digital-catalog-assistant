@@ -11,6 +11,7 @@ import {
   ENGINE_PROBE_WAIT_MS,
   engineMarkerOf,
   getChatEngine,
+  isFinalProbeStatus,
   readProbe,
   resolveEngine,
   retryChatMessage,
@@ -296,6 +297,31 @@ describe("init race: one send wrapper, engine probe cached per page load", () =>
     expect(sendChatMessage("Še")).toBe(true);
     await settle(cid);
     expect(urls()).toEqual(["/api/chat/v2", "/api/chat", "/api/chat"]);
+  });
+
+  it.each([429, 500, 502, 503])("probe %i (transient) runs the turn on V1 without caching; the next send probes again and gets V2", async (status) => {
+    let probes = 0;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url === "/api/chat/v2" && (init?.method ?? "GET") === "GET") {
+        probes++;
+        return Promise.resolve(probes === 1 ? Response.json({ error: "x" }, { status }) : probeV2());
+      }
+      return Promise.resolve(url === "/api/chat/v2" ? v2Answer("Zdaj V2.") : v1Ok("Iz V1."));
+    });
+    expect(sendChatMessage("Kruh")).toBe(true);
+    const cid = getState().activeConversationId!;
+    await settle(cid);
+    expect(assistant(cid)).toMatchObject({ status: "ok", text: "Iz V1." });
+    expect(getChatEngine()).toBe("pending"); // not pinned to V1
+    expect(sendChatMessage("Mleko")).toBe(true);
+    await settle(cid);
+    expect(getChatEngine()).toBe("v2");
+    expect(assistant(cid)).toMatchObject({ status: "ok", text: "Zdaj V2." });
+  });
+
+  it("final probe statuses are 200, 401, 403, 404 only", () => {
+    expect([200, 401, 403, 404].every(isFinalProbeStatus)).toBe(true);
+    expect([429, 500, 502, 503, 504, 302].some(isFinalProbeStatus)).toBe(false);
   });
 
   it("remounts and repeated resolves reuse the cached answer (one probe per page load)", async () => {
