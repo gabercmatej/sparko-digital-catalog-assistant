@@ -496,7 +496,7 @@ Tests: `tests/unit/evals-score-v111.test.ts` (20 tests). The E7 check was writte
   - Prose words in product names never bind: plus, spar, brez, alkohol…, kartica, cena, redno, akcija, katalog, svetlo, ugodno. Quoted titles (»jogurt z malinami in muslijem«) are not mentions.
 - **Difference vs a product from an earlier turn** (`namedVsEarlierDifferences`). With difference wording, the price difference between a product the text names and a same-kind product shown in an earlier turn is accepted. This applies the E2/E4 rule to o-mleko-chain~seed r2 t4: »Sveže mleko SPAR … je za 0,20 € dražje« = 1,19 − 0,99. Without difference wording, the amount stays unverified.
 
-**Rescore v1.10 → v1.11.** Logs: `handover/logs-s5/evals/rescore-v111-diff.log` (every changed turn, with its text) and `rescore-v111-families.log`. Runs: baseline caa291f r1–r3 + r2clean, chat 57b6841 r1–r3 + val, merged-a66ae9d r1–r3, a66ae9d val2. Out of 5,315 scored turns, exactly two verdicts changed:
+**Rescore v1.10 → v1.11.** Logs: `handover/logs-s5/evals/rescore-v111-diff.log` (every changed turn, with its text) and `rescore-v111-families.log`. Runs: baseline caa291f r1–r3 + r2clean, chat 57b6841 r1–r3 + val, merged-a66ae9d r1–r3, a66ae9d val2. Out of 4,875 scored turns, exactly two verdicts changed:
 
 | Run | Turn | v1.10 → v1.11 |
 |---|---|---|
