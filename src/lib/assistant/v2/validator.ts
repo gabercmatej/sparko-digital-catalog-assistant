@@ -473,6 +473,10 @@ const ON_SALE_NOW_RE = /(?<![\p{L}\d])(je|so|sta)\s+v\s+akciji(?![\p{L}\d])/iu;
 const CATALOG_FRAME_RE = /(?<![\p{L}\d])(arhiv\p{L}*|katalog\p{L}*|letak\p{L}*)(?![\p{L}\d])/iu;
 /** The claim explicitly names the archive or the last / previous catalog: then even "ta teden" / "trenutno" is honest. */
 const ARCHIVE_FRAME_RE = /(?<![\p{L}\d])(arhiv\p{L}*|zadnj\p{L}*\s+(?:arhivsk\p{L}*\s+)?katalog\p{L}*|prej[sš]nj\p{L}*\s+katalog\p{L}*|pretekl\p{L}*\s+katalog\p{L}*|potekl\p{L}*\s+katalog\p{L}*)(?![\p{L}\d])/iu;
+/** Words that say an offer still holds: never honest about an archive, whatever catalog the claim names (review F1). */
+const PERSIST_RE = /(?<![\p{L}\d])([sš]e\s+vedno|[sš]e\s+traj\p{L}*|[sš]e\s+velja\p{L}*|velja(?:jo)?\s+(?:[sš]e\s+)?do|do\s+konca\s+(?:tedna|vikenda|meseca))(?![\p{L}\d])/iu;
+/** A concrete offer in the claim (an amount, a percentage, "v akciji", "stane", "po 1,99"): then the frame is no excuse. */
+const CONCRETE_OFFER_RE = /€|\d+[,.]\d{1,2}|\d\s*%|(?<![\p{L}\d])(v\s+akciji|eur\p{L}*|evr\p{L}*|stane\p{L}*|po\s+\d|za\s+\d|cen[aeiou]?|zni[zž]an\p{L}*|popust\p{L}*)(?![\p{L}\d])/iu;
 /** Past tense in the claim's clauses: the sentence reports what was ("je stalo", "je bil v akciji", "je veljala"). */
 const PAST_RE = /(?<![\p{L}\d])(bil[aoie]?|stal[aoi]?|veljal[aoi]?|trajal[aoi]?|potekl\p{L}*)(?![\p{L}\d])/iu;
 /** Clause boundaries: punctuation and the conjunctions that start a new statement. */
@@ -508,8 +512,10 @@ export function archiveCurrentness(sentence: string): string | null {
     if (NEGATION_RE.test(text) || PAST_RE.test(text)) continue;
     if (weak && CATALOG_FRAME_RE.test(text)) continue;
     // "Ta teden imam le arhivske akcije iz zadnjega kataloga:" answers the user's "this week" honestly. A bare
-    // "katalog" is not enough ("V katalogu je ta teden X po 1,99 €." still presents the offer as current).
-    if (strong && ARCHIVE_FRAME_RE.test(text)) continue;
+    // "katalog" is not enough ("V katalogu je ta teden X po 1,99 €." still presents the offer as current). The frame
+    // excuses only an opener with no concrete offer in it: "Arhivska akcija še vedno velja: 1,99 €" and "Mleko iz
+    // zadnjega kataloga je trenutno v akciji za 1,99 €" call an expired price current (review F1).
+    if (strong && ARCHIVE_FRAME_RE.test(text) && !PERSIST_RE.test(text) && !CONCRETE_OFFER_RE.test(text)) continue;
     return hit[0];
   }
   return null;
