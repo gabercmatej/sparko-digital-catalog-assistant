@@ -83,7 +83,7 @@ function tool(name: ToolDefinition["name"], run: ToolDefinition["run"]): ToolDef
 
 const ctx: ToolContext = { userId: "u1", conversationId: "c1", turnId: "t1", asOf: "2026-10-30", spPlus: false, savedProductIds: [] };
 
-async function drive(client: ModelClient, opts: { tools?: ToolDefinition[]; budget?: Partial<V2Budget>; now?: () => number; startedAt?: number } = {}) {
+async function drive(client: ModelClient, opts: { tools?: ToolDefinition[]; budget?: Partial<V2Budget>; now?: () => number; startedAt?: number; existingLines?: { product_id: string; packs: number }[] | null } = {}) {
   const ledger = new TurnLedger("2026-10-30");
   const events: EngineEvent[] = [];
   const gen = runOrchestrator({
@@ -95,6 +95,7 @@ async function drive(client: ModelClient, opts: { tools?: ToolDefinition[]; budg
     ledger,
     system: [{ type: "text", text: "system" }],
     messages: [{ role: "user", content: "Koliko stane sopek nageljnov?" }],
+    existingLines: opts.existingLines,
     startedAt: opts.startedAt ?? Date.now(),
     now: opts.now,
   });
@@ -146,6 +147,22 @@ describe("runOrchestrator", () => {
     // the second call carries the tool_result for tu1
     const last = f.calls[1].messages[f.calls[1].messages.length - 1];
     expect(JSON.stringify(last.content)).toContain("tu1");
+  });
+
+  it("price_basket gets the session list as existing_lines, replacing the model's", async () => {
+    const seen: unknown[] = [];
+    const f = fakeClient([
+      { blocks: [toolUse("pb", { lines: [{ product_id: PID, packs: 1 }], existing_lines: [{ product_id: "fake", packs: 9 }] }, "price_basket")], stop_reason: "tool_use" },
+      { blocks: [text("Izračunal sem košarico.")], stop_reason: "end_turn" },
+    ]);
+    const tools = [
+      tool("price_basket", (v) => {
+        seen.push(v);
+        return priceResult();
+      }),
+    ];
+    await drive(f.client, { tools, existingLines: [{ product_id: "p1", packs: 2 }] });
+    expect(seen).toEqual([{ lines: [{ product_id: PID, packs: 1 }], existing_lines: [{ product_id: "p1", packs: 2 }] }]);
   });
 
   it("returns invalid_input for an unknown tool and unavailable for a throwing tool", async () => {

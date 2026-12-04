@@ -42,6 +42,8 @@ export type OrchestratorInput = {
   ledger: TurnLedger;
   system: Anthropic.TextBlockParam[];
   messages: Anthropic.MessageParam[];
+  /** The session list's to_buy lines (null = no list). Injected into every price_basket call as existing_lines. */
+  existingLines?: ExistingLine[] | null;
   /** Turn start (ms, same clock as `now`). */
   startedAt: number;
   now?: () => number;
@@ -259,6 +261,26 @@ export function allCategories(name: string, value: unknown): unknown {
   if (name !== "get_active_offers" || !value || typeof value !== "object") return value;
   const v = value as Record<string, unknown>;
   return typeof v.category === "string" && ALL_CATEGORIES_RE.test(v.category.trim()) ? { ...v, category: null } : value;
+}
+
+export type ExistingLine = { product_id: string; packs: number };
+
+/** The session list's to_buy lines as price_basket existing_lines; null when there is no list or it has none. */
+export function existingLinesOf(basket: { lines: readonly { productId: string; packs: number; status: string }[] } | null | undefined): ExistingLine[] | null {
+  const lines = (basket?.lines ?? []).filter((l) => l.status === "to_buy").map((l) => ({ product_id: l.productId, packs: l.packs }));
+  return lines.length ? lines : null;
+}
+
+/**
+ * price_basket: existing_lines always come from the session list, never from the model (a model value is replaced,
+ * or cleared when there is no list, so the tool reports no_existing_basket instead of pricing an invented list).
+ */
+export function basketInput(name: string, value: unknown, existing: readonly ExistingLine[] | null | undefined): unknown {
+  if (name !== "price_basket" || !value || typeof value !== "object") return value;
+  const v = value as Record<string, unknown>;
+  const lines = existing?.length ? existing.map((l) => ({ product_id: l.product_id, packs: l.packs })) : null;
+  if (lines === null && (v.existing_lines === undefined || v.existing_lines === null)) return value;
+  return { ...v, existing_lines: lines };
 }
 
 /**
@@ -557,7 +579,7 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
           const timeout = Math.max(1, Math.min(budget.toolTimeoutMs, remainingMs()));
           const result = await withTimeout<ToolResult<unknown>>(
             Promise.resolve()
-              .then(() => tool.run(archiveInput(u.name, parsed.value, ledger), input.toolCtx))
+              .then(() => tool.run(basketInput(u.name, archiveInput(u.name, parsed.value, ledger), input.existingLines), input.toolCtx))
               .catch((e: unknown) => ({ ok: false as const, asOf: input.toolCtx.asOf, code: "unavailable" as const, message: e instanceof Error ? e.message : "Napaka orodja." })),
             timeout,
             () => ({ ok: false, asOf: input.toolCtx.asOf, code: "timeout", message: "Orodje se ni odzvalo pravočasno." }),

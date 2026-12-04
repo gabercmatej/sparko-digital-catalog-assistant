@@ -20,7 +20,7 @@ import type { BasketData } from "./tools/priceBasket";
 import type { CompareData } from "./tools/compareProducts";
 import type { RecipeDto, RecipesData } from "./tools/findRecipes";
 import { offerValidOn, packCentsOf, todayOffer, TurnLedger } from "./ledger";
-import { basketLines, hideAlternativesReference, runOrchestrator, type ModelClient, type OrchestratorOutcome, type RepairOutcome } from "./orchestrator";
+import { basketLines, existingLinesOf, hideAlternativesReference, runOrchestrator, type ModelClient, type OrchestratorOutcome, type RepairOutcome } from "./orchestrator";
 import { buildContext, buildMessages, buildSystem, type PrefetchSummary } from "./prompt";
 import { defaultSessionStore } from "./sessionStore";
 import { createUpdateSessionTool, type SessionHandle } from "./sessionTool";
@@ -1222,6 +1222,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
           ledger,
           system: buildSystem(),
           messages: buildMessages(input.history, context, input.text),
+          existingLines: existingLinesOf(working.basket),
           startedAt,
           now: clock,
         });
