@@ -3,7 +3,7 @@
  * turn ledger. Only formatting is tolerated ("1,99 €" = "1.99 EUR" = "199 centov"); the value itself must match a
  * fact exactly (percent: ±0.5 for rounding). Unchecked: bare numbers without a unit, ordinals, years on their own.
  */
-import { getOffer, getProduct, getRecipe } from "@/lib/catalog";
+import { getOffer, getProduct, getRecipe, products as catalogProducts } from "@/lib/catalog";
 import { foldWords, nameTokens, wordMatches } from "./blocks";
 import { toBaseQuantity, type TurnLedger } from "./ledger";
 
@@ -494,6 +494,23 @@ const LOYALTY_CARD_RE = /(?<![\p{L}\d])(?:(?:s\s+)?kartic\p{L}*\s+)?SPAR\s*plus(
 /** A product named in the sentence: where its name starts and ends (character indexes), how many name words matched. */
 type Mention = { productId: string; index: number; end: number; hits: number };
 
+/** Folded name word → the brands (folded; the product id when it has none) of the catalog products whose names have it. */
+let nameWordBrands: Map<string, Set<string>> | null = null;
+/**
+ * How many brands' product names in the catalog have exactly this (folded) word. Exact, not by stem: »whiskas« shares
+ * a stem with »whisky«, but only Whiskas products are named »Whiskas«.
+ */
+function catalogBrandsOfWord(word: string): number {
+  if (!nameWordBrands) {
+    nameWordBrands = new Map();
+    for (const p of catalogProducts) {
+      const brand = foldWords(p.brand ?? "").join("") || p.id;
+      for (const t of nameTokens(p.name)) nameWordBrands.set(t, (nameWordBrands.get(t) ?? new Set()).add(brand));
+    }
+  }
+  return nameWordBrands.get(word)?.size ?? 0;
+}
+
 /**
  * Products of this turn's ledger (with price facts) named in the sentence: ≥ min(2, name tokens) significant name
  * words within a short window. Same matching as the auto product cards (blocks.ts).
@@ -516,11 +533,22 @@ function productMentions(text: string, ledger: TurnLedger, ids?: readonly string
   };
   const brandOwners = (word: { w: string; index: number }): string[] => {
     if (word.w.length < 4 || !/\p{Lu}/u.test(sentence[word.index] ?? "")) return [];
+    // R4-4: a word the catalog's names use for several brands is a descriptor, not a brand: "Heineken Svetlo" is not
+    // "Svetlo pivo Tuborg" (»svetlo« is also in "Pivo Laško Zlatorog svetlo").
+    if (catalogBrandsOfWord(word.w) > 1) return [];
     const owners = priced.filter((id) => (tokensOf.get(id) ?? []).some((t) => wordMatches(word.w, t)));
-    if (owners.length !== 1) return [];
-    const brand = foldWords(getProduct(owners[0])?.brand ?? "").join("");
+    const brandOfId = (id: string) => foldWords(getProduct(id)?.brand ?? "").join("");
+    if (owners.length !== 1) {
+      // R4-4: several named products of the one brand the word is ("Heineken" in "Pivo Heineken" and "Brezalkoholno
+      // pivo Heineken 0,0"): the brand alone names all of them, as with one owner.
+      const brands = new Set(owners.map(brandOfId));
+      const shared = brands.size === 1 ? [...brands][0] : "";
+      if (owners.length < 2 || !shared || !wordMatches(word.w, shared)) return [];
+      return priced.filter((id) => brandOfId(id) === shared);
+    }
+    const brand = brandOfId(owners[0]);
     if (!brand || !wordMatches(word.w, brand)) return owners;
-    return priced.filter((id) => id === owners[0] || foldWords(getProduct(id)?.brand ?? "").join("") === brand);
+    return priced.filter((id) => id === owners[0] || brandOfId(id) === brand);
   };
   for (const productId of priced) {
     const tokens = tokensOf.get(productId) ?? [];
@@ -542,6 +570,9 @@ function productMentions(text: string, ledger: TurnLedger, ids?: readonly string
       const hit = new Set<string>();
       let end = words[i].end;
       for (let j = i; j < Math.min(words.length, i + 7); j++) {
+        // R4-4: a name does not run across a price: in "Bio kokosovo olje (10,73 €/l), Ekstra deviško oljčno olje …" the
+        // words »olje … Ekstra deviško oljčno« are not one name.
+        if (j > i && sentence.slice(words[j - 1].end, words[j].index).includes("€")) break;
         for (const t of tokens) {
           if (!wordMatches(words[j].w, t)) continue;
           hit.add(t);

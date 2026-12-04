@@ -82,6 +82,46 @@ describe("R4-4: a brand shared by several products", () => {
   });
 });
 
+const HEINEKEN = "heineken-svetlo-pivo-05l-4426"; // »Pivo Heineken« 1,09 € (reg. 1,49), 0,5 l
+const HEINEKEN_00 = "heineken-brezalkoholno-pivo-0-33l-4326"; // »Brezalkoholno pivo Heineken 0,0« 0,85 € (reg. 1,22)
+const TUBORG = "tuborg-svetlo-pivo-6x05l-4426"; // »Svetlo pivo Tuborg« 6,20 €
+const BUDWEISER = "budweiser-brezalkoholno-pivo-05l-4426"; // 1,29 €
+const COCONUT = "bio-kokosovo-olje-spar-natur-pur-400ml-4426"; // 4,29 € for 400 ml → 10,73 €/l
+const OLIVE = "ekstra-devisko-oljcno-olje-avantgarde-gea-1l-4426"; // 14,99 €, 1 l
+const PUMPKIN = "fram-stajersko-prekmursko-bucno-olje-05l-4426"; // 9,59 €, 0,5 l → 19,18 €/l
+
+describe("R4-4: a capitalised descriptor is not a brand", () => {
+  const beers = () => ledger([[BUDWEISER, 129], [TUBORG, 620], [HEINEKEN, 109, 149]]);
+  it("»Heineken Svetlo«: »Svetlo« (also in Laško's name) does not name »Svetlo pivo Tuborg«", () => {
+    expect(money("- Heineken Svetlo, 0,5 l: 1,09 € s kartico SPAR plus, 2,18 €/l.", beers())).toEqual([]);
+  });
+  it("a swapped price on Heineken is still blocked", () => {
+    expect(money("- Heineken Svetlo, 0,5 l: 6,20 € s kartico SPAR plus.", beers())).not.toEqual([]);
+    expect(money("Svetlo pivo Tuborg stane 1,09 €.", beers())).not.toEqual([]);
+  });
+});
+
+describe("R4-4: a brand several named products share names all of them", () => {
+  const beers = () => ledger([[TUBORG, 620], [HEINEKEN, 109, 149], [HEINEKEN_00, 85, 122]]);
+  it("»Heineken 0,5 l za 1,09 €« after Tuborg is Heineken's price, not Tuborg's", () => {
+    expect(money("Med karticami so še Tuborg 6 × 0,5 l za 6,20 € (5 + 1 gratis), Heineken 0,5 l za 1,09 € (prej 1,49 €).", beers())).toEqual([]);
+  });
+  it("another brand's price on »Heineken« is still blocked", () => {
+    expect(money("Med karticami so še Tuborg 6 × 0,5 l za 6,20 €, Heineken 0,5 l za 6,20 €.", beers())).not.toEqual([]);
+    expect(money("Heineken stane 6,20 €.", beers())).not.toEqual([]);
+  });
+});
+
+describe("R4-4: a product name does not run across a price", () => {
+  const oils = () => ledger([[COCONUT, 429, 598], [OLIVE, 1499], [PUMPKIN, 959]]);
+  it("»Bio kokosovo olje (10,73 €/l), Ekstra deviško oljčno olje …«: the unit price is the coconut oil's", () => {
+    expect(money("Med drugimi olji v katalogu so Bio kokosovo olje (10,73 €/l), Ekstra deviško oljčno olje Avantgarde (14,99 €/l) in Štajersko prekmursko bučno olje 0,5 l (19,18 €/l).", oils())).toEqual([]);
+  });
+  it("a unit price of another oil is still blocked", () => {
+    expect(money("Med drugimi olji v katalogu so Bio kokosovo olje (19,18 €/l), Ekstra deviško oljčno olje Avantgarde (14,99 €/l).", oils())).not.toEqual([]);
+  });
+});
+
 describe("R4-4: a variant the catalog lists for a product names that product too", () => {
   it("»Kava v zrnu Segafredo (Selezione Crema ali Selezione Espresso)« at 19,99 € is the SPAR product, not only Despar's Selezione Crema", () => {
     expect(money("- Kava v zrnu Segafredo (Selezione Crema ali Selezione Espresso) stane 19,99 € s kartico SPAR plus, redna cena je 26,99 €.", BEANS())).toEqual([]);
