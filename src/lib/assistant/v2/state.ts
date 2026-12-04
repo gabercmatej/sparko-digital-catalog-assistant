@@ -244,6 +244,13 @@ export function contentWords(text: string): string[] {
     .filter((w) => w.length >= 3 && !FILLER.has(w));
 }
 
+/** A diet, an intolerance or an allergy stated in the message ("brez glutena", "ima celiakijo", "alergičen na oreščke"). */
+const INTOLERANCE = /\bceliaki\w*|\bceliak\w*|\bintoleran\w*|\balergi\w*|\balergic\w*|\bne\s+prenes\w*/;
+export function statesDiet(text: string): boolean {
+  const f = fold(text);
+  return INTOLERANCE.test(f) || DIETS.some(([re]) => re.test(f));
+}
+
 /**
  * A query without the words of the given diets ("mleko brez laktoze" → "mleko"), for a search that drops a carried
  * diet: the diet words left in the text would still match only diet products. Unchanged when nothing else is left.

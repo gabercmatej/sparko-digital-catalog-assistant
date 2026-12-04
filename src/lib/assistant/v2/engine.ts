@@ -29,7 +29,7 @@ import { basketLines, existingLinesOf, hideAlternativesReference, runOrchestrato
 import { buildContext, buildMessages, buildSystem, type PrefetchSummary } from "./prompt";
 import { defaultSessionStore } from "./sessionStore";
 import { createUpdateSessionTool, type SessionHandle } from "./sessionTool";
-import { applyFollowUp, brandFollowUp, carriedAspect, contentWords, currentPackCents, describeKnownOffer, dietRelaxedHint, dietRelaxedNote, emptyState, interpretFollowUp, listBasketLines, listRequestItems, normalizeState, PAGE_SIZE, recordShown, rememberQuery, saysNotDiet, seenProductIds, stripDietWords, type Diet, type FollowUp } from "./state";
+import { applyFollowUp, brandFollowUp, carriedAspect, contentWords, currentPackCents, describeKnownOffer, dietRelaxedHint, dietRelaxedNote, emptyState, interpretFollowUp, listBasketLines, listRequestItems, normalizeState, PAGE_SIZE, recordShown, rememberQuery, saysNotDiet, seenProductIds, statesDiet, stripDietWords, type Diet, type FollowUp } from "./state";
 import { createCatalogTools } from "./tools";
 
 export type V2EngineOptions = {
@@ -308,18 +308,35 @@ const DEAL_WORDS = /^(najbolj|najvecj\w*|najboljs\w*|najvec|znizan\w*|ugodn\w*|p
  */
 const ARCHIVE_DEALS = /\bv\s+akcij\w*|\bakcij\w*|\bpopust\w*|\bznizan\w*|\bon\s+sale\b|\bdeals?\b|\bdiscounts?\b|\bspecial\s+offers?\b/;
 
+/** Cooking without a meal word ("Imam goste. Kaj predlagaš za kuhanje?"): a meal request only if the asking sentence names no product. */
+const COOKING = /\b(za\s+)?kuhanj\w*|\bskuha\w*|\bkuham\b/;
+/** Words of an asking sentence that only ask for a suggestion ("Kaj priporočaš?", "Kaj bi bilo dobro?"). */
+const SUGGEST_WORD = /^(priporoc|svetu|nasvet|predlag|predlo|idej|bil[aoi]?$|mislis|menis|kuhanj|pojest|jest$|jedli|jemo)/;
+
 /**
  * A meal word only in a context sentence does not make the message a recipe request: "Otroci bi radi malico s sadjem.
- * Kakšno sadje je v akciji?" asks for fruit offers (dev a-sadje~embed showed a yogurt-and-muesli recipe card). The
- * asking sentence decides: it is a product question when it asks for offers of a kind it names itself.
+ * Kakšno sadje je v akciji?" asks for fruit offers, and "Prijateljica ima celiakijo in pride na kosilo. Imate kruh brez
+ * glutena?" asks for bread (dev d-brez-glutena~embed showed a recipe card). The asking sentence decides: it asks for a
+ * meal itself ("Kaj naj skuham za kosilo?"), or it only asks for a suggestion / the offers ("Kaj priporočaš?", "Kaj je v
+ * akciji?") after a meal sentence. An asking sentence that names a product of its own is a product question.
  */
 export function mealRequest(text: string): boolean {
-  if (!MEAL.test(foldText(text))) return false;
+  if (!MEAL.test(foldText(text)) && !COOKING.test(foldText(text))) return false;
   const sentences = text.split(/(?<=[.!?])\s+/).filter((s) => s.trim());
   const ask = [...sentences].reverse().find((s) => s.includes("?")) ?? sentences[sentences.length - 1] ?? text;
-  const fa = foldText(ask);
-  if (MEAL.test(fa) || !ARCHIVE_DEALS.test(fa)) return true;
-  return !contentWords(ask).some((w) => !DEAL_WORDS.test(foldText(w)) && !MEAL_WORD.test(foldText(w)));
+  if (MEAL.test(foldText(ask))) return true;
+  return contentWords(ask).every((w) => {
+    const fw = foldText(w);
+    return DEAL_WORDS.test(fw) || MEAL_WORD.test(fw) || SUGGEST_WORD.test(fw);
+  });
+}
+
+/**
+ * The message states a diet or an intolerance ("brez glutena", "celiakija", "brez laktoze", "vegan", "alergičen na …")
+ * and asks for no meal: the answer carries no recipe card (a recipe nobody asked for may not fit the diet).
+ */
+export function noRecipeCards(text: string): boolean {
+  return statesDiet(text) && !mealRequest(text);
 }
 
 type DealsData = { category?: string | null; results: (Row & { offer: Row["offer"] & { discount_percent?: number | null } })[] };
@@ -427,7 +444,8 @@ function composeRecipes(data: RecipesData, cheaper: boolean, budgetCents: number
   return null;
 }
 
-const MEAL_WORD = /^(s?kuha|vecerj|kosil|zajtrk|obrok|recept|malic|lahko|priprav|naredi|spec|idej|predlo|predlag|jed|danes|jutri|oseb|druzin|hitr|enostav|dobr|okusn)/;
+// Guests and "imam" ("Imam goste na kosilu") are who eats, not an ingredient.
+const MEAL_WORD = /^(s?kuha|vecerj|kosil|zajtrk|obrok|recept|malic|lahko|priprav|naredi|spec|idej|predlo|predlag|jed|danes|jutri|oseb|druzin|hitr|enostav|dobr|okusn|imam|gost(i|e|om|ov|je|ih|a|u)?$)/;
 
 /** The ingredient words of a meal question ("kaj lahko skuham s piščancem" -> ["piscancem"]). */
 export function ingredientWords(text: string): string[] {
@@ -1160,7 +1178,8 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
     id: "v2",
     run: (input: EngineTurnInput) => {
       const flags: NoticeFlags = { refusal: false, ledger: null };
-      return withArchiveNotice(turn(input, flags), flags);
+      const events = turn(input, flags);
+      return withArchiveNotice(noRecipeCards(input.text) ? withoutRecipeCards(events) : events, flags);
     },
   };
 
@@ -1209,6 +1228,8 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
             `Drugih vrst izdelkov znamke ${sameKind.brandLabel} ne kaži; če izdelka te vrste ni, to povej.`,
         );
       }
+      // A diet stated with no meal asked for: the answer is about products, never a recipe (no card is attached either).
+      if (!refusal && noRecipeCards(input.text)) fu.hints.push("Uporabnik ne sprašuje po receptu ali obroku: odgovori o izdelkih, recepta ne predlagaj.");
       let working = applyFollowUp(base, fu);
       const handle: SessionHandle = { get: () => working, set: (next) => (working = next) };
 
@@ -1597,6 +1618,11 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       const archived = ledger.archive;
       yield { type: "done", mode, ...(notice ? { notice } : {}), contextProductIds, usage, ...(archived ? { catalogMode: "archive" as const, archive: archived } : {}) };
   }
+}
+
+/** Drops every recipe card of a turn (see noRecipeCards): the prefetch's, the model's and the quoted-recipe ones. */
+export async function* withoutRecipeCards(events: AsyncIterable<EngineEvent>): AsyncGenerator<EngineEvent> {
+  for await (const ev of events) if (!(ev.type === "block" && ev.block.type === "recipe")) yield ev;
 }
 
 /** What the engine tells the archive notice about the turn (set by `turn` while it runs). */
