@@ -366,10 +366,30 @@ export function diagFromDone(ev: Record<string, unknown>): TurnDiag | undefined 
 
 // ---------------------------------------------------------------- driving cases
 
-async function runCase(c: EvalCase, adapter: Adapter, budget: Budget | null): Promise<CaseRun> {
+/**
+ * E5: one conversation id per case AND rep ("eval-<case>-r<rep>"), so a repeated run never resumes the V2 session
+ * state (shown products, last query, focus) that an earlier rep left for the same case. Max 80 chars, suffix kept.
+ */
+export function evalConversationId(caseId: string, rep = 1): string {
+  const suffix = `-r${rep}`;
+  return `eval-${caseId}`.slice(0, 80 - suffix.length) + suffix;
+}
+
+/**
+ * E5: drop the V2 engine's process-global in-memory session store (`globalThis.__sparkoV2SessionStore`, created
+ * lazily by sessionStore.ts) so the next rep starts from an empty store. Returns true when a store existed.
+ */
+export function resetV2SessionStore(): boolean {
+  const g = globalThis as { __sparkoV2SessionStore?: unknown };
+  const had = g.__sparkoV2SessionStore !== undefined;
+  delete g.__sparkoV2SessionStore;
+  return had;
+}
+
+async function runCase(c: EvalCase, adapter: Adapter, budget: Budget | null, rep = 1): Promise<CaseRun> {
   const turns: TurnResult[] = [];
   const history: TurnArgs["history"] = [];
-  const conversationId = `eval-${c.id}`.slice(0, 80);
+  const conversationId = evalConversationId(c.id, rep);
   for (let i = 0; i < c.turns.length; i++) {
     if (budget?.aborted) {
       turns.push({ user: c.turns[i].user, text: "", blocks: [], productIds: [], offerIds: [], recipeIds: [], toolCalls: [], mode: "skipped", error: "budget exceeded: turn not run", latencyMs: 0, usage: null, costUsd: 0 });
@@ -391,7 +411,7 @@ async function runCase(c: EvalCase, adapter: Adapter, budget: Budget | null): Pr
 }
 
 /** V1 reads the wall clock, so cases are grouped by `now` and each group runs under one pinned clock. */
-async function runAll(cases: EvalCase[], adapter: Adapter, budget: Budget | null, concurrency: number, onDone: (r: CaseRun) => void): Promise<CaseRun[]> {
+async function runAll(cases: EvalCase[], adapter: Adapter, budget: Budget | null, concurrency: number, onDone: (r: CaseRun) => void, rep = 1): Promise<CaseRun[]> {
   const groups = new Map<string, EvalCase[]>();
   if (adapter.clockFree) groups.set("-", cases);
   else for (const c of cases) groups.set(c.now, [...(groups.get(c.now) ?? []), c]);
@@ -404,7 +424,7 @@ async function runAll(cases: EvalCase[], adapter: Adapter, budget: Budget | null
       const worker = async () => {
         while (next < group.length) {
           const c = group[next++];
-          const r = await runCase(c, adapter, budget);
+          const r = await runCase(c, adapter, budget, rep);
           runs.set(c.id, r);
           onDone(r);
         }
@@ -570,11 +590,13 @@ async function main(): Promise<void> {
     const cases = clockIso ? selected.map((c) => ({ ...c, now: clockIso })) : selected;
     console.error(`[${adapter.describe}] ${set}${args.repeat > 1 ? ` rep ${rep}/${args.repeat}` : ""}: ${cases.length} cases${budget ? `, budget $${args.budgetUsd} (spent $${budget.spent.toFixed(4)})` : ""}`);
 
+    // E5: every rep starts with an empty V2 session store (and uses its own conversation ids, see evalConversationId).
+    resetV2SessionStore();
     let done = 0;
     const runs = await runAll(cases, adapter, budget, args.concurrency, () => {
       done++;
       if (done % 10 === 0 || done === cases.length) console.error(`  ${done}/${cases.length}${budget ? ` spent $${budget.spent.toFixed(4)}` : ""}`);
-    });
+    }, rep);
 
     // Replay runs are scored ONLY with the replay profile (never with the dev assertions at the wrong clock, and never
     // mixed into a dev pass rate). Skipped checks are counted in replay.skippedChecks.
