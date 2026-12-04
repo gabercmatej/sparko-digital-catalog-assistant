@@ -93,6 +93,16 @@ describe("follow-up reading (round 3)", () => {
     expect(packCount("dodaj dve mleki")).toBe(2);
     expect(packCount("do 5 € in 500 g")).toBeNull();
     expect(packCount("vsaj 30 %")).toBeNull();
+    expect(packCount("za stiri osebe")).toBeNull();
+    expect(packCount("za 4 ljudi in 2 mleka")).toBe(2);
+  });
+
+  it("a meal for 'štiri osebe' is not a basket of four packs; 'rabim 2 mleka' still is", () => {
+    const meal = interpretFollowUp("Rabim nekaj za hitro večerjo za štiri osebe do 15 €.", emptyState());
+    expect(meal.basket).toBeUndefined();
+    expect(meal.kinds).not.toContain("basket");
+    const milk = interpretFollowUp("Rabim 2 mleka", emptyState());
+    expect(milk.basket?.addQuery).toMatchObject({ packs: 2 });
   });
 
   it("quantity of the shown product ('4 takšni') is a basket follow-up on that product", () => {

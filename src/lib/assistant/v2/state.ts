@@ -250,7 +250,10 @@ const BASKET_REFERENT = /\b(taksn\w*|tist\w*|teh|tega|tej|ta|te|jih|ga|jo|ju)\b/
 const NUMBER_WORDS: Record<string, number> = { en: 1, ena: 1, eno: 1, enega: 1, dva: 2, dve: 2, tri: 3, stiri: 4, pet: 5, sest: 6, sedem: 7, osem: 8, devet: 9, deset: 10 };
 
 /** Pack count the message names ("4 takšni", "dve mleki"); numbers with a unit (€, kg, %) are not counts. */
-export function packCount(f: string): number | null {
+export function packCount(text: string): number | null {
+  // "za štiri osebe", "za 4 ljudi" count people (servings), not packs: "rabim nekaj za večerjo za 4 osebe" is a meal
+  // question, not "4 × something" in the basket.
+  const f = text.replace(/\b(\d{1,2}|[a-z]+)\s+(oseb\w*|ljudi|clan\w*)\b/g, " ");
   for (const m of f.matchAll(/(?<![\d.,#])(\d{1,2})(?![\d.,])(?!\s*(?:€|%|(?:eur\w*|evr\w*|kg|dag|g|ml|cl|dl|l|x)\b))/g)) {
     const n = Number(m[1]);
     if (n >= 1 && n <= 50) return n;
