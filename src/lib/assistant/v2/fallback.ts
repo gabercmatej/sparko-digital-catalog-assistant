@@ -63,8 +63,9 @@ export type FallbackInput = {
 export const ARCHIVE_UNAVAILABLE_TEXT = "Trenutno ni veljavnega kataloga, zato tega ne morem preveriti s trenutnimi cenami. Lahko pa poiščem izdelek v zadnjem arhivskem katalogu – napiši, kaj iščeš.";
 
 /** An unresolved "tisti prvi" / "ga": ask (a question, not a statement); offer the shown list only when there is one. */
-export const UNRESOLVED_REFERENT_TEXT = "Kateri izdelek misliš? Napiši ime izdelka ali ga izberi med prikazanimi.";
-export const UNRESOLVED_REFERENT_NONE_SHOWN_TEXT = "Kateri izdelek misliš? Napiši ime izdelka.";
+export const UNRESOLVED_REFERENT_TEXT = "Napiši ime izdelka ali ga izberi med prikazanimi. Na kateri izdelek misliš?";
+/** Nothing shown yet (R7-5f): one opening, ending with the question; no catalog talk, so no archive notice follows. */
+export const UNRESOLVED_REFERENT_NONE_SHOWN_TEXT = "Ne vidim še, kateri izdelek imaš v mislih – napiši ime izdelka ali znamke. Na kateri izdelek misliš?";
 
 const ACTION_TEXT: Record<ChatAction["type"], (name: string) => string> = {
   save: (n) => `Izdelek ${n} sem dodal med shranjene izdelke.`,

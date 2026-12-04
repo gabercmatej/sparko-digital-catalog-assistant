@@ -4,7 +4,11 @@ import { repairRanges, validateText } from "@/lib/assistant/v2/validator";
 import { StreamGate } from "@/lib/assistant/v2/stream";
 import { getTool } from "@/lib/assistant/v2/tools";
 import { brandFollowUp, chatQuery, contentWords, emptyState, rememberQuery } from "@/lib/assistant/v2/state";
-import { withSessionCap } from "@/lib/assistant/v2/engine";
+import { createV2Engine, withSessionCap } from "@/lib/assistant/v2/engine";
+import { dropRepeatedOpening, type ModelClient } from "@/lib/assistant/v2/orchestrator";
+import { InMemorySessionStore } from "@/lib/assistant/v2/sessionStore";
+import { UNRESOLVED_REFERENT_NONE_SHOWN_TEXT } from "@/lib/assistant/v2/fallback";
+import type { EngineEvent } from "@/lib/assistant/v2/contracts";
 import type { ToolDefinition } from "@/lib/assistant/v2/contracts";
 
 const ASOF = "2026-12-04";
@@ -130,5 +134,31 @@ describe("R7-5d »A ali/al B, kaj je ceneje« query", () => {
     expect(chatQuery("Paloma al Violeta cenejši")).toBe("Paloma Violeta");
     expect(chatQuery("bolj poceni Paloma ali Violeta")).toBe("Paloma Violeta");
     expect(chatQuery("Paloma oz. Violeta")).toBe("Paloma Violeta");
+  });
+});
+
+describe("R7-5f one clarification opening, ending with the question", () => {
+  it("a repair's opening that repeats the released one is dropped", () => {
+    expect(
+      dropRepeatedOpening("Ne vidim, na kateri izdelek misliš.\n\n", "Ne vem še, na kateri izdelek misliš. Napiši mi ime ali vrsto izdelka, na primer »mleko«."),
+    ).toBe("Napiši mi ime ali vrsto izdelka, na primer »mleko«.");
+    // Not a repeat: kept as is.
+    expect(dropRepeatedOpening("Mleko stane 1,19 €. ", "Jajca stanejo 4,99 €. Skupaj 6,18 €.")).toBe("Jajca stanejo 4,99 €. Skupaj 6,18 €.");
+    expect(dropRepeatedOpening("", "Ne vem, na kateri izdelek misliš.")).toBe("Ne vem, na kateri izdelek misliš.");
+  });
+
+  it("»Po čem je to?« / »Kolko stane tisto?« with nothing shown: one question, no lookup, no model call", async () => {
+    const client = { messages: { stream: () => { throw new Error("the model must not be called"); } } } as unknown as ModelClient;
+    for (const text of ["Po čem je to?", "Kolko stane tisto?", "Koliko stane tisto?"]) {
+      const engine = createV2Engine({ client, sessionStore: new InMemorySessionStore(), log: () => {} });
+      const events: EngineEvent[] = [];
+      for await (const e of engine.run({ userId: "u", conversationId: "c", turnId: "t", text, history: [], spPlus: false, savedProductIds: [], now: new Date("2026-12-04T10:00:00Z") })) events.push(e);
+      const answer = events.flatMap((e) => (e.type === "text_delta" ? [e.text] : [])).join("");
+      expect(answer, text).toBe(UNRESOLVED_REFERENT_NONE_SHOWN_TEXT);
+      expect(answer.trim().endsWith("?")).toBe(true);
+      expect((answer.match(/misliš|v mislih/g) ?? []).length).toBeLessThanOrEqual(2);
+      expect(events.some((e) => e.type === "tool" || e.type === "block")).toBe(false);
+      expect(events.at(-1)).toMatchObject({ type: "done", mode: "live" });
+    }
   });
 });

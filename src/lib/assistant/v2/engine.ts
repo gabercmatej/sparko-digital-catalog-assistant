@@ -16,7 +16,7 @@ import { DEFAULT_BUDGET, costByModel, costUsd, planModels, resolveEffort, resolv
 import type { ArchiveWindow, ChatEngine, EngineEvent, EngineTurnInput, EngineUsage, SessionState, SessionStore, ToolContext, ToolDefinition, ToolName, ToolResult } from "./contracts";
 import { actionRefusal, autoProductsBlock, pricedMentions } from "./blocks";
 import { archiveCurrentness, factProvenance } from "./validator";
-import { actionsDoneText, ARCHIVE_UNAVAILABLE_TEXT, buildFallback, expiredText, longDate, nextCatalogText, type Composed, type FallbackReason, type Shown } from "./fallback";
+import { actionsDoneText, ARCHIVE_UNAVAILABLE_TEXT, buildFallback, expiredText, longDate, nextCatalogText, type Composed, type FallbackReason, type Shown, UNRESOLVED_REFERENT_NONE_SHOWN_TEXT } from "./fallback";
 import type { BasketData } from "./tools/priceBasket";
 import type { CompareData } from "./tools/compareProducts";
 import type { RecipeDto, RecipesData } from "./tools/findRecipes";
@@ -1297,11 +1297,18 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       // no model); with a product question beside it the list is a fact the model gets as a hint.
       const info = !refusal && isCatalogInfo(queryText) ? catalogInfoText(publications, asOf, archive, next) : null;
       const infoOnly = !!info && !fu.focus && !fu.basket && !fu.more && contentWords(queryText).every((w) => CATALOG_INFO_WORDS.test(w));
+      // R7-5f: »Koliko stane tisto?« with nothing shown, no list and no product named before has nothing to point at:
+      // one clarifying question (no lookup, no model). With anything shown or named earlier the model resolves it.
+      const askWhich =
+        !refusal && !info && !override && fu.unresolvedReferent && !working.referents.shown.length && !working.referents.lastQuery &&
+        !working.basket?.lines.length && !input.history.some((h) => h.role === "user" && contentWords(h.text).length > 0)
+          ? UNRESOLVED_REFERENT_NONE_SHOWN_TEXT
+          : null;
       if (info && !infoOnly) fu.hints.push(`Katalogi po seznamu publikacij (uporabi te datume, če uporabnik sprašuje po katalogu):\n${info}`);
       if (override) fu.hints.push("Uporabnik je želel spremeniti datum. Uvod, da datuma ne moreš spremeniti, je že izpisan: ne ponavljaj ga in ne omenjaj datuma, ki ga je predlagal uporabnik. Takoj odgovori na vprašanje o izdelkih za današnji datum.");
       const preText = sameKind ? `${sameKind.kindLabel} ${sameKind.brandLabel}` : queryText;
       const brands = async () => brandIndex(await repo.listProducts());
-      const pre = refusal || infoOnly ? null : await withDeadline(prefetch(preText, fu, working, preTools, toolCtx, next, archive, brands), budget.prefetchMs);
+      const pre = refusal || infoOnly || askWhich ? null : await withDeadline(prefetch(preText, fu, working, preTools, toolCtx, next, archive, brands), budget.prefetchMs);
       preClosed = true;
       const preCallsDone = preCalls;
       // The prefetch is a real tool call: report it like the model's own (evals: tool correctness; UI: activity).
@@ -1423,7 +1430,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
 
       // The date-override lead is engine text (today's date, never the user's): it opens the answer in every mode.
       if (override) yield { type: "text_delta", text: `${dateOverrideLead(asOf, ledger.archive)}\n\n` };
-      const fixed = refusal ?? (infoOnly ? info : null);
+      const fixed = refusal ?? (infoOnly ? info : null) ?? askWhich;
       if (fixed) {
         // Fixed answer (refusal, catalog list): no lookup, no model, no cards (the scorer and the user see the same
         // text either way). The catalog list keeps the archive notice (flags.refusal stays false).
