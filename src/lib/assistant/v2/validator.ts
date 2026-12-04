@@ -370,8 +370,18 @@ function derivedOwners(c: Claim, sentence: string, ctx: MoneyCtx, ledger: TurnLe
   const need = boundPrices.length ? (a: number) => boundPrices.some((p) => a === p || (p > 0 && a % p === 0 && a / p <= 24)) : null;
   if (ctx.diffWord) for (const a of pool) for (const b of pool) if (a - b === cents && (!need || need(a) || need(b))) return [];
   if (ctx.sumWord && subsetSum(pool, cents, need)) return [];
+  // Over / under the budget the user stated: verified total − budget ("6,57 € … to je 1,57 € nad vašimi 5 €") or
+  // budget − total ("ostane 0,43 €"). Never for an amount the sentence binds to a product as its price.
+  if (!need && BUDGET_GAP_RE.test(sentence)) {
+    const budgets = ledger.facts.filter((f) => f.kind === "total" && f.label === "budget").map((f) => (f as { cents: number }).cents);
+    const totals = [...pool, ...ledger.facts.filter((f) => f.kind === "total" && f.label !== "budget").map((f) => (f as { cents: number }).cents)];
+    if (budgets.some((b) => totals.some((t) => t !== b && Math.abs(t - b) === cents))) return [];
+  }
   return null;
 }
+
+/** Wording of an amount over / under a budget: "nad", "čez", "presega", "manjka", "ostane", "več kot". */
+const BUDGET_GAP_RE = /(?<![\p{L}\d])(nad|čez|cez|preko|prese\p{L}*|prekora\p{L}*|več|vec|preveč|prevec|manjka\p{L}*|zmanjka\p{L}*|premalo|ostane\p{L}*|ostan\p{L}*|ostal\p{L}*|dodatn\p{L}*|doplač\p{L}*|doplac\p{L}*|razlik\p{L}*)(?![\p{L}\d])/iu;
 
 function multipleOf(a: number, mults: number[], prices: { cents: number; label: string }[]): boolean {
   return prices.some((f) => f.label === "price" && mults.some((n) => n * f.cents === a));
@@ -575,6 +585,12 @@ const TOTAL_WORD_RE = /(?<![\p{L}\d])(skupaj|skupn\p{L}*|vsota|proračun\p{L}*|p
 const PRICE_VERB_RE = /(?<![\p{L}\d])(stane|stanejo|stal\p{L}*|cena\s+(?:je|znaša|znasa)|po\s+ceni|za\s+ceno)(?![\p{L}\d])/iu;
 /** The amount is a limit ("do 20 €", "pod 20 €", "največ 20 €", "manj kot 20 €", "za 20 €"), not a price. */
 const BUDGET_LEAD_RE = /(?<![\p{L}\d])(do|pod|največ|najvec|manj\s+kot|za)\s*$/iu;
+/** Filler between a budget lead and the amount: "pod vašimi 5 €", "nad tvojim proračunom 5 €". */
+const BUDGET_FILL = String.raw`(?:\s+(?:vaš\p{L}*|vas\p{L}*|tvoj\p{L}*|svoj\p{L}*|proračun\p{L}*|proracun\p{L}*|limit\p{L}*|mej\p{L}*))*`;
+/** The amount is the user's limit, under it ("do", "pod", "največ", "manj kot"); "za" names a price here. */
+const UNDER_BUDGET_RE = new RegExp(String.raw`(?<![\p{L}\d])(?:do|pod|največ|najvec|manj\s+kot)${BUDGET_FILL}\s*$`, "iu");
+/** The amount is the user's limit, exceeded ("nad", "čez", "preko", "presega", "več kot"). */
+const OVER_BUDGET_RE = new RegExp(String.raw`(?<![\p{L}\d])(?:nad|čez|cez|preko|prese\p{L}*|prekora\p{L}*|več\s+kot|vec\s+kot)${BUDGET_FILL}\s*$`, "iu");
 
 /** A sentence that opens with the price verb and no subject: "Stane 0,99 €, …" speaks of the previous sentence's product. */
 const SUBJECTLESS_PRICE_RE = /^[\s*_>-]*(?:in\s+|pa\s+)?(?:stane|stanejo|cena\s+(?:je|znaša|znasa))(?![\p{L}\d])/iu;
@@ -635,6 +651,12 @@ function moneyViolation(c: Claim, mentions: Mention[], ledger: TurnLedger, ctx: 
         // also a real price: checked below like any price
       } else if (PRICE_VERB_RE.test(clause) && !BUDGET_LEAD_RE.test(sentence.slice(0, c.index ?? 0))) return "znesek proračuna ni cena izdelka";
       else return null;
+    } else {
+      // A product named with the user's budget as a limit, not as its price: "Pivo X je do 1 €" holds only when X's offer
+      // price is within it; "6,57 €, kar je nad vašimi 5 €" only with a verified larger amount in the sentence.
+      const before = sentence.slice(0, c.index ?? 0);
+      if (UNDER_BUDGET_RE.test(before) && bound.every((id) => { const p = ledger.offerPricesOf([id]); return p.length > 0 && p.every((x) => x <= cents); })) return null;
+      if (OVER_BUDGET_RE.test(before) && ctx.amounts.some((a) => a > cents && ledger.facts.some((f) => (f.kind === "price" || f.kind === "total") && f.cents === a && f.label !== "budget"))) return null;
     }
   }
   // A price belongs only to its own product: "Jogurt X stane <price of mleko Y>" is a swap.

@@ -168,9 +168,11 @@ const EURO_WORDS: Record<string, number> = {
   petdeset: 50, petdesetih: 50, sto: 100, stotih: 100,
 };
 const EURO_WORD_RE = Object.keys(EURO_WORDS).sort((a, b) => b.length - a.length).join("|");
-// Unit: €, eur*, evr*, and the slang "jurj" ("do 2 jurja" = 2 €).
+// Unit: €, eur*, evr*, and the slang "jurj" ("do 2 jurja" = 2 €). Leads: a limit ("do", "pod", "največ"), what the user
+// has ("imam (samo) 5 evrov", "z 5 evri") and a whole-euro "za" ("zajtrk za 5 jurjev"); "za 1,19 €" names a price.
+const EURO_UNIT = String.raw`\s*(?:€|eur\w*|evr\w*|jur(?:j\w*)?\b)`;
 const BUDGET = new RegExp(
-  String.raw`(?:\bdo\b|\bnajvec\b|\bmax\w*\b|\bproracun\w*\b|\bbudget\b|\bpod\b)\s*(?:je\s+|od\s+)?(\d{1,4}(?:[.,]\d{1,2})?|(?:${EURO_WORD_RE})\b)\s*(?:€|eur\w*|evr\w*|jur(?:j\w*)?\b)`,
+  String.raw`(?:(?:\bdo\b|\bnajvec\b|\bmax\w*\b|\bproracun\w*\b|\bbudget\b|\bpod\b|\bimam\b(?:\s+(?:samo|le|se|kvecjemu))?|\b[zs]\b)\s*(?:je\s+|od\s+)?(\d{1,4}(?:[.,]\d{1,2})?|(?:${EURO_WORD_RE})\b)|\bza\s+(\d{1,3}|(?:${EURO_WORD_RE})\b)(?![.,]\d))${EURO_UNIT}`,
 );
 const DIETS: [RegExp, Diet][] = [
   [/\bbre[sz]\s+laktoz\w*|\blaktoz\w*\s+free|\bbre[sz]laktoz/, "lactose_free"],
@@ -329,7 +331,7 @@ export function packCount(text: string): number | null {
   // "za štiri osebe", "za 4 ljudi" count people (servings), not packs: "rabim nekaj za večerjo za 4 osebe" is a meal
   // question, not "4 × something" in the basket.
   const f = text.replace(/\b(\d{1,2}|[a-z]+)\s+(oseb\w*|ljudi|clan\w*)\b/g, " ");
-  for (const m of f.matchAll(/(?<![\d.,#])(\d{1,2})(?![\d.,])(?!\s*(?:€|%|(?:eur\w*|evr\w*|kg|dag|g|ml|cl|dl|l|x)\b))/g)) {
+  for (const m of f.matchAll(/(?<![\d.,#])(\d{1,2})(?![\d.,])(?!\s*(?:€|%|(?:eur\w*|evr\w*|jur\w*|kg|dag|g|ml|cl|dl|l|x)\b))/g)) {
     const n = Number(m[1]);
     if (n >= 1 && n <= 50) return n;
   }
@@ -532,7 +534,7 @@ export function interpretFollowUp(text: string, state: SessionState): FollowUp {
   // Budget ("naj bo do 10 evrov").
   const b = f.match(BUDGET);
   if (b) {
-    const cents = parseEuroCents(b[1]);
+    const cents = parseEuroCents(b[1] ?? b[2]);
     if (cents > 0) {
       out.kinds.push("budget");
       out.constraints.budgetCents = cents;

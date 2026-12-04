@@ -392,12 +392,14 @@ export class TurnLedger {
     }
     // Servings / pack counts only: not a date part ("12. 11.", "12. novembra"), not money or a percent ("20 €", "10 %").
     const MONTH = "jan|feb|mar|apr|maj|jun|jul|avg|aug|sep|okt|oct|nov|dec";
-    const countRe = new RegExp(`(?<![\\d,.])(?<!\\d\\.\\s{0,2})(\\d{1,2})(?![\\d]|[,.]\\d)(?!\\.\\s*(?:\\d|${MONTH}))(?!\\s*(?:€|eur|evr|%|odstot|cent|ct\\b))`, "giu");
+    const countRe = new RegExp(`(?<![\\d,.])(?<!\\d\\.\\s{0,2})(\\d{1,2})(?![\\d]|[,.]\\d)(?!\\.\\s*(?:\\d|${MONTH}))(?!\\s*(?:€|eur|evr|jurj|%|odstot|cent|ct\\b))`, "giu");
     for (const m of text.matchAll(countRe)) this.userCounts.push(Number(m[1]));
     for (const w of text.toLowerCase().match(/\p{L}+/gu) ?? []) if (COUNT_WORDS[w]) this.userWordCounts.push(COUNT_WORDS[w]);
-    const budget = /(?<!\p{L})(?:do|pod|najve[čc]|budget\w*|prora[čc]un\w*|limit\w*|imam)\s*(?:je\s*|za\s*)?(\d{1,4}(?:[.,]\d{1,2})?)\s*(?:€|eur|evr)/giu;
+    // A limit or what the user has ("imam samo 5 evrov", "z 5 evri"); "za" only with whole euros ("za 5 jurjev"):
+    // "za 1,19 €" names a price.
+    const budget = /(?<!\p{L})(?:(?:do|pod|najve[čc]|budget\w*|prora[čc]un\w*|limit\w*|imam(?:\s+(?:samo|le|še|kvečjemu))?|[zs])\s*(?:je\s*|za\s*)?(\d{1,4}(?:[.,]\d{1,2})?)|za\s+(\d{1,3})(?![.,]\d))\s*(?:€|eur|evr|jur(?:j\p{L}*)?(?!\p{L}))/giu;
     for (const m of text.matchAll(budget)) {
-      const cents = Math.round(Number(m[1].replace(",", ".")) * 100);
+      const cents = Math.round(Number((m[1] ?? m[2]).replace(",", ".")) * 100);
       if (cents > 0) this.addFacts([{ kind: "total", ref: "user.budget", cents, label: "budget" }]);
     }
     for (const iso of userDates(text, this.asOf)) this.contextDates.add(iso);
