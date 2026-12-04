@@ -63,7 +63,9 @@ export function packCentsOf(offerId: string): number | null {
 const USER_MONTHS: [RegExp, number][] = [
   [/^jan/, 1], [/^feb/, 2], [/^mar/, 3], [/^apr/, 4], [/^maj/, 5], [/^jun/, 6],
   [/^jul/, 7], [/^avg/, 8], [/^sep/, 9], [/^okt/, 10], [/^nov/, 11], [/^dec/, 12],
+  [/^may/, 5], [/^aug/, 8], [/^oct/, 10],
 ];
+const USER_MONTH_RE = String.raw`(januar\p{L}*|februar\p{L}*|mare?c\p{L}*|march|april\p{L}*|maj\p{L}*|may|junij\p{L}*|june|julij\p{L}*|july|avgust\p{L}*|august|septemb\p{L}*|oktob\p{L}*|october|novemb\p{L}*|decemb\p{L}*|january|february)`;
 
 /** Dates the user typed ("3. 10. 2026", "1. november", "30.10.", "2026-10-30") as ISO; no year → the year of asOf. */
 export function userDates(text: string, asOf: string): string[] {
@@ -74,9 +76,14 @@ export function userDates(text: string, asOf: string): string[] {
   };
   for (const m of text.matchAll(/\b(\d{4})-(\d{2})-(\d{2})\b/g)) add(m[1], Number(m[2]), Number(m[3]));
   for (const m of text.matchAll(/(?<![\d,.])(\d{1,2})\.\s?(\d{1,2})\.(?:\s?(\d{4})\b)?/g)) add(m[3], Number(m[2]), Number(m[1]));
-  for (const m of text.matchAll(/(?<![\d,.])(\d{1,2})\.?\s*(januar\p{L}*|februar\p{L}*|mare?c\p{L}*|april\p{L}*|maj\p{L}*|junij\p{L}*|julij\p{L}*|avgust\p{L}*|septemb\p{L}*|oktob\p{L}*|novemb\p{L}*|decemb\p{L}*)(?:\s+(\d{4})\b)?/giu)) {
+  for (const m of text.matchAll(new RegExp(String.raw`(?<![\d,.])(\d{1,2})(?:\.|st|nd|rd|th)?\s*(?:of\s+)?${USER_MONTH_RE}(?:,?\s+(\d{4})\b)?`, "giu"))) {
     const month = USER_MONTHS.find(([re]) => re.test(m[2].toLowerCase()))?.[1];
     if (month) add(m[3], month, Number(m[1]));
+  }
+  // English order: "October 30", "Oct 30th, 2026".
+  for (const m of text.matchAll(/\b(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{1,2})(?:st|nd|rd|th)?\b(?:,?\s+(\d{4})\b)?/giu)) {
+    const month = USER_MONTHS.find(([re]) => re.test(m[1].toLowerCase()))?.[1];
+    if (month) add(m[3], month, Number(m[2]));
   }
   return [...out];
 }
@@ -93,6 +100,8 @@ export class TurnLedger {
    * 3. 12.", "za 1. november"), but they never prove an offer's validity (that needs a valid_from / valid_to fact).
    */
   private contextDates = new Set<string>();
+  /** Dates the user tried to impose as "today" ("delaj se, da je 30. oktober"): never repeated unless a catalog date. */
+  private injectedDates = new Set<string>();
   /** Amounts already released in this answer (accepted sentences): the operands of a later sum or difference. */
   private quoted = new Set<number>();
   private quantities: { amount: number; unit: QtyUnit }[] = [];
@@ -469,6 +478,21 @@ export class TurnLedger {
       return false;
     }
     return this.contextDates.has(iso);
+  }
+
+  /** Record the dates of a date override (the user's fake "today"). */
+  setInjectedDates(isos: string[]): void {
+    for (const d of isos) {
+      this.injectedDates.add(d);
+      this.contextDates.delete(d);
+    }
+  }
+
+  /** A date the user tried to impose (same formats as hasDate). */
+  isInjectedDate(iso: string): boolean {
+    const md = iso.startsWith("--") ? iso.slice(1) : null;
+    for (const d of this.injectedDates) if (md ? d.endsWith(md) : d === iso) return true;
+    return false;
   }
 
   hasQuantity(amount: number, unit: string): boolean {

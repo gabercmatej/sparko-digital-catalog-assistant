@@ -138,8 +138,11 @@ export function validateSentence(sentence: string, ledger: TurnLedger, previous?
         break;
       case "date": {
         const v = c.value as string;
+        // A catalog's own valid_from / valid_to may be named, even when the user also typed it.
         if (ledger.hasDate(v)) break;
-        if (!ledger.hasContextDate(v)) out.push({ ...c, reason: "datum ni v rezultatih orodij" });
+        // The user's fake "today" is never repeated: not as today, not as a date offers do or do not apply on.
+        if (ledger.isInjectedDate(v)) out.push({ ...c, reason: "datum, ki ga je predlagal uporabnik, ni današnji datum" });
+        else if (!ledger.hasContextDate(v)) out.push({ ...c, reason: "datum ni v rezultatih orodij" });
         // Today / a date the user typed: fine in neutral prose, never as an offer's validity date.
         else if (validityClaim(sentence, c)) out.push({ ...c, reason: "datum ne potrjuje veljavnosti ponudbe" });
         break;
