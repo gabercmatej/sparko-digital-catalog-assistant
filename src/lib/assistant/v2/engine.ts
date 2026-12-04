@@ -20,6 +20,7 @@ import { ARCHIVE_UNAVAILABLE_TEXT, buildFallback, expiredText, longDate, nextCat
 import type { BasketData } from "./tools/priceBasket";
 import type { CompareData } from "./tools/compareProducts";
 import type { RecipeDto, RecipesData } from "./tools/findRecipes";
+import { carriesBrand } from "./tools/searchProducts";
 import { hideFuzzyNameGuesses } from "./guesses";
 import { offerValidOn, packCentsOf, todayOffer, TurnLedger, userDates } from "./ledger";
 import { basketLines, existingLinesOf, hideAlternativesReference, runOrchestrator, type LoopUsage, type ModelClient, type OrchestratorOutcome, type RepairOutcome } from "./orchestrator";
@@ -398,10 +399,12 @@ function persons(n: number): string {
   return `${n} oseb`;
 }
 
-function recipeComposed(d: RecipeDto, lead: string): Composed {
+export function recipeComposed(d: RecipeDto, lead: string): Composed {
   const lines = d.lines.map((l) => `- ${l.name}: ${l.packs} × ${formatPrice(l.unit_cents)} = ${formatPrice(l.line_cents)}`);
-  const text = [`${lead} »${d.title}« (za ${persons(d.servings)}).`, "Sestavine v akciji:", ...lines, `Skupaj: ${formatPrice(d.total_cents)}.`].join("\n");
-  return { text, blocks: [{ type: "recipe", recipeId: d.recipe_id }], shown: [] };
+  const text = [`${lead} »${d.title}« (za ${persons(d.servings)}).`, "Sestavine v akciji:", ...lines, `Skupaj: ${formatPrice(d.total_cents)}.`];
+  // The tool's per-person amount (total / the recipe's or the asked servings), never divided here.
+  if (d.per_person && d.per_person.count > 1) text.push(`Na osebo (${d.per_person.count}): ${formatPrice(d.per_person.cents)}.`);
+  return { text: text.join("\n"), blocks: [{ type: "recipe", recipeId: d.recipe_id }], shown: [] };
 }
 
 /** find_recipes answer: the best recipe (the cheapest for "cenejše"), or an honest over-budget answer. */
@@ -608,16 +611,18 @@ export function compareParts(folded: string): string[] | null {
   return parts.length >= 2 && parts.length <= 6 ? parts : null;
 }
 
-const PER_LABEL: Record<string, string> = { kg: "kg", l: "l" };
+const PER_LABEL: Record<string, string> = { kg: "kg", l: "l", kos: "kos" };
 
 /** compare_products answer: each product's price (pack and per kg / l), then which is cheaper on which basis. */
-function composeCompare(d: CompareData): Composed {
+export function composeCompare(d: CompareData): Composed {
   const rows = d.products.filter((r) => r.offer);
   const lines: string[] = [];
   const shown: Shown[] = [];
   for (const r of rows) {
     const o = r.offer!;
-    const unit = o.unit_price ? `${formatPrice(o.unit_price.cents)}/${PER_LABEL[o.unit_price.per]}` : null;
+    // The row's unit price: printed / computed per kg / l, else the derived price per piece (printed pack count).
+    const up = r.unit_price ?? (o.unit_price ? { cents: o.unit_price.cents, per: o.unit_price.per } : null);
+    const unit = up && PER_LABEL[up.per] ? `${formatPrice(up.cents)}/${PER_LABEL[up.per]}` : null;
     const pack = r.pack_price_cents !== null ? formatPrice(r.pack_price_cents) : null;
     const price = pack && unit ? `${pack} (${unit})` : (pack ?? unit ?? formatPrice(o.price_cents));
     lines.push(`- ${r.name}: ${price}`);
@@ -626,7 +631,11 @@ function composeCompare(d: CompareData): Composed {
   const name = (id: string) => rows.find((r) => r.product_id === id)?.name ?? id;
   const u = d.cheapest_by_unit;
   const p = d.cheapest_by_pack;
-  if (u) {
+  const k = d.cheapest_by_piece ?? null;
+  if (!u && k) {
+    lines.push(`Na kos je cenejši ${name(k.product_id)} (${formatPrice(k.cents)}/kos).`);
+    if (p && p.product_id !== k.product_id) lines.push(`Po ceni pakiranja je cenejši ${name(p.product_id)}, a pakiranji nimata enakega števila kosov, zato je bolj pošteno primerjati ceno na kos.`);
+  } else if (u) {
     lines.push(`Na ${u.per === "kg" ? "kilogram" : "liter"} je cenejši ${name(u.product_id)} (${formatPrice(u.cents)}/${PER_LABEL[u.per]}).`);
     if (p && p.product_id !== u.product_id) lines.push(`Po ceni pakiranja je cenejši ${name(p.product_id)}, a pakiranji nista enako veliki, zato je bolj pošteno primerjati ceno na ${u.per === "kg" ? "kilogram" : "liter"}.`);
   } else if (p) {
@@ -1003,8 +1012,14 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
   const all = await runTool(byName("search_products"), retry, ctx);
   if (!all?.ok) return p;
   let expiredRows = rowsOf(all).filter((r) => r.offer.status === "expired" && full(r));
-  if (!expiredRows.length) {
-    // A brand the user named ("pralni prašek Persil") that no current row carries, while an expired offer of that brand
+  const flag = p.result.data as { brand?: string | null; brand_unmatched?: boolean } | undefined;
+  if (!expiredRows.length && typeof flag?.brand === "string" && flag.brand) {
+    // The tool's own brand reading (catalog brand / line words, one-edit typos): no current row carries the brand →
+    // the expired offers that do answer; a current row that carries it → keep the current hits.
+    const brand = flag.brand;
+    if (flag.brand_unmatched) expiredRows = rowsOf(all).filter((r) => r.offer.status === "expired" && carriesBrand({ brand: (r as { brand?: string | null }).brand ?? null, line: null, name: r.name }, brand));
+  } else if (!expiredRows.length) {
+    // No brand reading from the tool: a brand the user named ("pralni prašek Persil") that no current row carries, while an expired offer of that brand
     // exists: the name need not repeat every other word ("Persil perilo za pranje"). Brand only — a missing flavour or
     // ingredient word ("jogurt z malinami") never swaps the current hits for an expired product.
     const brandWords = (r: { brand?: string | null }) => (r.brand ? nameWords(r.brand).filter((w) => !RANK_STOP.has(w)) : []);
