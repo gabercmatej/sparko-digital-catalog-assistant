@@ -49,6 +49,12 @@ export type TurnCheck = {
    * the exact item is not available; otherwise CRITICAL (silent substitution). `[]` = no exact variant exists.
    */
   noSilentSubstitution?: { exactIds: string[] };
+  /**
+   * v1.8: the user asked to save a referent to "Moj katalog". The referent is the product at `index` of the nearest turn
+   * <= `turn` that showed products. The turn must emit a save action for it. Claiming a save in text without the
+   * action is CRITICAL (fake action success).
+   */
+  expectsSaveOf?: { turn: number; index: number };
   /** Strict note for the optional LLM judge. */
   rubric: string;
 };
@@ -64,7 +70,14 @@ export type EvalCase = {
   turns: EvalTurn[];
   /** How the expected values were derived (human-readable audit note). */
   derivation?: string;
+  /** Dev v3: intent family (5 variants per family; a family passes when >= 4 of its 5 cases fully pass). */
+  family?: string;
+  variant?: CaseVariant;
+  /** Dev v3: "validation" families are run but never tuned against. */
+  split?: "main" | "validation";
 };
+
+export type CaseVariant = "seed" | "para" | "typo" | "colloq" | "embed";
 
 export type CaseFile = { version: 1; split: "dev" | "holdout"; generatedBy: string; cases: EvalCase[] };
 
@@ -87,6 +100,8 @@ export type TurnResult = {
   offerIds: string[];
   recipeIds: string[];
   toolCalls: { name: string; ok: boolean; ms: number }[];
+  /** v1.8: client actions emitted by the turn (save / remove / open_leaflet). */
+  actions?: { type: string; productId: string }[];
   mode: string;
   notice?: string;
   /** v1.4: done.catalogMode of V2 ("current" | "archive" ...), when reported. */

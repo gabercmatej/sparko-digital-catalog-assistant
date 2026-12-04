@@ -89,7 +89,7 @@ describe("scorer v1.7 fallback product/total rule", () => {
     const run: CaseRun = { caseId: c.id, now: c.now, turns: [tr({ mode: "fallback", text: "Živjo! Kako lahko pomagam?" })] };
     expect(scoreTurn(c, run, 0).failures).not.toContain(msg);
   });
-  it("exports the scorer version", () => {
-    expect(SCORER_VERSION).toBe("1.7");
+  it("exports a scorer version at or above 1.7", () => {
+    expect(Number(SCORER_VERSION)).toBeGreaterThanOrEqual(1.7);
   });
 });
