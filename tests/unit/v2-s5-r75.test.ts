@@ -4,11 +4,11 @@ import { repairRanges, validateText } from "@/lib/assistant/v2/validator";
 import { StreamGate } from "@/lib/assistant/v2/stream";
 import { getTool } from "@/lib/assistant/v2/tools";
 import { brandFollowUp, chatQuery, contentWords, emptyState, rememberQuery } from "@/lib/assistant/v2/state";
-import { createV2Engine, withSessionCap } from "@/lib/assistant/v2/engine";
+import { basketTotalNote, createV2Engine, withSessionCap } from "@/lib/assistant/v2/engine";
 import { dropRepeatedOpening, type ModelClient } from "@/lib/assistant/v2/orchestrator";
 import { InMemorySessionStore } from "@/lib/assistant/v2/sessionStore";
 import { UNRESOLVED_REFERENT_NONE_SHOWN_TEXT } from "@/lib/assistant/v2/fallback";
-import type { EngineEvent } from "@/lib/assistant/v2/contracts";
+import type { EngineEvent, SessionState } from "@/lib/assistant/v2/contracts";
 import type { ToolDefinition } from "@/lib/assistant/v2/contracts";
 
 const ASOF = "2026-12-04";
@@ -160,5 +160,76 @@ describe("R7-5f one clarification opening, ending with the question", () => {
       expect(events.some((e) => e.type === "tool" || e.type === "block")).toBe(false);
       expect(events.at(-1)).toMatchObject({ type: "done", mode: "live" });
     }
+  });
+});
+
+describe("R7-5g »koliko bo skupaj« on an open list states the list's new total", () => {
+  const SVEZE = "sveze-mleko-spar-3-5-pet-1l-4426"; // 1,19 €
+  const TRAJNO = "trajno-pomursko-mleko-3-5-1l-4426"; // 0,99 €
+  const JAJCA = "jajca-izpod-kamniskih-planin-jata-emona-18-4426"; // 4,99 €
+  const listState = (milk: string): SessionState => {
+    const base = emptyState();
+    const shown = [JAJCA, SVEZE, TRAJNO].map((productId, i) => ({ productId, offerId: `offer-${productId}`, ordinal: i + 1, turn: 1 }));
+    return {
+      ...base,
+      referents: { ...base.referents, shown },
+      basket: {
+        lines: [
+          { n: 1, productId: milk, packs: 1, status: "to_buy", item: "mleko" },
+          { n: 2, productId: JAJCA, packs: 1, status: "to_buy", item: "jajca" },
+        ],
+      },
+    };
+  };
+  const textClient = (text: string): ModelClient => ({
+    messages: {
+      stream() {
+        const usage = { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+        const message = { id: "m", type: "message", role: "assistant", model: "fake", content: [{ type: "text", text, citations: null }], stop_reason: "end_turn", stop_sequence: null, usage };
+        async function* events() {
+          yield { type: "message_start", message: { ...message, content: [], usage: { ...usage, output_tokens: 0 } } };
+          yield { type: "content_block_start", index: 0, content_block: { type: "text", text: "", citations: null } };
+          yield { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } };
+          yield { type: "content_block_stop", index: 0 };
+          yield { type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 5 } };
+        }
+        return { [Symbol.asyncIterator]: () => events(), finalMessage: async () => message, abort: () => {} };
+      },
+    },
+  }) as unknown as ModelClient;
+  const turn = async (state: SessionState, answer: string) => {
+    const store = new InMemorySessionStore();
+    await store.put("u", "c", { ...state, v: 1 }, null);
+    const engine = createV2Engine({ client: textClient(answer), sessionStore: store, log: () => {} });
+    const events: EngineEvent[] = [];
+    const text = "Koliko bo skupaj, če vzamem eno sveže mleko?";
+    for await (const e of engine.run({ userId: "u", conversationId: "c", turnId: "t", text, history: [], spPlus: true, savedProductIds: [], now: new Date("2026-12-04T10:00:00Z") })) events.push(e);
+    return events.flatMap((e) => (e.type === "text_delta" ? [e.text] : [])).join("");
+  };
+
+  it("the model priced only the milk: the engine adds milk 1,19 € + eggs 4,99 € = 6,18 €", async () => {
+    const out = await turn(listState(SVEZE), "Eno sveže mleko 3,5 % m. m. (1 l) stane 1,19 €.");
+    expect(out).toContain("1,19 €");
+    expect(out).toMatch(/Skupaj za ves seznam: .*1,19 € \+ .*4,99 € = 6,18 €\./);
+  });
+
+  it("the milk line was trajno: the sveže milk replaces it (6,18 €, not 7,17 €)", async () => {
+    const out = await turn(listState(TRAJNO), "Eno sveže mleko stane 1,19 €.");
+    expect(out).toContain("= 6,18 €");
+    expect(out).not.toContain("7,17");
+  });
+
+  it("an answer that already states the total gets no second total", async () => {
+    const out = await turn(listState(SVEZE), "Sveže mleko 1,19 € in jajca 4,99 €: skupaj 6,18 €.");
+    expect(out).not.toContain("Skupaj za ves seznam");
+    expect(out.match(/6,18/g)).toHaveLength(1);
+  });
+
+  it("basketTotalNote: one line → nothing; the total said in any form → nothing", () => {
+    const line = (name: string, cents: number) => ({ name, packs: 1, unit_cents: cents, line_cents: cents }) as never;
+    const data = { lines: [line("A", 119), line("B", 499)], total_cents: 618, partial: false } as never;
+    expect(basketTotalNote(data, "Skupaj 6.18 EUR.")).toBeNull();
+    expect(basketTotalNote({ ...(data as object), lines: [line("A", 119)] } as never, "A stane 1,19 €.")).toBeNull();
+    expect(basketTotalNote(data, "A stane 1,19 €.")).toBe("Skupaj za ves seznam: A 1,19 € + B 4,99 € = 6,18 €.");
   });
 });

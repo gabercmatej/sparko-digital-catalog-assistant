@@ -493,6 +493,19 @@ function composeBasket(data: BasketData, misses: string[]): Composed {
   return { text: parts.join("\n") || "Teh izdelkov trenutno ne najdem v akciji.", blocks, shown };
 }
 
+/**
+ * R7-5g: the open list's total when the answer to "skupaj" does not state it (null when it does, or with fewer than two
+ * priced lines). Lines and total are price_basket's; nothing is added here.
+ */
+export function basketTotalNote(data: BasketData, released: string): string | null {
+  if (!data?.lines || data.lines.length < 2) return null;
+  const said = new Set([...released.matchAll(/(\d+)[,.](\d{2})(?!\d)/g)].map((m) => Number(m[1]) * 100 + Number(m[2])));
+  if (said.has(data.total_cents)) return null;
+  const items = data.lines.map((l) => `${l.packs > 1 ? `${l.packs}x ` : ""}${l.name} ${formatPrice(l.line_cents)}`);
+  const sum = data.lines.length <= 4 ? `${items.join(" + ")} = ${formatPrice(data.total_cents)}` : formatPrice(data.total_cents);
+  return `Skupaj za ves seznam: ${sum}.${data.partial ? " Vsota ne vključuje postavk brez veljavne ponudbe." : ""}`;
+}
+
 type OfferRow = { offer_id: string; status: string; price_cents: number; valid_from: string; valid_to: string };
 
 /** get_product_details answer: validity (current, upcoming or expired) for the product in focus; never an expired card. */
@@ -1601,6 +1614,12 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       // (there is no validator guard for diet claims, so this engine sentence is the safety net).
       if (!fixed && pre?.dietRelaxed?.length && !saysNotDiet(`${outcome?.released ?? ""}\n${fallbackSaid}`, pre.dietRelaxed)) {
         yield { type: "text_delta", text: `\n\n${dietRelaxedNote(pre.dietRelaxed)}` };
+      }
+      // R7-5g: "koliko bo skupaj" on an open list: the answer states the list's new total (price_basket's, never the
+      // model's sum); the model sometimes prices only the item just named.
+      if (!fixed && mode === "live" && outcome?.status === "live" && fu.basket?.includeBasket && pre?.tool === "price_basket" && pre.result.ok) {
+        const note = basketTotalNote(pre.result.data as BasketData, outcome.released);
+        if (note) yield { type: "text_delta", text: `\n\n${note}` };
       }
 
       // ---- state commit (shown referents, paging, model updates); one retry on a concurrent write
