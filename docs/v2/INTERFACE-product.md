@@ -141,3 +141,47 @@ All changes are additive. Existing fields keep their meaning. Every new input is
   - `hasDiet()`
   - `idsBySubType()`
 - Each value carries its source and confidence. Diet flags come only from printed wording.
+
+## 7. Round 2 (commits 38b92fd to 82ef376)
+
+All changes are additive unless marked **contract change**. Grammar weight stays at **34** (search 8, details 2, offers 6, compare 3, alternatives 4, basket 7, location 2, recipes 2); round 2 changed description text only, no strict schema fields.
+
+### 7.1 search_products: query understanding (38b92fd, 91ef917, a51f9e5)
+
+- Broad intent words (`sladko`, `slano`, `za otroke`, `pijače`, `čistila`, `čiščenje`) match their knowledge categories (`INTENT_CATEGORIES` in `src/lib/search/normalize.ts`). A literal stem hit on an intent word is capped, so "sladka smetana" no longer outranks sweets.
+- Slang and dialect synonyms (`čuko`, `kužek`, `muca`, `kofe`, `pasta`, `cunje`, `zmehčalec`, `toaletc` …), dialect stop words (`kej`, `tud`, `en`) and diminutive bases are normalised.
+- Words after `za` / `h` / `k` following a head noun are purpose modifiers and weigh less ("krpe za čiščenje": the head is krpe).
+- A unit-less `NxM` ("tuborg 6x0,5") is a pack count, no longer a dropped word.
+- No output shape change.
+
+### 7.2 search_products: unit prices (80c390f)
+
+- `offer.derived_unit_price?: {cents, per: "kg"|"l"|"kos", basis: "derived", count} | null` (`count` = pieces the price was divided by): computed from an exact knowledge pack when the leaflet prints no unit price. Say "about … per piece / kg / l"; it is not a printed price. Ledger fact: `price` with `label: "unit"`.
+- `sort=unit_price` orders per basis group (kg, l and piece prices are never mixed; the largest group first), cheapest first inside a group; rows without any unit price come last.
+- `unit_sort?: {groups: {per, count}[], skipped}` is present only with `sort=unit_price`. Say which basis is compared and that `skipped` rows have no unit price.
+
+### 7.3 search_products: upcoming opt-in (bb81f93)
+
+- Input `include_upcoming?: boolean` (default false). It is in the zod schema but **not** in the strict grammar (grammar size), so the model cannot set it today; the engine may set it.
+- When true and no matching product has an offer valid today but a coming catalog has one: rows are `offer.status: "upcoming"`, `reason: "only_upcoming"`, `next_catalog` = the earliest. Say when they start.
+- **Engine note:** Chat must render `status=upcoming` rows without a product card (or with an "od <datum>" badge) before enabling this.
+
+### 7.4 get_active_offers (bb81f93) — **contract change in ordering**
+
+- Unfiltered (`category` null) `sort=discount` / `sort=savings` lists are now spread across categories: in every block of 10 ranks at most 2 offers of one category. `spread: true` marks such a list. Rank 1 is still the single biggest discount; ranks 2+ may differ from the pure sort. With a category the pure order is unchanged.
+- Archive answers (reason `no_current_catalog`): every row carries `archived: true` besides `offer.status: "expired"`.
+
+### 7.5 find_alternatives cheaper (82ce853)
+
+- Strict variants: a cheaper candidate must keep the asked variants (zero, bio, fat %, brezalkoholno …).
+- Same form first (beans vs ground vs capsules, gel vs powder; `form` is a new `differences` attribute and `AttributeFacts.form`).
+- `relaxed?: ("form" | "basis")[]` on a row only when no same-form product was cheaper: `"form"` = a different form of the same kind; `"basis"` = cheaper per pack only, not per kg / l.
+- `unit_difference?: {cents, per: "kg"|"l"} | null` on relaxed `basis` rows: candidate minus reference per unit (positive = dearer per unit). Never present a relaxed row as a like-for-like cheaper version.
+
+### 7.6 price_basket ingredient lines (82ef376)
+
+- `items[].product_id` may be free text ("mleto meso", "riž"). It resolves only to a product that IS the ingredient (head words, aliases, sub-type, synonyms or the data category), groceries first; a product that merely contains it, or shares a prefix ("torte" for "tortilje"), is no match.
+- Resolved lines gain `resolved_from` (the query), `match: "exact" | "derived"` and `other_matches: {product_id, name}[]` (max 5).
+- `missing: {query, packs, reason: "no_match" | "no_current_offer"}[]`: never substituted. These lines are also in `unpriced[]` (`no_match` → `not_found`) for backward compatibility. The all-unpriced error hint includes `missing`.
+- `budget.over_budget: boolean` (= `!within`).
+- `cheaper_swaps?: {query, from_product_id, product_id, name, offer_id, line_cents, saves_cents}[]`: only when over budget; for each resolved line the cheapest current other match with a lower line total at the same packs, biggest saving first. Each swap carries price and savings facts and is citable.
