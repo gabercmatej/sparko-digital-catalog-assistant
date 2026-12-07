@@ -23,6 +23,7 @@ import {
   ok,
   pickOffer,
   productDto,
+  previousOfferHint,
   upcomingHint,
   type Diet,
   type OfferDto,
@@ -274,8 +275,15 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
   }
 
   if (hits.length > 0 && kept.length === 0 && excluded.no_current_offer === hits.length) {
-    const hint = await upcomingHint(repo, ctx.asOf);
-    return err(ctx, "unavailable", `Products matching "${input.query}" exist but none has an offer valid on ${ctx.asOf}.`, hint);
+    // The best match with a past offer: validity facts only (catalog, dates), so the answer can say "bilo je v akciji
+    // do …; trenutno ni v akciji" instead of "ni najdeno". Other catalogs may be current: scope is the product.
+    let previous_offer: Awaited<ReturnType<typeof previousOfferHint>> = null;
+    for (const h of hits) {
+      previous_offer = await previousOfferHint(repo, h.product.id, h.product.name, ctx.asOf);
+      if (previous_offer) break;
+    }
+    const hint = { ...(await upcomingHint(repo, ctx.asOf)), scope: "product" as const, previous_offer };
+    return err(ctx, "unavailable", `Products matching "${input.query}" exist but none has an offer valid on ${ctx.asOf}.${previous_offer ? ` The latest ended offer: ${previous_offer.title}, until ${previous_offer.valid_to}.` : ""}`, hint);
   }
 
   // Identity dedupe keeps the preferred view per identityKey, in rank order of first occurrence.

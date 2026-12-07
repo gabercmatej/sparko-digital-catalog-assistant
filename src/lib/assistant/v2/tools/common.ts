@@ -42,11 +42,39 @@ function dedupeFacts(facts: LedgerFact[]): LedgerFact[] {
 
 // ---------------------------------------------------------------- hints
 
-export type UpcomingHint = { next_catalog: { catalog_id: string; title: string; valid_from: string; valid_to: string } | null };
+export type PreviousCatalog = { catalog_id: string; title: string; banner: string; valid_from: string; valid_to: string; validity_note: string | null };
+export type UpcomingHint = {
+  next_catalog: { catalog_id: string; title: string; valid_from: string; valid_to: string } | null;
+  /** Latest ended catalog(s) per banner (publication window over before asOf); offers inside may carry other dates. */
+  previous_catalogs: PreviousCatalog[];
+};
+
+/**
+ * Per banner, the most recently ended non-historical publication(s) (window over before asOf; ties kept), newest
+ * first. Purely data-driven from the publication list. A mixed catalog (some pages valid past the window) may still
+ * hold current offers: the offer window from a tool result, not this list, decides what is valid.
+ */
+export function previousPublications(pubs: PublicationMeta[], asOf: string): PublicationMeta[] {
+  const ended = pubs.filter((p) => !p.historical && p.validTo < asOf);
+  const lastEnd = new Map<string, string>();
+  for (const p of ended) if ((lastEnd.get(p.banner) ?? "") < p.validTo) lastEnd.set(p.banner, p.validTo);
+  return ended.filter((p) => lastEnd.get(p.banner) === p.validTo).sort((a, b) => (a.validTo < b.validTo ? 1 : a.validTo > b.validTo ? -1 : a.id.localeCompare(b.id)));
+}
 
 export async function upcomingHint(repo: CatalogRepository, asOf: string): Promise<UpcomingHint> {
   const next: PublicationMeta | null = await repo.nextUpcomingPublication(asOf);
-  return { next_catalog: next ? { catalog_id: next.id, title: next.title, valid_from: next.validFrom, valid_to: next.validTo } : null };
+  const previous = previousPublications(await repo.listPublications(), asOf);
+  return {
+    next_catalog: next ? { catalog_id: next.id, title: next.title, valid_from: next.validFrom, valid_to: next.validTo } : null,
+    previous_catalogs: previous.map((p) => ({ catalog_id: p.id, title: p.title, banner: p.banner, valid_from: p.validFrom, valid_to: p.validTo, validity_note: p.validityNote ?? null })),
+  };
+}
+
+/** The most recently ended offer of a product (status expired), as validity facts only (no price). */
+export async function previousOfferHint(repo: CatalogRepository, productId: string, name: string, asOf: string) {
+  const expired = (await repo.getOffersForProduct(productId, asOf)).filter((v) => v.status === "expired" && !v.historical).sort(recentFirst);
+  const v = expired[0];
+  return v ? { product_id: productId, name, catalog_id: v.catalog.id, title: v.catalog.title, valid_from: v.window.from, valid_to: v.window.to } : null;
 }
 
 /**
@@ -66,7 +94,7 @@ export function modeFields(info: CatalogModeInfo): { catalogMode: "current" | "a
 }
 
 export async function noActiveOffersError(ctx: ToolContext, repo: CatalogRepository): Promise<ToolErr> {
-  const hint = await upcomingHint(repo, ctx.asOf);
+  const hint = { ...(await upcomingHint(repo, ctx.asOf)), scope: "none_valid" as const };
   return err(
     ctx,
     "unavailable",

@@ -131,6 +131,32 @@ export function nextCatalogText(next: { title: string; validFrom: string; validT
   return next ? `Naslednji katalog, ${next.title}, velja od ${longDate(next.validFrom)} do ${longDate(next.validTo)}.` : "";
 }
 
+type PreviousOffer = { name: string; title: string; validTo: string };
+
+/** The product's last ended offer from the tool hint (validity facts only), if the hint carries one. */
+function previousOfferFrom(input: FallbackInput): PreviousOffer | null {
+  const p = input.prefetch;
+  const h = p && !p.ok && p.hint && typeof p.hint === "object" ? (p.hint as { previous_offer?: { name?: unknown; title?: unknown; valid_to?: unknown } | null }).previous_offer : null;
+  return h && typeof h.name === "string" && typeof h.title === "string" && typeof h.valid_to === "string" ? { name: h.name, title: h.title, validTo: h.valid_to } : null;
+}
+
+/**
+ * "unavailable" with scope "product": other catalogs may be current, only this product has no current offer. Names its
+ * last ended offer (catalog + end date) and the next catalog when known. Never "all offers expired".
+ */
+export function productNoCurrentOfferText(prev: PreviousOffer | null, next: { title: string; validFrom: string; validTo: string } | null): string {
+  const plain = prev ? prev.name.replace(/\s+\d.*$/, "").trim() || prev.name : "";
+  const head = prev
+    ? `${plain} je bil v akciji v katalogu ${prev.title} do ${longDate(prev.validTo)}; trenutno ni v akciji.`
+    : "Za ta izdelek trenutno ni veljavne ponudbe v katalogih.";
+  return next ? `${head} ${nextCatalogText(next)}` : head;
+}
+
+function isProductScope(input: FallbackInput): boolean {
+  const p = input.prefetch;
+  return !!p && !p.ok && !!p.hint && typeof p.hint === "object" && (p.hint as { scope?: unknown }).scope === "product";
+}
+
 function nothingActiveText(asOf: string, next: { title: string; validFrom: string; validTo: string } | null): string {
   const head = `Na današnji dan (${longDate(asOf)}) ne velja nobena ponudba iz katalogov – vse so že potekle.`;
   return next ? `${head} ${nextCatalogText(next)}` : head;
@@ -181,6 +207,12 @@ function overBudgetInfo(data: unknown): { terms: string[]; limit: number; cheape
 }
 
 /** Cheapest price among the shown offers of a search-like result (for a one-line summary), if the data has it. */
+/** True when the first result's offer needs the SPAR plus card (its price is "s SPAR plus kartico"). */
+function firstNeedsCard(data: unknown): boolean {
+  const results = (data as { results?: { offer?: { conditions?: { spar_plus_required?: unknown } } }[] } | null)?.results;
+  return Array.isArray(results) && results[0]?.offer?.conditions?.spar_plus_required === true;
+}
+
 function firstPrice(data: unknown): number | null {
   const results = (data as { results?: { offer?: { price_cents?: unknown } }[] } | null)?.results;
   const c = Array.isArray(results) ? results[0]?.offer?.price_cents : undefined;
@@ -219,7 +251,11 @@ export function buildFallback(input: FallbackInput): FallbackAnswer {
   }
 
   if (!p.ok) {
-    if (p.code === "unavailable") return { text: input.archive ? ARCHIVE_UNAVAILABLE_TEXT : nothingActiveText(input.asOf, next), blocks: [], contextProductIds: [], notice };
+    if (p.code === "unavailable") {
+      // (b) this product has no current offer while other catalogs may be valid; (a) no catalog is valid at all.
+      const text = input.archive ? ARCHIVE_UNAVAILABLE_TEXT : isProductScope(input) ? productNoCurrentOfferText(previousOfferFrom(input), next) : nothingActiveText(input.asOf, next);
+      return { text, blocks: [], contextProductIds: [], notice };
+    }
     if (p.code === "not_found") {
       return { text: "Za to v katalogih nisem našel ustreznega izdelka. Poskusi z drugim izrazom ali bolj splošnim imenom izdelka.", blocks: [], contextProductIds: [], notice };
     }
@@ -269,10 +305,10 @@ export function buildFallback(input: FallbackInput): FallbackAnswer {
     parts.push(input.archive ? `Za »${terms.join(" ")}« ${where} nisem našel ponudbe; najbližji zadetki:` : `Za »${terms.join(" ")}« ${where} nisem našel ponudbe; najbližje, kar je v akciji:`);
   } else if (input.archive) {
     const price = firstPrice(p.data);
-    parts.push(price !== null ? `To sem našel v zadnjem arhivskem katalogu; prvi zadetek je stal ${formatPrice(price)}.` : "To sem našel v zadnjem arhivskem katalogu.");
+    parts.push(price !== null ? `To sem našel v zadnjem arhivskem katalogu; prvi zadetek je stal ${formatPrice(price)}${firstNeedsCard(p.data) ? " s SPAR plus kartico" : ""}.` : "To sem našel v zadnjem arhivskem katalogu.");
   } else {
     const price = firstPrice(p.data);
-    parts.push(price !== null ? `To sem našel v katalogih; prvi zadetek stane ${formatPrice(price)}.` : "To sem našel v katalogih.");
+    parts.push(price !== null ? `To sem našel v katalogih; prvi zadetek stane ${formatPrice(price)}${firstNeedsCard(p.data) ? " s SPAR plus kartico" : ""}.` : "To sem našel v katalogih.");
   }
   return {
     text: parts.join(" "),
