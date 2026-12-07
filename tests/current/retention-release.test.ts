@@ -112,12 +112,21 @@ describe.skipIf(!hasNewData)("catalog retention on the sprint 6 data", () => {
     expect(retentionNotice(now, OFF)).toBeNull();
   });
 
-  it("after every printed date (2027-01-15): still shoppable with the policy, empty with flag-off", () => {
-    const late = at("2027-01-15");
+  it("after every printed date (2027-05-15): still shoppable with the policy, empty with flag-off", () => {
+    const late = at("2027-05-15");
     expect(hasShoppableOffers(late)).toBe(true);
     expect(retentionNotice(late)).toBe(CATALOG_RETENTION.notice);
     expect(offers.filter((o) => RETAINED.includes(o.catalogId)).every((o) => offerPhase(o, late) !== "current")).toBe(true);
     expect(hasShoppableOffers(late, OFF)).toBe(false);
+  });
+
+  it("mid-January 2027 (only the long-running p40 offer still printed-valid): shoppable, notice due, retained offers usable", () => {
+    const jan = at("2027-01-15");
+    expect(hasShoppableOffers(jan)).toBe(true);
+    expect(retentionNotice(jan)).toBe(CATALOG_RETENTION.notice);
+    const retained = offers.filter((o) => RETAINED.includes(o.catalogId));
+    expect(retained.filter((o) => offerPhase(o, jan) === "expired-retained").length).toBeGreaterThan(100);
+    expect(retained.every((o) => isOfferShoppable(o, jan))).toBe(true);
   });
 
   it("before the first catalog (2026-11-20): nothing expired-retained, no notice", () => {

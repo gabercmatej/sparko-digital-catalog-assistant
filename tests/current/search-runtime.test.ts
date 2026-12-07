@@ -47,7 +47,7 @@ describe("V2 repository on the real date", () => {
   });
 
   it.skipIf(!hasNewData)("after every printed date: archive mode over retained catalogs (never empty, never current)", async () => {
-    const asOf = "2027-01-15";
+    const asOf = "2027-05-15";
     expect(repo.activeOffers(asOf)).toEqual([]);
     const mode = await resolveCatalogMode(repo, asOf);
     expect(mode.mode).toBe("archive");
