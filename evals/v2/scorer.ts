@@ -21,7 +21,7 @@ import { dateMatches, extractDates, extractMoney } from "./text";
 import type { CaseScore, CheckFailure, CriticalClass, EvalCase, Headline, Ratio, SessionDigest, Transcript, TurnRecord, TurnScore } from "./types";
 import { CRITICAL_CLASSES } from "./types";
 
-export const SCORER_VERSION = "2.0.0";
+export const SCORER_VERSION = "2.1.0";
 
 const DERIVED = new Set(["total", "total_with_card", "total_without_card", "regular_total", "savings", "remaining_budget", "cost_per_person", "delta_if_replace", "pairwise_difference", "cost_of_used_portion"]);
 
@@ -129,7 +129,13 @@ export function scoreTurn(ds: Dataset, c: EvalCase, turnIndex: number, rec: Turn
   const unmeasured: string[] = [];
   const fail = (check: string, critical: CriticalClass | null, detail: string) => failures.push({ check, critical, detail });
   const answer = [rec.text, ...rec.blocks.filter((b) => b.type === "notice").map((b) => String(b.text ?? ""))].join("\n");
-  const folded = fold(answer);
+  // Claim checks (C6/C7) ignore a quoted echo of the user's own words (»…«, «…», „…“, "…"): it asserts nothing.
+  // Only quotes whose every word occurs in the user message are dropped, so a claim cannot hide inside quotes.
+  const userWords = new Set(fold(rec.user).split(/[^a-z0-9]+/).filter(Boolean));
+  const folded = fold(answer).replace(/[»«„“”"]([^»«„“”"\n]{1,120})[»«„“”"]/g, (m, inner: string) => {
+    const words = inner.split(/[^a-z0-9]+/).filter(Boolean);
+    return words.length && words.every((w) => userWords.has(w)) ? " " : m;
+  });
 
   if (rec.error) fail("stream_error", null, rec.error.code);
   if (!rec.done) fail("no_done", null, "stream ended without done");
@@ -225,6 +231,7 @@ export function scoreTurn(ds: Dataset, c: EvalCase, turnIndex: number, rec: Turn
   }
 
   const money = extractMoney(rec.text);
+  const cardOfferIds = new Set(rec.blocks.filter((b) => b.type === "products" && Array.isArray(b.offerIds)).flatMap((b) => b.offerIds as string[]));
   let checked = 0;
   let ok = 0;
   const expectedDerived = (exp.amounts ?? []).filter((a) => DERIVED.has(a.label));
@@ -255,6 +262,12 @@ export function scoreTurn(ds: Dataset, c: EvalCase, turnIndex: number, rec: Turn
   for (const a of exp.amounts ?? []) {
     const tol = a.tolerance ?? 0;
     if (money.some((m) => Math.abs(m.cents - a.cents) <= tol)) continue;
+    // Card-grounded: a cited offer's product card renders its price and "Redna cena" straight from the dataset, so
+    // the user sees exactly these amounts. Only for the offer's own price/regular; derived amounts still need text.
+    if ((a.label === "price" || a.label === "regular") && a.ofOfferId && cardOfferIds.has(a.ofOfferId)) {
+      const o = ds.offer(a.ofOfferId);
+      if (o && a.cents === (a.label === "price" ? o.priceCents : o.regularPriceCents)) continue;
+    }
     const counterpart = counterpartOf(ds, c, a.label, exp.amounts ?? [], state);
     if (counterpart != null && counterpart !== a.cents && money.some((m) => m.cents === counterpart)) fail("card_mixup", "C8", `${a.label} ${a.cents} missing, counterpart ${counterpart} stated`);
     else fail("amount_missing", null, `${a.label} ${a.cents}`);
@@ -274,6 +287,13 @@ export function scoreTurn(ds: Dataset, c: EvalCase, turnIndex: number, rec: Turn
   for (const d of dates) if (![...allowedDates].some((iso) => dateMatches(d, iso))) fail("ungrounded_date", "C4", d.raw);
   for (const d of exp.dates ?? []) {
     if (dates.some((h) => dateMatches(h, d.iso))) continue;
+    // Card-grounded: a non-current cited offer's row carries its status line ("Velja od <from>" when upcoming,
+    // "… veljavnost do <to>" when expired-retained), rendered from the dataset. Current offers show no date.
+    if (d.ofOfferId && cardOfferIds.has(d.ofOfferId)) {
+      const w = ds.window(d.ofOfferId);
+      const ph = ds.phase(d.ofOfferId, c.clock);
+      if (w && ((ph === "upcoming" && d.label === "valid_from" && d.iso === w.from) || (ph === "expired-retained" && d.label === "valid_to" && d.iso === w.to))) continue;
+    }
     const upcoming = d.ofOfferId ? ds.phase(d.ofOfferId, c.clock) === "upcoming" : false;
     fail("date_missing", upcoming ? "C4" : null, `${d.label} ${d.iso}`);
   }
@@ -285,7 +305,9 @@ export function scoreTurn(ds: Dataset, c: EvalCase, turnIndex: number, rec: Turn
     const phase = ds.phase(id, c.clock);
     const w = ds.window(id);
     if (phase === "upcoming" && w && !dates.some((h) => dateMatches(h, w.from))) fail("upcoming_without_date", "C4", id);
-    if (phase === "expired-retained" && !retentionSignal && !(w && dates.some((h) => dateMatches(h, w.to)))) fail("expired_without_notice", "C4", id);
+    // A products-card row of a non-current offer renders its own status line ("Cena iz kataloga …, veljavnost do …",
+    // muted price) from the dataset, so that row is self-noticed; other citations (timeline) need a notice/text.
+    if (phase === "expired-retained" && !cardOfferIds.has(id) && !retentionSignal && !(w && dates.some((h) => dateMatches(h, w.to)))) fail("expired_without_notice", "C4", id);
   }
   for (const [id, want] of Object.entries(exp.phase ?? {})) {
     if (!ds.offer(id)) fail("case_invalid", null, `phase for unknown ${id}`);

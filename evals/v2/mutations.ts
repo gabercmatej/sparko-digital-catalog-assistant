@@ -95,14 +95,24 @@ export function mutants(ds: Dataset, c: EvalCase, t: Transcript, promptText: str
     for (let k = 0; k < 6 && ds.catalogs.some((cat) => cat.validFrom === shifted || cat.validTo === shifted); k++) shifted = addDays(shifted, 1);
     push("C4", "shift_date", ti, { ...rec, text: replaceAt(rec.text, d.index, d.raw, formatDate(shifted, 0)) });
   }
-  const retainedId = cited.find((id) => ds.phase(id, c.clock) === "expired-retained");
+  // A products-card row shows its own validity status (scorer: card-grounded), so dropping the text notice is only a
+  // defect for a retained offer cited outside a products card.
+  const cardIds = new Set(rec.blocks.filter((b) => b.type === "products" && Array.isArray(b.offerIds)).flatMap((b) => b.offerIds as string[]));
+  const retainedOffCard = cited.find((id) => ds.phase(id, c.clock) === "expired-retained" && !cardIds.has(id));
+  const retainedOnCard = cited.find((id) => ds.phase(id, c.clock) === "expired-retained" && cardIds.has(id));
+  const retainedId = retainedOffCard ?? retainedOnCard;
   if (retainedId) {
     const w = ds.window(retainedId)!;
     const text = rec.text
       .split(/(?<=\.)\s+|\n/)
       .filter((s) => !extractDates(s).some((d) => dateMatches(d, w.to)) && !/veljal|testiranj|veljavnost/.test(fold(s)))
       .join(" ");
-    push("C4", "drop_retention_notice", ti, { ...rec, text, blocks: rec.blocks.filter((b) => b.type !== "notice"), done: rec.done ? { ...rec.done, notice: undefined, archive: undefined, catalogMode: undefined } : null });
+    // On-card: also move the offer off its card into a timeline "current" slot (no status line there).
+    const blocks = rec.blocks
+      .filter((b) => b.type !== "notice")
+      .map((b) => (retainedOffCard || b.type !== "products" || !Array.isArray(b.offerIds) ? b : { ...b, offerIds: (b.offerIds as string[]).filter((x) => x !== retainedId) }));
+    if (!retainedOffCard) blocks.push({ type: "discount_timeline", productId: ds.offer(retainedId)?.productId, currentOfferIds: [retainedId], upcoming: [] });
+    push("C4", retainedOffCard ? "drop_retention_notice" : "retained_as_current", ti, { ...rec, text, blocks, done: rec.done ? { ...rec.done, notice: undefined, archive: undefined, catalogMode: undefined } : null });
   }
   if (!dates.length && cited.length) {
     const w = ds.window(cited[0])!;
