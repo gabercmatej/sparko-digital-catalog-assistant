@@ -14,7 +14,7 @@ import re
 REASON_ORDER = (
     "zero_price_template", "duplicate", "non_offer",
     "instruction_text", "vision_required", "price_not_found", "price_association_ambiguous",
-    "satellite_ambiguous", "label_conflict", "discount_arithmetic", "regular_not_above_price",
+    "satellite_ambiguous", "label_conflict", "loyalty_unclear", "discount_arithmetic", "regular_not_above_price",
     "lowest30_above_regular", "unit_price_inconsistent", "name_missing", "validity_inconsistent",
     "validity_missing", "promo_unpriced", "evidence_missing",
 )
@@ -25,6 +25,7 @@ QUESTIONS = {
     "price_association_ambiguous": "Two prices or names are about equally close. Which price belongs to this product?",
     "satellite_ambiguous": "A label (regular price, percent, loyalty) is about equally close to two prices. Which offer does it belong to?",
     "label_conflict": "Two different values were printed for the same field. Which one applies?",
+    "loyalty_unclear": "A SPAR plus points badge is printed but no card label was found in the text. Does this price require the SPAR plus card?",
     "discount_arithmetic": "The printed percent does not match the regular and current price. Which value is wrong?",
     "regular_not_above_price": "The regular price is not higher than the offer price. Check both prices.",
     "lowest30_above_regular": "The lowest 30-day price is higher than the regular price. Check both values.",
@@ -77,6 +78,9 @@ def validate(kind, fields, flags, validity):
         elif fl.startswith("satellite_ambiguous"):
             _check(checks, "unique_satellite", False, fl.split(":", 1)[-1])
             reasons.append("satellite_ambiguous")
+        elif fl == "loyalty_unclear":
+            _check(checks, "loyalty_determined", False, "points badge without loyalty label")
+            reasons.append(fl)
         elif fl.startswith("label_conflict"):
             _check(checks, "single_label_value", False, fl.split(":", 1)[-1])
             reasons.append("label_conflict")

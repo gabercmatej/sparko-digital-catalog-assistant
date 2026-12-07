@@ -19,7 +19,7 @@ PERCENT_LIMIT = 25.0      # max gap from a percent badge to its price (direct at
 FAR_PERCENT_LIMIT = 150.0  # percent attached by discount arithmetic only
 NAME_LIMIT = 120.0        # max gap from a name block to its price
 SAT_TYPES = ("REGULAR", "PC", "UNIT", "LOYALTY", "PERCENT", "MULTI_PLUS", "MULTI_X", "MULTI_BUY",
-             "MULTI_PER", "APP", "STORE", "COUPON", "FROM", "RANGE", "INSTR")
+             "MULTI_PER", "APP", "STORE", "COUPON", "FROM", "RANGE", "INSTR", "POINTS")
 # satellites whose wrong attachment would change a critical field
 CRITICAL_SATS = ("REGULAR", "PERCENT", "LOYALTY", "COUPON", "APP", "MULTI_PLUS", "MULTI_X", "MULTI_BUY", "FROM")
 RED = "#ed1c24"
@@ -77,7 +77,7 @@ _BADGE_LINE = re.compile(
     r"^\s*(CENEJE|CENEJ[EŠ]I?|PONUDBA VELJA.*|DO \d{1,2}\.\s*\d{1,2}\..*|OD \d{1,2}\.\s*\d{1,2}\..*|"
     r"V (INTER)?SPAR(IH|U)?.*|V HIPERMARKETIH.*|\d+\s*TOČ(K|KE|KA|K\.)|ZBIRAJ.*TOČ.*|NOVO|AKCIJA|"
     r"SUPER CENA|TOP CENA|NAJBOLJŠ[AI] CEN[AE]|GRATIS|\d+\s*\+\s*\d+|S SPAR PLUS KARTICO|"
-    r"REDNA CENA.*|PC\s*\d.*|PRIHRANEK.*|PRIHRANITE.*|ZNIŽAN[AEIO]?( CEN[AE])?|FAVORITI?|ROČNO|IZDELANO)\s*$", re.I)
+    r"REDNA CENA.*|PC\s*\d.*|PRIHRANEK.*|PRIHRANITE.*|ZNIŽAN[AEIO]?( CEN[AE])?|FAVORITI?|ROČNO|IZDELANO|(S )?(SPAR PLUS )?KARTICO|EKSKLUZIVNO.*|SLOVENSKO (PIŠČANČJE|TELEČJE|SVINJSKO|GOVEJE|JAGNJEČJE) MESO|ODLIČNA KAKOVOST\*?|-?\d+\s*[–-]\s*\d+\s*°C)\s*$", re.I)
 # running copy, not a name: bullet items and full sentences
 _PROSE_LINE = re.compile(r"^\s*[•·▪\-–*]\s|^(?=(?:\S+\s+){6,}\S).*[.!?]\s*$")
 _BADGE_RED = {"#ed1c24", "#ed1d24", "#e30613", "#e2001a"}
@@ -94,7 +94,9 @@ def name_blocks(facts, used_span_ids):
     badge_blocks = {facts["lines"][li]["block"] for li in badge_blocks}
     cands = []
     for line in facts["lines"]:
-        if line["block"] in badge_blocks:
+        if line["block"] in badge_blocks and max(span_by_id[i]["size"] for i in line["spanIds"]) >= 9.5:
+            # large words sharing a text block with a price/label token are badge words;
+            # small type in the same block is the product copy printed next to the price
             continue
         if abs(line["dir"][1]) > 0.05 or line["dir"][0] <= 0:
             continue
@@ -109,7 +111,7 @@ def name_blocks(facts, used_span_ids):
         b = line["bbox"]
         if b[1] > H * 0.95 or len(text) > 120 or _DIGITS_ONLY.match(text):
             continue
-        if _BADGE_LINE.match(text) or _PROSE_LINE.match(text) or vis[0]["color"] in _BADGE_RED:
+        if _BADGE_LINE.match(text) or _BADGE_LINE.match(text.replace(" ", "")) or _PROSE_LINE.match(text) or vis[0]["color"] in _BADGE_RED:
             continue
         cands.append({"line": line["id"], "bbox": list(b), "text": text, "size": size,
                       "bold": _is_bold(line, span_by_id), "color": vis[0]["color"],
@@ -160,7 +162,7 @@ def _cost(block_bbox, core_bbox):
     if g > NAME_LIMIT:
         return None
     if core_bbox[2] <= block_bbox[0] + 0.5:      # price entirely left of the name
-        return g * 2.0 + 20.0
+        return g * 2.0 + 40.0
     if core_bbox[3] <= block_bbox[1] + 0.5:      # price entirely above the name
         return g * 1.5 + 10.0
     return g

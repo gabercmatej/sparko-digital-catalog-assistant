@@ -32,6 +32,8 @@ _MULTI_X = re.compile(r"^(\d)\s*[xX×]$")
 _MULTI_BUY = re.compile(r"ob\s+nakupu\s+(\d+)\s+(kosov|izdelkov|kos)", re.I)
 _MULTI_PER = re.compile(r"je\s+cena\s+za\s+1\s+kos", re.I)
 _LOYALTY = re.compile(r"spar\s*plus", re.I)
+# "10 točk": SPAR plus points badge; its card logo is often artwork without text
+_POINTS = re.compile(r"^\s*\d{1,4}\s*toč(k|ke|ka|k\.)\s*$", re.I)
 _COUPON = re.compile(r"\bkupon", re.I)
 _APP = re.compile(r"aplikacij", re.I)
 _RANGE = re.compile(r"(\bdo\s+(kar\s+)?[-–−]?\s*\d{1,2}\s*%)|popust\w*\s+do", re.I)
@@ -164,6 +166,8 @@ def tokenize(facts):
                 toks.append(_tok("FROM", text, ss, line=li))
             if _INSTR.search(text):
                 toks.append(_tok("INSTR", text, ss, line=li))
+            if _POINTS.match(text):
+                toks.append(_tok("POINTS", text, ss, line=li))
             continue
         for m in _REGULAR.finditer(text):
             unit = m.group(2)
@@ -187,6 +191,8 @@ def tokenize(facts):
             toks.append(_tok("MULTI_PER", None, ss, line=li))
         if _LOYALTY.search(text):
             toks.append(_tok("LOYALTY", "spar_plus", ss, line=li))
+        if _POINTS.match(text):
+            toks.append(_tok("POINTS", text, ss, line=li))
         if _COUPON.search(text):
             toks.append(_tok("COUPON", text, ss, line=li))
         if _APP.search(text) and len(text) < 80:
@@ -213,7 +219,7 @@ def tokenize(facts):
         for li, val in amount_lines.items():
             b = lines[li]["bbox"]
             dy = b[1] - lb[3]
-            if -1.0 <= dy <= 2.0 * t["size"] + 4 and b[0] < lb[2] + 4 and b[2] > lb[0] - 4:
+            if -4.0 <= dy <= 2.0 * t["size"] + 4 and b[0] < lb[2] + 4 and b[2] > lb[0] - 4:
                 if best is None or dy < best[0]:
                     best = (dy, li, val)
         if best:
