@@ -9,7 +9,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import type { ChatEngine, EngineEvent, ListReceipt, SessionState } from "@/lib/assistant/v2/contracts";
 import { createCoreEngine } from "@/lib/assistant/v2/core/engine";
 import { LIST_UNCHANGED_TEXT } from "@/lib/assistant/v2/core/degraded";
-import { COMMIT_FAILED_TEXT } from "@/lib/assistant/v2/core/renderer";
+import { COMMIT_FAILED_TEXT, STATE_INVALID_TEXT } from "@/lib/assistant/v2/core/renderer";
 import { FALLBACK_NOTICE } from "@/lib/assistant/v2/fallback";
 import { CORRUPT_STATE_NOTICE, type StateV3 } from "@/lib/assistant/v2/core/stateV3";
 import type { ModelClient, ModelStream } from "@/lib/assistant/v2/orchestrator";
@@ -277,7 +277,8 @@ describe("C7 core scenarios", () => {
     await turn(w, "t1", "Dodaj maslo in kosmiče.", [{ tools: [["list_ops", { ops: [op("add", "maslo"), op("add", "kosmici")] }]] }, { text: "Maslo in kosmiče sem dodal." }]);
     await turn(w, "t2", "Še kavo.", [{ tools: [["list_ops", { ops: [op("add", "kava")] }]] }, { text: "Kavo sem dodal." }]);
     const t3 = await turn(w, "t3", "Prekliči to.", [{ tools: [["list_ops", { ops: [op("undo")] }]] }, { text: "Zadnjo spremembo sem razveljavil." }]);
-    expect(t3.text).toBe("Zadnjo spremembo sem razveljavil.");
+    // H2: the model's claim sentence is replaced by the renderer's confirmation (plus the list the receipt returned).
+    expect(t3.text).toBe("Zadnjo spremembo sem razveljavil. Na seznamu za nakup: Koruzni kosmiči 500 g (1×), Maslo 250 g (1×).");
     expect(lines(await state(w))).toEqual({ maslo: 1, kosmici: 1 });
     const t4 = await turn(w, "t4", "Še enkrat prekliči.", [{ tools: [["list_ops", { ops: [op("undo")] }]] }, { text: "Ničesar ni več za razveljaviti." }]);
     expect(t4.receipts.map((r) => [r.applied, r.reason])).toEqual([[false, "nothing_to_undo"]]);
@@ -404,7 +405,8 @@ describe("C7 core scenarios", () => {
     const w = world();
     await w.store.put("u", "c", { garbage: true } as unknown as SessionState, null);
     const t = await turn(w, "t1", "Dodaj maslo.", [{ tools: [["list_ops", { ops: [op("add", "maslo")] }]] }, { text: "Maslo sem dodal na seznam." }]);
-    expect(t.done.notice).toBe(CORRUPT_STATE_NOTICE);
+    // L4: announced once, visibly (first line of the answer); not repeated in the done notice.
+    expect(t.done.notice ?? "").not.toContain(CORRUPT_STATE_NOTICE);
     expect(t.text.startsWith(CORRUPT_STATE_NOTICE)).toBe(true);
     expect(t.text.split(CORRUPT_STATE_NOTICE)).toHaveLength(2);
     const s = await state(w);
@@ -413,6 +415,21 @@ describe("C7 core scenarios", () => {
     // the next turn reads a valid state: no notice again
     const t2 = await turn(w, "t2", "Hvala.", [{ text: "Ni za kaj." }]);
     expect(t2.done.notice).toBeUndefined();
+  });
+
+  it("L4: a change that would store an invalid state says so honestly (not 'another window') and stores nothing", async () => {
+    const w = world();
+    // Valid stored state whose next line number (10001) is outside the schema bound: the add yields an invalid state.
+    const seeded = { v: 1, goal: null, constraints: {}, referents: { shown: [] }, basket: { lines: [{ n: 10_000, productId: "kava", packs: 1, status: "to_buy" }] }, summary: "", schema: 3, opLog: [], pendingUndo: null, lastReceipts: [] };
+    await w.store.put("u", "c", seeded as unknown as SessionState, null);
+    const t = await turn(w, "t1", "Dodaj maslo.", [{ tools: [["list_ops", { ops: [op("add", "maslo")] }]] }, { text: "Maslo sem dodal na seznam." }]);
+    expect(t.text).toContain(STATE_INVALID_TEXT);
+    expect(t.text).not.toContain(COMMIT_FAILED_TEXT);
+    expect(t.text).not.toContain("Maslo sem dodal");
+    expect(t.saves).toEqual([]);
+    const s = await state(w);
+    expect(s.v).toBe(1);
+    expect(lines(s)).toEqual({ kava: 1 });
   });
 
   it("a retried turn (same turnId) never applies its ops twice", async () => {
@@ -541,7 +558,7 @@ describe("C5 two engines on one store", () => {
       expect(rb.receipts[0].applied).toBe(true);
       expect(ra.receipts[0].applied).toBe(true);
       expect(ra.text).not.toBe(COMMIT_FAILED_TEXT);
-      expect(ra.text).toContain("Seznam sem dopolnil.");
+      expect(ra.text).toContain("Na seznam sem dodal: Maslo 250 g (1×).");
     }
     const s = await state(w);
     expect(lines(s)).toEqual({ maslo: 10, kosmici: 10 });

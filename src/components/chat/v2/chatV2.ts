@@ -67,6 +67,15 @@ export function applyStoreActions(acts: ChatAction[], turnIds: Set<string>): str
 /** No event for this long → the turn is treated as timed out (the server's own budget is shorter). */
 const IDLE_TIMEOUT_MS = 30_000;
 
+/**
+ * Review H1: a core-pipeline turn the server accepted (200 + `X-Sparko-Pipeline: core`) is never re-run on V1 — the
+ * core turn may already have changed the list. The server ends every core turn by itself within its 50 s deadline, so
+ * for core any received bytes (keep-alive comments included) re-arm the idle timer; a broken stream is reported with a
+ * retry that reuses the same turn id (list operations of a turn id replay idempotently).
+ */
+const PIPELINE_HEADER = "X-Sparko-Pipeline";
+export const CORE_INTERRUPTED_TEXT = "Odgovor se je prekinil, preden je bil končan. Poskusi znova.";
+
 // ---------------------------------------------------------------- engine probe
 
 export type ProbeAnswer = { engine: "v2" | "v1" };
@@ -386,18 +395,22 @@ async function requestV2(conversationId: string, placeholderId: string, userMess
   let finished = false;
   /** Set when V2 failed before any text: the turn is re-run on V1 after the stream is torn down. */
   let handOff = false;
+  /** Set once the server accepted a core-pipeline turn: from then on no V1 hand-off (see PIPELINE_HEADER). */
+  let coreAccepted = false;
 
   const fail = (kind: ChatFailure, serverText?: string) => {
+    const interrupted = coreAccepted && (kind === "timeout" || kind === "network" || kind === "invalid_response");
+    const line = interrupted ? CORE_INTERRUPTED_TEXT : failureText(kind, serverText);
     if (answer.trim()) {
       // Keep the released (validated) sentences; just add the failure line.
-      updateMessage(conversationId, placeholderId, { status: "ok", text: `${answer.trim()}\n\n${failureText(kind, serverText)}`, retryOf: undefined, engine: "v2" } as Partial<Message>);
+      updateMessage(conversationId, placeholderId, { status: "ok", text: `${answer.trim()}\n\n${line}`, retryOf: undefined, engine: "v2" } as Partial<Message>);
       return;
     }
-    if (fallsBackToV1(kind)) {
+    if (!coreAccepted && fallsBackToV1(kind)) {
       handOff = true;
       return;
     }
-    updateMessage(conversationId, placeholderId, { status: "error", text: failureText(kind, serverText), retryOf: userMessageId });
+    updateMessage(conversationId, placeholderId, { status: "error", text: line, retryOf: userMessageId });
     if (kind === "unauthorized") goToLogin();
   };
 
@@ -450,6 +463,7 @@ async function requestV2(conversationId: string, placeholderId: string, userMess
       }
       fail(statusToFailure(res.status, err.code), typeof err.error === "string" ? err.error : undefined);
     } else {
+      coreAccepted = res.headers?.get?.(PIPELINE_HEADER) === "core";
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buf = "";
@@ -461,7 +475,8 @@ async function requestV2(conversationId: string, placeholderId: string, userMess
         buf = rest;
         // Only real events re-arm the idle timer: the server's ": keep-alive" comments keep proxies open but must not
         // hide an engine that has stopped producing anything.
-        if (events.length > 0) arm();
+        // A core turn ends itself server-side (deadline), so there every received byte counts as progress.
+        if (events.length > 0 || (coreAccepted && value && value.byteLength > 0)) arm();
         for (const e of events) apply(e);
         if (handOff) {
           void reader.cancel().catch(() => undefined);

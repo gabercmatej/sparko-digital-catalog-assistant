@@ -138,13 +138,61 @@ function skipSpaces(text: string, i: number, max: number): number {
   return j;
 }
 
-/** Printed dates: "D. M." / "D.M." with an optional year ("D. M. YYYY", "D.M.YYYY"). A bare "D.M" is not a date. */
+/** Month words (folded): full-name stems match as prefixes ("decembra", "oktobru"), abbreviations exactly. */
+const MONTH_STEMS: [string, number][] = [
+  ["januar", 1], ["februar", 2], ["marec", 3], ["marc", 3], ["april", 4], ["junij", 6], ["julij", 7], ["avgust", 8], ["august", 8],
+  ["septemb", 9], ["oktob", 10], ["novemb", 11], ["decemb", 12],
+];
+const MONTH_EXACT: Record<string, number> = {
+  jan: 1, feb: 2, mar: 3, apr: 4, maj: 5, maja: 5, maju: 5, majem: 5, jun: 6, jul: 7, avg: 8, aug: 8, sep: 9, sept: 9, okt: 10, nov: 11, dec: 12,
+};
+
+/** Month number of a folded word ("decembra" → 12, "okt" → 10), or null. */
+export function monthOf(word: string): number | null {
+  if (MONTH_EXACT[word] !== undefined) return MONTH_EXACT[word];
+  for (const [stem, m] of MONTH_STEMS) if (word.startsWith(stem)) return m;
+  return null;
+}
+
+/** "D. <month>" / "D <month>" with an optional year ("24. decembra", "3. nov. 2026"); null when no month word follows. */
+function monthNameDate(text: string, i: number, d: { n: number; end: number }): DateToken | null {
+  let k = d.end;
+  if (text[k] === ".") k++;
+  const ws = skipSpaces(text, k, 2);
+  if (ws === k && text[d.end] !== ".") return null;
+  if (!isLetter(text[ws])) return null;
+  const w = readWord(text, ws);
+  const month = text[d.end] === "." ? monthOf(w.word) : MONTH_EXACT[w.word] === undefined ? monthOf(w.word) : null;
+  if (month === null || d.n < 1 || d.n > 31) return null;
+  let end = w.end;
+  if (text[end] === ".") end++;
+  let year: number | null = null;
+  const ys = skipSpaces(text, end, 2);
+  const y = readInt(text, ys, 4);
+  if (y && y.end - ys === 4) {
+    year = y.n;
+    end = y.end;
+  }
+  return { start: i, end, day: d.n, month, year };
+}
+
+/**
+ * Printed dates: "D. M." / "D.M." with an optional year ("D. M. YYYY", "D.M.YYYY") and dates with a month word
+ * ("24. decembra", "3. nov. 2026"; review M5). A bare "D.M" is not a date.
+ */
 export function scanDates(text: string): DateToken[] {
   const out: DateToken[] = [];
   for (let i = 0; i < text.length; i++) {
     if (!isDigit(text[i]) || isDigit(text[i - 1]) || isLetter(text[i - 1]) || text[i - 1] === "," || text[i - 1] === ".") continue;
     const d = readInt(text, i, 2);
-    if (!d || text[d.end] !== ".") continue;
+    if (!d) continue;
+    const named = monthNameDate(text, i, d);
+    if (named) {
+      out.push(named);
+      i = named.end - 1;
+      continue;
+    }
+    if (text[d.end] !== ".") continue;
     const ms = skipSpaces(text, d.end + 1, 1);
     const m = readInt(text, ms, 2);
     if (!m || d.n < 1 || d.n > 31 || m.n < 1 || m.n > 12) continue;
@@ -227,5 +275,83 @@ export const NUMBER_WORDS: Record<string, number> = {
 export function statedNumbers(text: string): number[] {
   const out = scanNumbers(text).map((n) => n.value);
   for (const w of words(text)) if (NUMBER_WORDS[w] !== undefined) out.push(NUMBER_WORDS[w]);
+  return out;
+}
+
+const UNITS: Record<string, number> = { en: 1, ena: 1, dva: 2, dve: 2, tri: 3, stiri: 4, pet: 5, sest: 6, sedem: 7, osem: 8, devet: 9 };
+const UNIT_FORMS: Record<string, number> = {
+  ...UNITS, eno: 1, ene: 1, enega: 1, enem: 1, enim: 1, dveh: 2, dvema: 2, trije: 3, treh: 3, trem: 3, tremi: 3, stirje: 4, stirih: 4, stirim: 4,
+  petih: 5, petim: 5, sestih: 6, sedmih: 7, osmih: 8, devetih: 9, deset: 10, desetih: 10,
+};
+const TEEN_BASE: Record<string, number> = { e: 11, ena: 11, dva: 12, tri: 13, stiri: 14, pet: 15, ses: 16, sest: 16, sedem: 17, osem: 18, devet: 19 };
+const TENS: Record<string, number> = { dvajset: 20, trideset: 30, stirideset: 40, petdeset: 50, sestdeset: 60, sedemdeset: 70, osemdeset: 80, devetdeset: 90 };
+
+function stripIh(w: string): string {
+  return w.endsWith("ih") ? w.slice(0, -2) : w;
+}
+
+/**
+ * Value of one folded Slovenian number word 1-999 ("dvanajst" 12, "petdeset" 50, "enaindvajset" 21, "dvesto" 200),
+ * or null. "oba"/"obe" (both) are not numbers here.
+ */
+export function numberWordValue(word: string): number | null {
+  if (UNIT_FORMS[word] !== undefined) return UNIT_FORMS[word];
+  const w = stripIh(word);
+  if (w.endsWith("najst")) {
+    const base = w.slice(0, -5);
+    return TEEN_BASE[base] ?? null;
+  }
+  if (TENS[w] !== undefined) return TENS[w];
+  const inAt = w.indexOf("in");
+  if (inAt > 0) {
+    const u = UNITS[w.slice(0, inAt)];
+    const t = TENS[w.slice(inAt + 2)];
+    if (u !== undefined && t !== undefined) return t + u;
+  }
+  if (w.endsWith("sto")) {
+    const head = w.slice(0, -3);
+    if (!head) return 100;
+    const h = head === "dve" ? 2 : UNITS[head];
+    if (h !== undefined && h > 1) return h * 100;
+  }
+  return null;
+}
+
+/**
+ * Number words followed by a money or percent unit ("dvanajst evrov", "petdeset odstotkov", "sto dvajset evrov"),
+ * as number tokens (review H3). A number word without such a unit is not returned.
+ */
+export function scanNumberWords(text: string): NumberToken[] {
+  const out: NumberToken[] = [];
+  let i = 0;
+  while (i < text.length) {
+    if (!isLetter(text[i]) || isLetter(text[i - 1])) {
+      i++;
+      continue;
+    }
+    let value: number | null = null;
+    let j = i;
+    let end = i;
+    for (;;) {
+      const w = readWord(text, j);
+      const v = w.word ? numberWordValue(w.word) : null;
+      if (v === null || (value !== null && !(value % 100 === 0 && v < 100))) break;
+      value = (value ?? 0) + v;
+      end = w.end;
+      j = skipSpaces(text, w.end, 2);
+      if (!isLetter(text[j])) break;
+    }
+    if (value === null) {
+      i = readWord(text, i).end;
+      continue;
+    }
+    const k = skipSpaces(text, end, 2);
+    const unit = isLetter(text[k]) ? readWord(text, k).word : "";
+    const money = unit.startsWith("evr") || unit.startsWith("eur") || unit.startsWith("cent");
+    const percent = unit.startsWith("odstot") || unit.startsWith("procent");
+    if (money || percent)
+      out.push({ start: i, end, raw: text.slice(i, end), value, decimals: 0, cents: value * 100, negative: false, unit: percent ? "%" : unit, euroBefore: false });
+    i = end;
+  }
   return out;
 }

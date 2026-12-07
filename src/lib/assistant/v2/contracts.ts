@@ -159,7 +159,7 @@ export type ListReceipt = {
 };
 
 /** One applied (or refused) list op kept for idempotent replay; `receipt.opId` = `${turnId}:${index}`. */
-export type OpLogEntry = { turnId: string; index: number; receipt: ListReceipt };
+export type OpLogEntry = { turnId: string; index: number; receipt: ListReceipt; /** Hash of the op that produced the receipt (review M3); absent in entries written before it. */ opHash?: string };
 
 /** Storage of SessionState, always keyed by authenticated userId + conversationId. */
 export interface SessionStore {
@@ -182,6 +182,11 @@ export type EngineTurnInput = {
   savedProductIds: string[];
   /** Injected clock for tests/evals; defaults to new Date(). */
   now?: Date;
+  /**
+   * Core pipeline only (review H1): aborted when the browser goes away. The core engine stops before its next model
+   * call, tool call and commit, and an aborted turn commits nothing. The frozen legacy engine never receives it.
+   */
+  signal?: AbortSignal;
 };
 
 /** Streamed events (SSE `event:` names). Blocks reuse the existing MessageBlock union of src/lib/types.ts. */

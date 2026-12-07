@@ -1,49 +1,59 @@
 /**
- * S7 core pipeline: the answer validator (C2 / C3). Every number in the answer must come from this turn:
+ * S7 core pipeline: the answer validator (C2 / C3, review H2 / H3 / M5 / L3). Every number in the answer must come
+ * from this turn, and it must be the right number for what the sentence says about it:
  *
- * - money must equal a price or total fact of this turn, or an amount the user stated;
- * - the first amount after an aggregate word ("skupaj", "ostane", "na osebo", "razlika", …) must be a calculated
- *   total (never a single price passed off as a sum);
- * - percentages and quantities must match a fact, a number in a shown product name, or a number the user stated;
- * - dates must be a date fact, today, or a date the user stated;
- * - "added / removed / replaced …" needs an applied receipt of that op in this turn; a Moj katalog save is never
- *   claimed as done (it stays requested until the client confirms);
- * - no stock, allergen, nutrition or "we do not sell" claims (the only absence claim is "not in the supplied
- *   catalogs").
+ * - money is bound to what it describes. After an aggregate word ("skupaj", "ostane", "presega", "na osebo",
+ *   "prihraniš", "razlika", "ceneje", …) it must equal a calculated result of that kind, with its sign: a remainder
+ *   that is negative needs over-budget wording, "ostane 3,00 €" is wrong when the tool says −3,00 €. Otherwise it
+ *   is bound to the products named in its clause (or the clause after it, the sentence, the previous sentence) and
+ *   must be a price or line total of those products: a price moved to another product is blocked. Amounts the user
+ *   stated count only as a budget ("od 20 €", "proračun", "imaš") — never as a price.
+ * - money and percentages written in words ("dvanajst evrov", "petdeset odstotkov") are read too; a bare integer
+ *   right after an aggregate word ("skupaj bo 12") must be that aggregate (or a counted quantity).
+ * - percentages need a percent fact, a number in a shown name or a percentage the user stated; quantities a
+ *   quantity / count fact, a name number or a user number.
+ * - a date next to a product whose offer has validity facts must be one of those dates (or today / a user date);
+ *   "trenutno / zdaj velja / aktualno" about such a product needs an offer that is current today (offerPhase).
+ * - a sentence that says the list was changed ("dodal sem", "sem ti dal na seznam", "… sta zdaj na seznamu",
+ *   "umaknil … in počistil", "količino sem povečal") is a claim: each claim needs an applied receipt of a matching
+ *   op kind that touched the products the clause names. Questions, offers ("lahko", "bi", "želiš") and negated
+ *   sentences are not claims. The engine replaces claim sentences with renderer-owned confirmations.
+ * - a Moj katalog save is never claimed as done (it stays requested until the client confirms);
+ * - no stock, allergen, nutrition or "SPAR does not sell" claims ("not in the supplied catalogs" is allowed).
  *
  * Product names are blanked before numbers are read, so "Mleko 3,5 % 1 l" never counts as an amount.
  * No regular expressions (C8): the scanners in ./text read characters.
  */
 import type { ListOpKind } from "../contracts";
-import type { FactLedger } from "./facts";
-import { dateKey, fold, isLetter, scanDates, scanNumbers, splitSentences, words, type NumberToken } from "./text";
+import { printedStatus } from "@/lib/offerPhase";
+import type { FactLedger, IdFact } from "./facts";
+import { dateKey, fold, isDigit, isLetter, scanDates, scanNumbers, scanNumberWords, splitSentences, words, type NumberToken } from "./text";
 
 export type AmountKind = "money" | "percent" | "quantity" | "date" | "number";
 export type AmountTrace = { raw: string; kind: AmountKind; factId: string | null; source: "fact" | "user" | "name" | "bare" | "none" };
 export type Violation = { sentence: string; reason: string };
-export type ValidationResult = { violations: Violation[]; amounts: AmountTrace[]; factIds: string[] };
+export type ValidationResult = {
+  violations: Violation[];
+  amounts: AmountTrace[];
+  factIds: string[];
+  /** Sentences (trimmed) that state a list change, supported or not: the engine replaces them with confirmations. */
+  claims: string[];
+};
+
+/** What the applied receipts of this turn did: op kind and the products it touched ([] = any product, e.g. clear). */
+export type TouchedOp = { op: ListOpKind; productIds: readonly string[] };
+export type ValidateOptions = { ledger: FactLedger; appliedOps: ReadonlySet<ListOpKind>; touched?: readonly TouchedOp[] };
 
 const QUANTITY_UNITS = new Set(["g", "kg", "dag", "mg", "ml", "l", "dl", "cl", "kos", "kosa", "kosov", "kosi", "pakiranje", "pakiranja", "pakiranj", "pakiranji", "x", "jajc", "rezin"]);
-const AGGREGATE_WORDS = ["skupaj", "ostane", "preostane", "na osebo", "razlika", "prihranek", "prihranite", "prihranili", "ceneje za", "drazje za", "presega", "presegli"];
-const FORBIDDEN = ["na zalogi", "razprodan", "kalorij", "kcal", "alergen", "ne prodaja", "ni v ponudbi", "nimamo", "ne prodajamo"];
+/** L3: absence is stated only as "not in the supplied catalogs"; "SPAR does not sell / has no …" is never known. */
+const FORBIDDEN = ["na zalogi", "razprodan", "kalorij", "kcal", "alergen", "ne prodaja", "ne prodajamo", "ne prodajajo", "spar nima", "spar tega nima"];
 const SAVE_WORDS = ["shranil", "shranila", "shranjen", "shranjeno", "shranjena", "shranjeni"];
-const NEGATIONS = new Set(["ne", "nisem", "ni", "nisi", "nismo", "niste", "nisva", "nista", "nobenega"]);
+const NEGATIONS = new Set(["ne", "nisem", "ni", "nisi", "nismo", "niste", "nisva", "nista", "nobenega", "nic", "nisemo"]);
+const CLAUSE_DELIMITERS = new Set([",", ";", ":", "–", "—", "("]);
+const CONJUNCTIONS = new Set(["in", "ali", "pa", "torej", "kar", "ker", "ampak", "oziroma"]);
 
-/** Past-tense action claims → the list ops that make them true. */
-const ACTION_WORDS: [string, ListOpKind[]][] = [
-  ["dodal", ["add", "set_quantity"]],
-  ["dodan", ["add", "set_quantity"]],
-  ["odstranil", ["remove", "clear"]],
-  ["odstranjen", ["remove", "clear"]],
-  ["izbrisal", ["remove", "clear"]],
-  ["pobrisal", ["remove", "clear"]],
-  ["zamenjal", ["replace"]],
-  ["zamenjan", ["replace"]],
-  ["nastavil", ["set_quantity"]],
-  ["oznacil", ["mark_have"]],
-  ["razveljavil", ["undo"]],
-  ["izpraznil", ["clear"]],
-];
+// ---------------------------------------------------------------------------------------------------------------
+// Words and positions
 
 /** Lower case, diacritics removed, one output char per input UTF-16 unit (positions stay aligned with the input). */
 function foldSameLength(text: string): string {
@@ -51,10 +61,33 @@ function foldSameLength(text: string): string {
   for (const ch of text) {
     const base = ch.normalize("NFD")[0] ?? ch;
     const lower = base.toLowerCase();
-    const piece = lower.length === ch.length ? lower : ch;
-    out += piece;
+    out += lower.length === ch.length ? lower : ch;
   }
   return out;
+}
+
+type Span = { w: string; start: number; end: number };
+
+/** Runs of letters or digits of an already folded text, with positions. */
+function spansOf(low: string): Span[] {
+  const out: Span[] = [];
+  let i = 0;
+  while (i < low.length) {
+    if (!isLetter(low[i]) && !isDigit(low[i])) {
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j < low.length && (isLetter(low[j]) || isDigit(low[j]))) j++;
+    out.push({ w: low.slice(i, j), start: i, end: j });
+    i = j;
+  }
+  return out;
+}
+
+function onlyLetters(w: string): boolean {
+  for (const ch of w) if (!isLetter(ch)) return false;
+  return w.length > 0;
 }
 
 function blankNames(sentence: string, names: Iterable<string>): string {
@@ -72,122 +105,418 @@ function blankNames(sentence: string, names: Iterable<string>): string {
   return s;
 }
 
+/** Start of the clause that contains `pos` (after the last , ; : – — ( before it). */
+function clauseStart(text: string, pos: number, from = 0): number {
+  for (let i = pos - 1; i >= from; i--) if (CLAUSE_DELIMITERS.has(text[i])) return i + 1;
+  return from;
+}
+
+/** End of the clause that contains `pos`. */
+function clauseEnd(text: string, pos: number): number {
+  for (let i = pos; i < text.length; i++) if (CLAUSE_DELIMITERS.has(text[i])) return i;
+  return text.length;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Product mentions
+
+const NAME_STOP = new Set([
+  "spar", "interspar", "eurospar", "despar", "plus", "bio", "eko", "brez", "pri", "iz", "za", "na", "od", "do", "po", "in", "ali", "ter", "z", "s", "v",
+  "ob", "pod", "nad", "med", "the", "and", "with", "mini", "maxi", "extra", "class", "kos", "kosa", "kosov", "pakiranje", "pakiranja", "vrsta", "vrste", "razne",
+  "razni", "izbrane", "izbrani", "akcija", "cena",
+]);
+
+function stemOf(word: string): string {
+  return word.slice(0, word.length >= 7 ? 5 : word.length >= 5 ? 4 : 3);
+}
+
+function nameStems(names: ReadonlyMap<string, string>): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  for (const [pid, name] of names) {
+    for (const w of words(name)) {
+      if (w.length < 3 || !onlyLetters(w) || NAME_STOP.has(w) || QUANTITY_UNITS.has(w)) continue;
+      const stem = stemOf(w);
+      const set = out.get(stem) ?? new Set<string>();
+      set.add(pid);
+      out.set(stem, set);
+    }
+  }
+  return out;
+}
+
+type Mention = { start: number; end: number; pids: Set<string> };
+
+function mentionsOf(spans: readonly Span[], stems: ReadonlyMap<string, Set<string>>): Mention[] {
+  const out: Mention[] = [];
+  for (const s of spans) {
+    if (s.w.length < 3 || !onlyLetters(s.w)) continue;
+    const pids = new Set<string>();
+    for (let k = 3; k <= Math.min(5, s.w.length); k++) for (const pid of stems.get(s.w.slice(0, k)) ?? []) pids.add(pid);
+    if (pids.size) out.push({ start: s.start, end: s.end, pids });
+  }
+  return out;
+}
+
+function unionPids(ms: readonly Mention[]): Set<string> {
+  const out = new Set<string>();
+  for (const m of ms) for (const p of m.pids) out.add(p);
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Amount classes (what a money amount says it is)
+
+type AmountClass = "total" | "remaining" | "over" | "per_person" | "savings" | "razlika" | "ceneje" | "drazje" | "budget" | "weak_total";
+type TotalLabel = Extract<IdFact, { kind: "total" }>["label"];
+const TOTAL_LABELS = new Set<TotalLabel>(["total", "regular_total", "total_with_card", "total_without_card", "line", "cost_of_used_portion"]);
+
+const CLASS_PREFIXES: [AmountClass, string[]][] = [
+  ["total", ["skupaj", "skupn", "celot"]],
+  ["remaining", ["ostan", "preostan", "ostaja"]],
+  ["over", ["preseg", "presez", "prekorac", "zmanjk", "manjk"]],
+  ["savings", ["prihran"]],
+  ["razlika", ["razlik"]],
+  ["ceneje", ["ceneje", "cenejs"]],
+  ["drazje", ["drazj"]],
+  ["budget", ["proracun", "imas", "imate", "imam"]],
+];
+/** Classes a word right after the amount can carry ("0,30 € cenejše", "2,00 € na osebo", "0,50 € prihranka"). */
+const TRAILING_CLASSES = new Set<AmountClass>(["ceneje", "drazje", "savings", "per_person", "razlika", "over"]);
+const WEAK_TOTAL = ["znes", "znas", "racun"];
+const PRICE_WORDS = ["cen", "stane", "stanej", "stal", "redn", "akcij"];
+const PER_PERSON: [string, string[]][] = [
+  ["na", ["osebo", "osebe"]],
+  ["po", ["osebi"]],
+  ["na", ["glavo"]],
+  ["na", ["cloveka"]],
+];
+
+function classesOfWords(ws: readonly Span[]): { classes: Set<AmountClass>; at: Map<AmountClass, number> } {
+  const classes = new Set<AmountClass>();
+  const at = new Map<AmountClass, number>();
+  const put = (c: AmountClass, pos: number) => {
+    classes.add(c);
+    at.set(c, Math.max(at.get(c) ?? -1, pos));
+  };
+  ws.forEach((s, i) => {
+    for (const [c, prefixes] of CLASS_PREFIXES) if (prefixes.some((p) => s.w.startsWith(p))) put(c, s.start);
+    if (s.w === "voljo" && ws[i - 1]?.w === "na") put("budget", s.start);
+    for (const [prep, nouns] of PER_PERSON) if (s.w === prep && nouns.includes(ws[i + 1]?.w ?? "")) put("per_person", s.start);
+  });
+  if (!classes.size) ws.forEach((s) => WEAK_TOTAL.some((p) => s.w.startsWith(p)) && put("weak_total", s.start));
+  return { classes, at };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Money tokens
+
 function isMoney(n: NumberToken): boolean {
   if (n.unit === "€" || n.euroBefore) return true;
   if (n.unit.startsWith("eur") || n.unit.startsWith("evr") || n.unit.startsWith("cent")) return true;
-  if (QUANTITY_UNITS.has(n.unit) || n.unit === "%") return false;
+  if (QUANTITY_UNITS.has(n.unit) || isPercent(n)) return false;
   return n.decimals === 2 && n.raw.includes(",");
+}
+
+function isPercent(n: NumberToken): boolean {
+  return n.unit === "%" || n.unit.startsWith("odstot") || n.unit.startsWith("procent");
 }
 
 function moneyCents(n: NumberToken): number {
   return n.unit.startsWith("cent") ? Math.round(n.value) : n.cents;
 }
 
-export type ValidateOptions = { ledger: FactLedger; appliedOps: ReadonlySet<ListOpKind> };
+type TokenKind = "money" | "percent" | "quantity" | "bare" | "number";
+
+function kindOf(n: NumberToken): TokenKind {
+  if (isMoney(n)) return "money";
+  if (isPercent(n)) return "percent";
+  if (QUANTITY_UNITS.has(n.unit) || n.decimals > 0) return "quantity";
+  if (!n.euroBefore && (n.unit === "" || CONJUNCTIONS.has(n.unit))) return "bare";
+  return "number";
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// List-change claims (H2)
+
+/** Participles that state a list change, and the op kinds that make each true ("any" = from the list-word context). */
+const CLAIM_LEXICON: { stems: string[]; ops: ListOpKind[] | "any"; needsListWord: boolean }[] = [
+  { stems: ["dodal", "dodan"], ops: ["add", "set_quantity"], needsListWord: false },
+  { stems: ["odstranil", "odstranjen", "izbrisal", "izbrisan", "pobrisal", "pobrisan", "umaknil", "umaknjen"], ops: ["remove", "clear"], needsListWord: false },
+  { stems: ["zamenjal", "zamenjan"], ops: ["replace"], needsListWord: false },
+  { stems: ["nastavil", "nastavljen"], ops: ["set_quantity"], needsListWord: true },
+  { stems: ["oznacil", "oznacen"], ops: ["mark_have"], needsListWord: false },
+  { stems: ["razveljavil"], ops: ["undo"], needsListWord: false },
+  { stems: ["izpraznil", "izpraznjen", "pocistil", "pociscen"], ops: ["clear"], needsListWord: false },
+  { stems: ["povecal", "povecan"], ops: ["set_quantity", "add"], needsListWord: true },
+  { stems: ["zmanjsal", "zmanjsan"], ops: ["set_quantity", "remove"], needsListWord: true },
+  { stems: ["spremenil", "spremenjen", "posodobil", "posodobljen", "dopolnil", "dopolnjen"], ops: "any", needsListWord: true },
+];
+const ALL_OPS: ListOpKind[] = ["add", "remove", "replace", "set_quantity", "mark_have", "clear", "undo"];
+const NOT_A_CLAIM = new Set(["lahko", "bi", "naj", "zelis", "zelite", "hoces", "hocete", "morda", "mogoce", "ce", "ko", "bom", "bos", "bo", "bomo", "boste", "bodo", "bova"]);
+const AUX = new Set(["sem", "sva", "smo"]);
+const CLITICS = new Set(["ti", "ga", "ji", "jih", "mu", "vam", "se", "si", "jo", "ju", "mi", "nam"]);
+const READ_ONLY = ["preveril", "pogledal", "pregledal", "nasel", "poiskal", "izracunal", "primerjal", "bil"];
+
+function isListWord(w: string): boolean {
+  return w.startsWith("seznam") || w.startsWith("kolicin") || w.startsWith("kosaric");
+}
+
+function contextOps(ws: readonly string[]): ListOpKind[] {
+  const j = ws.findIndex(isListWord);
+  if (j < 0) return ALL_OPS;
+  if (ws[j].startsWith("kolicin")) return ["set_quantity", "add"];
+  const before = ws.slice(Math.max(0, j - 2), j);
+  if (before.includes("na")) return ["add", "set_quantity", "replace"];
+  if (before.includes("s") || before.includes("z")) return ["remove", "clear", "replace", "mark_have"];
+  return ALL_OPS;
+}
+
+function isGenericParticiple(ws: readonly string[], i: number, stems: ReadonlyMap<string, Set<string>>): boolean {
+  const w = ws[i];
+  if (w.length < 3 || !onlyLetters(w)) return false;
+  if (!(w.endsWith("l") || w.endsWith("la") || w.endsWith("lo") || w.endsWith("li") || w.endsWith("le"))) return false;
+  if (w === "zelo" || w === "malo" || w === "celo" || w.endsWith("koli") || READ_ONLY.some((r) => w.startsWith(r))) return false;
+  for (let k = 3; k <= Math.min(5, w.length); k++) if (stems.has(w.slice(0, k))) return false;
+  const next = ws[i + 1] ?? "";
+  if (next.length >= 4 && (next.endsWith("ti") || next.endsWith("ci"))) return false;
+  if (i === 0 && AUX.has(next)) return true;
+  for (let back = 1; back <= 3; back++) {
+    const a = ws[i - back];
+    if (a === undefined) return false;
+    if (AUX.has(a)) return true;
+    if (!CLITICS.has(a)) return false;
+  }
+  return false;
+}
+
+type Claim = { word: string; ops: ListOpKind[]; groups: Set<string>[] };
+
+function claimsOf(sentence: string, low: string, stems: ReadonlyMap<string, Set<string>>): Claim[] {
+  if (sentence.trimEnd().endsWith("?")) return [];
+  const all = spansOf(low);
+  const sentenceMentions = mentionsOf(all, stems);
+  const sentenceHasNow = all.some((s) => s.w === "zdaj" || s.w === "sedaj");
+  const out: Claim[] = [];
+  let from = 0;
+  while (from <= low.length) {
+    const to = clauseEnd(low, from);
+    const spans = all.filter((s) => s.start >= from && s.end <= to);
+    from = to + 1;
+    const ws = spans.map((s) => s.w);
+    if (!ws.length || ws[0] === "ali" || ws.some((w) => NOT_A_CLAIM.has(w))) continue;
+    const clauseMentions = mentionsOf(spans, stems);
+    const groups = (clauseMentions.length ? clauseMentions : sentenceMentions).map((m) => m.pids);
+    const hasListWord = ws.some(isListWord);
+    const negatedBefore = (i: number) => ws.slice(0, i).some((x) => NEGATIONS.has(x));
+    let claimed = false;
+    ws.forEach((w, i) => {
+      const entry = CLAIM_LEXICON.find((e) => e.stems.some((s) => w.startsWith(s)));
+      if (entry) {
+        if (negatedBefore(i) || (entry.needsListWord && !hasListWord)) return;
+        out.push({ word: w, ops: entry.ops === "any" ? contextOps(ws) : entry.ops, groups });
+        claimed = true;
+        return;
+      }
+      if (hasListWord && !negatedBefore(i) && isGenericParticiple(ws, i, stems)) {
+        out.push({ word: w, ops: contextOps(ws), groups });
+        claimed = true;
+      }
+    });
+    if (!claimed && hasListWord && (sentenceHasNow || ws.includes("zdaj")) && groups.length && !ws.some((x) => NEGATIONS.has(x)))
+      out.push({ word: ws.find(isListWord) ?? "seznam", ops: contextOps(ws), groups });
+  }
+  return out;
+}
+
+function claimSupported(c: Claim, touched: readonly TouchedOp[]): boolean {
+  const compatible = touched.filter((t) => c.ops.includes(t.op));
+  if (!compatible.length) return false;
+  if (!c.groups.length) return true;
+  return c.groups.every((g) => compatible.some((t) => t.productIds.length === 0 || t.productIds.some((p) => g.has(p))));
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 
 export function validateAnswer(text: string, opts: ValidateOptions): ValidationResult {
   const { ledger, appliedOps } = opts;
-  const priceIds = new Map<number, string>();
-  const totalIds = new Map<number, string>();
+  const touched: readonly TouchedOp[] = opts.touched ?? [...appliedOps].map((op) => ({ op, productIds: [] }));
+  const totals = ledger.facts.filter((f): f is Extract<IdFact, { kind: "total" }> => f.kind === "total");
+  const prices = ledger.facts.filter((f): f is Extract<IdFact, { kind: "price" }> => f.kind === "price");
   const percentIds = new Map<number, string>();
   const quantityIds = new Map<number, string>();
-  const dateIds = new Map<string, string>();
+  const dateFacts = ledger.facts.filter((f): f is Extract<IdFact, { kind: "date" }> => f.kind === "date");
+  const offersOf = new Map<string, Set<string>>();
   for (const f of ledger.facts) {
-    if (f.kind === "price" && !priceIds.has(f.cents)) priceIds.set(f.cents, f.id);
-    if (f.kind === "total" && !totalIds.has(Math.abs(f.cents))) totalIds.set(Math.abs(f.cents), f.id);
     if (f.kind === "percent" && !percentIds.has(f.value)) percentIds.set(f.value, f.id);
     if (f.kind === "quantity" && !quantityIds.has(f.amount)) quantityIds.set(f.amount, f.id);
     if (f.kind === "count" && !quantityIds.has(f.value)) quantityIds.set(f.value, f.id);
-    if (f.kind === "date") {
-      const [y, m, d] = f.iso.split("-");
-      dateIds.set(`${m}-${d}`, f.id);
-      dateIds.set(`${y}-${m}-${d}`, f.id);
+    if (f.kind === "price" || f.kind === "percent") {
+      const set = offersOf.get(f.productId) ?? new Set<string>();
+      set.add(f.offerId);
+      offersOf.set(f.productId, set);
     }
   }
+  const datesByRef = new Map<string, Extract<IdFact, { kind: "date" }>[]>();
+  for (const d of dateFacts) datesByRef.set(d.ref, [...(datesByRef.get(d.ref) ?? []), d]);
   const nameNumbers = ledger.nameNumbers();
+  const stems = nameStems(ledger.names);
+  const pricedProducts = new Set(prices.map((p) => p.productId));
+
   const violations: Violation[] = [];
   const amounts: AmountTrace[] = [];
+  const claims: string[] = [];
   const used = new Set<string>();
   const trace = (raw: string, kind: AmountKind, factId: string | null, source: AmountTrace["source"]) => {
     amounts.push({ raw, kind, factId, source });
     if (factId) used.add(factId);
   };
 
+  const totalWith = (label: (l: TotalLabel) => boolean, match: (cents: number) => boolean) => totals.find((f) => label(f.label) && match(f.cents));
+  const budgetFact = (c: number) => totalWith((l) => l === "budget", (x) => x === c);
+
+  /** The fact a class accepts for signed amount `v` (cents), or null. */
+  const classFact = (cls: AmountClass, v: number, mentioned: ReadonlySet<string>): IdFact | null => {
+    const abs = Math.abs(v);
+    switch (cls) {
+      case "total":
+        return totalWith((l) => TOTAL_LABELS.has(l), (x) => x === v) ?? null;
+      case "weak_total":
+        return totalWith((l) => TOTAL_LABELS.has(l), (x) => x === v) ?? prices.find((p) => mentioned.has(p.productId) && p.cents === v) ?? null;
+      case "remaining":
+        return v >= 0 ? (totalWith((l) => l === "remaining_budget", (x) => x === v) ?? null) : null;
+      case "over":
+        return totalWith((l) => l === "remaining_budget", (x) => x < 0 && -x === abs) ?? null;
+      case "per_person":
+        return totalWith((l) => l === "cost_per_person", (x) => x === v) ?? null;
+      case "savings":
+        return (
+          totalWith((l) => l === "savings", (x) => Math.abs(x) === abs) ??
+          totalWith((l) => l === "delta_if_replace", (x) => -x === v) ??
+          totalWith((l) => l === "difference" || l === "pairwise_difference", (x) => Math.abs(x) === abs) ??
+          null
+        );
+      case "razlika":
+        return totalWith((l) => l === "difference" || l === "pairwise_difference" || l === "delta_if_replace" || l === "savings", (x) => Math.abs(x) === abs) ?? null;
+      case "ceneje":
+      case "drazje":
+        return (
+          totalWith((l) => l === "delta_if_replace", (x) => (cls === "ceneje" ? -x : x) === v) ??
+          totalWith((l) => l === "difference" || l === "pairwise_difference", (x) => Math.abs(x) === abs) ??
+          prices.find((p) => mentioned.has(p.productId) && p.cents === abs) ??
+          null
+        );
+      case "budget":
+        return budgetFact(v) ?? null;
+    }
+  };
+
+  /** Price or line total of one of `pids`; with `totalsToo` also any calculated total. */
+  const productFact = (pids: ReadonlySet<string>, v: number, totalsToo: boolean): IdFact | null => {
+    const p = prices.find((f) => pids.has(f.productId) && f.cents === v);
+    if (p) return p;
+    const line = totals.find((f) => {
+      if (f.label !== "line" || f.cents !== v || !f.ref.startsWith("line:")) return false;
+      const rest = f.ref.slice(5);
+      return [...pids].some((pid) => rest === pid || rest.startsWith(`${pid}:`));
+    });
+    if (line) return line;
+    return totalsToo ? (totalWith((l) => TOTAL_LABELS.has(l), (x) => x === v) ?? null) : null;
+  };
+
+  // "carry": the products the previous sentence talked about (a single priced product counts from the start)
+  let carry: Set<string> = pricedProducts.size === 1 ? new Set(pricedProducts) : new Set();
+
   for (const sent of splitSentences(text)) {
     const sentence = sent.text.trim();
     const bad = (reason: string) => violations.push({ sentence, reason });
     const folded = fold(sentence);
     const ws = words(sentence);
+    const low = foldSameLength(sentence);
+    const sentenceSpans = spansOf(low);
+    const mentions = mentionsOf(sentenceSpans, stems);
+    const sentencePids = unionPids(mentions);
 
     for (const phrase of FORBIDDEN) if (folded.includes(phrase)) bad(`unsupported claim: ${phrase}`);
     if (SAVE_WORDS.some((w) => ws.some((x) => x.startsWith(w)))) bad("a Moj katalog save is claimed as done");
     if (folded.includes("moj katalog") && ws.some((x) => x.startsWith("dodal") || x.startsWith("dodan"))) bad("a Moj katalog save is claimed as done");
-    else
-      ws.forEach((w, i) => {
-        const hit = ACTION_WORDS.find(([stem]) => w.startsWith(stem));
-        if (!hit) return;
-        if (ws.slice(Math.max(0, i - 2), i).some((x) => NEGATIONS.has(x))) return;
-        if (!hit[1].some((op) => appliedOps.has(op))) bad(`action claimed without an applied receipt: ${w}`);
-      });
+    else {
+      const cs = claimsOf(sentence, low, stems);
+      if (cs.length) claims.push(sentence);
+      for (const c of cs) if (!claimSupported(c, touched)) bad(`action claimed without an applied receipt for these products: ${c.word}`);
+    }
 
     const body = blankNames(sentence, ledger.names.values());
+    const lowBody = foldSameLength(body);
+    const bodySpans = spansOf(lowBody);
+
+    // ---- dates (M5)
+    const datePids = sentencePids.size ? sentencePids : carry;
+    const offerDates: Extract<IdFact, { kind: "date" }>[] = [];
+    for (const pid of datePids) for (const o of offersOf.get(pid) ?? []) offerDates.push(...(datesByRef.get(o) ?? []));
     const dates = scanDates(body);
     const inDate = (n: NumberToken) => dates.some((d) => n.start >= d.start && n.end <= d.end);
     for (const d of dates) {
       const key = dateKey(d.day, d.month);
-      const id = d.year !== null ? dateIds.get(`${d.year}-${key}`) : dateIds.get(key);
+      const pool = offerDates.length ? [...offerDates, ...dateFacts.filter((f) => f.label === "as_of")] : dateFacts;
+      const hit = pool.find((f) => {
+        const [y, m, dd] = f.iso.split("-");
+        return `${m}-${dd}` === key && (d.year === null || Number(y) === d.year);
+      });
       const raw = body.slice(d.start, d.end);
-      if (id) trace(raw, "date", id, "fact");
+      if (hit) trace(raw, "date", hit.id, "fact");
       else if (ledger.userDates.has(key)) trace(raw, "date", null, "user");
       else {
         trace(raw, "date", null, "none");
-        bad(`date not from a tool: ${raw}`);
+        bad(offerDates.length ? `date is not a validity date of this offer: ${raw}` : `date not from a tool: ${raw}`);
       }
     }
-
-    const numbers = scanNumbers(body).filter((n) => !inDate(n) && !isLetter(body[n.start - 1]));
-    const lowBody = foldSameLength(body);
-    const aggregateAt = AGGREGATE_WORDS.map((w) => lowBody.indexOf(w)).filter((i) => i >= 0);
-    const aggregateChecked = new Set<NumberToken>();
-    for (const at of aggregateAt) {
-      const first = numbers.find((n) => n.start > at && isMoney(n));
-      if (first) aggregateChecked.add(first);
-    }
-
-    for (const n of numbers) {
-      if (isMoney(n)) {
-        const c = moneyCents(n);
-        const totalId = totalIds.get(c);
-        const priceId = priceIds.get(c);
-        if (aggregateChecked.has(n)) {
-          if (totalId) trace(n.raw, "money", totalId, "fact");
-          else if (ledger.userCents.has(c)) trace(n.raw, "money", null, "user");
-          else {
-            trace(n.raw, "money", null, "none");
-            bad(`aggregate amount is not a calculated total: ${n.raw}`);
-          }
-          continue;
+    const saysCurrent =
+      ws.some((w) => w.startsWith("trenutn") || w.startsWith("aktualn")) ||
+      ws.some((w, i) => w === "velja" && ["zdaj", "sedaj", "se", "danes"].includes(ws[i - 1] ?? "")) ||
+      ws.some((w, i) => w === "velja" && ["zdaj", "sedaj"].includes(ws[i + 1] ?? "")) ||
+      (ws.some((w) => w.startsWith("akcij")) && ws.some((w) => w === "zdaj" || w === "sedaj"));
+    if (saysCurrent)
+      for (const pid of datePids) {
+        const windows: { from: string; to: string }[] = [];
+        for (const o of offersOf.get(pid) ?? []) {
+          const ds = datesByRef.get(o) ?? [];
+          const from = ds.find((x) => x.label === "valid_from")?.iso;
+          const to = ds.find((x) => x.label === "valid_to")?.iso;
+          if (from && to) windows.push({ from, to });
         }
-        if (priceId || totalId) trace(n.raw, "money", (priceId ?? totalId)!, "fact");
-        else if (ledger.userCents.has(c)) trace(n.raw, "money", null, "user");
-        else {
-          trace(n.raw, "money", null, "none");
-          bad(`amount not from a tool: ${n.raw}`);
-        }
-        continue;
+        if (windows.length && !windows.some((w) => printedStatus(w, ledger.asOf) === "current"))
+          bad(`offer is described as current but is ${printedStatus(windows[0], ledger.asOf)} on ${ledger.asOf}: ${ledger.names.get(pid) ?? pid}`);
       }
-      if (n.unit === "%") {
+
+    // ---- numbers (H3)
+    const tokens = [...scanNumbers(body).filter((n) => !inDate(n) && !isLetter(body[n.start - 1])), ...scanNumberWords(body)].sort((a, b) => a.start - b.start);
+    const kinds = tokens.map(kindOf);
+    type Binding = { classes: Set<AmountClass> } | { pids: Set<string>; totalsToo: boolean } | null;
+    let prevBinding: Binding = null;
+    let segStart = 0;
+    tokens.forEach((n, idx) => {
+      const kind = kinds[idx];
+      const segFrom = segStart;
+      const segWords = bodySpans.filter((s) => s.start >= segFrom && s.end <= n.start);
+      const seg = classesOfWords(segWords);
+      // classes carried by the 1-2 words right after the amount
+      const after = bodySpans.filter((s) => s.start >= n.end && s.start < clauseEnd(lowBody, n.end));
+      const trailing = classesOfWords(after.slice(0, 2));
+      for (const c of trailing.classes) if (TRAILING_CLASSES.has(c)) seg.classes.add(c);
+      if (kind === "money" || kind === "percent" || kind === "bare") segStart = n.end;
+
+      if (kind === "percent") {
         const id = percentIds.get(n.value);
         if (id) trace(n.raw, "percent", id, "fact");
         else if (nameNumbers.has(n.value)) trace(n.raw, "percent", null, "name");
-        else if (ledger.userNumbers.has(n.value)) trace(n.raw, "percent", null, "user");
+        else if (ledger.userPercents.has(n.value)) trace(n.raw, "percent", null, "user");
         else {
           trace(n.raw, "percent", null, "none");
           bad(`percentage not from a tool: ${n.raw}`);
         }
-        continue;
+        return;
       }
-      if (QUANTITY_UNITS.has(n.unit) || n.decimals > 0) {
+      if (kind === "quantity") {
         const id = quantityIds.get(n.value);
         if (id) trace(n.raw, "quantity", id, "fact");
         else if (nameNumbers.has(n.value)) trace(n.raw, "quantity", null, "name");
@@ -196,17 +525,114 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
           trace(n.raw, "quantity", null, "none");
           bad(`quantity not from a tool: ${n.raw} ${n.unit}`.trim());
         }
-        continue;
+        return;
       }
-      trace(n.raw, "number", null, "bare");
-    }
+      const direct = [...seg.classes].filter((c) => c !== "budget");
+      if (kind === "bare") {
+        if (!direct.length) return trace(n.raw, "number", null, "bare");
+        const f = direct.map((c) => classFact(c, n.value * 100, sentencePids)).find(Boolean) ?? null;
+        const q = quantityIds.get(n.value);
+        if (f) trace(n.raw, "number", f.id, "fact");
+        else if (q) trace(n.raw, "number", q, "fact");
+        else {
+          trace(n.raw, "number", null, "none");
+          bad(`aggregate amount is not a calculated result: ${n.raw}`);
+        }
+        return;
+      }
+      if (kind === "number") return trace(n.raw, "number", null, "bare");
+
+      // money
+      const c = moneyCents(n);
+      const v = n.negative ? -c : c;
+      const accept = (f: IdFact | null, b: Binding) => {
+        if (!f) return false;
+        trace(n.raw, "money", f.id, "fact");
+        prevBinding = b;
+        return true;
+      };
+      const prevWord = segWords[segWords.length - 1]?.w ?? "";
+      const asBudget = () => {
+        const f = budgetFact(v);
+        if (f) trace(n.raw, "money", f.id, "fact");
+        else trace(n.raw, "money", null, "user");
+        // "presega proračun 20,00 € za 3,00 €": the next amount keeps the aggregate meaning of this segment
+        prevBinding = direct.length ? { classes: new Set(direct) } : null;
+      };
+      if ((["od", "iz", "z"].includes(prevWord) || seg.classes.has("budget")) && (budgetFact(v) || ledger.userCents.has(v))) return asBudget();
+
+      // an aggregate word, unless a product is named after it ("skupaj za mleko 2,49 €" binds to the product)
+      const lastMentionInSeg = Math.max(-1, ...mentions.filter((m) => m.start >= segFrom && m.start < n.start).map((m) => m.start));
+      const totalAfterMention = (cl: AmountClass) => (cl === "total" || cl === "weak_total") && lastMentionInSeg > (seg.at.get(cl) ?? -1);
+      const strict = direct.filter((cl) => !totalAfterMention(cl));
+      const softTotal = direct.some(totalAfterMention);
+      if (strict.length) {
+        for (const cl of strict) if (accept(classFact(cl, v, sentencePids), { classes: new Set(strict) })) return;
+        trace(n.raw, "money", null, "none");
+        if (strict.includes("remaining") && v < 0) bad(`a negative remainder needs over-budget wording: ${n.raw}`);
+        else if (strict.includes("remaining") && totalWith((l) => l === "remaining_budget", (x) => x === -v)) bad(`the budget is exceeded, nothing remains: ${n.raw}`);
+        else bad(`amount is not the calculated ${strict.join("/")}: ${n.raw}`);
+        prevBinding = { classes: new Set(strict) };
+        return;
+      }
+
+      // bind to products
+      const cs = clauseStart(low, n.start);
+      const clauseMentions = mentions.filter((m) => m.start >= cs && m.end <= n.start);
+      const ce = clauseEnd(low, n.end);
+      const nextTok = tokens[idx + 1];
+      const afterMentions = mentions.filter((m) => m.start >= n.end && m.end <= Math.min(ce, nextTok ? nextTok.start : ce));
+      const hasPriceWord = segWords.some((s) => PRICE_WORDS.some((p) => s.w.startsWith(p))) || bodySpans.filter((s) => s.start >= cs && s.end <= n.start).some((s) => PRICE_WORDS.some((p) => s.w.startsWith(p)));
+      let binding: Binding = null;
+      if (clauseMentions.length) {
+        const pids = unionPids(clauseMentions);
+        binding = { pids, totalsToo: pids.size >= 2 || softTotal };
+      } else if (afterMentions.length) {
+        const pids = unionPids(afterMentions);
+        binding = { pids, totalsToo: pids.size >= 2 || softTotal };
+      } else if (hasPriceWord) {
+        const before = unionPids(mentions.filter((m) => m.end <= n.start));
+        binding = before.size ? { pids: before, totalsToo: before.size >= 2 || softTotal } : carry.size ? { pids: carry, totalsToo: true } : null;
+      } else if (prevBinding) {
+        binding = "classes" in prevBinding ? prevBinding : { pids: prevBinding.pids, totalsToo: true };
+      } else if (sentencePids.size) binding = { pids: sentencePids, totalsToo: true };
+      else if (carry.size) binding = { pids: carry, totalsToo: true };
+
+      if (binding && "classes" in binding) {
+        for (const cl of binding.classes) if (accept(classFact(cl, v, sentencePids), binding)) return;
+        trace(n.raw, "money", null, "none");
+        bad(`amount is not the calculated ${[...binding.classes].join("/")}: ${n.raw}`);
+        return;
+      }
+      if (binding) {
+        if (accept(productFact(binding.pids, v, binding.totalsToo), binding)) return;
+        trace(n.raw, "money", null, "none");
+        const elsewhere = prices.some((p) => p.cents === c) || totals.some((t) => Math.abs(t.cents) === c);
+        bad(elsewhere ? `amount belongs to another product or result: ${n.raw}` : `amount not from a tool: ${n.raw}`);
+        prevBinding = binding;
+        return;
+      }
+      const anyTotal =
+        totalWith((l) => TOTAL_LABELS.has(l) || l === "remaining_budget" || l === "cost_per_person" || l === "budget", (x) => x === v) ??
+        totalWith((l) => l === "savings" || l === "difference" || l === "pairwise_difference" || l === "delta_if_replace", (x) => Math.abs(x) === c);
+      if (accept(anyTotal ?? null, null)) return;
+      trace(n.raw, "money", null, "none");
+      bad(prices.some((p) => p.cents === c) ? `price not bound to a product: ${n.raw}` : `amount not from a tool: ${n.raw}`);
+    });
+
+    if (sentencePids.size) carry = sentencePids;
   }
-  return { violations, amounts, factIds: [...used] };
+  return { violations, amounts, factIds: [...used], claims };
 }
 
 /** Removes the sentences that carry a violation (the rest of the answer stays). */
 export function dropViolatingSentences(text: string, violations: readonly Violation[]): string {
-  const bad = new Set(violations.map((v) => v.sentence));
+  return dropSentences(text, violations.map((v) => v.sentence));
+}
+
+/** Removes the given sentences (trimmed text match). */
+export function dropSentences(text: string, sentences: readonly string[]): string {
+  const bad = new Set(sentences);
   return splitSentences(text)
     .filter((s) => !bad.has(s.text.trim()))
     .map((s) => s.text)

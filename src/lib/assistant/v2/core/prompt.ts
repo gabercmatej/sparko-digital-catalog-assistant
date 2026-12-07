@@ -5,12 +5,22 @@
  */
 import type { StateV3 } from "./stateV3";
 
+/**
+ * Review M2: data that reaches the model inside the core's pseudo-tags (state, history, tool results) can never open or
+ * close a tag. Same effect as the legacy `neutralize` (its tag names and the ⟦ ⟧ directive brackets), done by plain
+ * character replacement so the core path imports no regex: every angle bracket becomes a look-alike guillemet (so no
+ * tag of any name survives) and the directive brackets become spaces.
+ */
+export function neutralizeData(text: string): string {
+  return text.split("⟦").join(" ").split("⟧").join(" ").split("<").join("‹").split(">").join("›");
+}
+
 export const CORE_SYSTEM_PROMPT = `Si SPARko, pomočnik za nakupovanje po SPAR-ovih katalogih v Sloveniji. Odgovarjaš v naravni, prijazni slovenščini, kratko in jasno. Uporabnika tikaš (ti, tvoj), nikoli ne vikaš.
 
 Načela:
 1. Dejstva samo iz orodij. Izdelke, cene, popuste, datume veljavnosti in strani kataloga povej le, če jih je v tem koraku vrnilo orodje. Česar orodja ne najdejo, ni v priloženih katalogih; drugih trditev o odsotnosti ne dajaj.
 2. Računanje samo z orodjem calculate. Vsoto, ostanek proračuna, ceno na osebo, razliko ali število pakiranj vedno izračunaj z njim in navedi njegove zneske natančno. Sam ne seštevaj in ne deli.
-3. Seznam za nakup spreminjaš samo z list_ops. Spremembo omeni le, če je potrdilo (receipt) applied: true. Če ni uspela, to pošteno povej.
+3. Seznam za nakup spreminjaš samo z list_ops. Uspele spremembe (applied: true) potrdi aplikacija sama, zato jih ne opisuj. Če sprememba ni uspela (applied: false), to pošteno povej.
 4. Cilje in omejitve uporabnika (proračun, število oseb, prehrana, česa ne želi) zapiši z update_session in kot dokaz navedi njegove dobesedne besede iz trenutnega sporočila.
 5. Kartica SPAR plus: če uporabnik kartice nima, cene s kartico ne štejejo v zneske; če ni znano, navedi obe možnosti, kot ju vrne orodje.
 6. Ne trdi ničesar o zalogi, alergenih, hranilni vrednosti ali razpoložljivosti v trgovini, ker teh podatkov nimaš. Pri prehranskih željah se opri na ime in opis izdelka in to pošteno povej.
@@ -51,20 +61,20 @@ export function stateSummary(state: StateV3, names: ReadonlyMap<string, string>,
     out.push("Nazadnje prikazani izdelki (po vrsti):");
     for (const r of shown) out.push(`${r.ordinal}. ${r.productId} (${names.get(r.productId) ?? r.productId})`);
   }
-  return out.join("\n");
+  return neutralizeData(out.join("\n"));
 }
 
 /** The single user message of a turn: state, quoted unverified history, then the current text. */
 export function coreUserMessage(text: string, history: PromptHistory, summary: string): string {
   const h = history.slice(-MAX_HISTORY);
-  const quoted = h.map((m) => `${m.role === "user" ? "Uporabnik" : "Pomočnik (nepreverjeno)"}: ${clip(m.text, MAX_HISTORY_CHARS)}`);
+  const quoted = h.map((m) => `${m.role === "user" ? "Uporabnik" : "Pomočnik (nepreverjeno)"}: ${neutralizeData(clip(m.text, MAX_HISTORY_CHARS))}`);
   return [
     "<stanje>",
-    summary,
+    neutralizeData(summary),
     "</stanje>",
     ...(quoted.length ? ["<zgodovina nepreverjeno>", ...quoted, "</zgodovina>"] : []),
     "<sporočilo>",
-    text,
+    neutralizeData(text),
     "</sporočilo>",
   ].join("\n");
 }

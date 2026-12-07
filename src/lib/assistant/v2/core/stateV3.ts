@@ -74,7 +74,7 @@ export const stateSchema = z.looseObject({
   summary: z.string().max(10_000),
   retentionNoticeShown: z.boolean().optional(),
   schema: z.literal(3).optional(),
-  opLog: z.array(z.object({ turnId: z.string().max(300), index: z.number().int().min(0), receipt: receiptSchema })).optional(),
+  opLog: z.array(z.object({ turnId: z.string().max(300), index: z.number().int().min(0), receipt: receiptSchema, opHash: z.string().max(64).optional() })).optional(),
   pendingUndo: z.object({ turnId: z.string().max(300), basket: basketSchema }).nullable().optional(),
   lastReceipts: z.array(receiptSchema).optional(),
 });

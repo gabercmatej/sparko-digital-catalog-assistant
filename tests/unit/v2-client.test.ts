@@ -8,6 +8,7 @@ import {
   __resetChatEngineForTests,
   applyStoreActions,
   archiveMarkerOf,
+  CORE_INTERRUPTED_TEXT,
   ENGINE_PROBE_WAIT_MS,
   engineMarkerOf,
   getChatEngine,
@@ -146,6 +147,61 @@ describe("V2 -> V1 fallback before the first token", () => {
     const a = assistant(cid);
     expect(a.status).toBe("error");
     expect(a.retryOf).toBe(getConversation(cid)!.messages[0].id);
+  });
+});
+
+describe("core pipeline turns are never handed to V1 (review H1e)", () => {
+  const coreSse = (...events: unknown[]) =>
+    new Response(events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join(""), {
+      status: 200,
+      headers: { "Content-Type": "text/event-stream", "X-Sparko-Pipeline": "core" },
+    });
+
+  it("an accepted core stream that breaks before any text is reported honestly, not re-run on V1; retry reuses the turn id", async () => {
+    fetchMock.mockResolvedValueOnce(coreSse({ type: "status", text: "Urejam seznam …" }));
+    sendMessageV2("Dodaj mleko na seznam");
+    const cid = getState().activeConversationId!;
+    await settle(cid);
+    expect(urls()).toEqual(["/api/chat/v2"]);
+    const a = assistant(cid);
+    expect(a).toMatchObject({ status: "error", text: CORE_INTERRUPTED_TEXT });
+    const userId = getConversation(cid)!.messages[0].id;
+    expect(a.retryOf).toBe(userId);
+    const firstTurnId = JSON.parse(fetchMock.mock.calls[0][1].body as string).turnId;
+
+    fetchMock.mockResolvedValueOnce(coreSse({ type: "text_delta", text: "Mleko je na seznamu." }, { type: "done", mode: "catalog", contextProductIds: [] }));
+    expect(retryMessageV2(cid, a.id)).toBe(true);
+    await settle(cid);
+    expect(urls()).toEqual(["/api/chat/v2", "/api/chat/v2"]);
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body as string).turnId).toBe(firstTurnId);
+    expect(assistant(cid)).toMatchObject({ status: "ok", text: "Mleko je na seznamu." });
+  });
+
+  it("a core server_error event before text is shown as an error, no V1 call", async () => {
+    fetchMock.mockResolvedValueOnce(coreSse({ type: "status", text: "Iščem" }, { type: "error", code: "server_error", message: "x" }));
+    sendMessageV2("Mleko");
+    const cid = getState().activeConversationId!;
+    await settle(cid);
+    expect(urls()).toEqual(["/api/chat/v2"]);
+    expect(assistant(cid).status).toBe("error");
+  });
+
+  it("a core stream broken after the first token keeps the text and adds the interruption line", async () => {
+    fetchMock.mockResolvedValueOnce(coreSse({ type: "text_delta", text: "Iščem mleko." }));
+    sendMessageV2("Mleko");
+    const cid = getState().activeConversationId!;
+    await settle(cid);
+    expect(urls()).toEqual(["/api/chat/v2"]);
+    expect(assistant(cid).text).toBe(`Iščem mleko.\n\n${CORE_INTERRUPTED_TEXT}`);
+  });
+
+  it("without the core header the legacy V1 hand-off is unchanged", async () => {
+    fetchMock.mockResolvedValueOnce(sse({ type: "status", text: "Iščem" })).mockResolvedValueOnce(v1Ok("V1"));
+    sendMessageV2("Kruh");
+    const cid = getState().activeConversationId!;
+    await settle(cid);
+    expect(urls()).toEqual(["/api/chat/v2", "/api/chat"]);
+    expect(assistant(cid).text).toBe("V1");
   });
 });
 

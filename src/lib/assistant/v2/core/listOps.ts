@@ -3,7 +3,8 @@
  *
  * Every op returns one ListReceipt (applied or refused, with the basket digest before / after). The pure function
  * `applyListOps` is idempotent per (turnId, op index): an op already in the op log returns its stored receipt and
- * changes nothing, so a retried turn (same turnId) never applies twice. `undo` restores the basket as it was before
+ * changes nothing, so a retried turn (same turnId) never applies twice. The log entry also stores a hash of the op; a
+ * different op under the same key is refused (`replay_mismatch`) instead of answered with the other op's receipt. `undo` restores the basket as it was before
  * the last turn that changed it, byte for byte.
  */
 import { createHash } from "node:crypto";
@@ -12,7 +13,7 @@ import type { BasketDigest, ListOpKind, ListReceipt, SessionState, ToolContext, 
 import type { CatalogRepository } from "@/lib/catalog/repository";
 import { err, pickOffer } from "../tools/common";
 import { s } from "../tools/schema";
-import { bounded, type StateV3 } from "./stateV3";
+import { bounded, MAX_LINES, type StateV3 } from "./stateV3";
 
 export const LIST_OPS: readonly ListOpKind[] = ["add", "remove", "replace", "set_quantity", "mark_have", "clear", "undo"];
 export const MAX_OPS_PER_CALL = 20;
@@ -41,6 +42,11 @@ function receiptLines(basket: SessionState["basket"]): { productId: string; pack
 
 // ---------------------------------------------------------------- pure apply
 
+/** Stable hash of one op (all four fields), stored with its op-log entry (review M3). */
+export function opHash(op: ListOp): string {
+  return createHash("sha256").update(JSON.stringify([op.op, op.product_id, op.replaces_product_id, op.packs])).digest("hex").slice(0, 32);
+}
+
 export type ApplyResult = { state: StateV3; receipts: ListReceipt[] };
 
 /**
@@ -52,7 +58,14 @@ export function applyListOps(input: StateV3, turnId: string, startIndex: number,
   const receipts: ListReceipt[] = [];
   ops.forEach((op, i) => {
     const index = startIndex + i;
+    const hash = opHash(op);
     const replay = state.opLog.find((e) => e.turnId === turnId && e.index === index);
+    if (replay && replay.opHash !== undefined && replay.opHash !== hash) {
+      // Same replay key, different op: never hand back the other op's receipt, never apply. Not logged (the key is taken).
+      const now = digest(state.basket);
+      receipts.push({ opId: `${turnId}:${index}`, turnId, op: op.op, applied: false, reason: "replay_mismatch", before: now, after: now, lines: receiptLines(state.basket) });
+      return;
+    }
     if (replay) {
       receipts.push(structuredClone(replay.receipt));
       return;
@@ -74,7 +87,7 @@ export function applyListOps(input: StateV3, turnId: string, startIndex: number,
         op.op === "undo" ? null : state.pendingUndo && state.pendingUndo.turnId === turnId ? state.pendingUndo : { turnId, basket: structuredClone(before) };
       state = { ...state, basket: outcome.basket, pendingUndo };
     }
-    state = { ...state, opLog: [...state.opLog, { turnId, index, receipt }] };
+    state = { ...state, opLog: [...state.opLog, { turnId, index, receipt, opHash: hash }] };
     receipts.push(receipt);
   });
   const lastReceipts = receipts.length ? [...state.lastReceipts.filter((r) => r.turnId !== turnId), ...receipts] : state.lastReceipts;
@@ -91,6 +104,14 @@ function findLine(basket: Basket | null, productId: string, statuses: readonly L
   if (!basket) return undefined;
   const pid = productId || basket.lines.find((l) => l.n === basket.lastN)?.productId || "";
   return basket.lines.find((l) => l.productId === pid && statuses.includes(l.status));
+}
+
+/** Drops the oldest removed lines until the basket holds at most MAX_LINES lines (review L1). */
+function pruneRemoved(b: Basket): void {
+  const excess = b.lines.length - MAX_LINES;
+  if (excess <= 0) return;
+  const drop = new Set(b.lines.filter((l) => l.status === "removed").sort((x, y) => x.n - y.n).slice(0, excess).map((l) => l.n));
+  b.lines = b.lines.filter((l) => !drop.has(l.n));
 }
 
 function applyOne(state: StateV3, turnId: string, op: ListOp, known: (productId: string) => boolean): Outcome {
@@ -122,7 +143,10 @@ function applyOne(state: StateV3, turnId: string, op: ListOp, known: (productId:
         b.lines.push({ n, productId: op.product_id, packs, status });
         b.lastN = n;
       }
-      if (b.lines.length > 100) return refuse("list_full");
+      // Only live lines count toward the limit; removed lines are history and the oldest are dropped to make room
+      // (the stored schema caps all lines at MAX_LINES, so the state would otherwise become unwritable).
+      if (b.lines.filter((l) => l.status !== "removed").length > MAX_LINES) return refuse("list_full");
+      pruneRemoved(b);
       return { applied: true, basket: b };
     }
     case "remove": {

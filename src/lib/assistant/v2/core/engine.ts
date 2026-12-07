@@ -11,6 +11,9 @@
  *   recorded ops on the fresh state (no lost update), and a corrupt state resets with one visible notice.
  *
  * Model calls use a per-call timeout and bounded retries with exponential backoff (429 / 5xx / 529 / network).
+ * The whole turn has a deadline (CORE_TURN_DEADLINE_MS, below the route's maxDuration) and follows the turn's abort
+ * signal (the browser went away): both are checked before every model call, tool call and commit, a model call in
+ * flight is cancelled, and a stopped turn commits nothing (review H1).
  * Logs carry counts only (no message text, no identifiers).
  */
 import Anthropic from "@anthropic-ai/sdk";
@@ -29,11 +32,11 @@ import { createCalculateTool, type CalcData } from "./calculate";
 import { degradedAnswer, type DegradedAnswer } from "./degraded";
 import { FactLedger } from "./facts";
 import { applyListOps, createListOpsTool, type CoreStateHandle, type ListOp } from "./listOps";
-import { CORE_SYSTEM_PROMPT, coreUserMessage, stateSummary } from "./prompt";
-import { COMMIT_FAILED_TEXT, renderFallback, saveRequestedText } from "./renderer";
+import { CORE_SYSTEM_PROMPT, coreUserMessage, neutralizeData, stateSummary } from "./prompt";
+import { COMMIT_FAILED_TEXT, receiptConfirmations, renderFallback, saveRequestedText, STATE_INVALID_TEXT, TURN_DEADLINE_TEXT } from "./renderer";
 import { bounded, CORRUPT_STATE_NOTICE, emptyStateV3, isValidState, readStateV3, type StateV3 } from "./stateV3";
 import { createCoreUpdateSessionTool, type SessionPatch } from "./updateSession";
-import { dropViolatingSentences, validateAnswer } from "./validator";
+import { dropSentences, dropViolatingSentences, type TouchedOp, validateAnswer } from "./validator";
 
 export type CoreEngineOptions = V2EngineOptions & {
   /** Tool-use rounds before a forced final answer (default 6). */
@@ -45,7 +48,15 @@ export type CoreEngineOptions = V2EngineOptions & {
   /** Backoff sleep (tests inject a no-op). */
   sleep?: (ms: number) => Promise<void>;
   maxTokens?: number;
+  /** Whole-turn deadline, ms (default CORE_TURN_DEADLINE_MS). */
+  deadlineMs?: number;
 };
+
+/**
+ * Review H1: the whole core turn ends before this, well inside the route's `maxDuration = 60` s, so the turn always
+ * ends with an honest answer instead of being killed mid-commit by the platform.
+ */
+export const CORE_TURN_DEADLINE_MS = 50_000;
 
 const MAX_PRODUCTS = 8;
 const MAX_COMMIT_ATTEMPTS = 3;
@@ -96,6 +107,23 @@ function defaultClient(timeoutMs: number): ModelClient | null {
   return new Anthropic({ apiKey, timeout: timeoutMs, maxRetries: 0 }) as unknown as ModelClient;
 }
 
+/** The turn was stopped: the browser went away ("aborted") or the turn deadline passed ("deadline"). */
+export class TurnStopped extends Error {
+  constructor(readonly why: "aborted" | "deadline") {
+    super(`turn stopped: ${why}`);
+    this.name = "TurnStopped";
+  }
+}
+
+function stopReason(signal: AbortSignal): "aborted" | "deadline" {
+  return signal.reason === "deadline" ? "deadline" : "aborted";
+}
+
+/** Throws TurnStopped when the turn's signal has fired. */
+function checkTurn(signal: AbortSignal): void {
+  if (signal.aborted) throw new TurnStopped(stopReason(signal));
+}
+
 class ModelTimeout extends Error {
   constructor() {
     super("model call timed out");
@@ -111,31 +139,61 @@ export function retryableError(e: unknown): boolean {
   return typeof name === "string" && (name.includes("Connection") || name.includes("Timeout"));
 }
 
-type CallOptions = { timeoutMs: number; retries: number; sleep: (ms: number) => Promise<void> };
+type CallOptions = { timeoutMs: number; retries: number; sleep: (ms: number) => Promise<void>; signal: AbortSignal };
+
+/** Resolves when the turn's signal fires (never rejects); `off` removes the listener. */
+function onStop(signal: AbortSignal): { stopped: Promise<void>; off: () => void } {
+  let off = () => {};
+  const stopped = new Promise<void>((resolve) => {
+    if (signal.aborted) return resolve();
+    const fire = () => resolve();
+    signal.addEventListener("abort", fire, { once: true });
+    off = () => signal.removeEventListener("abort", fire);
+  });
+  return { stopped, off };
+}
 
 async function callModel(client: ModelClient, params: Anthropic.MessageStreamParams, o: CallOptions): Promise<Anthropic.Message> {
   for (let attempt = 0; ; attempt++) {
+    // H1: no model call starts after the turn was stopped.
+    checkTurn(o.signal);
     const ac = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const stop = onStop(o.signal);
     try {
       const stream = client.messages.stream(params, { signal: ac.signal });
+      const cancel = () => {
+        ac.abort();
+        try {
+          stream.abort();
+        } catch {
+          /* already finished */
+        }
+      };
       const timeout = new Promise<never>((_, reject) => {
         timer = setTimeout(() => {
-          ac.abort();
-          try {
-            stream.abort();
-          } catch {
-            /* already finished */
-          }
+          cancel();
           reject(new ModelTimeout());
         }, o.timeoutMs);
       });
-      return await Promise.race([stream.finalMessage(), timeout]);
+      // A stop cancels the call in flight.
+      const halted = stop.stopped.then((): never => {
+        cancel();
+        throw new TurnStopped(stopReason(o.signal));
+      });
+      return await Promise.race([stream.finalMessage(), timeout, halted]);
     } catch (e) {
+      if (o.signal.aborted) throw new TurnStopped(stopReason(o.signal));
       if (attempt >= o.retries || !retryableError(e)) throw e;
-      await o.sleep(500 * 2 ** attempt);
+      const pause = onStop(o.signal);
+      try {
+        await Promise.race([o.sleep(500 * 2 ** attempt), pause.stopped]);
+      } finally {
+        pause.off();
+      }
     } finally {
       if (timer) clearTimeout(timer);
+      stop.off();
     }
   }
 }
@@ -208,6 +266,24 @@ function textOf(m: Anthropic.Message): string {
 /** This turn's recorded state changes, replayed on a fresh state after a CAS conflict. */
 type Change = { kind: "ops"; ops: ListOp[]; start: number; known: ReadonlySet<string> } | { kind: "patch"; patch: SessionPatch };
 
+/** Review H2: the op behind each receipt of this turn, by opId (`${turnId}:${index}`). */
+function opsById(turnId: string, changes: readonly Change[]): Map<string, ListOp> {
+  const out = new Map<string, ListOp>();
+  for (const c of changes) if (c.kind === "ops") c.ops.forEach((op, i) => out.set(`${turnId}:${c.start + i}`, op));
+  return out;
+}
+
+/** Review H2: what the applied receipts touched (op kind + products); clear / undo / unknown op = any product. */
+function touchedBy(receipts: readonly ListReceipt[], ops: ReadonlyMap<string, ListOp>): TouchedOp[] {
+  return receipts
+    .filter((r) => r.applied)
+    .map((r) => {
+      const op = ops.get(r.opId);
+      const ids = op && r.op !== "clear" && r.op !== "undo" ? [op.product_id, op.replaces_product_id].filter((x) => !!x) : [];
+      return { op: r.op, productIds: ids };
+    });
+}
+
 function replay(base: StateV3, turnId: string, changes: readonly Change[]): { state: StateV3; receipts: ListReceipt[] } {
   let s = base;
   const receipts: ListReceipt[] = [];
@@ -232,15 +308,48 @@ async function* runCoreTurn(input: EngineTurnInput, opts: CoreEngineOptions): As
   const clock = () => opts.now?.() ?? Date.now();
   const startedAt = clock();
   const log = opts.log ?? ((line: string) => console.info(line));
+  // H1: one signal for the turn: the caller's abort (browser gone) or the turn deadline, whichever comes first.
+  const turn = new AbortController();
+  const fromCaller = () => turn.abort("aborted");
+  if (input.signal?.aborted) fromCaller();
+  else input.signal?.addEventListener("abort", fromCaller, { once: true });
+  const deadline = setTimeout(() => turn.abort("deadline"), opts.deadlineMs ?? CORE_TURN_DEADLINE_MS);
   try {
-    yield* coreTurn(input, opts, clock, startedAt, log);
+    yield* coreTurn(input, opts, clock, startedAt, log, turn.signal);
   } catch (e) {
+    if (e instanceof TurnStopped) {
+      log(`[chat-v2-core] turn=stopped why=${e.why} committed=false ms=${clock() - startedAt}`);
+      // Browser gone: nobody reads further events. Deadline: an honest answer; nothing was changed or saved.
+      if (e.why === "deadline") {
+        yield { type: "text_delta", text: TURN_DEADLINE_TEXT };
+        yield { type: "done", mode: "fallback", contextProductIds: [], pipeline: "core" };
+      }
+      return;
+    }
     log(`[chat-v2-core] turn=error kind=${(e as { name?: string })?.name ?? "unknown"}`);
     yield { type: "error", code: "server_error", message: "Pri obdelavi sporočila je prišlo do napake. Prosim, poskusi znova." };
+  } finally {
+    clearTimeout(deadline);
+    input.signal?.removeEventListener("abort", fromCaller);
   }
 }
 
-async function* coreTurn(input: EngineTurnInput, opts: CoreEngineOptions, clock: () => number, startedAt: number, log: (line: string) => void): AsyncGenerator<EngineEvent> {
+const TOOL_STATUS: Record<string, string> = {
+  search_products: "Iščem v katalogih …",
+  get_product_details: "Preverjam izdelek …",
+  list_ops: "Urejam seznam …",
+  calculate: "Računam …",
+  update_session: "Shranjujem nastavitve …",
+};
+
+async function* coreTurn(
+  input: EngineTurnInput,
+  opts: CoreEngineOptions,
+  clock: () => number,
+  startedAt: number,
+  log: (line: string) => void,
+  signal: AbortSignal,
+): AsyncGenerator<EngineEvent> {
   const nowDate = input.now ?? new Date(clock());
   const asOf = isoDate(nowDate);
   const store = opts.sessionStore ?? defaultSessionStore();
@@ -248,13 +357,12 @@ async function* coreTurn(input: EngineTurnInput, opts: CoreEngineOptions, clock:
   const repo = chatRepository(baseRepo);
   const model = opts.model ?? resolveModel();
   const timeoutMs = opts.timeoutMs ?? 25_000;
-  const callOpts: CallOptions = { timeoutMs, retries: opts.retries ?? 2, sleep: opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))) };
+  const callOpts: CallOptions = { timeoutMs, retries: opts.retries ?? 2, sleep: opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))), signal };
 
   yield { type: "status", text: "Pregledujem kataloge …" };
 
   const read = readStateV3(await store.get(input.userId, input.conversationId));
   const notices: string[] = [];
-  if (read.reset) notices.push(CORRUPT_STATE_NOTICE);
   const modeInfo = await chatCatalogMode(repo, asOf).catch(() => null);
   const catalogMode = modeInfo?.mode ?? "current";
   const archive = modeInfo?.archive ?? null;
@@ -296,6 +404,10 @@ async function* coreTurn(input: EngineTurnInput, opts: CoreEngineOptions, clock:
   const ctx: ToolContext = { userId: input.userId, conversationId: input.conversationId, turnId: input.turnId, asOf, spPlus: input.spPlus, savedProductIds: input.savedProductIds };
   const calcs: CalcData[] = [];
   const toolEvents: EngineEvent[] = [];
+  /** Tool events are sent as soon as the tool ran (the browser drops them; the handler logs them). */
+  const drainToolEvents = function* (): Generator<EngineEvent> {
+    while (toolEvents.length) yield toolEvents.shift()!;
+  };
 
   const runTool = async (name: string, raw: unknown): Promise<Record<string, unknown>> => {
     const t = byName.get(name);
@@ -345,6 +457,8 @@ async function* coreTurn(input: EngineTurnInput, opts: CoreEngineOptions, clock:
     try {
       const maxIterations = opts.maxIterations ?? 6;
       for (let iter = 0; iter <= maxIterations && answer === null; iter++) {
+        // H1: a status per round, so a long turn visibly progresses.
+        if (iter > 0) yield { type: "status", text: "Preverjam podatke …" };
         const msg = await callModel(client, params(iter < maxIterations ? "auto" : "none"), callOpts);
         addUsage(usage, msg);
         const uses = msg.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
@@ -355,9 +469,13 @@ async function* coreTurn(input: EngineTurnInput, opts: CoreEngineOptions, clock:
         messages.push({ role: "assistant", content: msg.content as Anthropic.ContentBlockParam[] });
         const results: Anthropic.ToolResultBlockParam[] = [];
         for (const u of uses) {
+          // H1: no tool call (and so no list change) after a stop.
+          checkTurn(signal);
+          yield { type: "status", text: TOOL_STATUS[u.name] ?? "Preverjam podatke …" };
           usage.toolCalls++;
           const out = await runTool(u.name, u.input);
-          results.push({ type: "tool_result", tool_use_id: u.id, content: JSON.stringify(out), ...(out.ok ? {} : { is_error: true }) });
+          yield* drainToolEvents();
+          results.push({ type: "tool_result", tool_use_id: u.id, content: neutralizeData(JSON.stringify(out)), ...(out.ok ? {} : { is_error: true }) });
         }
         messages.push({ role: "user", content: results });
       }
@@ -366,9 +484,10 @@ async function* coreTurn(input: EngineTurnInput, opts: CoreEngineOptions, clock:
       if (answer !== null) {
         const appliedOps = new Set(receipts.filter((r) => r.applied).map((r) => r.op));
         const first = parseDirectives(answer);
-        const v1 = validateAnswer(first.text, { ledger, appliedOps });
+        const v1 = validateAnswer(first.text, { ledger, appliedOps, touched: touchedBy(receipts, opsById(input.turnId, changes)) });
         if (v1.violations.length) {
           repaired = true;
+          yield { type: "status", text: "Preverjam odgovor …" };
           messages.push({ role: "assistant", content: answer || "…" });
           messages.push({
             role: "user",
@@ -380,6 +499,7 @@ async function* coreTurn(input: EngineTurnInput, opts: CoreEngineOptions, clock:
         }
       }
     } catch (e) {
+      if (e instanceof TurnStopped) throw e;
       log(`[chat-v2-core] model_error kind=${(e as { name?: string })?.name ?? "unknown"} status=${(e as { status?: number })?.status ?? "-"}`);
       answer = null;
       fallbackReason = e instanceof ModelTimeout || String((e as { name?: unknown })?.name ?? "").includes("Timeout") ? "timeout" : "unavailable";
@@ -393,6 +513,7 @@ async function* coreTurn(input: EngineTurnInput, opts: CoreEngineOptions, clock:
     const search = async (raw: Record<string, unknown>): Promise<ToolResult<unknown> | null> => {
       const t = byName.get("search_products");
       if (!t) return null;
+      checkTurn(signal);
       const t0 = clock();
       const r = t.parse(raw).ok ? await Promise.resolve(t.run(raw, ctx)).catch(() => null) : null;
       toolEvents.push({ type: "tool", name: t.name, ok: !!r?.ok, ms: clock() - t0 });
@@ -415,10 +536,18 @@ async function* coreTurn(input: EngineTurnInput, opts: CoreEngineOptions, clock:
 
   // ---- final text
   const appliedOps = new Set(receipts.filter((r) => r.applied).map((r) => r.op));
+  const opById = opsById(input.turnId, changes);
+  const touched = touchedBy(receipts, opById);
   const dir = parseDirectives(answer ?? "");
   let text = dir.text;
-  let validation = validateAnswer(text, { ledger, appliedOps });
+  let validation = validateAnswer(text, { ledger, appliedOps, touched });
   if (validation.violations.length) text = dropViolatingSentences(text, validation.violations);
+  // H2: list changes are confirmed by the renderer from the receipts; the model's own (supported) claim sentences go.
+  const beforeClaims = text;
+  if (validation.claims.length) text = dropSentences(text, validation.claims);
+  /** The model answered, but only with list-change claims: the confirmations replace it (not a fallback answer). */
+  const claimsOnly = !!beforeClaims.trim() && !text.trim();
+  const confirmations = receiptConfirmations(receipts, opById, ledger.names);
   const productOf = new Map([...ledger.offerOf].map(([pid, oid]) => [oid, pid]));
   const idsOf = (offerIds: readonly string[]) => offerIds.map((oid) => productOf.get(oid)).filter((pid): pid is string => !!pid);
   const shownIds = degraded ? idsOf(degraded.offerIds).slice(0, MAX_PRODUCTS) : dir.products.filter((pid) => ledger.offerOf.has(pid)).slice(0, MAX_PRODUCTS);
@@ -427,15 +556,18 @@ async function* coreTurn(input: EngineTurnInput, opts: CoreEngineOptions, clock:
   const cardLayout = degraded ? degraded.card : dir.card;
   const saveIds = dir.saves.filter((pid) => ledger.names.has(pid));
   const saveNames = saveIds.map((pid) => ledger.names.get(pid) ?? pid);
-  const render = (rs: readonly ListReceipt[]) => renderFallback({ receipts: rs, names: ledger.names, calcs, shownCount: shownIds.length, saveNames });
+  const render = (rs: readonly ListReceipt[]) => renderFallback({ receipts: rs, names: ledger.names, calcs, shownCount: shownIds.length, saveNames, ops: opById });
   if (degraded) {
     // Deterministic text over tool results: checked for the fact ids it rests on, never edited.
     text = degraded.text;
-    validation = validateAnswer(text, { ledger, appliedOps });
+    validation = validateAnswer(text, { ledger, appliedOps, touched });
   } else if (!text.trim()) {
     text = render(receipts);
-    if (answer !== null) mode = "fallback";
-  } else if (saveNames.length) text = `${text}\n\n${saveRequestedText(saveNames)}`;
+    if (answer !== null && !claimsOnly) mode = "fallback";
+  } else {
+    if (confirmations.length) text = `${confirmations.join(" ")}\n\n${text}`;
+    if (saveNames.length) text = `${text}\n\n${saveRequestedText(saveNames)}`;
+  }
   if (answer === null) notices.push(FALLBACK_NOTICE[fallbackReason]);
 
   // ---- state updates that are not list ops
@@ -458,13 +590,20 @@ async function* coreTurn(input: EngineTurnInput, opts: CoreEngineOptions, clock:
   let expectedV = read.expectedV;
   let next = finish(working, receipts);
   let committed = false;
+  let invalidState = false;
+  // H1: a stopped turn commits nothing (checked before the reset delete and before every write attempt).
+  checkTurn(signal);
   if (read.deleteFirst) {
     await store.delete(input.userId, input.conversationId).catch(() => undefined);
     expectedV = null;
   }
   for (let attempt = 0; attempt < MAX_COMMIT_ATTEMPTS; attempt++) {
     const toWrite = { ...next, v: (expectedV ?? 0) + 1 };
-    if (!isValidState(toWrite)) break;
+    if (!isValidState(toWrite)) {
+      invalidState = true;
+      break;
+    }
+    checkTurn(signal);
     const put = await store.put(input.userId, input.conversationId, toWrite, expectedV).catch(() => "conflict" as const);
     if (put === "ok") {
       committed = true;
@@ -480,20 +619,26 @@ async function* coreTurn(input: EngineTurnInput, opts: CoreEngineOptions, clock:
   const receiptsChanged = JSON.stringify(committedReceipts) !== JSON.stringify(receipts);
   let actions: ChatAction[] = saveIds.map((productId) => ({ type: "save", productId }) as ChatAction);
   if (!committed) {
-    text = changes.length ? COMMIT_FAILED_TEXT : text;
+    // L4: an invalid state is our own fault, not "another window".
+    text = changes.length ? (invalidState ? STATE_INVALID_TEXT : COMMIT_FAILED_TEXT) : text;
     if (changes.length) {
       committedReceipts = [];
       actions = [];
     }
-    log(`[chat-v2-core] commit=failed changes=${changes.length}`);
+    log(`[chat-v2-core] commit=failed changes=${changes.length} invalid=${invalidState}`);
   } else if (receiptsChanged) {
     text = render(committedReceipts);
     mode = "fallback";
   }
-  if (read.reset) text = `${CORRUPT_STATE_NOTICE}\n\n${text}`;
+  // L4: the reset is announced once, as the first line of the answer. The done notice is not used for it: the chat UI
+  // shows notices only as the tooltip of a fallback answer, so it would be invisible in a live turn and doubled in a
+  // fallback one.
+  if (read.reset) text = `${CORRUPT_STATE_NOTICE}
+
+${text}`;
 
   // ---- emit
-  for (const ev of toolEvents) yield ev;
+  yield* drainToolEvents();
   yield { type: "text_delta", text };
   if (shownIds.length) {
     const block: MessageBlock = { type: "products", offerIds: shownIds.map((pid) => ledger.offerOf.get(pid)!), ...(cardLayout ? { layout: "card" as const } : {}) } as MessageBlock;
