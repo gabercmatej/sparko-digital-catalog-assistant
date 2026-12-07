@@ -5,6 +5,16 @@
  */
 import type { StateV3 } from "./stateV3";
 
+/**
+ * Review M2: data that reaches the model inside the core's pseudo-tags (state, history, tool results) can never open or
+ * close a tag. Same effect as the legacy `neutralize` (its tag names and the ⟦ ⟧ directive brackets), done by plain
+ * character replacement so the core path imports no regex: every angle bracket becomes a look-alike guillemet (so no
+ * tag of any name survives) and the directive brackets become spaces.
+ */
+export function neutralizeData(text: string): string {
+  return text.split("⟦").join(" ").split("⟧").join(" ").split("<").join("‹").split(">").join("›");
+}
+
 export const CORE_SYSTEM_PROMPT = `Si SPARko, pomočnik za nakupovanje po SPAR-ovih katalogih v Sloveniji. Odgovarjaš v naravni, prijazni slovenščini, kratko in jasno. Uporabnika tikaš (ti, tvoj), nikoli ne vikaš.
 
 Načela:
@@ -51,20 +61,20 @@ export function stateSummary(state: StateV3, names: ReadonlyMap<string, string>,
     out.push("Nazadnje prikazani izdelki (po vrsti):");
     for (const r of shown) out.push(`${r.ordinal}. ${r.productId} (${names.get(r.productId) ?? r.productId})`);
   }
-  return out.join("\n");
+  return neutralizeData(out.join("\n"));
 }
 
 /** The single user message of a turn: state, quoted unverified history, then the current text. */
 export function coreUserMessage(text: string, history: PromptHistory, summary: string): string {
   const h = history.slice(-MAX_HISTORY);
-  const quoted = h.map((m) => `${m.role === "user" ? "Uporabnik" : "Pomočnik (nepreverjeno)"}: ${clip(m.text, MAX_HISTORY_CHARS)}`);
+  const quoted = h.map((m) => `${m.role === "user" ? "Uporabnik" : "Pomočnik (nepreverjeno)"}: ${neutralizeData(clip(m.text, MAX_HISTORY_CHARS))}`);
   return [
     "<stanje>",
-    summary,
+    neutralizeData(summary),
     "</stanje>",
     ...(quoted.length ? ["<zgodovina nepreverjeno>", ...quoted, "</zgodovina>"] : []),
     "<sporočilo>",
-    text,
+    neutralizeData(text),
     "</sporočilo>",
   ].join("\n");
 }

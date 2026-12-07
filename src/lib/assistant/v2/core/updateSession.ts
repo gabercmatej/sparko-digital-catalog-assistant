@@ -4,14 +4,36 @@
  * folded: case and diacritics ignored), and every number the call sets (budget, persons) must be stated in the
  * evidence, as digits or as a Slovenian number word. Assistant history and catalog text can therefore never set
  * a constraint.
+ *
+ * Free text that is stored (review M6): every exclusion term must be supported word by word by the current user
+ * message (each word's first letters, so "mleko" is supported by "brez mleka"), otherwise the call is refused. A goal
+ * summary that the message does not support is replaced by the verified evidence quote. Stored text is neutralised
+ * (no pseudo-tags, no directive brackets), and it is neutralised again whenever it is put back into a prompt.
  */
 import { z } from "zod";
 import type { LedgerFact, SessionState, ToolContext, ToolDefinition, ToolResult } from "../contracts";
 import { err } from "../tools/common";
 import { s } from "../tools/schema";
 import type { CoreStateHandle } from "./listOps";
+import { neutralizeData } from "./prompt";
 import type { StateV3 } from "./stateV3";
-import { fold, statedNumbers } from "./text";
+import { fold, statedNumbers, words } from "./text";
+
+/** Letters of a word that must match the start of a word of the user message (tolerates Slovenian case endings). */
+const STEM = 4;
+
+/** True when every word of `term` starts like some word of the user message. */
+export function supportedBy(term: string, userText: string): boolean {
+  const user = words(userText);
+  const tw = words(term);
+  return tw.length > 0 && tw.every((w) => user.some((u) => u.startsWith(w.slice(0, Math.min(STEM, w.length)))));
+}
+
+/** The input as it is stored: unsupported goal summary replaced by the evidence, all free text neutralised. */
+export function storedInput(input: UpdateSessionCoreInput, userText: string): UpdateSessionCoreInput {
+  const summary = input.goal_summary && supportedBy(input.goal_summary, userText) ? input.goal_summary : input.goal_summary ? input.evidence : "";
+  return { ...input, goal_summary: neutralizeData(summary).trim(), exclude_terms: input.exclude_terms.map((t) => neutralizeData(t).trim()).filter(Boolean) };
+}
 
 const GOALS = ["none", "product_search", "price_check", "comparison", "meal_plan", "list_edit", "other"] as const;
 const DIETS = ["vegetarian", "vegan", "lactose_free", "gluten_free", "organic"] as const;
@@ -62,6 +84,8 @@ export function evidenceProblem(input: UpdateSessionCoreInput, userText: string)
   const stated = new Set(statedNumbers(input.evidence));
   if (input.budget_cents > 0 && !stated.has(input.budget_cents / 100)) return "the budget is not stated in the evidence";
   if (input.servings > 0 && !stated.has(input.servings)) return "the number of persons is not stated in the evidence";
+  const unsupported = input.exclude_terms.find((t) => !supportedBy(t, userText));
+  if (unsupported !== undefined) return `exclude term "${neutralizeData(unsupported)}" is not stated in the current user message`;
   return null;
 }
 
@@ -80,7 +104,7 @@ export function createCoreUpdateSessionTool(handle: CoreStateHandle, userText: s
       if (!parsed.success) return err(ctx, "invalid_input", parsed.error.issues.map((i) => i.message).join("; "));
       const problem = evidenceProblem(parsed.data, userText);
       if (problem) return err(ctx, "not_permitted", problem);
-      const patch = sessionPatch(parsed.data);
+      const patch = sessionPatch(storedInput(parsed.data, userText));
       const next = patch(handle.get());
       handle.set(next);
       onPatch?.(patch);

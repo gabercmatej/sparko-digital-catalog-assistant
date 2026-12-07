@@ -32,7 +32,7 @@ import { createCalculateTool, type CalcData } from "./calculate";
 import { degradedAnswer, type DegradedAnswer } from "./degraded";
 import { FactLedger } from "./facts";
 import { applyListOps, createListOpsTool, type CoreStateHandle, type ListOp } from "./listOps";
-import { CORE_SYSTEM_PROMPT, coreUserMessage, stateSummary } from "./prompt";
+import { CORE_SYSTEM_PROMPT, coreUserMessage, neutralizeData, stateSummary } from "./prompt";
 import { COMMIT_FAILED_TEXT, renderFallback, saveRequestedText, STATE_INVALID_TEXT, TURN_DEADLINE_TEXT } from "./renderer";
 import { bounded, CORRUPT_STATE_NOTICE, emptyStateV3, isValidState, readStateV3, type StateV3 } from "./stateV3";
 import { createCoreUpdateSessionTool, type SessionPatch } from "./updateSession";
@@ -457,7 +457,7 @@ async function* coreTurn(
           usage.toolCalls++;
           const out = await runTool(u.name, u.input);
           yield* drainToolEvents();
-          results.push({ type: "tool_result", tool_use_id: u.id, content: JSON.stringify(out), ...(out.ok ? {} : { is_error: true }) });
+          results.push({ type: "tool_result", tool_use_id: u.id, content: neutralizeData(JSON.stringify(out)), ...(out.ok ? {} : { is_error: true }) });
         }
         messages.push({ role: "user", content: results });
       }
