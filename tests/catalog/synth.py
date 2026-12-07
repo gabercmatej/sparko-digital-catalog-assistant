@@ -81,3 +81,83 @@ def build(path):
           extra=["brez kosti, 1 kg", "ni možno uveljavljati kuponov"])
     d.save(path, garbage=0, deflate=True)
     d.close()
+
+
+# ---- fix-round (1.1.0) fixtures: one small PDF per behaviour --------------------------
+
+def _label(pg, n):
+    # printed page label: digit-only line at the bottom-left edge
+    pg.insert_text((20, 815), str(n), fontname="helv", fontsize=8)
+
+
+def build_validity_conflict(path):
+    """F1a: cover and footer state different end dates -> conflict, no catalog window."""
+    d = pymupdf.open()
+    pg = _new_page(d)
+    pg.insert_text((40, 40), "OD 2. 12. DO 8. 12. 2026", fontname="hebo", fontsize=14)
+    footer(pg, text=FOOTER.replace("8. 12. 2026", "9. 12. 2026"))
+    offer(pg, 40, 120, "JABOLKA GALA", "1", "49", regular="1,99", extra=["pakirano, 1 kg"])
+    d.save(path, garbage=0, deflate=True)
+    d.close()
+
+
+def build_page_rule(path):
+    """F1b: footer rule limits printed pages 2-3 to an earlier end date."""
+    d = pymupdf.open()
+    rule = "Ponudba na straneh 2-3 velja do 6. 12. 2026."
+    for i, name in enumerate(("JABOLKA GALA", "MLEKO ALPSKO", "SIR GAUDA")):
+        pg = _new_page(d)
+        if i == 0:
+            pg.insert_text((40, 40), "OD 2. 12. DO 8. 12. 2026", fontname="hebo", fontsize=14)
+        pg.insert_text((40, 823), rule, fontname="sl", fontsize=5)
+        footer(pg)
+        _label(pg, i + 1)
+        offer(pg, 40, 120, name, "1", "49", regular="1,99", extra=["pakirano, 1 kg"])
+    d.save(path, garbage=0, deflate=True)
+    d.close()
+
+
+LOYALTY_ALL = ("Vse cene in ugodnosti v tem katalogu veljajo samo ob predložitvi SPAR plus kartice "
+               "v vseh trgovinah SPAR in INTERSPAR.")
+LOYALTY_HOLDERS = "Promocija velja za imetnike SPAR plus kartice."
+
+
+def build_loyalty(path):
+    """F2: one page per publication-level loyalty programme.
+    p0 marked-only rule + marked tile + unmarked tile; p1 'all prices' rule;
+    p2 no SPAR plus anywhere; p3 marked tile but no rule; p4 in-tile holder statement.
+    The footer stream is joined across pages, so each page is its own PDF."""
+    variants = [
+        (LOYALTY_MARKED, True, ()),
+        (LOYALTY_ALL, False, ()),
+        (None, False, ()),
+        (None, True, ()),
+        (None, False, (LOYALTY_HOLDERS,)),
+    ]
+    paths = []
+    for i, (rule, marked, stmt) in enumerate(variants):
+        d = pymupdf.open()
+        pg = _new_page(d)
+        pg.insert_text((40, 30), VALIDITY, fontname="helv", fontsize=7)
+        footer(pg, loyalty=rule)
+        offer(pg, 40, 120, "MLEKO ALPSKO", "0", "99", extra=["3,5 % m. m., 1 l", *stmt])
+        if marked:
+            offer(pg, 40, 450, "SIR GAUDA", "4", "99", extra=["rezine, 200 g", "s SPAR plus kartico"])
+        p = path.replace(".pdf", f"-{i}.pdf")
+        d.save(p, garbage=0, deflate=True)
+        d.close()
+        paths.append(p)
+    return paths
+
+
+def build_unassigned(path):
+    """F3: a bare amount printed in an offer's region but not tokenized as its price."""
+    d = pymupdf.open()
+    pg = _new_page(d)
+    pg.insert_text((40, 30), VALIDITY, fontname="helv", fontsize=7)
+    footer(pg)
+    offer(pg, 40, 120, "JABOLKA GALA", "1", "49", regular="1,99", extra=["pakirano, 1 kg"])
+    pg.insert_text((150, 150), "2,49 €", fontname="sl", fontsize=8)
+    offer(pg, 320, 450, "MLEKO ALPSKO", "0", "99", extra=["3,5 % m. m., 1 l"])
+    d.save(path, garbage=0, deflate=True)
+    d.close()
