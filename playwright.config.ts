@@ -96,7 +96,8 @@ export default defineConfig({
         {
           command: "npx tsx tests/support/fake-upstash-server.ts",
           port: E2E_UPSTASH_PORT,
-          reuseExistingServer: true,
+          // Suite runs always start a fresh fake (a reused one could hold another run's accounts); ad-hoc runs may reuse.
+          reuseExistingServer: !process.env.E2E_SUITE,
           timeout: 60_000,
           env: { E2E_UPSTASH_PORT: String(E2E_UPSTASH_PORT) },
         },

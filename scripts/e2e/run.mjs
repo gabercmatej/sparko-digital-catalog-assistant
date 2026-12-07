@@ -11,6 +11,7 @@
 // Ports: next on E2E_PORT (default 3200), the fake Upstash on E2E_UPSTASH_PORT (default E2E_PORT + 1).
 // Set E2E_SKIP_BUILD=1 to reuse the existing .next build. Every run is logged with its clock, mode and exit code.
 import { spawnSync } from "node:child_process";
+import { createConnection } from "node:net";
 
 const suite = process.argv[2];
 const args = process.argv.slice(3);
@@ -24,6 +25,16 @@ const CLOCKS = list(process.env.E2E_CLOCKS, ["2026-12-07", "2026-12-09", "2027-0
 const MODES = list(process.env.E2E_CHAT_V2_MODES ?? process.env.E2E_CHAT_V2_MODE, ["internal", "all"]);
 const LEGACY_CLOCK = process.env.E2E_LEGACY_CLOCK ?? "2026-10-28";
 const PORT = process.env.E2E_PORT ?? "3200";
+const UPSTASH_PORT = process.env.E2E_UPSTASH_PORT ?? String(Number(PORT) + 1);
+
+/** True when something already listens on the port (a leftover server from an earlier or concurrent run). */
+function listening(port) {
+  return new Promise((resolve) => {
+    const sock = createConnection({ port: Number(port), host: "127.0.0.1" });
+    sock.once("connect", () => (sock.destroy(), resolve(true)));
+    sock.once("error", () => resolve(false));
+  });
+}
 
 function run(cmd, env) {
   console.log(`\n[e2e] $ ${cmd}`);
@@ -42,6 +53,15 @@ const results = [];
 const matrix = suite === "release" ? CLOCKS.flatMap((clock) => MODES.map((mode) => ({ clock, mode }))) : [{ clock: LEGACY_CLOCK, mode: "internal" }];
 for (const { clock, mode } of matrix) {
   console.log(`\n[e2e] ${suite} suites, SPARKO_TEST_NOW=${clock}, CHAT_V2_MODE=${mode}`);
+  // Every entry starts its own next + fake store. A server left on either port (an earlier run, another session) would
+  // be shared, and its accounts or its clock would leak into this entry: refuse instead of producing a false result.
+  const busy = [];
+  for (const p of [PORT, UPSTASH_PORT]) if (await listening(p)) busy.push(p);
+  if (busy.length) {
+    console.error(`[e2e] port(s) ${busy.join(", ")} already in use: stop the leftover server(s) and re-run`);
+    results.push({ clock, mode, code: 1 });
+    continue;
+  }
   const code = run(`npx playwright test ${quoted}`.trim(), { ...base, E2E_SUITE: suite, E2E_TEST_NOW: clock, E2E_CHAT_V2_MODE: mode });
   results.push({ clock, mode, code });
 }
