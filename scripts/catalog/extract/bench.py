@@ -202,10 +202,25 @@ def compare_fields(g, rec):
         res["pack"] = ("skip", gpk, rpk)
     else:
         res["pack"] = ("ok" if gpk == rpk else ("miss" if rpk is None else "wrong"), list(gpk), list(rpk) if rpk else None)
+    gv = o.get("validity") or {}
+    for f, gk in (("validFrom", "from"), ("validTo", "to")):
+        gval, rval = gv.get(gk), fval(rec, f)
+        res[f] = ("skip", gval, rval) if not gval else ("ok" if gval == rval else ("miss" if rval is None else "wrong"), gval, rval)
     return res
 
 
-FIELDS = ("priceCents", "regularPriceCents", "discountPercent", "loyaltyRequired", "name", "brand", "pack")
+FIELDS = ("priceCents", "regularPriceCents", "discountPercent", "loyaltyRequired", "name", "brand", "pack",
+          "validFrom", "validTo")
+# A verified record is "all critical correct" when price, loyalty and both validity dates
+# match gold and regular price / discount / name are not contradicted (skip = gold or
+# record silent, miss = record silent: neither is a wrong value).
+CRITICAL = {"priceCents": ("ok",), "loyaltyRequired": ("ok",), "validFrom": ("ok",), "validTo": ("ok",),
+            "regularPriceCents": ("ok", "skip", "miss"), "discountPercent": ("ok", "skip"),
+            "name": ("ok", "skip")}
+
+
+def all_critical_ok(cmp):
+    return all(cmp[f][0] in ok for f, ok in CRITICAL.items())
 
 
 # ---------------------------------------------------------------- evaluation
@@ -263,6 +278,7 @@ def metrics_for(entries, unmatched, rejected_matches, split):
     extra = Counter()
     miss = Counter()
     wrong_prices = []
+    crit_ok = 0
     for e in mver:
         cmp = compare_fields(e["gold"], e["rec"])
         e["cmp"] = cmp
@@ -276,6 +292,7 @@ def metrics_for(entries, unmatched, rejected_matches, split):
                 miss[f] += 1
             elif st == "extra":
                 extra[f] += 1
+        crit_ok += all_critical_ok(cmp)
         if cmp["priceCents"][0] != "ok" or cmp["regularPriceCents"][0] == "wrong":
             wrong_prices.append(e)
     reasons = Counter(e["rec"].get("stateReason") or "" for e in mnr)
@@ -286,6 +303,7 @@ def metrics_for(entries, unmatched, rejected_matches, split):
         "recall": ratio(len(mver) + len(mnr), total),
         "autoVerifiedShare": ratio(len(mver), total),
         "fieldAccuracyAmongVerified": {f: ratio(*acc[f]) for f in FIELDS},
+        "allCriticalCorrectAmongVerified": ratio(crit_ok, len(mver)),
         "fieldPrecisionAmongVerified": {f: ratio(acc[f][0], acc[f][1] - miss[f]) for f in FIELDS},
         "fieldMiss": dict(sorted(miss.items())),
         "fieldExtra": dict(sorted(extra.items())),
@@ -386,6 +404,7 @@ def print_summary(report, split):
     add("auto-verified share", lambda m: m["autoVerifiedShare"]["text"])
     for f in FIELDS:
         add(f"acc {f}", lambda m, f=f: m["fieldAccuracyAmongVerified"][f]["text"])
+    add("all critical correct", lambda m: m["allCriticalCorrectAmongVerified"]["text"])
     add("WRONG PRICES verified (0)", lambda m: str(m["wrongPricesAmongVerified"]["count"]))
     add("verified w/o gold", lambda m: str(m["verifiedWithoutGold"]["count"]))
     add("needs_review w/o gold", lambda m: str(m["needsReviewWithoutGold"]["count"]))
