@@ -14,7 +14,15 @@
     "auth:provision": "tsx scripts/auth/provision.ts",
     "auth:onboard": "tsx scripts/auth/onboard.ts",
     "test:e2e:release": "node scripts/e2e/run.mjs release",
-    "test:e2e:legacy": "node scripts/e2e/run.mjs legacy"
+    "test:e2e:legacy": "node scripts/e2e/run.mjs legacy",
+    "ingest": "tsx scripts/ingest/cli.ts",
+    "extract": "python -m scripts.catalog.extract",
+    "test:extract": "python -m unittest tests.catalog.test_pipeline tests.catalog.test_bench tests.catalog.test_review",
+    "eval:dev-open": "tsx evals/v2/run.ts",
+    "eval:mutations": "tsx evals/v2/run-mutations.ts",
+    "eval:browser": "tsx evals/browser/v2/harness.ts",
+    "eval:extraction": "tsx evals/v2/extraction.ts",
+    "lint:eval-leak": "node scripts/lint-eval-leak.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.131.0",
