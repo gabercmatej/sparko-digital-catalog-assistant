@@ -3,7 +3,7 @@
  * upcoming, and the compact validity line of a Home catalog card ("21. 10. – 27. 10. 2026" + "Del ponudbe do 3. 11.").
  * Pure and client-safe.
  */
-import { formatDate, formatPeriod, formatShortDate, getCatalog, isHistoricalProduct, getPrimaryOffer } from "./catalog";
+import { formatDate, formatPeriod, formatShortDate, getCatalog, isHistoricalProduct, getPrimaryOffer, validityText } from "./catalog";
 import { isRetained, offerPhase } from "./catalogRetention";
 import { offerWindow, referenceDate } from "./promoCalendar";
 import type { Catalog, Offer, ViewerCatalog } from "./types";
@@ -37,6 +37,15 @@ export function offerStatusText(o: Offer, now: Date = new Date()): string | null
   if (offerPhase(o, now) === "expired-retained") return `Cena iz kataloga${cat ? ` ${cat.title}` : ""}, veljavnost do ${formatDate(w.to)}`;
   const historical = isHistoricalProduct(o.productId);
   return `${historical ? "Pretekla ponudba" : "Ponudba je potekla"} ${formatDate(w.to)}${cat ? ` (${cat.title})` : ""}`;
+}
+
+/**
+ * Printed validity sentence of an offer: "Velja 2. 12. 2026–8. 12. 2026 (po katalogu)"; for a retained offer past
+ * its printed validity the past tense "Veljalo …" (the dates are never extended, never called current).
+ */
+export function validityLabel(o: Offer, now: Date = new Date()): string {
+  const text = validityText(o);
+  return offerPhase(o, now) === "expired-retained" ? text.replace(/^Velja\b/, "Veljalo") : text;
 }
 
 /** Validity of a catalog as shown on its Home card and in the leaflet switcher. */

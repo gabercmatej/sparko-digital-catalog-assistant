@@ -5,13 +5,14 @@
  * Modes: "deterministic" (commands, clarifying questions, unknown products — no model by design),
  * "live" (model text passed validation), "fallback" (model disabled/unavailable/rejected; honest notice).
  */
-import { getProduct } from "@/lib/catalog";
+import { getOffer, getProduct } from "@/lib/catalog";
+import { offerPhase, retentionNotice } from "@/lib/catalogRetention";
 import { chatRequestSchema } from "@/lib/schemas";
 import type { ChatErrorResponse, ChatRequest, ChatResponse } from "@/lib/types";
 import { buildModelInput } from "./prompt";
 import { ProviderError, type ChatProvider, type ProviderErrorKind } from "./provider";
 import type { LiveQuotaResult } from "./ratelimit";
-import { buildDeterministicReply, type ResponderDeps } from "./respond";
+import { blockOfferIds, buildDeterministicReply, type ResponderDeps } from "./respond";
 import { blocksForModelReply, validateModelOutput, type RejectReason } from "./validate";
 
 export const NOTICES = {
@@ -68,7 +69,30 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   });
 }
 
+/**
+ * Catalog retention notice (client-testing policy): appended once per conversation, to the first reply that shows an
+ * offer past its printed validity (kept by the policy). "Once" = no earlier assistant message carries it.
+ */
+export function withRetentionNotice(res: HandleResult, history: { role: string; text: string }[], now: Date = new Date()): HandleResult {
+  if (res.status !== 200) return res;
+  const notice = retentionNotice(now);
+  if (!notice) return res;
+  const shows = blockOfferIds(res.body.message.blocks).some((id) => {
+    const o = getOffer(id);
+    return !!o && offerPhase(o, now) === "expired-retained";
+  });
+  if (!shows || history.some((m) => m.role === "assistant" && m.text.includes(notice))) return res;
+  return { ...res, body: { ...res.body, message: { ...res.body.message, text: `${res.body.message.text}\n\n${notice}` } } };
+}
+
 export async function handleChat(input: unknown, deps: OrchestratorDeps = {}): Promise<HandleResult> {
+  const res = await handleChatInner(input, deps);
+  if (res.status !== 200) return res;
+  const parsed = chatRequestSchema.safeParse(input);
+  return parsed.success ? withRetentionNotice(res, parsed.data.messages) : res;
+}
+
+async function handleChatInner(input: unknown, deps: OrchestratorDeps): Promise<HandleResult> {
   // Guard: the shared schema's .refine() reads m[m.length - 1] and throws on an empty array in zod 4
   // (refinements still run after .min(1) fails), so treat any throw as a bad request.
   let parsed: ReturnType<typeof chatRequestSchema.safeParse>;

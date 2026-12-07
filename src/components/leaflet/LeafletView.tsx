@@ -382,7 +382,8 @@ export function LeafletView() {
 
   const onSwipe = useCallback((dir: "next" | "prev") => (dir === "next" ? goNext() : goPrev()), [goNext, goPrev]);
 
-  const catalogExpired = catalogValidity(catalog).state === "expired";
+  const validityNow = catalogValidity(catalog);
+  const catalogExpired = validityNow.state === "expired";
   const pageLabel = pageLabelFor(nav.page, catalogId);
   const position = filterActive && savedPages.includes(nav.page) ? `${savedPages.indexOf(nav.page) + 1}/${savedPages.length}` : null;
   const filterDisabled = !hydrated || savedPages.length === 0;
@@ -412,7 +413,7 @@ export function LeafletView() {
           {/* Same wording as the catalog picker: a catalog no longer valid on the real date is marked, never shown as current. */}
           {catalogExpired && (
             <span className={styles.expired} data-testid="catalog-expired">
-              Pretekli katalog
+              {validityNow.retained ? validityNow.extra : "Pretekli katalog"}
             </span>
           )}
           <span className={styles.validity} data-testid="catalog-validity" title={catalog.validityNote ?? undefined}>

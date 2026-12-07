@@ -25,7 +25,6 @@
  */
 import {
   catalog,
-  catalogs,
   conditionText,
   formatPeriod,
   formatPrice,
@@ -38,10 +37,11 @@ import {
   PRICE_UNIT_LABEL,
   offers,
   recipeTotals,
-  validityText,
 } from "@/lib/catalog";
+import { isOfferShoppable, userFacingCatalogs } from "@/lib/catalogRetention";
 import { getFuturePromo, upcomingPeriod } from "@/lib/futurePromos";
-import { isOfferCurrent, offerWindow } from "@/lib/promoCalendar";
+import { validityLabel } from "@/lib/offerStatus";
+import { offerWindow } from "@/lib/promoCalendar";
 import type { Offer, Product, Recipe, SpPlusSetting } from "@/lib/types";
 
 export type PlaceholderContext = {
@@ -74,10 +74,11 @@ export function catalogShortTitle(c: { title: string }): string {
   return c.title.replace(/\s+katalog\b/i, "").replace(/\s+/g, " ").trim();
 }
 
-/** "SPAR 44/26, INTERSPAR 15/26 in …": the catalogs that have current offers (all six as a fallback), Home order. */
+/** "SPAR 44/26, INTERSPAR 15/26 in …": the user-facing catalogs with shoppable offers (all user-facing as a fallback), Home order. */
 export function catalogsLabel(now: Date = new Date()): string {
-  const withCurrent = catalogs.filter((c) => offers.some((o) => o.catalogId === c.id && isOfferCurrent(o, now)));
-  const names = (withCurrent.length ? withCurrent : catalogs).map(catalogShortTitle);
+  const facing = userFacingCatalogs();
+  const withCurrent = facing.filter((c) => offers.some((o) => o.catalogId === c.id && isOfferShoppable(o, now)));
+  const names = (withCurrent.length ? withCurrent : facing).map(catalogShortTitle);
   return names.length > 1 ? `${names.slice(0, -1).join(", ")} in ${names[names.length - 1]}` : names.join("");
 }
 
@@ -129,7 +130,7 @@ export function resolvePlaceholders(template: string, ctx: PlaceholderContext): 
         if (kind === "regularPrice") return o.regularPriceCents != null ? formatPrice(o.regularPriceCents) : fail("no regular price");
         if (kind === "discount") return o.discountPercent != null ? `${o.discountPercent} %` : fail("no discount");
         if (kind === "condition") return conditionText(o) ?? "brez posebnih pogojev";
-        return validityText(o);
+        return validityLabel(o);
       }
       case "recipeTitle":
       case "recipeServings":
