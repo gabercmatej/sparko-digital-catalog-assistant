@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isOfferCurrent } from "@/lib/promoCalendar";
 import { formatPrice, validityText, getOffer, getPlacementsForProduct, getPrimaryOffer, getProduct, offers, products, recipes, recipeTotals } from "@/lib/catalog";
 import type { ChatRequest, ChatRequestMessage, Recipe, SpPlusSetting } from "@/lib/types";
@@ -9,6 +9,16 @@ import { rankDiscounts, isPercentDiscount } from "@/lib/assistant/discounts";
 import { evaluateRecipe, mealTemplate, suggestMeal } from "@/lib/assistant/meals";
 import { render, resolvePlaceholders } from "@/lib/assistant/placeholders";
 import { buildDeterministicReply } from "@/lib/assistant/respond";
+
+// S7: demo features default OFF (features.ts). This file covers the demo-ON behaviour, so it switches them on
+// explicitly; the default-OFF behaviour is covered in reference-date.test.ts.
+beforeEach(() => {
+  for (const k of ["NEXT_PUBLIC_SPARKO_DEMO_FORECAST", "NEXT_PUBLIC_SPARKO_DEMO_STORES", "NEXT_PUBLIC_SPARKO_DEMO_STORE_MAP"]) vi.stubEnv(k, "on");
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 
 // Data-driven anchor: an S-BUDGET product without a printed discount (the role "skuta" played in the old catalog).
 const ANCHOR = products.find((p) => p.line === "S-BUDGET" && fold(p.name).startsWith("zasek"))!;

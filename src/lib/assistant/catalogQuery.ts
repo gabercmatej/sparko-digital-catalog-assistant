@@ -52,7 +52,7 @@ function pageList(pages: string[]): string {
 export type CatalogAnswer = { text: string; productIds: string[] };
 
 /** Current offers of one catalog, or an honest expiry note (dates written out by the server). */
-export function catalogAnswer(c: Catalog, now: Date = new Date()): CatalogAnswer {
+export function catalogAnswer(c: Catalog, now?: Date): CatalogAnswer {
   const name = catalogShortTitle(c);
   const items = activeProductsInCatalog(c.id, now);
   const v = catalogValidity(c, now);
@@ -79,7 +79,7 @@ export function catalogAnswer(c: Catalog, now: Date = new Date()): CatalogAnswer
  * "Kaj je novega v katalogu?": current offers with a printed NOVO badge; when there are none, the offers that
  * started with the newest catalogs (their validFrom is the latest start date). Never a made-up "new" flag.
  */
-export function newInCatalog(now: Date = new Date()): { text: string; products: Product[] } {
+export function newInCatalog(now?: Date): { text: string; products: Product[] } {
   const list = activeProducts(now);
   const printed = list.filter((p) => p.isNew);
   if (printed.length) return { text: "Novo v aktualni ponudbi (z oznako NOVO v katalogu):", products: printed };

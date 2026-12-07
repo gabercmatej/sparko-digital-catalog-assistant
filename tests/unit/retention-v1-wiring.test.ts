@@ -14,6 +14,7 @@ vi.mock("@/lib/catalogRetention", async (orig) => {
     isRetained: (id: string) => real.isRetained(id, cfg),
     offerPhase: (o: never, now?: Date) => real.offerPhase(o, now, cfg),
     isOfferShoppable: (o: never, now?: Date) => real.isOfferShoppable(o, now, cfg),
+    isOfferPriceable: (o: never, now?: Date) => real.isOfferPriceable(o, now, cfg),
     hasShoppableOffers: (now?: Date) => real.hasShoppableOffers(now, cfg),
     retentionNotice: (now?: Date) => real.retentionNotice(now, cfg),
   };

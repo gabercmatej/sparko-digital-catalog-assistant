@@ -7,19 +7,20 @@
  *
  * | Env var                              | Default   | Effect                                                         |
  * |--------------------------------------|-----------|----------------------------------------------------------------|
- * | NEXT_PUBLIC_SPARKO_DEMO_FORECAST     | on        | Simulated "next week" price forecasts, labelled "Demo".        |
- * | NEXT_PUBLIC_SPARKO_DEMO_STORES       | on        | Simulated nearest-store card, labelled "Demo".                 |
- * | NEXT_PUBLIC_SPARKO_DEMO_STORE_MAP    | on        | Simulated in-store aisle map, labelled "Demo".                 |
- * | NEXT_PUBLIC_SPARKO_DEMO_DATE         | (unset)   | YYYY-MM-DD: pin "today" for a demo; shows a "Demo datum" label.|
+ * | NEXT_PUBLIC_SPARKO_DEMO_FORECAST     | off       | Simulated "next week" price forecasts, labelled "Demo".        |
+ * | NEXT_PUBLIC_SPARKO_DEMO_STORES       | off       | Simulated nearest-store card, labelled "Demo".                 |
+ * | NEXT_PUBLIC_SPARKO_DEMO_STORE_MAP    | off       | Simulated in-store aisle map, labelled "Demo".                 |
  *
- * A demo feature is OFF for the values "off", "0", "false", "no" (any case); anything else, including unset,
- * keeps it ON. ON never means "presented as fact": every simulated surface carries the Demo badge / text.
+ * S7 (R4 criterion 13): a demo feature is ON only for the values "on", "1", "true", "yes" (any case); unset or
+ * anything else keeps it OFF, so simulated data never ships by default. ON never means "presented as fact": every
+ * simulated surface carries the Demo badge / text.
+ * The former NEXT_PUBLIC_SPARKO_DEMO_DATE is removed: the test clock is the server-only SPARKO_TEST_NOW (src/lib/clock.ts).
  */
 
-const OFF = new Set(["off", "0", "false", "no"]);
+const ON = new Set(["on", "1", "true", "yes"]);
 
 function enabled(raw: string | undefined): boolean {
-  return !OFF.has((raw ?? "").trim().toLowerCase());
+  return ON.has((raw ?? "").trim().toLowerCase());
 }
 
 export type DemoFeature = "forecast" | "stores" | "storeMap";
@@ -37,28 +38,3 @@ export function isDemoFeatureEnabled(feature: DemoFeature): boolean {
 
 /** Visible label shown next to every simulated surface. */
 export const DEMO_LABEL = "Demo";
-
-/** Valid real calendar date YYYY-MM-DD, else null. */
-function validIsoDate(raw: string | undefined): string | null {
-  const v = (raw ?? "").trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
-  const [y, m, d] = v.split("-").map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d ? v : null;
-}
-
-/**
- * Explicit demo reference date (NEXT_PUBLIC_SPARKO_DEMO_DATE), or null = use the real Europe/Ljubljana date.
- * Unset by default (also in production). When set, the UI shows a visible "Demo datum" label.
- */
-export function demoReferenceDate(): string | null {
-  return validIsoDate(process.env.NEXT_PUBLIC_SPARKO_DEMO_DATE);
-}
-
-/** "Demo datum: 28. 10. 2026" when a demo date is active, else null. */
-export function demoDateLabel(): string | null {
-  const d = demoReferenceDate();
-  if (!d) return null;
-  const [y, m, day] = d.split("-").map(Number);
-  return `Demo datum: ${day}. ${m}. ${y}`;
-}

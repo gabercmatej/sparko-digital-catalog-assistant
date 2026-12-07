@@ -16,6 +16,7 @@ import { isV2Enabled } from "@/lib/assistant/v2/config";
 import type { ChatEngine, EngineEvent } from "@/lib/assistant/v2/contracts";
 import { createV2Engine, type V2EngineOptions } from "@/lib/assistant/v2/engine";
 import { toBrowserSse, toolLogEntry } from "./browserEvents";
+import { serverNow } from "@/lib/clock";
 
 export const MAX_BODY_BYTES = 32 * 1024;
 const MAX_TEXT = 1000;
@@ -120,7 +121,9 @@ export async function handleV2(request: Request, deps: V2Deps): Promise<Response
   const userId = account.id;
   const quota = await deps.liveQuota(userId).catch(() => ({ allowed: false }));
   const engine = deps.engine(quota.allowed ? {} : { client: null, offlineReason: "quota" });
-  const input = { userId, ...body };
+  // S7 clock (CONTRACTS §1): the turn's "today" is the server day (SPARKO_TEST_NOW outside production), the same one
+  // the shell hands to the UI, so cards and prose never disagree about validity.
+  const input = { userId, ...body, now: serverNow() };
 
   const encoder = new TextEncoder();
   const iterator = engine.run(input)[Symbol.asyncIterator]();

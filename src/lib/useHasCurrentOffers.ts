@@ -1,14 +1,10 @@
 "use client";
-import { useSyncExternalStore } from "react";
-import { hasShoppableOffers } from "./catalogRetention";
-
-const subscribe = () => () => {};
+import { useHasShoppableOffers } from "./useReferenceDay";
 
 /**
- * Client-only "is any offer shoppable today?" (WP0; retained catalogs count, see catalogRetention). The answer depends on the client clock, which can differ from the
- * server's (midnight, clock skew), so the server render and the hydration pass use `null` ("not known yet") and the
- * real answer is only read after hydration — no hydration mismatch.
+ * "Is any offer shoppable today?" (WP0; retained catalogs count, see catalogRetention), for the SERVER day handed down
+ * by ServerDayProvider (S7 clock), so the server render and hydration agree. null outside the signed-in shell.
  */
 export function useHasCurrentOffers(): boolean | null {
-  return useSyncExternalStore(subscribe, () => hasShoppableOffers(), () => null);
+  return useHasShoppableOffers();
 }

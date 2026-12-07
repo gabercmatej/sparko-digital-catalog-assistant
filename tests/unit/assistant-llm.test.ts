@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { APIConnectionTimeoutError } from "@anthropic-ai/sdk";
 import { formatPrice, getPlacementsForProduct, getPrimaryOffer, getProduct, products } from "@/lib/catalog";
 import { fold } from "@/lib/assistant/normalize";
@@ -10,6 +10,16 @@ import { buildModelInput, SYSTEM_PROMPT } from "@/lib/assistant/prompt";
 import { buildDeterministicReply } from "@/lib/assistant/respond";
 import { checkLiveQuota, createBurstLimiter } from "@/lib/assistant/ratelimit";
 import { checkProse, validateModelOutput } from "@/lib/assistant/validate";
+
+// S7: demo features default OFF (features.ts). This file covers the demo-ON behaviour, so it switches them on
+// explicitly; the default-OFF behaviour is covered in reference-date.test.ts.
+beforeEach(() => {
+  for (const k of ["NEXT_PUBLIC_SPARKO_DEMO_FORECAST", "NEXT_PUBLIC_SPARKO_DEMO_STORES", "NEXT_PUBLIC_SPARKO_DEMO_STORE_MAP"]) vi.stubEnv(k, "on");
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 
 // The chat route is session-gated; these tests exercise chat behaviour, so the gate is mocked open.
 // (The 401 path itself is covered in auth-route / e2e auth specs.)

@@ -5,7 +5,7 @@
  * "discounted". Never claims anything about the current store or today's date.
  */
 import { getProduct, offers as allOffers } from "@/lib/catalog";
-import { isOfferShoppable, offerPhase, phaseRank } from "@/lib/catalogRetention";
+import { isOfferPriceable, offerPhase, phaseRank } from "@/lib/catalogRetention";
 import type { Offer, Product, SpPlusSetting } from "@/lib/types";
 
 export type RankedDiscount = { offer: Offer; product: Product };
@@ -24,13 +24,13 @@ export function isPercentDiscount(o: Offer): boolean {
 }
 
 /**
- * Ranks discounts of the shopping view (catalogRetention.isOfferShoppable): offers valid on the reference date, plus
- * (retention policy only) offers of a retained catalog, current ones first. Never future promos.
+ * Ranks discounts of the shopping view (catalogRetention.isOfferPriceable): offers valid on the reference date, plus
+ * (retention policy only) expired offers of a retained catalog, current ones first. Never upcoming / future promos.
  */
 export function rankDiscounts(opts: { limit?: number; offers?: readonly Offer[]; now?: Date } = {}): RankedDiscount[] {
   const list = opts.offers ?? allOffers;
   return list
-    .filter((o) => isPercentDiscount(o) && isOfferShoppable(o, opts.now))
+    .filter((o) => isPercentDiscount(o) && isOfferPriceable(o, opts.now))
     .map((offer) => ({ offer, product: getProduct(offer.productId) }))
     .filter((x): x is RankedDiscount => !!x.product)
     .sort(

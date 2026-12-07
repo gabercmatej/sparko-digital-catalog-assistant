@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { activeProducts } from "@/lib/activeCatalog";
 import { catalogs, getPrimaryOffer, getProduct, products } from "@/lib/catalog";
 import { allForecasts, DEMO_FORECAST_LABEL, forecastFor } from "@/lib/demoForecast";
@@ -12,6 +12,16 @@ import { ASK_TIMING_PRODUCT_TEXT, STARTER_PROMPTS } from "@/lib/assistant/starte
 import { validateModelOutput } from "@/lib/assistant/validate";
 import { sanitizeBlocks } from "@/lib/chat/messages";
 import type { ChatRequest, ChatRequestMessage, ChatResponse, MessageBlock } from "@/lib/types";
+
+// S7: demo features default OFF (features.ts). This file covers the demo-ON behaviour, so it switches them on
+// explicitly; the default-OFF behaviour is covered in reference-date.test.ts.
+beforeEach(() => {
+  for (const k of ["NEXT_PUBLIC_SPARKO_DEMO_FORECAST", "NEXT_PUBLIC_SPARKO_DEMO_STORES", "NEXT_PUBLIC_SPARKO_DEMO_STORE_MAP"]) vi.stubEnv(k, "on");
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 
 function req(text: string, history: ChatRequestMessage[] = []): ChatRequest {
   return { conversationId: "t", messages: [...history, { role: "user", text }], savedProductIds: [], spPlus: "unset" };
