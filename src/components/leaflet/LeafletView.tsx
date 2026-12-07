@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   defaultLeaflet,
@@ -15,6 +16,8 @@ import {
   placements as allPlacements,
   primaryCatalog,
 } from "@/lib/catalog";
+import { isUserFacingCatalog } from "@/lib/catalogRetention";
+import { pdfSizeLabel } from "@/config/pdfSizes";
 import { catalogValidity } from "@/lib/offerStatus";
 import { useStore } from "@/lib/store/store";
 import { ProductCard } from "../product/ProductCard";
@@ -39,18 +42,37 @@ function pageLabelFor(index: number, catalogId: string): string {
   return p?.printedPageLabel ? `${base} (tiskana stran ${p.printedPageLabel})` : base;
 }
 
+/** A leaflet the viewer may open: a known catalog that is user-facing now (never a historical/non-retained one). */
+function isOpenable(id: string | undefined): id is string {
+  return !!id && !!getViewerCatalog(id) && isUserFacingCatalog(id);
+}
+
+/**
+ * The catalog a URL asks for when that catalog exists but is no longer offered (historical or not retained: old
+ * product/chat links, S6 limitation d-5). The viewer then shows "Katalog ni več na voljo" instead of silently opening
+ * another catalog. Unknown ids are not "unavailable": they fall back to the default leaflet as before.
+ */
+export function unavailableCatalogFromParams(sp: URLSearchParams): string | null {
+  const izdelek = sp.get("izdelek");
+  const own = izdelek && getProduct(izdelek) ? getPlacementsForProduct(izdelek)[0]?.catalogId : undefined;
+  if (own && getViewerCatalog(own)) return isOpenable(own) ? null : own;
+  const kat = sp.get("katalog");
+  return kat && getViewerCatalog(kat) && !isOpenable(kat) ? kat : null;
+}
+
 /**
  * Active catalog from the URL: `katalog` (unknown/missing = the first Home leaflet); a valid `izdelek` wins over it,
  * so a product link always opens the catalog the product is printed in. `moji=1` without `katalog` (links from
  * before V3) opens the primary product catalog: the default leaflet may carry no saved products to filter.
+ * Only user-facing catalogs are returned; LeafletView renders the unavailable state for the others first.
  */
 function catalogIdFromParams(sp: URLSearchParams): string {
   const izdelek = sp.get("izdelek");
   const own = izdelek && getProduct(izdelek) ? getPlacementsForProduct(izdelek)[0]?.catalogId : undefined;
-  if (own && getViewerCatalog(own)) return own;
+  if (isOpenable(own)) return own;
   const kat = sp.get("katalog");
   const fallback = sp.get("moji") === "1" && !defaultLeaflet.interactive ? primaryCatalog.id : defaultLeaflet.id;
-  return (kat && getViewerCatalog(kat)?.id) || fallback;
+  return isOpenable(kat ?? undefined) ? kat! : fallback;
 }
 
 /** Resolve the initial catalog/page/target from the URL. `pendingMine` = wait for hydration to pick the first saved page. */
@@ -175,6 +197,26 @@ function SwipeHint({ areaRef, navToken }: { areaRef: RefObject<HTMLDivElement | 
  */
 export function LeafletView() {
   const sp = useSearchParams();
+  const gone = unavailableCatalogFromParams(sp);
+  return gone ? <CatalogUnavailable /> : <LeafletViewer />;
+}
+
+/** A link to a catalog that is no longer offered (S6 d-5): say so; never open a different catalog in its place. */
+function CatalogUnavailable() {
+  return (
+    <div className={styles.root}>
+      <div className={styles.missing} role="status" data-testid="catalog-unavailable">
+        <Icon name="leaflet" size={28} />
+        <strong>Katalog ni več na voljo</strong>
+        <span>Ta katalog ni več med aktualnimi katalogi. Odpri aktualne kataloge na začetni strani.</span>
+        <Link href="/letak">Odpri aktualni katalog</Link>
+      </div>
+    </div>
+  );
+}
+
+function LeafletViewer() {
+  const sp = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
   const store = useStore();
@@ -183,6 +225,8 @@ export function LeafletView() {
   const [init] = useState(() => initialFromParams(new URLSearchParams(qs)));
   const [catalogId, setCatalogId] = useState(init.catalogId);
   const catalog = getViewerCatalog(catalogId)!;
+  const pdfSize = pdfSizeLabel(catalog.id);
+  const pdfLabel = pdfSize ? `Izvirni PDF (${pdfSize})` : "Izvirni PDF";
   const [nav, setNav] = useState<Nav>(init.nav);
   const [pendingMine, setPendingMine] = useState(init.pendingMine);
   const [filterOn, setFilterOn] = useState(init.mine);
@@ -459,7 +503,7 @@ export function LeafletView() {
           <Icon name="chevron-down" size={16} />
         </button>
         <div className={styles.tools}>
-          <a href={catalog.pdfUrl} target="_blank" rel="noopener" className="icon-btn" aria-label="Izvirni PDF" title="Izvirni PDF">
+          <a href={catalog.pdfUrl} target="_blank" rel="noopener" className="icon-btn" aria-label={pdfLabel} title={pdfLabel} data-testid="pdf-link">
             <Icon name="external" size={20} />
           </a>
           <button type="button" className="icon-btn" onClick={() => setEmailOpen(true)} aria-haspopup="dialog" aria-label="Pošlji PDF na e-pošto" title="Pošlji PDF na e-pošto">

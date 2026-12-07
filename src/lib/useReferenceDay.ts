@@ -2,7 +2,7 @@
 import { createContext, createElement, useContext, useMemo } from "react";
 import { installClientToday } from "./clock";
 import { retentionNotice } from "./catalogRetention";
-import { hasShoppableOffers } from "./catalogRetention";
+import { hasCurrentOffers, hasShoppableOffers } from "./catalogRetention";
 import { dayToDate } from "./clock";
 
 export { dayToDate };
@@ -42,4 +42,10 @@ export function useRetentionNotice(): string | null {
 export function useHasShoppableOffers(): boolean | null {
   const day = useReferenceDay();
   return useMemo(() => (day ? hasShoppableOffers(dayToDate(day)) : null), [day]);
+}
+
+/** Is any user-facing offer current on the server day? null outside the shell (day unknown). */
+export function useHasCurrentOffers(): boolean | null {
+  const day = useReferenceDay();
+  return useMemo(() => (day ? hasCurrentOffers(dayToDate(day)) : null), [day]);
 }

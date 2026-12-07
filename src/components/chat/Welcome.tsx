@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { STARTER_PROMPTS } from "@/lib/assistant/starters";
 import { isDemoFeatureEnabled } from "@/lib/features";
+import { useHasCurrentOffers } from "@/lib/useReferenceDay";
 import { Icon, type IconName } from "../ui/Icon";
 import styles from "./Welcome.module.css";
 
@@ -15,6 +16,9 @@ export const SUGGESTIONS: { icon: IconName; text: string }[] = STARTER_PROMPTS.m
   (_, i) => (i === 2 ? isDemoFeatureEnabled("stores") : i === 3 ? isDemoFeatureEnabled("forecast") : true),
 );
 
+export const WELCOME_CURRENT = "Poznam aktualne SPAR kataloge. Vprašaj me o izdelkih, cenah in akcijah.";
+export const WELCOME_PAST = "Poznam SPAR kataloge in njihove natisnjene cene. Vprašaj me o izdelkih, cenah in akcijah.";
+
 export function Welcome({
   onSuggestion,
   disabled,
@@ -23,6 +27,8 @@ export function Welcome({
   disabled?: boolean;
 }) {
   const [mascotOk, setMascotOk] = useState(true);
+  // S6 d-2: "aktualne" only while some offer is current; after every printed validity has passed the text is neutral.
+  const current = useHasCurrentOffers() !== false;
   return (
     <section className={styles.welcome} aria-labelledby="welcome-title">
       <div className={styles.inner}>
@@ -41,9 +47,8 @@ export function Welcome({
           <h1 id="welcome-title" className={styles.title}>
             Tvoj pomočnik Sparko
           </h1>
-          <p className={styles.subtitle}>
-            Poznam aktualne SPAR kataloge. Vprašaj me o izdelkih, cenah in
-            akcijah.
+          <p className={styles.subtitle} data-testid="welcome-subtitle">
+            {current ? WELCOME_CURRENT : WELCOME_PAST}
           </p>
         </div>
         <ul className={styles.suggestions} aria-label="Predlogi vprašanj">

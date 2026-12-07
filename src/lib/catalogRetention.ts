@@ -80,6 +80,11 @@ export function hasShoppableOffers(now?: Date, cfg: CatalogRetentionConfig = CAT
   return offers.some((o) => isOfferShoppable(o, now, cfg));
 }
 
+/** True when at least one user-facing offer is current (printed validity) on the reference date. S6 d-1/d-2 copy. */
+export function hasCurrentOffers(now?: Date, cfg: CatalogRetentionConfig = CATALOG_RETENTION): boolean {
+  return offers.some((o) => !!getCatalog(o.catalogId) && isUserFacingCatalog(o.catalogId, cfg) && offerPhase(o, now, cfg) === "current");
+}
+
 /**
  * The discreet retention notice, or null. Due when the policy is active and at least one shoppable offer is past
  * its printed validity (i.e. the app is showing expired catalog prices because of the policy). Show it ONCE

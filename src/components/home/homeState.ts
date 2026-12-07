@@ -7,6 +7,8 @@
 import { activeProducts } from "@/lib/activeCatalog";
 import { newInCatalog } from "@/lib/assistant/catalogQuery";
 import { rankDiscounts } from "@/lib/assistant/discounts";
+import { getPrimaryOffer } from "@/lib/catalog";
+import { offerPhase } from "@/lib/catalogRetention";
 import { categoryLabel } from "@/lib/recommendations";
 
 
@@ -35,6 +37,8 @@ export type HomeAction =
 export const RAIL_MAX = 20;
 export const ALL_CATEGORY = "all";
 export const DEFAULT_RAIL_TITLE = "Aktualni izdelki iz kataloga";
+/** S6 d-1: the neutral rail title when none of the products shown has a current offer (all expired-retained). */
+export const PAST_RAIL_TITLE = "Izdelki iz katalogov";
 
 export const initialHomeState: HomeState = { topMode: "catalogs", activeCategory: ALL_CATEGORY, activeDiscovery: "default" };
 
@@ -128,9 +132,21 @@ function discoveryTitle(state: HomeState, fallback: string): string {
   }
 }
 
-export function railTitle(state: HomeState): string {
+/** True when at least one of the given products' primary offers is current on the reference date (offerPhase). */
+export function anyCurrent(ids: readonly string[], now?: Date): boolean {
+  return ids.some((id) => {
+    const o = getPrimaryOffer(id);
+    return !!o && offerPhase(o, now) === "current";
+  });
+}
+
+/**
+ * Rail heading. S6 d-1: "Aktualni …" only while at least one card in the rail is current; once every shown offer is past
+ * its printed validity (retained catalogs after 2026-12-31) the heading is neutral, never calling expired prices current.
+ */
+export function railTitle(state: HomeState, now?: Date): string {
   const s = state.topMode === "catalogs" ? initialHomeState : state;
-  const t = discoveryTitle(s, DEFAULT_RAIL_TITLE);
+  const t = discoveryTitle(s, anyCurrent(railItems(state), now) ? DEFAULT_RAIL_TITLE : PAST_RAIL_TITLE);
   return s.activeDiscovery === "category" && s.activeCategory !== ALL_CATEGORY ? `${t} iz kataloga` : t;
 }
 
