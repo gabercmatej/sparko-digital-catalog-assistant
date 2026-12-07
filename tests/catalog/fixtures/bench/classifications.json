@@ -1,0 +1,10 @@
+{
+ "spar-4926:3:offer-b:priceCents": {
+  "class": "extractor_error",
+  "note": "price misread"
+ },
+ "spar-4926:3:offer-c:missed": {
+  "class": "gold_error",
+  "note": "rejected dup"
+ }
+}

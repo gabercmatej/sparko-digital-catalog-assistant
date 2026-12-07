@@ -1,0 +1,195 @@
+{
+ "version": "fixture",
+ "catalogs": [
+  {
+   "id": "spar-4926"
+  }
+ ],
+ "products": [
+  {
+   "id": "p-a",
+   "name": "Suhe fige",
+   "brand": null,
+   "quantity": {
+    "amount": 200,
+    "unit": "g"
+   }
+  },
+  {
+   "id": "p-b",
+   "name": "Mleko polnomastno",
+   "brand": null,
+   "quantity": {
+    "amount": 1,
+    "unit": "l"
+   }
+  },
+  {
+   "id": "p-c",
+   "name": "Jogurt",
+   "brand": null,
+   "quantity": {
+    "amount": 500,
+    "unit": "g"
+   }
+  },
+  {
+   "id": "p-d",
+   "name": "Kruh beli",
+   "brand": null,
+   "quantity": {
+    "amount": 0.5,
+    "unit": "kg"
+   }
+  },
+  {
+   "id": "p-e",
+   "name": "Banane",
+   "brand": null,
+   "quantity": {
+    "amount": 1,
+    "unit": "kg"
+   }
+  }
+ ],
+ "offers": [
+  {
+   "id": "offer-a",
+   "productId": "p-a",
+   "catalogId": "spar-4926",
+   "priceCents": 199,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regularPriceCents": 299,
+   "discountPercent": 33,
+   "conditions": {
+    "spPlusRequired": true,
+    "couponRequired": false,
+    "note": null
+   }
+  },
+  {
+   "id": "offer-b",
+   "productId": "p-b",
+   "catalogId": "spar-4926",
+   "priceCents": 100,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regularPriceCents": null,
+   "discountPercent": null,
+   "conditions": {
+    "spPlusRequired": false,
+    "couponRequired": false,
+    "note": null
+   }
+  },
+  {
+   "id": "offer-c",
+   "productId": "p-c",
+   "catalogId": "spar-4926",
+   "priceCents": 250,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regularPriceCents": null,
+   "discountPercent": null,
+   "conditions": {
+    "spPlusRequired": false,
+    "couponRequired": false,
+    "note": null
+   }
+  },
+  {
+   "id": "offer-d",
+   "productId": "p-d",
+   "catalogId": "spar-4926",
+   "priceCents": 300,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regularPriceCents": null,
+   "discountPercent": null,
+   "conditions": {
+    "spPlusRequired": false,
+    "couponRequired": false,
+    "note": null
+   }
+  },
+  {
+   "id": "offer-e",
+   "productId": "p-e",
+   "catalogId": "spar-4926",
+   "priceCents": 150,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regularPriceCents": null,
+   "discountPercent": null,
+   "conditions": {
+    "spPlusRequired": false,
+    "couponRequired": false,
+    "note": null
+   }
+  }
+ ],
+ "placements": [
+  {
+   "id": "pl-a",
+   "offerId": "offer-a",
+   "catalogId": "spar-4926",
+   "pdfPageIndex": 3,
+   "bbox": {
+    "x": 0.1,
+    "y": 0.1,
+    "width": 0.2,
+    "height": 0.2
+   }
+  },
+  {
+   "id": "pl-b",
+   "offerId": "offer-b",
+   "catalogId": "spar-4926",
+   "pdfPageIndex": 3,
+   "bbox": {
+    "x": 0.5,
+    "y": 0.1,
+    "width": 0.2,
+    "height": 0.2
+   }
+  },
+  {
+   "id": "pl-c",
+   "offerId": "offer-c",
+   "catalogId": "spar-4926",
+   "pdfPageIndex": 3,
+   "bbox": {
+    "x": 0.1,
+    "y": 0.5,
+    "width": 0.2,
+    "height": 0.2
+   }
+  },
+  {
+   "id": "pl-d",
+   "offerId": "offer-d",
+   "catalogId": "spar-4926",
+   "pdfPageIndex": 3,
+   "bbox": {
+    "x": 0.5,
+    "y": 0.5,
+    "width": 0.2,
+    "height": 0.2
+   }
+  },
+  {
+   "id": "pl-e",
+   "offerId": "offer-e",
+   "catalogId": "spar-4926",
+   "pdfPageIndex": 4,
+   "bbox": {
+    "x": 0.1,
+    "y": 0.1,
+    "width": 0.2,
+    "height": 0.2
+   }
+  }
+ ],
+ "recipes": []
+}

@@ -1,0 +1,23 @@
+{
+  "schema": "sparko.extract.run/1",
+  "complete": true,
+  "pdfSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "counts": {
+    "groups": 4,
+    "verified": 1,
+    "needs_review": 2,
+    "rejected": 1,
+    "byKind": {
+      "priced_offer": 4
+    },
+    "byStateReason": {
+      "all_checks_pass": 1,
+      "price_association_ambiguous": 1,
+      "vision_required": 1,
+      "non_offer": 1
+    }
+  },
+  "vision": {
+    "mode": "off"
+  }
+}
