@@ -282,40 +282,51 @@ def segment(facts, tokens):
             for _, i in fb:
                 contested.add((i, a["id"]))
             a["flags"].append("satellite_ambiguous:PERCENT")
-    standalone = []
-    for ti, t in enumerate(leftovers):
-        if t["type"] != "PERCENT":
-            standalone.append(t)
-            continue
-        fits = []
-        for a in anchors:
-            if "PERCENT" in a["sats"]:
-                continue
-            g = _fit(t, a)
-            if g is not None:
-                if (ti, a["id"]) in contested:
-                    fits = []
-                    break
-                fits.append((g, a["id"], a))
-        fits.sort(key=lambda f: (f[0], f[1]))
-        # several prices may share the same arithmetic (e.g. two 50 % tiles); the
-        # badge then binds only to a fit that is clearly nearer than the next one
-        if len(fits) > 1 and fits[0][0] * 2 + 10 <= fits[1][0]:
-            fits = fits[:1]
-        fits = [f[2] for f in fits]
-        if len(fits) == 1:
-            # a unique arithmetic fit binds the badge to that price, also for giant
-            # badges printed right beside the price box (MEGA-style tiles); a badge
-            # that close belongs to the offer's core, so the tile name printed over
-            # the badge associates with the offer instead of a percent-only group
-            a = fits[0]
-            a["sats"]["PERCENT"] = [t]
-            a["farPercent"] = True
-            if t["size"] >= GIANT_PERCENT_SIZE:
-                a["core"] = union([a["core"], t["bbox"]])
-                a["besidePercent"] = True
-        else:
-            standalone.append(t)
+    # Binding runs to a fixpoint: a badge that fits two prices may become unique
+    # once the other price has bound its own (uniquely fitting) badge. Each pass
+    # walks the badges in page order, so the result is deterministic.
+    pending = [(ti, t) for ti, t in enumerate(leftovers) if t["type"] == "PERCENT"]
+    changed = True
+    while changed:
+        changed = False
+        rest = []
+        for ti, t in pending:
+            fits = []
+            for a in anchors:
+                if "PERCENT" in a["sats"]:
+                    continue
+                g = _fit(t, a)
+                if g is not None:
+                    if (ti, a["id"]) in contested:
+                        fits = []
+                        break
+                    fits.append((g, a["id"], a))
+            fits.sort(key=lambda f: (f[0], f[1]))
+            # several prices may share the same arithmetic (e.g. two 50 % tiles); the
+            # badge then binds only to a fit that is clearly nearer than the next one
+            if len(fits) > 1 and fits[0][0] * 2 + 10 <= fits[1][0]:
+                fits = fits[:1]
+            fits = [f[2] for f in fits]
+            if len(fits) == 1:
+                # a unique arithmetic fit binds the badge to that price, also for giant
+                # badges printed right beside the price box (MEGA-style tiles); a badge
+                # that close belongs to the offer's core, so the tile name printed over
+                # the badge associates with the offer instead of a percent-only group
+                a = fits[0]
+                a["sats"]["PERCENT"] = [t]
+                a["farPercent"] = True
+                if t["size"] >= GIANT_PERCENT_SIZE:
+                    a["core"] = union([a["core"], t["bbox"]])
+                    a["besidePercent"] = True
+                changed = True
+            else:
+                rest.append((ti, t))
+        pending = rest
+    pending_ids = {ti for ti, _ in pending}
+    standalone = [t for ti, t in enumerate(leftovers) if t["type"] != "PERCENT" or ti in pending_ids]
+    # regular / lowest-30-day labels that reached no price are unassigned price-like
+    # tokens: they must not vanish, the nearest group goes to review
+    orphan_labels = [t for t in leftovers if t["type"] in ("REGULAR", "PC")]
 
     # --- promo-only groups -----------------------------------------------------
     promos = []
@@ -425,18 +436,30 @@ def segment(facts, tokens):
                        "competing": competing, "bbox": list(b["bbox"])})
 
     strays = stray_amounts(facts, tokens)
-    for s in strays:
+    seen = set()
+    for s in strays + orphan_labels:
+        key = tuple(round(x, 1) for x in s["bbox"])
+        if key in seen:
+            continue
+        seen.add(key)
         c = center(s["bbox"])
-        for g in groups:
-            if point_in(g["bbox"], c) and "price_unassigned" not in g["flags"]:
+        hit = [g for g in groups if point_in(g["bbox"], c)]
+        if not hit:
+            # outside every group box: the nearest group(s) within label reach own it
+            near = sorted((box_gap(s["bbox"], g["bbox"]), gi) for gi, g in enumerate(groups))
+            near = [(d, gi) for d, gi in near if d <= LABEL_LIMIT]
+            if near:
+                hit = [groups[gi] for d, gi in near if d <= near[0][0] * 2 + 10]
+        for g in hit:
+            if "price_unassigned" not in g["flags"]:
                 g["flags"].append("price_unassigned")
-                g.setdefault("strayAmounts", []).append({"bbox": list(s["bbox"]), "text": s["text"]})
+            g.setdefault("strayAmounts", []).append({"bbox": list(s["bbox"]), "text": s["text"]})
 
     groups.sort(key=lambda g: (round(g["bbox"][1], 1), round(g["bbox"][0], 1), g["kind"]))
     for i, g in enumerate(groups):
         g["index"] = i
     return groups, {"blocks": len(blocks), "anchors": len(anchors), "promos": len(promos),
-                    "visionBadges": len(vision), "strayAmounts": len(strays)}
+                    "visionBadges": len(vision), "strayAmounts": len(strays), "orphanLabels": len(orphan_labels)}
 
 
 _STRAY = re.compile(r"^(" + AMOUNT_RE + r")\s*€?$")
