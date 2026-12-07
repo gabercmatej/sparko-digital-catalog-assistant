@@ -13,7 +13,7 @@ import re
 # priority order for stateReason (first hit wins)
 REASON_ORDER = (
     "zero_price_template", "duplicate", "non_offer",
-    "instruction_text", "vision_required", "price_not_found", "price_association_ambiguous",
+    "instruction_text", "vision_required", "price_unassigned", "price_not_found", "price_association_ambiguous",
     "satellite_ambiguous", "label_conflict", "loyalty_unclear", "discount_arithmetic", "regular_not_above_price",
     "lowest30_above_regular", "unit_price_inconsistent", "name_missing", "validity_conflict",
     "validity_scope_unclear", "validity_inconsistent",
@@ -24,6 +24,7 @@ QUESTIONS = {
     "vision_required": "The price is drawn as artwork, not text. Read the price from the page image.",
     "price_not_found": "A product name was found but no price. Is this an offer, and at what price?",
     "price_association_ambiguous": "Two prices or names are about equally close. Which price belongs to this product?",
+    "price_unassigned": "A price printed in this offer's area was not assigned to any offer. Which price belongs to this product?",
     "satellite_ambiguous": "A label (regular price, percent, loyalty) is about equally close to two prices. Which offer does it belong to?",
     "label_conflict": "Two different values were printed for the same field. Which one applies?",
     "loyalty_unclear": "A SPAR plus points badge is printed but no card label was found in the text. Does this price require the SPAR plus card?",
@@ -64,6 +65,10 @@ def validate(kind, fields, flags, validity):
 
     if kind == "non_offer":
         _check(checks, "is_offer", False, "no price or promotion near this text")
+        if "price_unassigned" in flags:
+            # a bare amount printed in this text's area: may be an offer, never drop it
+            _check(checks, "no_unassigned_price", False, "price-like amount in group region")
+            return checks, "needs_review", "price_unassigned"
         return checks, "rejected", "non_offer"
 
     if "instruction_text" in flags or any(_INSTR.search(str(_val(fields, k) or "")) for k in ("name", "variant")):
@@ -77,6 +82,9 @@ def validate(kind, fields, flags, validity):
     for fl in flags:
         if fl == "price_association_ambiguous":
             _check(checks, "unique_association", False, "name/price pairing not unique")
+            reasons.append(fl)
+        elif fl == "price_unassigned":
+            _check(checks, "no_unassigned_price", False, "price-like amount in group region")
             reasons.append(fl)
         elif fl.startswith("satellite_ambiguous"):
             _check(checks, "unique_satellite", False, fl.split(":", 1)[-1])

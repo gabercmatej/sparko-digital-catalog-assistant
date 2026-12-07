@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import re
 
-from .util import box_gap, center, clean_text, contains, point_in, union
+from .util import AMOUNT_RE, box_gap, center, clean_text, contains, parse_amount, point_in, union
 
 LABEL_LIMIT = 30.0        # max gap from a small label to its price
 PERCENT_LIMIT = 25.0      # max gap from a percent badge to its price (direct attach)
@@ -260,8 +260,30 @@ def segment(facts, tokens):
         a["core"] = union(boxes)
 
     # --- far percent badges: only by unique discount arithmetic --------------
+    # A price may have several giant badges beside it that all fit its arithmetic
+    # (neighbouring tiles with the same "50 %"). Binding the first one processed
+    # would pull that neighbour tile's name onto the price, so a badge binds only
+    # when it is also clearly the nearest fitting badge of that price.
+    def _fit(t, a):
+        reg = (a["sats"].get("REGULAR") or [None])[0]
+        regv = reg["value"] if reg else (a["old"]["value"] if a["old"] else None)
+        g = box_gap(t["bbox"], a["core"])
+        limit = BESIDE_PERCENT_GAP if t["size"] >= GIANT_PERCENT_SIZE else FAR_PERCENT_LIMIT
+        return g if g <= limit and _discount_ok(t["value"], a["price"]["value"], regv) else None
+
+    contested = set()   # (badge id, anchor id) pairs that may not bind
+    for a in anchors:
+        if "PERCENT" in a["sats"]:
+            continue
+        fb = sorted((g, i) for i, t in enumerate(leftovers)
+                    if t["type"] == "PERCENT" and t["size"] >= GIANT_PERCENT_SIZE
+                    for g in [_fit(t, a)] if g is not None)
+        if len(fb) > 1 and fb[0][0] * 2 + 10 > fb[1][0]:
+            for _, i in fb:
+                contested.add((i, a["id"]))
+            a["flags"].append("satellite_ambiguous:PERCENT")
     standalone = []
-    for t in leftovers:
+    for ti, t in enumerate(leftovers):
         if t["type"] != "PERCENT":
             standalone.append(t)
             continue
@@ -269,11 +291,11 @@ def segment(facts, tokens):
         for a in anchors:
             if "PERCENT" in a["sats"]:
                 continue
-            reg = (a["sats"].get("REGULAR") or [None])[0]
-            regv = reg["value"] if reg else (a["old"]["value"] if a["old"] else None)
-            g = box_gap(t["bbox"], a["core"])
-            limit = BESIDE_PERCENT_GAP if t["size"] >= GIANT_PERCENT_SIZE else FAR_PERCENT_LIMIT
-            if g <= limit and _discount_ok(t["value"], a["price"]["value"], regv):
+            g = _fit(t, a)
+            if g is not None:
+                if (ti, a["id"]) in contested:
+                    fits = []
+                    break
                 fits.append((g, a["id"], a))
         fits.sort(key=lambda f: (f[0], f[1]))
         # several prices may share the same arithmetic (e.g. two 50 % tiles); the
@@ -402,8 +424,43 @@ def segment(facts, tokens):
                        "old": None, "sats": {}, "farPercent": None, "vision": False,
                        "competing": competing, "bbox": list(b["bbox"])})
 
+    strays = stray_amounts(facts, tokens)
+    for s in strays:
+        c = center(s["bbox"])
+        for g in groups:
+            if point_in(g["bbox"], c) and "price_unassigned" not in g["flags"]:
+                g["flags"].append("price_unassigned")
+                g.setdefault("strayAmounts", []).append({"bbox": list(s["bbox"]), "text": s["text"]})
+
     groups.sort(key=lambda g: (round(g["bbox"][1], 1), round(g["bbox"][0], 1), g["kind"]))
     for i, g in enumerate(groups):
         g["index"] = i
     return groups, {"blocks": len(blocks), "anchors": len(anchors), "promos": len(promos),
-                    "visionBadges": len(vision)}
+                    "visionBadges": len(vision), "strayAmounts": len(strays)}
+
+
+_STRAY = re.compile(r"^(" + AMOUNT_RE + r")\s*€?$")
+
+
+def stray_amounts(facts, tokens):
+    """Visible spans that print a bare money amount ("4,99") which no token used as
+    its value: a price-like value the segmenter did not assign to any offer. A group
+    whose region holds one cannot be verified (it may own a different price)."""
+    span_by_id = {s["id"]: s for s in facts["spans"]}
+    used = set()
+    for t in tokens:
+        for sid in t["spanIds"]:
+            s = span_by_id.get(sid)
+            if s is None:
+                continue
+            m = _STRAY.match(clean_text(s["text"]))
+            if t["type"] == "PRICE" or (m and parse_amount(m.group(1)) == t.get("value")):
+                used.add(sid)
+    out = []
+    for s in facts["spans"]:
+        if s["id"] in used or s["size"] < 4.0 or s["alpha"] <= 0:
+            continue
+        m = _STRAY.match(clean_text(s["text"]))
+        if m and parse_amount(m.group(1)):
+            out.append(s)
+    return out
