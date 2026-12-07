@@ -53,3 +53,19 @@ The master plan gate is a frozen probe of at least 150 queries. It requires:
 7. **Floors.** Set any CI floor from the held-out result minus a margin, never from the tuned set. Keep the existing ratchet tests as regression tests only, and label them as such.
 
 The extraction and chat evaluations already follow these rules. See `docs/evals/METHODOLOGY.md` §3 for the frozen-set and decision-rule template, which applies to the probe unchanged.
+
+## R2 confidence audit (review findings H6 / H7 / L1 / L2)
+
+`tests/current/search-confidence-audit.test.ts` generates queries from the data: every knowledge sub-type lemma as a bare query, plus `<kind> brez X` for alkohola / laktoze / glutena / sladkorja. It counts confident rows that are not the named kind, or that have no printed free-from evidence.
+
+| Measure | Before | After |
+|---|---|---|
+| Kind, false-confident | 274/1014 = 27.0 % | 29/743 = 3.9 % [2.7–5.5] |
+| "brez X", false-confident | 49/64 = 76.6 % | 0/21 = 0.0 % [0.0–15.5] |
+| Probe recall@5 / hit@1 | 1.0 / 0.913 | 1.0 / 0.922 |
+| Absent probes, confident and unflagged | 0/87 | 0/87 |
+
+Caveats:
+- The judge is not fully independent. Its genus-word and plain-department criteria mirror the ranker's H7 rules.
+- The remaining kind false-confidents are mostly judge noise: coordination ("šampon ali balzam"), knowledge head tokens ("posoda"), "žar" / "meso" as genus words, and two pre-existing cases ("kolač" → cola via the diminutive base "kola"; "pečenice" → pečena bedra).
+- The thresholds (kind ≤ 6 %, brez ≤ 5 %) are regression ratchets measured on the tuned data, not held-out floors.
