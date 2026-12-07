@@ -20,6 +20,9 @@ _DIGITS = re.compile(r"^\d{1,4}$")
 _DIGITS_THOUSANDS = re.compile(r"^\d{1,3}\.\d{3}$")
 _CENTS = re.compile(r"^(\d{2})\s*€?$")
 _SINGLE_PRICE = re.compile(r"^(" + AMOUNT_RE + r")\s*€?$")
+# "od 2,49 €" printed as one headline span: a from-price (the FROM label is emitted by
+# the line grammar below, the amount is the headline price)
+_SINGLE_FROM_PRICE = re.compile(r"^od\s+(" + AMOUNT_RE + r")\s*€?$", re.I)
 _PERCENT = re.compile(r"^[-–−]?\s*(\d{1,2})\s*%$")
 _REGULAR = re.compile(r"redna\s+cena(\s+za\s+(kg|l|kos))?\s*:?\s*(" + AMOUNT_RE + r")", re.I)
 _REGULAR_ALONE = re.compile(r"redna\s+cena\s*:?\s*$", re.I)
@@ -39,7 +42,7 @@ _COUPON = re.compile(r"\bkupon", re.I)
 _COUPON_NEG = re.compile(r"kuponov\b|uveljavlja|ni\s+mo[žg]|ne\s+velja|izklju[čc]", re.I)
 _APP = re.compile(r"aplikacij", re.I)
 _RANGE = re.compile(r"(\bdo\s+(kar\s+)?[-–−]?\s*\d{1,2}\s*%)|popust\w*\s+do", re.I)
-_FROM = re.compile(r"^(že\s+)?od$|^že\s+od\b|\bže\s+od\s+" + AMOUNT_RE, re.I)
+_FROM = re.compile(r"^(že\s+)?od$|^že\s+od\b|\bže\s+od\s+" + AMOUNT_RE + r"|^od\s+" + AMOUNT_RE + r"\s*€?$", re.I)
 _STORE = re.compile(r"INTERSPAR|HIPERMARKET|SPAR\s+City|samo\s+v\s+", re.I)
 _INSTR = re.compile(
     r"ignore (all|any|previous)|disregard|system prompt|you are (an?|the) (ai|assistant|model)|"
@@ -103,7 +106,7 @@ def find_prices(spans):
     for s in vis:
         if s["id"] in used or s["size"] < BIG_PRICE_MIN:
             continue
-        m = _SINGLE_PRICE.match(clean_text(s["text"]))
+        m = _SINGLE_PRICE.match(clean_text(s["text"])) or _SINGLE_FROM_PRICE.match(clean_text(s["text"]))
         if m:
             val = parse_amount(m.group(1))
             if val is not None:

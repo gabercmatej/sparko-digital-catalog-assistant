@@ -206,6 +206,216 @@ def _discount_ok(p, price, regular):
     return p in (int(raw), int(raw + 0.5))
 
 
+# --- page-level association audit (1.2.0) -------------------------------------------
+# Greedy nearest pairing is only trustworthy when the page's reading direction agrees
+# with it. Editorial columns (NAME, long description, price at the bottom, next NAME
+# right below) and staggered grids put a price nearer to the NEXT tile's name than to
+# its own. The audit builds one joint assignment per reading-direction hypothesis
+# (each price takes the nearest visible name above / below / left / right of it) and
+# compares leftovers (prices without a name + names without a price) per connected
+# component. A hypothesis with no more leftovers than greedy that pairs a price with a
+# different name means the pairing is not established: the price is flagged. When one
+# hypothesis alone has strictly fewer leftovers, the reading direction is established
+# by evidence and its pairing becomes the review suggestion, still flagged.
+EXT_REACH = 300.0         # how far a hypothesis may look for a name
+VERT_SLACK = 30.0         # a price may sit up to this far beside its name's column
+_DIRS = ("above", "below", "left", "right")
+
+
+def _relation(b, c):
+    """Direction of block b as seen from item core c, or None (overlapping/diagonal)."""
+    xo = min(b[2], c[2]) - max(b[0], c[0])
+    yo = min(b[3], c[3]) - max(b[1], c[1])
+    if b[3] <= c[1] + 2 and xo > -VERT_SLACK:
+        return "above"
+    if b[1] >= c[3] - 2 and xo > -VERT_SLACK:
+        return "below"
+    if b[2] <= c[0] + 2 and yo > 0:
+        return "left"
+    if b[0] >= c[2] - 2 and yo > 0:
+        return "right"
+    return None
+
+
+def _between(b, c, rel):
+    """The strip between block b and core c (shrunk by 1 pt)."""
+    if rel in ("above", "below"):
+        x0, x1 = max(b[0], c[0]), min(b[2], c[2])
+        if x1 - x0 < 2:   # no overlap: the corridor is the horizontal gap
+            x0, x1 = min(b[2], c[2]), max(b[0], c[0])
+        y0, y1 = (b[3], c[1]) if rel == "above" else (c[3], b[1])
+    else:
+        y0, y1 = max(b[1], c[1]), min(b[3], c[3])
+        x0, x1 = (b[2], c[0]) if rel == "left" else (c[2], b[0])
+    return [x0 + 1, y0 + 1, x1 - 1, y1 - 1]
+
+
+def _hits(r, box):
+    return r[0] < box[2] and box[0] < r[2] and r[1] < box[3] and box[1] < r[3]
+
+
+def _separators(facts):
+    """Thin rules (separators) and tile background rectangles."""
+    W, H = facts["size"]
+    seps, tiles = [], []
+    for r in facts["rects"]:
+        b = r["bbox"]
+        w, h = b[2] - b[0], b[3] - b[1]
+        if (w <= 2.5 and h >= 20) or (h <= 2.5 and w >= 20):
+            seps.append(b)
+        elif r.get("fill") and w * h < 0.5 * W * H and w >= 60 and h >= 60:
+            tiles.append(b)
+    return seps, tiles
+
+
+def _hypothesis(rel_cands):
+    """rel_cands: {item: [(gap, block)]} sorted. Each item takes its nearest visible
+    block; a block claimed twice goes to the strictly nearest claimant, else nobody."""
+    claims = {}
+    for it, cands in rel_cands.items():
+        if cands:
+            g, b = cands[0]
+            claims.setdefault(b, []).append((g, it))
+    out = {}
+    for b, cl in claims.items():
+        cl.sort()
+        if len(cl) == 1 or cl[0][0] < cl[1][0] - 0.5:
+            out[cl[0][1]] = b
+    return out
+
+
+def audit_association(blocks, pool, assign, facts):
+    """Return (assign', {item_id: flag}) after the reading-direction audit."""
+    seps, tiles = _separators(facts)
+    bbox = {b["id"]: b["bbox"] for b in blocks}
+    core = {it["id"]: it["core"] for it in pool}
+    greedy = {ai: v["block"] for ai, v in assign.items()}
+    obstacles = [("b", b["id"], b["bbox"]) for b in blocks] + [("i", it["id"], it["core"]) for it in pool]
+
+    def visible(bid, iid, rel):
+        strip = _between(bbox[bid], core[iid], rel)
+        if strip[2] <= strip[0] or strip[3] <= strip[1]:
+            return True
+        for kind, oid, ob in obstacles:
+            if (kind == "b" and oid == bid) or (kind == "i" and oid == iid):
+                continue
+            if _hits(strip, ob):
+                return False
+        return not any(_hits(strip, s) for s in seps)
+
+    def same_tile(bid, iid):
+        # a tile background holding the price and this name but not the other name
+        return [t for t in tiles if contains(t, bbox[bid], 2) and contains(t, core[iid], 2)]
+
+    hyps = {}
+    for d in _DIRS:
+        cands = {}
+        for it in pool:
+            c = []
+            for b in blocks:
+                if _relation(b["bbox"], it["core"]) != d:
+                    continue
+                g = box_gap(b["bbox"], it["core"])
+                if g <= EXT_REACH and visible(b["id"], it["id"], d):
+                    c.append((round(g, 1), b["id"]))
+            c.sort()
+            cands[it["id"]] = c
+        h = _hypothesis(cands)
+        # evidence from tile backgrounds: a hypothesis pair that leaves the price's
+        # tile while the greedy pair shares it is dismissed
+        for iid, bid in list(h.items()):
+            gb = greedy.get(iid)
+            if gb is not None and gb != bid:
+                shared = same_tile(gb, iid)
+                if shared and not any(contains(t, bbox[bid], 2) for t in shared):
+                    del h[iid]
+        hyps[d] = h
+
+    # components over greedy and hypothesis pairs
+    parent = {}
+
+    def find(x):
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def union_(a, b):
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[max(ra, rb)] = min(ra, rb)
+
+    for it in pool:
+        find(("i", it["id"]))
+    for b in blocks:
+        find(("b", b["id"]))
+    for m in [greedy] + [hyps[d] for d in _DIRS]:
+        for iid, bid in m.items():
+            union_(("i", iid), ("b", bid))
+    comps = {}
+    for node in list(parent):
+        comps.setdefault(find(node), []).append(node)
+
+    flags, new = {}, dict(assign)
+    for root in sorted(comps):
+        nodes = comps[root]
+        items = sorted(n[1] for n in nodes if n[0] == "i")
+        blks = {n[1] for n in nodes if n[0] == "b"}
+        if not items or not blks:
+            continue
+
+        def leftovers(m):
+            got = {i: m[i] for i in items if i in m}
+            return (len(items) - len(got)) + len(blks - set(got.values()))
+
+        lg = leftovers(greedy)
+        g_orphan_items = any(i not in greedy for i in items)
+        g_orphan_blocks = bool(blks - {greedy[i] for i in items if i in greedy})
+        # an equally good hypothesis counts when greedy is complete (two complete
+        # pairings) or when greedy leaves an orphan name next to an orphan price (the
+        # shift-by-one signature). Orphan prices alone (no name left over) are not
+        # evidence that greedy shifted.
+        tie_counts = lg == 0 or (g_orphan_items and g_orphan_blocks)
+        alts = []
+        for d in _DIRS:
+            m = hyps[d]
+            lh = leftovers(m)
+            diff = [i for i in items if i in m and m[i] != greedy.get(i)]
+            if diff and (lh < lg or (lh == lg and tie_counts)):
+                alts.append((lh, d, diff))
+        if not alts:
+            continue
+        # the region's pairing is not established: every price in it is denied
+        dirs = ",".join(sorted({a[1] for a in alts}))
+        for i in items:
+            flags.setdefault(i, f"price_association_inconsistent:greedy vs {dirs}")
+        best = min(a[0] for a in alts)
+        winners = [a for a in alts if a[0] == best]
+        if best < lg and len(winners) == 1:
+            d = winners[0][1]
+            m = hyps[d]
+            for i in items:
+                if i in m:
+                    bid = m[i]
+                    new[i] = {"block": bid, "cost": round(box_gap(bbox[bid], core[i]), 1),
+                              "unique": False, "altCost": None, "direction": d}
+                elif i in new and new[i]["block"] in set(m.values()):
+                    del new[i]   # its greedy name now belongs to another price
+            for i in items:
+                if i in flags:
+                    flags[i] = f"price_association_inconsistent:reading direction {d} (greedy disagreed)"
+        # a block now claimed twice (outside the component's reassignment) is dropped
+    seen = {}
+    for i in sorted(new):
+        b = new[i]["block"]
+        if b in seen:
+            flags.setdefault(i, "price_association_inconsistent:name claimed twice")
+            flags.setdefault(seen[b], "price_association_inconsistent:name claimed twice")
+        seen[b] = i
+    return new, flags
+
+
 def segment(facts, tokens):
     """Return a list of groups (dicts) for one page, in a deterministic order."""
     W, H = facts["size"]
@@ -385,6 +595,7 @@ def segment(facts, tokens):
     for pr in promos + vision:
         pool.append({"id": len(pool), "core": pr["core"], "ref": ("promo", pr)})
     assign = _assign(blocks, pool)
+    assign, audit_flags = audit_association(blocks, pool, assign, facts)
     block_by_id = {b["id"]: b for b in blocks}
 
     groups = []
@@ -409,12 +620,45 @@ def segment(facts, tokens):
             if any(id(t) in fits_price for t in obj["tokens"]):
                 g["flags"].append("satellite_ambiguous:PERCENT")
             boxes = [obj["core"]]
+        if item["id"] in audit_flags:
+            g["flags"].append(audit_flags[item["id"]])
         if blk:
             boxes.append(blk["bbox"])
-            if not asg["unique"]:
+            if not asg["unique"] and item["id"] not in audit_flags:
                 g["flags"].append("price_association_ambiguous")
         g["bbox"] = union(boxes)
         groups.append(g)
+
+    # --- competing prices for one name (1.2.0) ----------------------------------
+    # groups[i] belongs to pool[i] at this point.
+    anchor_items = [it for it in pool if it["ref"][0] == "anchor"]
+    for it in anchor_items:
+        if it["id"] in assign:
+            continue
+        # a price no name was given: which name would it have taken?
+        best = sorted((c, b["id"]) for b in blocks for c in [_cost(b["bbox"], it["core"])] if c is not None)
+        if not best:
+            continue
+        c_orphan, bid = best[0]
+        for other in pool:
+            asg = assign.get(other["id"])
+            if other["id"] == it["id"] or not asg or asg["block"] != bid:
+                continue
+            g = groups[other["id"]]
+            if other["ref"][0] == "anchor":
+                # D: two current prices compete for one tile name (variants "500 g" /
+                # "1 kg"). One record per name cannot carry both: review, never pick one.
+                p_self, p_other = it["ref"][1]["price"], other["ref"][1]["price"]
+                similar = min(p_self["size"], p_other["size"]) >= 0.6 * max(p_self["size"], p_other["size"])
+                if similar and c_orphan <= 2 * asg["cost"] + 30:
+                    g["flags"].append(f"multi_price_tile:{p_self['value']} competes for the name of {p_other['value']}")
+            elif g["kind"].startswith("percent_off"):
+                # C: a percent-only record whose name a nearby price would also take is
+                # not a certain price-less promotion: the price may be its own
+                if "price_unassigned" not in g["flags"]:
+                    g["flags"].append("price_unassigned")
+                g.setdefault("strayAmounts", []).append({"bbox": list(it["ref"][1]["price"]["bbox"]),
+                                                         "text": it["ref"][1]["price"].get("text") or ""})
 
     # name blocks with no price: keep them visible (review or non_offer)
     assigned_blocks = {v["block"] for v in assign.values()}
@@ -466,7 +710,11 @@ def segment(facts, tokens):
     for i, g in enumerate(groups):
         g["index"] = i
     return groups, {"blocks": len(blocks), "anchors": len(anchors), "promos": len(promos),
-                    "visionBadges": len(vision), "strayAmounts": len(strays), "orphanLabels": len(orphan_labels)}
+                    "visionBadges": len(vision), "strayAmounts": len(strays), "orphanLabels": len(orphan_labels),
+                    # loyalty labels bound to no price (e.g. a floating holiday bauble):
+                    # they block a derived 'none' on the tiles they may belong to
+                    "looseLoyalty": [{"bbox": list(t["bbox"]), "text": t.get("text", "")}
+                                     for t in leftovers if t["type"] == "LOYALTY"]}
 
 
 _STRAY = re.compile(r"^(" + AMOUNT_RE + r")\s*€?$")

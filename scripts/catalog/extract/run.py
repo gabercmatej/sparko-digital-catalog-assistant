@@ -113,7 +113,16 @@ def process_page(doc, pi, facts, meta, ctx):
     offer_boxes = {g["index"]: g["bbox"] for g, kind, _, _ in parsed if kind != "non_offer"}
     per_tile = _meta.resolve_page_validity(meta, pi, facts["size"], offer_boxes)
     # F2: loyalty of tiles without a printed loyalty/coupon/app label
-    per_loy = _meta.resolve_page_loyalty(meta, pi, facts["size"], offer_boxes)
+    loose = stats.pop("looseLoyalty", [])
+    stats["looseLoyalty"] = len(loose)
+    discount_tiles = {g["index"] for g, kind, fields, _ in parsed if kind != "non_offer"
+                      and (fields.get("regularPriceCents") or {}).get("value") is not None
+                      and (fields.get("priceCents") or {}).get("value") is not None
+                      and (fields.get("discountPercent") or {}).get("value") is not None}
+    page_marked = any((fields.get("loyaltyRequired") or {}).get("value") == "spar_plus"
+                      for _, kind, fields, _ in parsed if kind != "non_offer")
+    per_loy = _meta.resolve_page_loyalty(meta, pi, facts["size"], offer_boxes, loose, discount_tiles,
+                                         page_marked)
     for g, kind, fields, flags in parsed:
         if kind == "non_offer" or "loyaltyRequired" in fields:
             continue

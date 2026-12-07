@@ -13,7 +13,8 @@ import re
 # priority order for stateReason (first hit wins)
 REASON_ORDER = (
     "zero_price_template", "duplicate", "non_offer",
-    "instruction_text", "vision_required", "price_unassigned", "price_not_found", "price_association_ambiguous",
+    "instruction_text", "vision_required", "price_unassigned", "price_not_found", "price_association_inconsistent",
+    "price_association_ambiguous", "multi_price_tile",
     "satellite_ambiguous", "label_conflict", "loyalty_unclear", "loyalty_undetermined", "discount_arithmetic", "regular_not_above_price",
     "lowest30_above_regular", "unit_price_inconsistent", "name_missing", "validity_conflict",
     "validity_scope_unclear", "validity_inconsistent",
@@ -24,6 +25,8 @@ QUESTIONS = {
     "vision_required": "The price is drawn as artwork, not text. Read the price from the page image.",
     "price_not_found": "A product name was found but no price. Is this an offer, and at what price?",
     "price_association_ambiguous": "Two prices or names are about equally close. Which price belongs to this product?",
+    "price_association_inconsistent": "The nearest-name pairing and the page's reading order disagree (the price may belong to the neighbouring product). The suggested pairing follows the reading order. Which price belongs to this product?",
+    "multi_price_tile": "Several current prices are printed for this product (variants or sizes). Split it into one offer per variant, or pick the price that applies.",
     "price_unassigned": "A price printed in this offer's area was not assigned to any offer. Which price belongs to this product?",
     "satellite_ambiguous": "A label (regular price, percent, loyalty) is about equally close to two prices. Which offer does it belong to?",
     "label_conflict": "Two different values were printed for the same field. Which one applies?",
@@ -84,6 +87,12 @@ def validate(kind, fields, flags, validity):
         if fl == "price_association_ambiguous":
             _check(checks, "unique_association", False, "name/price pairing not unique")
             reasons.append(fl)
+        elif fl.startswith("price_association_inconsistent"):
+            _check(checks, "consistent_association", False, fl.split(":", 1)[-1])
+            reasons.append("price_association_inconsistent")
+        elif fl.startswith("multi_price_tile"):
+            _check(checks, "single_current_price", False, fl.split(":", 1)[-1])
+            reasons.append("multi_price_tile")
         elif fl == "price_unassigned":
             _check(checks, "no_unassigned_price", False, "price-like amount in group region")
             reasons.append(fl)
