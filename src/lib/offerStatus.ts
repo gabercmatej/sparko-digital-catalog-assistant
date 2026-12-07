@@ -4,6 +4,7 @@
  * Pure and client-safe.
  */
 import { formatDate, formatPeriod, formatShortDate, getCatalog, isHistoricalProduct, getPrimaryOffer } from "./catalog";
+import { isRetained, offerPhase } from "./catalogRetention";
 import { offerWindow, referenceDate } from "./promoCalendar";
 import type { Catalog, Offer, ViewerCatalog } from "./types";
 
@@ -23,13 +24,17 @@ export function productOfferState(productId: string, now: Date = new Date()): Of
   return o ? offerState(o, now) : null;
 }
 
-/** Short status line for a product card / saved row, or null for a current offer. */
+/**
+ * Short status line for a product card / saved row, or null for a current offer. A retained expired offer
+ * (client-testing policy) shows its catalog and printed validity, never "current".
+ */
 export function offerStatusText(o: Offer, now: Date = new Date()): string | null {
   const st = offerState(o, now);
   const w = offerWindow(o);
   if (st === "current" || !w) return null;
   if (st === "upcoming") return `Velja od ${formatDate(w.from)}`;
   const cat = getCatalog(o.catalogId);
+  if (offerPhase(o, now) === "expired-retained") return `Cena iz kataloga${cat ? ` ${cat.title}` : ""}, veljavnost do ${formatDate(w.to)}`;
   const historical = isHistoricalProduct(o.productId);
   return `${historical ? "Pretekla ponudba" : "Ponudba je potekla"} ${formatDate(w.to)}${cat ? ` (${cat.title})` : ""}`;
 }
@@ -42,9 +47,11 @@ export type CatalogValidity = {
   extra: string | null;
   /** current: general period runs; partial: general period over, some pages still valid; expired; upcoming. */
   state: "current" | "partial" | "expired" | "upcoming";
+  /** True for an expired catalog kept user-facing by the client-testing retention policy. */
+  retained?: boolean;
 };
 
-export function catalogValidity(c: Pick<Catalog | ViewerCatalog, "validFrom" | "validTo" | "pageRules"> & { historical?: boolean }, now: Date = new Date()): CatalogValidity {
+export function catalogValidity(c: Pick<Catalog | ViewerCatalog, "id" | "validFrom" | "validTo" | "pageRules"> & { historical?: boolean }, now: Date = new Date()): CatalogValidity {
   const ref = referenceDate(now);
   const period = formatPeriod(c.validFrom, c.validTo);
   if (c.historical) return { period, extra: "Pretekli katalog", state: "expired" };
@@ -53,5 +60,16 @@ export function catalogValidity(c: Pick<Catalog | ViewerCatalog, "validFrom" | "
   if (ref <= c.validTo) return { period, extra: longest ? `Del ponudbe do ${formatShortDate(longest)}` : null, state: "current" };
   const running = (c.pageRules ?? []).filter((r) => r.from <= ref && ref <= r.to).map((r) => r.to).sort().reverse()[0];
   if (running) return { period, extra: `Del ponudbe do ${formatShortDate(running)}`, state: "partial" };
+  if (isRetained(c.id)) return { period, extra: `Veljalo do ${formatShortDate(lastDay(c))}`, state: "expired", retained: true };
   return { period, extra: "Ponudba je potekla", state: "expired" };
+}
+
+/** Last printed day of a catalog: its general validTo or a later page exception. */
+function lastDay(c: Pick<Catalog | ViewerCatalog, "validTo" | "pageRules">): string {
+  return [c.validTo, ...(c.pageRules ?? []).map((r) => r.to)].sort().reverse()[0];
+}
+
+/** Sort key of a catalog card: current, partial, upcoming, then expired (retained before others). */
+export function catalogStateRank(v: CatalogValidity): number {
+  return v.state === "current" ? 0 : v.state === "partial" ? 1 : v.state === "upcoming" ? 2 : v.retained ? 3 : 4;
 }
