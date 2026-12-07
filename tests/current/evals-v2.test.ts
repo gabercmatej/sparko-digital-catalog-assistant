@@ -3,6 +3,7 @@
  * The engine runs on the deterministic fallback; Date is faked by tests/current/setup.ts, case clocks are explicit.
  */
 import { describe, it, expect } from "vitest";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -108,6 +109,18 @@ describe("provenance and isolation", () => {
     expect(labelText(meta)).toBe("regression — consumed");
     expect(meta.scorerSha256).toMatch(/^[0-9a-f]{64}$/);
     expect(meta.usd).toBe(0);
+  });
+
+  it("E5: historical instrument, cases and results are unchanged since the S7 base", () => {
+    // c61c999 = S7 shared contracts commit, the base of every S7 branch. Only evals/v2 and evals/browser/v2 are new.
+    let base = "";
+    try {
+      base = execFileSync("git", ["rev-parse", "--verify", "--quiet", "c61c999^{commit}"], { cwd: REPO_ROOT, encoding: "utf8" }).trim();
+    } catch {
+      return; // shallow clone without the base: nothing to compare against
+    }
+    const changed = execFileSync("git", ["diff", "--name-only", base, "--", "evals", ":!evals/v2", ":!evals/browser/v2"], { cwd: REPO_ROOT, encoding: "utf8" }).trim();
+    expect(changed).toBe("");
   });
 
   it("refuses to write results inside the repository", () => {
