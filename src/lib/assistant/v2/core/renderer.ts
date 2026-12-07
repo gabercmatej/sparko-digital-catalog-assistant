@@ -8,8 +8,8 @@ import type { ListReceipt } from "../contracts";
 import type { CalcData } from "./calculate";
 import { formatEur } from "@/lib/pricing";
 
-export const GENERIC_APOLOGY = "Tega zdaj ne morem zanesljivo odgovoriti. Prosim, zapišite vprašanje še enkrat, morda nekoliko drugače.";
-export const COMMIT_FAILED_TEXT = "Sprememb seznama tokrat nisem mogel zapisati, ker se je pogovor medtem spremenil v drugem oknu. Prosim, poskusite znova.";
+export const GENERIC_APOLOGY = "Tega zdaj ne morem zanesljivo odgovoriti. Prosim, zapiši vprašanje še enkrat, morda nekoliko drugače.";
+export const COMMIT_FAILED_TEXT = "Sprememb seznama tokrat nisem mogel zapisati, ker se je pogovor medtem spremenil v drugem oknu. Prosim, poskusi znova.";
 
 export type RenderInput = {
   receipts: readonly ListReceipt[];
@@ -48,7 +48,7 @@ function receiptSentence(r: ListReceipt, names: ReadonlyMap<string, string>): st
     case "set_quantity":
       return "Količino na seznamu sem nastavil.";
     case "mark_have":
-      return "Izdelek sem označil, da ga že imate doma.";
+      return "Izdelek sem označil, da ga že imaš doma.";
     case "clear":
       return "Seznam sem izpraznil.";
     case "undo":

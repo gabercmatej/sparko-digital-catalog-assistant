@@ -226,7 +226,7 @@ describe("C7 breakfast scenario (8 turns)", () => {
     expect((await state(w)).constraints.servings).toBe(4);
 
     // 5. "already have it" → mark_have
-    const t5 = await turn(w, "t5", "Ne, tega že imam doma.", [{ tools: [["list_ops", { ops: [op("mark_have", "kruh-toast")] }]] }, { text: "Toast sem označil, da ga že imate doma." }]);
+    const t5 = await turn(w, "t5", "Ne, tega že imam doma.", [{ tools: [["list_ops", { ops: [op("mark_have", "kruh-toast")] }]] }, { text: "Toast sem označil, da ga že imaš doma." }]);
     expect(t5.receipts.map((r) => [r.op, r.applied])).toEqual([["mark_have", true]]);
     expect(lines(await state(w), "have_at_home")).toEqual({ "kruh-toast": 1 });
 

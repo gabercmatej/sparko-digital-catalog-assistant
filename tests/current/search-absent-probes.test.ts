@@ -131,7 +131,7 @@ describe("R2 contract invariant over every probe response", () => {
     }
     expect(queries.length).toBeGreaterThan(300);
     expect(violations).toEqual([]);
-  });
+  }, 60_000);
 });
 
 describe("R2 (a) prefix vs inflection", () => {

@@ -236,7 +236,7 @@ async function* runCoreTurn(input: EngineTurnInput, opts: CoreEngineOptions): As
     yield* coreTurn(input, opts, clock, startedAt, log);
   } catch (e) {
     log(`[chat-v2-core] turn=error kind=${(e as { name?: string })?.name ?? "unknown"}`);
-    yield { type: "error", code: "server_error", message: "Pri obdelavi sporočila je prišlo do napake. Prosim, poskusite znova." };
+    yield { type: "error", code: "server_error", message: "Pri obdelavi sporočila je prišlo do napake. Prosim, poskusi znova." };
   }
 }
 
