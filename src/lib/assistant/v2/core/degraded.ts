@@ -60,7 +60,7 @@ export async function degradedAnswer(input: DegradedInput): Promise<DegradedAnsw
       }
     }
   }
-  const fb = buildFallback({ reason: input.reason, asOf: input.asOf, prefetch, expiredOnly, archive: input.archive });
+  const fb = buildFallback({ reason: input.reason, asOf: input.asOf, prefetch, expiredOnly, archive: input.archive, matchAware: true });
   const block = fb.blocks.find((b) => b.type === "products") as { offerIds: string[]; layout?: string } | undefined;
   return {
     text: input.hasBasket ? `${fb.text}\n\n${LIST_UNCHANGED_TEXT}` : fb.text,

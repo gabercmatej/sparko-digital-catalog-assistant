@@ -58,6 +58,11 @@ export type FallbackInput = {
   composed?: Composed | null;
   /** Archive mode: no catalog is valid; results come from expired catalogs and are never called current. */
   archive?: boolean;
+  /**
+   * Read the search match signals (match_quality, match.confident): rows that are not a confident match are worded as
+   * the closest hits, never as the requested product. Off by default: the legacy pipeline's wording is frozen.
+   */
+  matchAware?: boolean;
 };
 
 /** Archive mode, a current-only lookup answered unavailable. */
@@ -219,6 +224,27 @@ function firstPrice(data: unknown): number | null {
   return typeof c === "number" ? c : null;
 }
 
+type MatchView = { quality: "full" | "partial" | "fuzzy"; confident: { offerId: string; productId: string; price: number | null; needsCard: boolean }[] };
+
+/** The search match signals of a result set; null when the tool result carries none (another tool, an older shape). */
+function matchView(data: unknown): MatchView | null {
+  const d = data as {
+    match_quality?: unknown;
+    results?: { product_id?: unknown; match?: { confident?: unknown }; offer?: { offer_id?: unknown; price_cents?: unknown; conditions?: { spar_plus_required?: unknown } } }[];
+  } | null;
+  const q = d?.match_quality;
+  if ((q !== "full" && q !== "partial" && q !== "fuzzy") || !Array.isArray(d?.results)) return null;
+  const confident = d.results
+    .filter((r) => r?.match?.confident === true && typeof r.offer?.offer_id === "string" && typeof r.product_id === "string")
+    .map((r) => ({
+      offerId: r.offer!.offer_id as string,
+      productId: r.product_id as string,
+      price: typeof r.offer!.price_cents === "number" ? r.offer!.price_cents : null,
+      needsCard: r.offer!.conditions?.spar_plus_required === true,
+    }));
+  return { quality: q, confident };
+}
+
 export function buildFallback(input: FallbackInput): FallbackAnswer {
   const notice = FALLBACK_NOTICE[input.reason];
   const p = input.prefetch;
@@ -294,6 +320,9 @@ export function buildFallback(input: FallbackInput): FallbackAnswer {
     return { text: nothingActiveText(input.asOf, next), blocks: [], contextProductIds: [], notice };
   }
   const parts: string[] = [];
+  const mv = input.matchAware ? matchView(p.data) : null;
+  let shown = offerIds;
+  let shownProducts = p.productIds.filter((id) => id !== refProduct).slice(0, MAX_CARDS);
   const terms = noMatchTerms(p.data).filter((t) => /[a-zčšž]{3}/i.test(t));
   if (terms.length) {
     // Most of what was asked matched nothing: say so and show no unrelated cards; otherwise show the closest hits.
@@ -303,17 +332,28 @@ export function buildFallback(input: FallbackInput): FallbackAnswer {
       return { text: `»${terms.join(" ")}« ni na voljo ${where} – nisem našel ponudbe. Poskusi z drugim izrazom ali bolj splošnim imenom izdelka.`, blocks: [], contextProductIds: [], notice };
     }
     parts.push(input.archive ? `Za »${terms.join(" ")}« ${where} nisem našel ponudbe; najbližji zadetki:` : `Za »${terms.join(" ")}« ${where} nisem našel ponudbe; najbližje, kar je v akciji:`);
-  } else if (input.archive) {
-    const price = firstPrice(p.data);
-    parts.push(price !== null ? `To sem našel v zadnjem arhivskem katalogu; prvi zadetek je stal ${formatPrice(price)}${firstNeedsCard(p.data) ? " s SPAR plus kartico" : ""}.` : "To sem našel v zadnjem arhivskem katalogu.");
+  } else if (mv && mv.quality !== "full") {
+    // No row is a confident match: the rows are the closest hits, never "the product I found".
+    parts.push(mv.quality === "fuzzy" ? `Točno tega ${where} nisem našel. Si morda mislil kaj od tega?` : `Izdelka, ki bi ustrezal vsem besedam iskanja, ${where} nisem našel; najbližji zadetki:`);
   } else {
-    const price = firstPrice(p.data);
-    parts.push(price !== null ? `To sem našel v katalogih; prvi zadetek stane ${formatPrice(price)}${firstNeedsCard(p.data) ? " s SPAR plus kartico" : ""}.` : "To sem našel v katalogih.");
+    // Match-aware: the stated price is the first confident row's, and confident rows lead the list.
+    const lead = mv?.confident.find((c) => offerIds.includes(c.offerId));
+    const price = lead ? lead.price : firstPrice(p.data);
+    const card = (lead ? lead.needsCard : firstNeedsCard(p.data)) ? " s SPAR plus kartico" : "";
+    if (input.archive) parts.push(price !== null ? `To sem našel v zadnjem arhivskem katalogu; prvi zadetek je stal ${formatPrice(price)}${card}.` : "To sem našel v zadnjem arhivskem katalogu.");
+    else parts.push(price !== null ? `To sem našel v katalogih; prvi zadetek stane ${formatPrice(price)}${card}.` : "To sem našel v katalogih.");
+    if (lead) {
+      const sure = new Set(mv!.confident.map((c) => c.offerId));
+      shown = [...offerIds.filter((o) => sure.has(o)), ...offerIds.filter((o) => !sure.has(o))];
+      const sureProducts = new Set(mv!.confident.map((c) => c.productId));
+      shownProducts = [...shownProducts.filter((id) => sureProducts.has(id)), ...shownProducts.filter((id) => !sureProducts.has(id))];
+      if (shown.some((o) => !sure.has(o))) parts.push("Preostali prikazani izdelki so sorodni, ne povsem enaki iskanemu.");
+    }
   }
   return {
     text: parts.join(" "),
-    blocks: [{ type: "products", offerIds, layout: offerIds.length === 1 ? "card" : "list" }],
-    contextProductIds: p.productIds.filter((id) => id !== refProduct).slice(0, MAX_CARDS),
+    blocks: [{ type: "products", offerIds: shown, layout: shown.length === 1 ? "card" : "list" }],
+    contextProductIds: shownProducts,
     notice,
   };
 }
