@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { DEV_OPEN_PATH, buildDevOpen, serialise } from "../../evals/v2/build-dev-open";
 import { loadDataset, REPO_ROOT } from "../../evals/v2/dataset";
+import { GoldFormatError, goldFromJsonl, scoreExtraction, type PredRecord } from "../../evals/v2/extraction";
 import { fakeTranscript } from "../../evals/v2/fake-engine";
 import { isInsideRepo, loadCases, writeOutsideRepo } from "../../evals/v2/io";
 import { runMutationSuite } from "../../evals/v2/mutations";
@@ -148,4 +149,70 @@ describe("recording from the public event stream", () => {
     const sb = scoreCase(ds, c, b, { shingles });
     expect(sb.turns.map((t) => t.pass)).toEqual(sa.turns.map((t) => t.pass));
   }, 60_000);
+});
+
+describe("extraction benchmark scorer (synthetic gold)", () => {
+  const G = (o: object) => JSON.stringify({ schema: "sparko.extract.gold/1", catalogId: "cat-x", ...o });
+  const gold = goldFromJsonl(
+    [
+      G({ type: "page", pdfPageIndex: 0 }),
+      G({ type: "page", pdfPageIndex: 1 }),
+      G({ type: "offer", id: "a", pdfPageIndex: 0, bbox: [0, 0, 0.5, 0.5], fields: { name: "Mleko polnomastno", brand: "Alpsko", packQuantity: 1, packUnit: "l", priceCents: 99, regularPriceCents: 129, loyaltyRequired: "none" } }),
+      G({ type: "offer", id: "b", pdfPageIndex: 0, bbox: [0.5, 0, 1, 0.5], fields: { name: "Kava mleta", brand: "Barcaffe", packQuantity: 400, packUnit: "g", priceCents: 449, loyaltyRequired: "spar_plus" } }),
+      G({ type: "offer", id: "c", pdfPageIndex: 1, bbox: [0, 0.5, 0.5, 1], fields: { name: "Jabolka rdeča", priceCents: 149 } }),
+      G({ type: "offer", id: "d", pdfPageIndex: 1, bbox: [0.5, 0.5, 1, 1], fields: { name: "Banane", priceCents: 119 } }),
+    ].join("\n"),
+  );
+  const field = (value: unknown, text?: string) => ({ value, evidence: text ? [{ text, method: "native_text" }] : [] });
+  const rec = (groupId: string, page: number, box: number[], state: string, fields: PredRecord["fields"]): PredRecord => ({
+    source: { catalogId: "cat-x", pdfPageIndex: page, groupId, groupBbox: box.map((v) => v * 1000), pageSize: [1000, 1000], pipelineVersion: "t" },
+    kind: "priced_offer",
+    state,
+    fields,
+  });
+  const preds = [
+    // a: verified, all right; pack stated as 1000 ml.
+    rec("g1", 0, [0.05, 0.05, 0.45, 0.45], "verified", { name: field("Mleko polnomastno"), brand: field("Alpsko"), packQuantity: field(1000), packUnit: field("ml"), priceCents: field(99, "0,99"), regularPriceCents: field(129, "1,29") }),
+    // b: verified with a WRONG price (and evidence that does not carry it); loyalty omitted (= none, wrong).
+    rec("g2", 0, [0.55, 0.05, 0.95, 0.45], "verified", { name: field("Barcaffe kava mleta"), priceCents: field(499, "4,49") }),
+    // c: needs_review (covered, not verified).
+    rec("g3", 1, [0.05, 0.55, 0.45, 0.95], "needs_review", { name: field("Jabolka") }),
+    // d is missed; an extra verified record sits where the gold has nothing.
+    rec("g4", 1, [0.1, 0.1, 0.3, 0.3], "verified", { name: field("Hruške"), priceCents: field(199, "1,99") }),
+    // out of scope (page not annotated).
+    rec("g5", 7, [0, 0, 1, 1], "verified", { name: field("X"), priceCents: field(1, "0,01") }),
+  ];
+  const { report: r } = scoreExtraction(gold, preds);
+
+  it("counts coverage, verification, wrong and unsupported prices exactly", () => {
+    expect(r.scope).toMatchObject({ goldOffers: 4, annotatedPages: 2, predRecordsInScope: 4, predRecordsOutOfScope: 1 });
+    expect([r.coverage.anyState.n, r.coverage.notRejected.n, r.coverage.verified.n, r.coverage.verified.d]).toEqual([3, 3, 2, 4]);
+    expect([r.autoVerifiedShareOfMatched.n, r.autoVerifiedShareOfMatched.d]).toEqual([2, 3]);
+    expect([r.wrongPriceAmongVerified.n, r.wrongPriceAmongVerified.d]).toEqual([1, 2]);
+    expect([r.unsupportedPriceAmongVerified.n, r.unsupportedPriceAmongVerified.d]).toEqual([1, 3]);
+    expect(r.unmatchedVerifiedPriced).toBe(1);
+    expect(r.missedGoldByCatalog).toEqual({ "cat-x": 1 });
+  });
+
+  it("scores fields among verified matches; omissions lower accuracy, not precision", () => {
+    expect([r.fieldAccuracyAmongVerified.priceCents.n, r.fieldAccuracyAmongVerified.priceCents.d]).toEqual([1, 2]);
+    expect([r.fieldAccuracyAmongVerified.pack.n, r.fieldAccuracyAmongVerified.pack.d]).toEqual([1, 2]);
+    expect([r.fieldPrecisionAmongVerified.pack.n, r.fieldPrecisionAmongVerified.pack.d]).toEqual([1, 1]);
+    expect([r.fieldAccuracyAmongVerified.brand.n, r.fieldAccuracyAmongVerified.brand.d]).toEqual([1, 2]);
+    expect([r.fieldAccuracyAmongVerified.loyaltyRequired.n, r.fieldAccuracyAmongVerified.loyaltyRequired.d]).toEqual([1, 2]);
+    expect(r.fieldAccuracyAmongVerified.validTo.d).toBe(0);
+  });
+
+  it("refuses malformed gold without echoing its content", () => {
+    const secret = "TAJNI-IZDELEK-123";
+    let msg = "";
+    try {
+      goldFromJsonl(`{"schema":"other","name":"${secret}"}`);
+    } catch (e) {
+      expect(e).toBeInstanceOf(GoldFormatError);
+      msg = String((e as Error).message);
+    }
+    expect(msg).toMatch(/line 1/);
+    expect(msg).not.toContain(secret);
+  });
 });
