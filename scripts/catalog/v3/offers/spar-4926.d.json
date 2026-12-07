@@ -1,0 +1,2491 @@
+{
+ "catalogId": "spar-4926",
+ "checkedOn": "2026-12-07",
+ "pages": {
+  "31": {
+   "theme": "Kuhinjski pripomočki",
+   "offersOnPage": 7,
+   "notes": null
+  },
+  "32": {
+   "theme": "Izdelki Gorenje",
+   "offersOnPage": 9,
+   "notes": null
+  },
+  "33": {
+   "theme": "Za popolno kuhinjo",
+   "offersOnPage": 9,
+   "notes": null
+  },
+  "34": {
+   "theme": "Družabne igre",
+   "offersOnPage": 6,
+   "notes": null
+  },
+  "35": {
+   "theme": "Družabne igre",
+   "offersOnPage": 6,
+   "notes": null
+  },
+  "36": {
+   "theme": "Harry Potter",
+   "offersOnPage": 5,
+   "notes": null
+  },
+  "37": {
+   "theme": "Strokovnjaki priporočajo (informativna stran)",
+   "offersOnPage": 0,
+   "notes": "Brez izdelkov s ceno; informativna stran o oznaki Strokovnjaki priporočajo."
+  },
+  "38": {
+   "theme": "Sladki trenutki",
+   "offersOnPage": 7,
+   "notes": null
+  }
+ },
+ "offers": [
+  {
+   "key": "set-nozev-simpex-5-delni-p31",
+   "page": 31,
+   "anchor": "SET NOŽEV",
+   "name": "5-delni set nožev",
+   "brand": "Simpex",
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "kuhinja",
+    "dom"
+   ],
+   "aliases": [
+    "set nožev",
+    "nože",
+    "nož",
+    "kuhinjski noži",
+    "kuhinjske nože",
+    "simpex"
+   ],
+   "price": 1199,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 2490,
+   "discount": 51,
+   "pc": "PC 24,90",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "SET NOŽEV 5-delni CENEJE 51% redna cena 24,90 PC 24,90 s SPAR plus kartico 11,99",
+   "box": [
+    0,
+    0,
+    0.341,
+    0.279
+   ],
+   "image": {
+    "crop": [
+     0.1,
+     0.07,
+     0.29,
+     0.238
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "brusilec-za-noze-simpex-p31",
+   "page": 31,
+   "anchor": "BRUSILEC",
+   "name": "Brusilec za nože",
+   "brand": "Simpex",
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "kuhinja",
+    "dom"
+   ],
+   "aliases": [
+    "brusilec",
+    "brusilec za nože",
+    "brusilca",
+    "brusilce",
+    "nože",
+    "simpex"
+   ],
+   "price": 839,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 1399,
+   "discount": 40,
+   "pc": "PC 13,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "BRUSILEC ZA NOŽE CENEJE 40% redna cena 13,99 PC 13,99 s SPAR plus kartico 8,39",
+   "box": [
+    0.003,
+    0.286,
+    0.341,
+    0.509
+   ],
+   "image": {
+    "crop": [
+     0.04,
+     0.31,
+     0.33,
+     0.43
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "set-posod-za-shranjevanje-5-delni-p31",
+   "page": 31,
+   "anchor": "SET POSOD",
+   "name": "5-delni set posod za shranjevanje",
+   "brand": null,
+   "line": null,
+   "descriptor": "primerne tudi za zamrzovanje; mere 1×0,4 l, 1×0,8 l, 1×1,4 l, 1×2,3 l, 1×4 l",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "kuhinja",
+    "dom"
+   ],
+   "aliases": [
+    "posode za shranjevanje",
+    "set posod",
+    "posoda",
+    "posode",
+    "shranjevanje hrane",
+    "zamrzovanje"
+   ],
+   "price": 999,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 2999,
+   "discount": 66,
+   "pc": "PC 29,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "5-delni set posod za shranjevanje CENEJE 66% redna cena 29,99 PC 29,99 s SPAR plus kartico 9,99",
+   "box": [
+    0,
+    0.516,
+    0.341,
+    0.739
+   ],
+   "image": {
+    "crop": [
+     0.1,
+     0.52,
+     0.27,
+     0.665
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "pekac-s-pokrovom-spar-p31",
+   "page": 31,
+   "anchor": "PEKAČ S POKROVOM",
+   "name": "Pekač s pokrovom",
+   "brand": "SPAR",
+   "line": null,
+   "descriptor": "2 obliki; za peko in shranjevanje peciva",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "kuhinja",
+    "dom"
+   ],
+   "aliases": [
+    "pekač",
+    "pekač s pokrovom",
+    "pekača",
+    "pekače",
+    "peka peciva",
+    "spar"
+   ],
+   "price": 599,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "PEKAČ S POKROVOM 2 obliki za peko in shranjevanje peciva 5,99",
+   "box": [
+    0.351,
+    0.746,
+    1.0,
+    0.968
+   ],
+   "image": {
+    "crop": [
+     0.39,
+     0.75,
+     0.88,
+     0.93
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "gorenje-mikrovalovna-pecica-mo20e1b5-p32",
+   "page": 32,
+   "anchor": "MIKROVALOVNA",
+   "name": "Mikrovalovna pečica Gorenje MO20E1B5",
+   "brand": "Gorenje",
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "kuhinja",
+    "dom"
+   ],
+   "aliases": [
+    "mikrovalovna",
+    "mikrovalovna pečica",
+    "mikrovalovko",
+    "pečica",
+    "mikrovalovne",
+    "gorenje"
+   ],
+   "price": 6900,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 13900,
+   "discount": 50,
+   "pc": "PC 139,-",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "MIKROVALOVNA PEČICA MO20E1B5 CENEJE 50% redna cena 139,- 69,00",
+   "box": [
+    0.586,
+    0.075,
+    0.975,
+    0.287
+   ],
+   "image": {
+    "crop": [
+     0.64,
+     0.085,
+     0.96,
+     0.225
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "gorenje-zracni-cvrtnik-af1750lb-p32",
+   "page": 32,
+   "anchor": "CVRTNIK",
+   "name": "Zračni cvrtnik Gorenje AF1750LB",
+   "brand": "Gorenje",
+   "line": null,
+   "descriptor": "moč 1750 W, 80–200 °C, 5,7 l",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "kuhinja",
+    "dom"
+   ],
+   "aliases": [
+    "zračni cvrtnik",
+    "cvrtnik",
+    "friteza",
+    "vroč zrak",
+    "zračnega cvrtnika",
+    "gorenje"
+   ],
+   "price": 4990,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 9990,
+   "discount": 50,
+   "pc": "PC 99,90",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "ZRAČNI CVRTNIK AF1750LB 1750 W 80-200 °C 5,7 l CENEJE 50% redna cena 99,90 49,90",
+   "box": [
+    0,
+    0.15,
+    0.553,
+    0.512
+   ],
+   "image": {
+    "crop": [
+     0.06,
+     0.15,
+     0.45,
+     0.45
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "gorenje-salamoreznica-r506e-p32",
+   "page": 32,
+   "anchor": "SALAMOREZNICA",
+   "name": "Salamoreznica Gorenje R506E",
+   "brand": "Gorenje",
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "kuhinja",
+    "dom"
+   ],
+   "aliases": [
+    "salamoreznica",
+    "rezalnik",
+    "rezalnik salame",
+    "salamoreznico",
+    "električna salamoreznica",
+    "gorenje"
+   ],
+   "price": 5900,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 11900,
+   "discount": 50,
+   "pc": "PC 119,-",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "SALAMOREZNICA R506E CENEJE 50% redna cena 119,- 59,00",
+   "box": [
+    0.586,
+    0.32,
+    0.975,
+    0.512
+   ],
+   "image": {
+    "crop": [
+     0.59,
+     0.335,
+     0.83,
+     0.45
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "gorenje-kuhinjski-robot-mmc1500lb-p32",
+   "page": 32,
+   "anchor": "KUHINJSKI ROBOT",
+   "name": "Kuhinjski robot Gorenje MMC1500LB",
+   "brand": "Gorenje",
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "kuhinja",
+    "dom"
+   ],
+   "aliases": [
+    "kuhinjski robot",
+    "robot",
+    "mešalnik",
+    "kuhinjskega robota",
+    "gnetenje",
+    "gorenje"
+   ],
+   "price": 9900,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 19900,
+   "discount": 50,
+   "pc": "PC 119,-",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "KUHINJSKI ROBOT MMC1500LB CENEJE 50% redna cena 119,- 99,00",
+   "box": [
+    0,
+    0.47,
+    0.335,
+    0.737
+   ],
+   "image": {
+    "crop": [
+     0.01,
+     0.475,
+     0.375,
+     0.655
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "gorenje-rocni-mesalnik-m450lb-p32",
+   "page": 32,
+   "anchor": "MEŠALNIK",
+   "name": "Ročni mešalnik Gorenje M450LB",
+   "brand": "Gorenje",
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "kuhinja",
+    "dom"
+   ],
+   "aliases": [
+    "ročni mešalnik",
+    "mešalnik",
+    "mikser",
+    "ročnega mešalnika",
+    "stepalnik",
+    "gorenje"
+   ],
+   "price": 1990,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 3990,
+   "discount": 50,
+   "pc": "PC 39,90",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "ROČNI MEŠALNIK M450LB CENEJE 50% redna cena 39,90 19,90",
+   "box": [
+    0.345,
+    0.515,
+    0.655,
+    0.737
+   ],
+   "image": {
+    "crop": [
+     0.39,
+     0.52,
+     0.65,
+     0.675
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "gorenje-palicasti-mesalnik-hb800lb-p32",
+   "page": 32,
+   "anchor": "PALIČNI MEŠALNIK",
+   "name": "Paličasti mešalnik Gorenje HB800LB",
+   "brand": "Gorenje",
+   "line": null,
+   "descriptor": "moč 800 W, turbo in pulzno delovanje",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "kuhinja",
+    "dom"
+   ],
+   "aliases": [
+    "paličasti mešalnik",
+    "mešalnik",
+    "blender",
+    "paličnega mešalnika",
+    "palični mešalnik",
+    "gorenje"
+   ],
+   "price": 2490,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 4990,
+   "discount": 50,
+   "pc": "PC 49,90",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "PALIČASTI MEŠALNIK HB800LB CENEJE 50% redna cena 49,90 24,90",
+   "box": [
+    0.66,
+    0.51,
+    0.97,
+    0.737
+   ],
+   "image": {
+    "crop": [
+     0.68,
+     0.515,
+     0.95,
+     0.675
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "gorenje-grelnik-vode-k17plb-p32",
+   "page": 32,
+   "anchor": "GRELNIK VODE",
+   "name": "Grelnik vode Gorenje K17PLB",
+   "brand": "Gorenje",
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "kuhinja",
+    "dom"
+   ],
+   "aliases": [
+    "grelnik vode",
+    "kuhalnik vode",
+    "vodni kuhalnik",
+    "grelnika vode",
+    "kuhalnik za vodo",
+    "gorenje"
+   ],
+   "price": 1990,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 3990,
+   "discount": 50,
+   "pc": "PC 39,90",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "GRELNIK VODE K17PLB CENEJE 50% redna cena 39,90 19,90",
+   "box": [
+    0,
+    0.75,
+    0.335,
+    0.985
+   ],
+   "image": {
+    "crop": [
+     0.03,
+     0.76,
+     0.3,
+     0.905
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "gorenje-opekac-kruha-t850lpb-p32",
+   "page": 32,
+   "anchor": "OPEKAČ",
+   "name": "Opekač kruha Gorenje T850LPB",
+   "brand": "Gorenje",
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "kuhinja",
+    "dom"
+   ],
+   "aliases": [
+    "opekač kruha",
+    "opekač",
+    "toaster",
+    "opekača kruha",
+    "opekač toastov",
+    "gorenje"
+   ],
+   "price": 2290,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 4590,
+   "discount": 50,
+   "pc": "PC 45,90",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "OPEKAČ KRUHA T850LPB CENEJE 50% redna cena 45,90 22,90",
+   "box": [
+    0.345,
+    0.75,
+    0.655,
+    0.985
+   ],
+   "image": {
+    "crop": [
+     0.36,
+     0.755,
+     0.635,
+     0.905
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "gorenje-kontaktni-zar-gcg2000m-p32",
+   "page": 32,
+   "anchor": "KONTAKTNI ŽAR",
+   "name": "Kontaktni žar Gorenje GCG2000M",
+   "brand": "Gorenje",
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "kuhinja",
+    "dom"
+   ],
+   "aliases": [
+    "kontaktni žar",
+    "žar",
+    "žar aparat",
+    "kontaktnega žara",
+    "električni žar",
+    "gorenje"
+   ],
+   "price": 5900,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 11900,
+   "discount": 50,
+   "pc": "PC 119,-",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "KONTAKTNI ŽAR GCG2000M CENEJE 50% redna cena 119,- 59,00",
+   "box": [
+    0.66,
+    0.75,
+    0.975,
+    0.985
+   ],
+   "image": {
+    "crop": [
+     0.67,
+     0.77,
+     0.99,
+     0.91
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "tefal-zracni-cvrtnik-ey245ge0-p33",
+   "page": 33,
+   "anchor": "ZRAČNI CVRTNIK",
+   "name": "Zračni cvrtnik Tefal EY245GE0",
+   "brand": "Tefal",
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "kuhinja",
+    "dom"
+   ],
+   "aliases": [
+    "zračni cvrtnik",
+    "cvrtnik",
+    "friteza",
+    "vroč zrak",
+    "zračnega cvrtnika",
+    "tefal"
+   ],
+   "price": 6490,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 11900,
+   "discount": 45,
+   "pc": "PC 119,-",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "ZRAČNI CVRTNIK TEFAL EY245GE0 CENEJE 45% redna cena 119,- 64,90",
+   "box": [
+    0,
+    0.056,
+    0.341,
+    0.279
+   ],
+   "image": {
+    "crop": [
+     0.12,
+     0.065,
+     0.33,
+     0.2
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "profi-cook-zracni-cvrtnik-pc-fr-1287h-p33",
+   "page": 33,
+   "anchor": "ZRAČNI CVRTNIK",
+   "name": "Zračni cvrtnik Profi Cook PC-FR 1287H",
+   "brand": "Profi Cook",
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "kuhinja",
+    "dom"
+   ],
+   "aliases": [
+    "zračni cvrtnik",
+    "cvrtnik",
+    "friteza",
+    "vroč zrak",
+    "zračnega cvrtnika",
+    "profi cook"
+   ],
+   "price": 7900,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 15900,
+   "discount": 50,
+   "pc": "PC 159,-",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "ZRAČNI CVRTNIK PROFI COOK PC-FR 1287H CENEJE 50% redna cena 159,- 79,00",
+   "box": [
+    0,
+    0.286,
+    0.341,
+    0.509
+   ],
+   "image": {
+    "crop": [
+     0.085,
+     0.305,
+     0.32,
+     0.43
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "simpex-kontaktni-zar-p33",
+   "page": 33,
+   "anchor": "KONTAKTNI ŽAR",
+   "name": "Kontaktni žar",
+   "brand": "Simpex",
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "kuhinja",
+    "dom"
+   ],
+   "aliases": [
+    "kontaktni žar",
+    "žar",
+    "žar aparat",
+    "kontaktnega žara",
+    "električni žar",
+    "simpex"
+   ],
+   "price": 3990,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 5900,
+   "discount": 32,
+   "pc": "PC 59,-",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "KONTAKTNI ŽAR CENEJE 32% redna cena 59,- 39,90",
+   "box": [
+    0.351,
+    0.065,
+    1.0,
+    0.509
+   ],
+   "image": {
+    "crop": [
+     0.45,
+     0.14,
+     0.95,
+     0.43
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "schneider-aparat-za-sladkorno-peno-p33",
+   "page": 33,
+   "anchor": "SLADKORNO PENO",
+   "name": "Aparat za sladkorno peno Schneider",
+   "brand": "Schneider",
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "kuhinja",
+    "dom"
+   ],
+   "aliases": [
+    "aparat za sladkorno peno",
+    "sladkorna pena",
+    "sladkorna volna",
+    "aparat za sladkorno volno",
+    "sladkorne pene",
+    "schneider"
+   ],
+   "price": 3290,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 5900,
+   "discount": 44,
+   "pc": "PC 59,-",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "APARAT ZA SLADKORNO PENO SCHNEIDER CENEJE 44% redna cena 59,- 32,90",
+   "box": [
+    0,
+    0.516,
+    0.341,
+    0.739
+   ],
+   "image": {
+    "crop": [
+     0.19,
+     0.535,
+     0.34,
+     0.66
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "vorner-opekac-kruha-vst-0591-p33",
+   "page": 33,
+   "anchor": "OPEKAČ KRUHA",
+   "name": "Opekač kruha Vorner VST-0591",
+   "brand": "Vorner",
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "kuhinja",
+    "dom"
+   ],
+   "aliases": [
+    "opekač kruha",
+    "opekač",
+    "toaster",
+    "opekača kruha",
+    "opekač toastov",
+    "vorner"
+   ],
+   "price": 1490,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 2390,
+   "discount": 37,
+   "pc": "PC 23,90",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "OPEKAČ KRUHA VORNER VST-0591 CENEJE 37% redna cena 23,90 14,90",
+   "box": [
+    0.351,
+    0.516,
+    0.66,
+    0.739
+   ],
+   "image": {
+    "crop": [
+     0.44,
+     0.535,
+     0.6,
+     0.66
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "kenwood-pekac-za-pico-kp010-000gy-p33",
+   "page": 33,
+   "anchor": "PEKAČ ZA PICO",
+   "name": "Pekač za pico Kenwood KP010.000GY",
+   "brand": "Kenwood",
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "kuhinja",
+    "dom"
+   ],
+   "aliases": [
+    "pekač za pico",
+    "pica",
+    "aparat za pico",
+    "pekača za pico",
+    "električni pekač za pico",
+    "kenwood"
+   ],
+   "price": 8900,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 14900,
+   "discount": 40,
+   "pc": "PC 149,-",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "PEKAČ ZA PICO KENWOOD KP010.000GY CENEJE 40% redna cena 149,- 89,00",
+   "box": [
+    0.67,
+    0.516,
+    1.0,
+    0.739
+   ],
+   "image": {
+    "crop": [
+     0.72,
+     0.535,
+     0.95,
+     0.635
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "de-longhi-aparat-za-jogurt-p33",
+   "page": 33,
+   "anchor": "JOGURT",
+   "name": "Aparat za izdelavo jogurta De Longhi",
+   "brand": "De Longhi",
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "kuhinja",
+    "dom"
+   ],
+   "aliases": [
+    "aparat za jogurt",
+    "izdelava jogurta",
+    "jogurt",
+    "aparat za izdelavo jogurta",
+    "jogurtnik",
+    "de longhi"
+   ],
+   "price": 1699,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 2990,
+   "discount": 43,
+   "pc": "PC 29,90",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "APARAT ZA IZDELAVO JOGURTA DE LONGHI CENEJE 43% redna cena 29,90 16,99",
+   "box": [
+    0,
+    0.746,
+    0.341,
+    0.968
+   ],
+   "image": {
+    "crop": [
+     0.08,
+     0.765,
+     0.33,
+     0.88
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "simpex-ledomat-p33",
+   "page": 33,
+   "anchor": "LEDOMAT",
+   "name": "Ledomat",
+   "brand": "Simpex",
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "kuhinja",
+    "dom"
+   ],
+   "aliases": [
+    "ledomat",
+    "aparat za led",
+    "led",
+    "ledomata",
+    "kocke ledu",
+    "simpex"
+   ],
+   "price": 7900,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 11900,
+   "discount": 33,
+   "pc": "PC 119,-",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "LEDOMAT CENEJE 33% redna cena 119,- 79,00",
+   "box": [
+    0.351,
+    0.746,
+    0.66,
+    0.968
+   ],
+   "image": {
+    "crop": [
+     0.45,
+     0.765,
+     0.62,
+     0.9
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "linea-kavni-aparat-lecm0661-p33",
+   "page": 33,
+   "anchor": "KAVNI APARAT",
+   "name": "Kavni aparat Linea LECM0661",
+   "brand": "Linea",
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "kuhinja",
+    "dom"
+   ],
+   "aliases": [
+    "kavni aparat",
+    "aparat za kavo",
+    "kavo",
+    "kavnega aparata",
+    "espresso aparat",
+    "linea"
+   ],
+   "price": 5900,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 9900,
+   "discount": 40,
+   "pc": "PC 99,-",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "KAVNI APARAT LINEA LECM0661 CENEJE 40% redna cena 99,- 59,00",
+   "box": [
+    0.67,
+    0.746,
+    1.0,
+    0.968
+   ],
+   "image": {
+    "crop": [
+     0.75,
+     0.765,
+     0.93,
+     0.9
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "love-letter-druzabna-igra-p34",
+   "page": 34,
+   "anchor": "LOVE LETTER",
+   "name": "Družabna igra Love Letter",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "drugo"
+   ],
+   "aliases": [
+    "love letter",
+    "družabna igra",
+    "igra",
+    "družabne igre",
+    "kartična igra"
+   ],
+   "price": 1899,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "LOVE LETTER 18,99",
+   "box": [
+    0.04,
+    0.2,
+    0.42,
+    0.42
+   ],
+   "image": {
+    "crop": [
+     0.235,
+     0.2,
+     0.41,
+     0.41
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "codenames-pictures-druzabna-igra-p34",
+   "page": 34,
+   "anchor": "CODENAMES",
+   "name": "Družabna igra Codenames Pictures",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "drugo"
+   ],
+   "aliases": [
+    "codenames pictures",
+    "codenames",
+    "družabna igra",
+    "igra",
+    "družabne igre"
+   ],
+   "price": 2290,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "CODENAMES PICTURES 22,90",
+   "box": [
+    0.06,
+    0.445,
+    0.53,
+    0.62
+   ],
+   "image": {
+    "crop": [
+     0.065,
+     0.445,
+     0.225,
+     0.63
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "nestabilni-samorogi-druzabna-igra-p34",
+   "page": 34,
+   "anchor": "SAMOROGI",
+   "name": "Družabna igra Nestabilni samorogi",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "drugo"
+   ],
+   "aliases": [
+    "nestabilni samorogi",
+    "samorogi",
+    "družabna igra",
+    "igra",
+    "družabne igre"
+   ],
+   "price": 2390,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 2990,
+   "discount": 20,
+   "pc": "PC 29,90",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "NESTABILNI SAMOROGI CENEJE 20% redna cena 29,90 23,90",
+   "box": [
+    0.59,
+    0.36,
+    0.975,
+    0.55
+   ],
+   "image": {
+    "crop": [
+     0.59,
+     0.36,
+     0.79,
+     0.49
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "art-society-druzabna-igra-p34",
+   "page": 34,
+   "anchor": "ART SOCIETY",
+   "name": "Družabna igra Art Society",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "drugo"
+   ],
+   "aliases": [
+    "art society",
+    "družabna igra",
+    "igra",
+    "družabne igre",
+    "umetniška igra"
+   ],
+   "price": 3290,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 4490,
+   "discount": 26,
+   "pc": "PC 44,90",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "ART SOCIETY CENEJE 26% redna cena 44,90 32,90",
+   "box": [
+    0.615,
+    0.56,
+    0.98,
+    0.74
+   ],
+   "image": {
+    "crop": [
+     0.78,
+     0.565,
+     0.98,
+     0.745
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "werewolves-druzabna-igra-p34",
+   "page": 34,
+   "anchor": "WEREWOLVES",
+   "name": "Družabna igra Werewolves",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "drugo"
+   ],
+   "aliases": [
+    "werewolves",
+    "volkodlaki",
+    "družabna igra",
+    "igra",
+    "družabne igre"
+   ],
+   "price": 1399,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "WEREWOLVES 13,99",
+   "box": [
+    0.03,
+    0.68,
+    0.44,
+    0.975
+   ],
+   "image": {
+    "crop": [
+     0.04,
+     0.72,
+     0.43,
+     0.855
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "take-time-druzabna-igra-p34",
+   "page": 34,
+   "anchor": "TAKE TIME",
+   "name": "Družabna igra Take Time",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "drugo"
+   ],
+   "aliases": [
+    "take time",
+    "družabna igra",
+    "igra",
+    "družabne igre",
+    "sestavljanka"
+   ],
+   "price": 2190,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 2890,
+   "discount": 24,
+   "pc": "PC 28,90",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "TAKE TIME CENEJE 24% redna cena 28,90 21,90",
+   "box": [
+    0.45,
+    0.765,
+    0.975,
+    0.975
+   ],
+   "image": {
+    "crop": [
+     0.455,
+     0.775,
+     0.65,
+     0.915
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "the-royal-game-druzabna-igra-p35",
+   "page": 35,
+   "anchor": "THE ROYAL GAME",
+   "name": "Družabna igra The Royal Game",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "drugo"
+   ],
+   "aliases": [
+    "the royal game",
+    "royal game",
+    "družabna igra",
+    "igra",
+    "družabne igre",
+    "strateška igra"
+   ],
+   "price": 2890,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 3990,
+   "discount": 27,
+   "pc": "PC 39,90",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "THE ROYAL GAME SAMO V INTERSPARIH CENEJE 27% redna cena 39,90 28,90",
+   "box": [
+    0.46,
+    0.075,
+    0.96,
+    0.27
+   ],
+   "image": {
+    "crop": [
+     0.465,
+     0.079,
+     0.72,
+     0.263
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "aqua-druzabna-igra-p35",
+   "page": 35,
+   "anchor": "AQUA",
+   "name": "Družabna igra Aqua",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "drugo"
+   ],
+   "aliases": [
+    "aqua",
+    "družabna igra",
+    "igra",
+    "družabne igre",
+    "strateška igra",
+    "koralni greben"
+   ],
+   "price": 2990,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 3990,
+   "discount": 25,
+   "pc": "PC 39,90",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "DRUŽABNA IGRA AQUA SAMO V INTERSPARIH CENEJE 25% redna cena 39,90 29,90",
+   "box": [
+    0.02,
+    0.095,
+    0.4,
+    0.395
+   ],
+   "image": {
+    "crop": [
+     0.035,
+     0.095,
+     0.235,
+     0.255
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "perudo-pack-druzabna-igra-p35",
+   "page": 35,
+   "anchor": "PERUDO",
+   "name": "Družabna igra Perudo Pack",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "drugo"
+   ],
+   "aliases": [
+    "perudo",
+    "perudo pack",
+    "družabna igra",
+    "igra",
+    "družabne igre",
+    "igra s kockami"
+   ],
+   "price": 2390,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "DRUŽABNA IGRA PERUDO PACK SAMO V INTERSPARIH 23,90",
+   "box": [
+    0.4,
+    0.28,
+    0.64,
+    0.47
+   ],
+   "image": {
+    "crop": [
+     0.5,
+     0.284,
+     0.635,
+     0.452
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "dixit-odyssey-druzabna-igra-p35",
+   "page": 35,
+   "anchor": "DIXIT",
+   "name": "Družabna igra Dixit Odyssey",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "drugo"
+   ],
+   "aliases": [
+    "dixit odyssey",
+    "dixit",
+    "družabna igra",
+    "igra",
+    "družabne igre",
+    "igra pripovedovanja"
+   ],
+   "price": 2890,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 3890,
+   "discount": 25,
+   "pc": "PC 38,90",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "DIXIT ODYSSEY SAMO V INTERSPARIH CENEJE 25% redna cena 38,90 28,90",
+   "box": [
+    0.575,
+    0.465,
+    0.885,
+    0.66
+   ],
+   "image": {
+    "crop": [
+     0.577,
+     0.467,
+     0.725,
+     0.584
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "spicy-druzabna-igra-p35",
+   "page": 35,
+   "anchor": "SPICY",
+   "name": "Družabna igra Spicy",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "drugo"
+   ],
+   "aliases": [
+    "spicy",
+    "družabna igra",
+    "igra",
+    "družabne igre",
+    "kartična igra"
+   ],
+   "price": 1799,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "DRUŽABNA IGRA SPICY SAMO V INTERSPARIH 17,99",
+   "box": [
+    0.04,
+    0.44,
+    0.4,
+    0.745
+   ],
+   "image": {
+    "crop": [
+     0.229,
+     0.447,
+     0.372,
+     0.61
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "lego-ninjago-druzabna-igra-p35",
+   "page": 35,
+   "anchor": "NINJAGO",
+   "name": "Družabna igra LEGO Ninjago",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "drugo"
+   ],
+   "aliases": [
+    "lego ninjago",
+    "ninjago",
+    "lego",
+    "družabna igra",
+    "igra",
+    "družabne igre"
+   ],
+   "price": 3190,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 4190,
+   "discount": 23,
+   "pc": "PC 41,90",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "DRUŽABNA IGRA LEGO NINJAGO SAMO V INTERSPARIH CENEJE 23% redna cena 41,90 31,90",
+   "box": [
+    0.22,
+    0.775,
+    0.98,
+    0.975
+   ],
+   "image": {
+    "crop": [
+     0.221,
+     0.778,
+     0.443,
+     0.952
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "lego-76424-letec-ford-anglia-p36",
+   "page": 36,
+   "anchor": "76424",
+   "name": "LEGO 76424 Leteči Ford Anglia",
+   "brand": "LEGO",
+   "line": null,
+   "descriptor": "Harry Potter",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "drugo"
+   ],
+   "aliases": [
+    "lego",
+    "lego harry potter",
+    "ford anglia",
+    "leteči ford",
+    "kocke",
+    "lego 76424",
+    "harry potter"
+   ],
+   "price": 1599,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "76424 LETEČI FORD ANGLIA V INTERSPARIH IN HIPERMARKETIH SPAR 15,99",
+   "box": [
+    0.025,
+    0.065,
+    0.66,
+    0.33
+   ],
+   "image": {
+    "crop": [
+     0.12,
+     0.125,
+     0.52,
+     0.317
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "lego-76442-grad-bradavicarka-uroki-p36",
+   "page": 36,
+   "anchor": "76442",
+   "name": "LEGO 76442 Grad Bradavičarka Uroki",
+   "brand": "LEGO",
+   "line": null,
+   "descriptor": "Harry Potter",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "drugo"
+   ],
+   "aliases": [
+    "lego",
+    "lego harry potter",
+    "bradavičarka",
+    "uroki",
+    "kocke",
+    "lego 76442",
+    "harry potter"
+   ],
+   "price": 2199,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "76442 GRAD BRADAVIČARKA UROKI SAMO V INTERSPARIH 21,99",
+   "box": [
+    0.025,
+    0.34,
+    0.66,
+    0.66
+   ],
+   "image": {
+    "crop": [
+     0.2,
+     0.46,
+     0.65,
+     0.65
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "lego-76469-osvobojeni-hisni-vilinec-trapets-p36",
+   "page": 36,
+   "anchor": "76469",
+   "name": "LEGO 76469 Osvobojeni Hišni vilinec Trapets",
+   "brand": "LEGO",
+   "line": null,
+   "descriptor": "Harry Potter",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "drugo"
+   ],
+   "aliases": [
+    "lego",
+    "lego harry potter",
+    "hišni vilinec",
+    "trapets",
+    "kocke",
+    "lego 76469",
+    "dobby"
+   ],
+   "price": 2899,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 3699,
+   "discount": 21,
+   "pc": "PC 36,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "76469 OSVOBOJENI HIŠNI VILINEC TRAPETS SAMO V INTERSPARIH CENEJE 21% redna cena 36,99 28,99",
+   "box": [
+    0.665,
+    0.065,
+    0.98,
+    0.665
+   ],
+   "image": {
+    "crop": [
+     0.72,
+     0.175,
+     0.955,
+     0.455
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "codenames-harry-potter-druzabna-igra-p36",
+   "page": 36,
+   "anchor": "CODENAMES",
+   "name": "Družabna igra Codenames Harry Potter",
+   "brand": "Harry Potter",
+   "line": null,
+   "descriptor": "vrnitev na Bradavičarko",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "drugo"
+   ],
+   "aliases": [
+    "codenames",
+    "codenames harry potter",
+    "družabna igra",
+    "igra",
+    "družabne igre",
+    "harry potter"
+   ],
+   "price": 2790,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 3790,
+   "discount": 26,
+   "pc": "PC 37,90",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "DRUŽABNA IGRA CODENAMES HARRY POTTER vrnitev na Bradavičarko SAMO V INTERSPARIH CENEJE 26% redna cena 37,90 27,90",
+   "box": [
+    0.05,
+    0.69,
+    0.67,
+    0.975
+   ],
+   "image": {
+    "crop": [
+     0.057,
+     0.697,
+     0.282,
+     0.94
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "bitzee-harry-potter-interaktivni-ljubljencek-p36",
+   "page": 36,
+   "anchor": "BITZEE",
+   "name": "Interaktivni ljubljenček Bitzee Harry Potter",
+   "brand": "Bitzee",
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "drugo"
+   ],
+   "aliases": [
+    "bitzee",
+    "interaktivni ljubljenček",
+    "ljubljenček",
+    "bitzee harry potter",
+    "igrača",
+    "harry potter"
+   ],
+   "price": 3490,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 4590,
+   "discount": 23,
+   "pc": "PC 45,90",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "INTERAKTIVNI LJUBLJENČEK BITZEE HARRY POTTER SAMO V INTERSPARIH CENEJE 23% redna cena 45,90 34,90",
+   "box": [
+    0.68,
+    0.69,
+    0.98,
+    0.975
+   ],
+   "image": {
+    "crop": [
+     0.72,
+     0.73,
+     0.94,
+     0.895
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "mandolat-100g-p38",
+   "page": 38,
+   "anchor": "MANDOLAT",
+   "name": "Mandolat",
+   "brand": null,
+   "line": null,
+   "descriptor": "hrustljavi in mehki mandolati, več vrst",
+   "pack": "100 g",
+   "qty": [
+    100,
+    "g"
+   ],
+   "categories": [
+    "sladkarije",
+    "slascice"
+   ],
+   "aliases": [
+    "mandolat",
+    "mandolati",
+    "mandolata",
+    "nugat",
+    "sladkarija",
+    "božični mandolat"
+   ],
+   "price": 249,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 359,
+   "discount": 30,
+   "pc": "PC 3,59",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "MANDOLAT hrustljavi in mehki mandolati, več vrst, 100 g CENEJE 30% redna cena 3,59 PC 3,59 s SPAR plus kartico 2,49",
+   "box": [
+    0.02,
+    0.305,
+    0.37,
+    0.515
+   ],
+   "image": {
+    "crop": [
+     0.025,
+     0.305,
+     0.37,
+     0.45
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "kit-kat-cokolada-99g-p38",
+   "page": 38,
+   "anchor": "ČOKOLADA KIT KAT",
+   "name": "Čokolada Kit Kat",
+   "brand": "Nestle",
+   "line": null,
+   "descriptor": "lešnik, slana karamela ali dvojna čokolada",
+   "pack": "99 g",
+   "qty": [
+    99,
+    "g"
+   ],
+   "categories": [
+    "sladkarije",
+    "slascice"
+   ],
+   "aliases": [
+    "kit kat",
+    "čokolada kit kat",
+    "čokolada",
+    "čokolade",
+    "nestle",
+    "čokolada z lešnikom"
+   ],
+   "price": 174,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 249,
+   "discount": 30,
+   "pc": "PC 2,49",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ČOKOLADA KIT KAT lešnik, slana karamela ali dvojna čokolada, Nestle, 99 g CENEJE 30% redna cena 2,49 PC 2,49 s SPAR plus kartico 1,74",
+   "box": [
+    0.015,
+    0.525,
+    0.35,
+    0.745
+   ],
+   "image": {
+    "crop": [
+     0.043,
+     0.525,
+     0.3,
+     0.67
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "keksi-leibniz-s-pisanimi-bonboni-100g-p38",
+   "page": 38,
+   "anchor": "KEKSI S PISANIMI BONBONI",
+   "name": "Keksi s pisanimi bonboni",
+   "brand": "Leibniz",
+   "line": null,
+   "descriptor": "mlečni ali čokoladni",
+   "pack": "100 g",
+   "qty": [
+    100,
+    "g"
+   ],
+   "categories": [
+    "slascice",
+    "sladkarije"
+   ],
+   "aliases": [
+    "leibniz",
+    "keksi",
+    "keksi z bonboni",
+    "pisani bonboni",
+    "čokoladni keksi",
+    "fun bites"
+   ],
+   "price": 209,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 279,
+   "discount": 25,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "KEKSI S PISANIMI BONBONI mlečni ali čokoladni, Leibniz, 100 g CENEJE 25% redna cena 2,79 PC 1,39 s SPAR plus kartico 2,09",
+   "box": [
+    0.675,
+    0.52,
+    0.98,
+    0.745
+   ],
+   "image": {
+    "crop": [
+     0.715,
+     0.518,
+     0.935,
+     0.67
+    ]
+   },
+   "isNew": false,
+   "notes": "Natisnjena PC 1,39 ne ustreza redni ceni 2,79; PC zato ni zapisan."
+  },
+  {
+   "key": "vafelj-knoppers-40g-p38",
+   "page": 38,
+   "anchor": "VAFELJ KNOPPERS",
+   "name": "Vafelj Knoppers",
+   "brand": "Knoppers",
+   "line": null,
+   "descriptor": "Nutbar, več okusov",
+   "pack": "40 g",
+   "qty": [
+    40,
+    "g"
+   ],
+   "categories": [
+    "slascice",
+    "sladkarije"
+   ],
+   "aliases": [
+    "knoppers",
+    "vafelj knoppers",
+    "vafelj",
+    "vafelj z lešniki",
+    "nutbar",
+    "čokoladni vafelj"
+   ],
+   "price": 60,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 75,
+   "discount": 20,
+   "pc": "PC 0,75",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "VAFELJ KNOPPERS Nutbar, več okusov, 40 g CENEJE 20% redna cena 0,75 PC 0,75 s SPAR plus kartico 0,60",
+   "box": [
+    0.015,
+    0.765,
+    0.35,
+    0.985
+   ],
+   "image": {
+    "crop": [
+     0.046,
+     0.765,
+     0.31,
+     0.91
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "trdi-bonboni-pionir-karamela-lesnik-100g-p38",
+   "page": 38,
+   "anchor": "TRDI BONBONI",
+   "name": "Trdi bonboni karamela-lešnik",
+   "brand": "Pionir",
+   "line": null,
+   "descriptor": "karamela-lešnik",
+   "pack": "100 g",
+   "qty": [
+    100,
+    "g"
+   ],
+   "categories": [
+    "sladkarije",
+    "slascice"
+   ],
+   "aliases": [
+    "trdi bonboni",
+    "bonboni",
+    "pionir",
+    "karamela lešnik",
+    "bonbone",
+    "karamele"
+   ],
+   "price": 109,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 149,
+   "discount": 26,
+   "pc": "PC 1,49",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "TRDI BONBONI karamela-lešnik, Pionir, 100 g CENEJE 26% redna cena 1,49 PC 1,49 s SPAR plus kartico 1,09",
+   "box": [
+    0.355,
+    0.755,
+    0.665,
+    0.985
+   ],
+   "image": {
+    "crop": [
+     0.418,
+     0.757,
+     0.585,
+     0.9
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  }
+ ],
+ "excluded": [
+  {
+   "page": 31,
+   "text": "Ponev za palačinke Tognana Deep Dune 50 % CENEJE redna cena 22,99",
+   "reason": "Natisnjena samo redna cena in odstotek, akcijska cena ni natisnjena"
+  },
+  {
+   "page": 31,
+   "text": "Keramični pekači 40 % CENEJE",
+   "reason": "Samo odstotek, brez natisnjene cene"
+  },
+  {
+   "page": 31,
+   "text": "Domy steklene posodice 50 % CENEJE redna cena 5,99",
+   "reason": "Samo odstotek in redna cena, akcijska cena ni natisnjena"
+  },
+  {
+   "page": 38,
+   "text": "ČOKOLADNI BONBONI SMARTIES čokoladice Lion Minis ali vaflji Kit kat 25% CENEJE",
+   "reason": "Samo odstotek, brez natisnjene cene ali redne cene"
+  },
+  {
+   "page": 38,
+   "text": "ČOKOLADNI JAJČEK Kinder Maxi, Ferrero 100 ali 200 g 30% CENEJE",
+   "reason": "Samo odstotek, brez natisnjene cene ali redne cene"
+  }
+ ]
+}

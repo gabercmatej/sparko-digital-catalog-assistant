@@ -1,0 +1,1069 @@
+{
+ "catalogId": "spar-4926",
+ "checkedOn": "2026-12-07",
+ "pages": {
+  "39": {
+   "theme": "Mlade družine - igrače",
+   "offersOnPage": 6,
+   "notes": null
+  },
+  "40": {
+   "theme": "Tedenski prihranki - Miklavževe pozornosti",
+   "offersOnPage": 6,
+   "notes": null
+  },
+  "41": {
+   "theme": "Brez glutena in laktoze",
+   "offersOnPage": 6,
+   "notes": null
+  },
+  "42": {
+   "theme": "SPAR Online - dostava",
+   "offersOnPage": 0,
+   "notes": null
+  },
+  "43": {
+   "theme": "Izbrani izdelki za dom in prosti čas",
+   "offersOnPage": 0,
+   "notes": null
+  },
+  "44": {
+   "theme": "SPAR Online - izdelki za dom",
+   "offersOnPage": 0,
+   "notes": null
+  },
+  "45": {
+   "theme": "Spletna ponudba",
+   "offersOnPage": 0,
+   "notes": null
+  },
+  "46": {
+   "theme": "Praznični konec tedna in začetek tedna, kuponi",
+   "offersOnPage": 10,
+   "notes": null
+  }
+ },
+ "offers": [
+  {
+   "key": "druzabna-igra-otroci-proti-starsem-p39",
+   "page": 39,
+   "anchor": "DRUŽABNA IGRA",
+   "name": "Družabna igra Otroci proti staršem",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "drugo"
+   ],
+   "aliases": [
+    "družabna igra",
+    "družabne igre",
+    "igra",
+    "otroci proti staršem",
+    "igrača",
+    "miklavž"
+   ],
+   "price": 1799,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 2190,
+   "discount": 17,
+   "pc": "PC 17,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "DRUŽABNA IGRA OTROCI PROTI STARŠEM V INTERSPARIH IN HIPERMARKETIH SPAR CENEJE 17% redna cena 21,90 PC 17,99 s SPAR plus kartico 17,99",
+   "box": [
+    0.0,
+    0.516,
+    0.341,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     16774
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "activity-junior-p39",
+   "page": 39,
+   "anchor": "ACTIVITY JUNIOR",
+   "name": "Activity Junior",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "drugo"
+   ],
+   "aliases": [
+    "activity",
+    "activity junior",
+    "družabna igra",
+    "igra",
+    "igrača",
+    "miklavž"
+   ],
+   "price": 2290,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 2990,
+   "discount": 23,
+   "pc": "PC 22,90",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "ACTIVITY JUNIOR SAMO V INTERSPARIH CENEJE 23% redna cena 29,90 PC 22,90 s SPAR plus kartico 22,90",
+   "box": [
+    0.351,
+    0.516,
+    0.659,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     16777
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "klepetavi-medvedek-poe-p39",
+   "page": 39,
+   "anchor": "MEDVEDEK POE",
+   "name": "Klepetavi medvedek Poe",
+   "brand": null,
+   "line": null,
+   "descriptor": "pripovedovalec pravljic s pomočjo umetne inteligence",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "drugo"
+   ],
+   "aliases": [
+    "medvedek poe",
+    "medvedek",
+    "poe",
+    "plišasta igrača",
+    "igrača",
+    "pripovedovalec pravljic",
+    "miklavž"
+   ],
+   "price": 5990,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 7999,
+   "discount": 25,
+   "pc": "PC 59,90",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "KLEPETAVI MEDVEDEK POE Medvedek Poe, pripovedovalec pravljic s pomočjo umetne inteligence. SAMO V INTERSPARIH CENEJE 25% redna cena 79,99 PC 59,90 s SPAR plus kartico 59,90",
+   "box": [
+    0.668,
+    0.516,
+    1.0,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     16791,
+     16775
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "interaktivni-korencek-p39",
+   "page": 39,
+   "anchor": "KORENČEK",
+   "name": "Interaktivni korenček",
+   "brand": null,
+   "line": null,
+   "descriptor": "za zabavo in učenje",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "drugo"
+   ],
+   "aliases": [
+    "korenček",
+    "interaktivni korenček",
+    "igrača",
+    "igrače",
+    "za učenje",
+    "miklavž"
+   ],
+   "price": 999,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "INTERAKTIVNI KORENČEK za zabavo in učenje SAMO V INTERSPARIH 9,99",
+   "box": [
+    0.001,
+    0.746,
+    0.341,
+    0.968
+   ],
+   "image": {
+    "xrefs": [
+     16779,
+     16778
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "interaktivna-tablica-kiddigit-p39",
+   "page": 39,
+   "anchor": "TABLICA",
+   "name": "Interaktivna tablica za učenje besed in zvokov",
+   "brand": null,
+   "line": null,
+   "descriptor": "za učenje besed in zvokov",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "drugo"
+   ],
+   "aliases": [
+    "tablica",
+    "interaktivna tablica",
+    "igrača",
+    "za učenje besed",
+    "kiddigit",
+    "miklavž"
+   ],
+   "price": 1199,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "INTERAKTIVNA TABLICA za učenje besed in zvokov V INTERSPARIH IN HIPERMARKETIH SPAR 11,99",
+   "box": [
+    0.351,
+    0.746,
+    0.659,
+    0.968
+   ],
+   "image": {
+    "xrefs": [
+     16792
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "set-za-ustvarjanje-figuric-p39",
+   "page": 39,
+   "anchor": "SET ZA USTVARJANJE",
+   "name": "Set za ustvarjanje figuric",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "drugo"
+   ],
+   "aliases": [
+    "set za ustvarjanje",
+    "ustvarjanje figuric",
+    "figurice",
+    "igrača",
+    "ustvarjalni set",
+    "miklavž"
+   ],
+   "price": 1499,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "SET ZA USTVARJANJE FIGURIC V INTERSPARIH IN HIPERMARKETIH SPAR 14,99",
+   "box": [
+    0.668,
+    0.746,
+    1.0,
+    0.968
+   ],
+   "image": {
+    "xrefs": [
+     16776
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "bonboniera-toffifee-125g-p40",
+   "page": 40,
+   "anchor": "TOFFIFEE",
+   "name": "Bonboniera Toffifee",
+   "brand": "Storck",
+   "line": null,
+   "descriptor": null,
+   "pack": "125 g",
+   "qty": [
+    125,
+    "g"
+   ],
+   "categories": [
+    "sladkarije",
+    "sladko"
+   ],
+   "aliases": [
+    "toffifee",
+    "bonboniera",
+    "bonbonjera",
+    "bonbone",
+    "čokolada",
+    "storck",
+    "miklavž"
+   ],
+   "price": 159,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 229,
+   "discount": 30,
+   "pc": "PC 2,29",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "BONBONIERA TOFFIFEE Storck, 125 g MEGA CENA CENEJE 30% redna cena 2,29 PC 2,29 s SPAR plus kartico 1,59",
+   "box": [
+    0.1,
+    0.34,
+    0.52,
+    0.52
+   ],
+   "image": {
+    "xrefs": [
+     16921
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "bonboniera-bajadera-300g-p40",
+   "page": 40,
+   "anchor": "BAJADERA",
+   "name": "Bonboniera Bajadera",
+   "brand": "Kraš",
+   "line": null,
+   "descriptor": null,
+   "pack": "300 g",
+   "qty": [
+    300,
+    "g"
+   ],
+   "categories": [
+    "sladkarije",
+    "sladko"
+   ],
+   "aliases": [
+    "bajadera",
+    "bonboniera",
+    "bonbonjera",
+    "bonbone",
+    "čokolada",
+    "kraš",
+    "miklavž"
+   ],
+   "price": 699,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 999,
+   "discount": 30,
+   "pc": "PC 6,49",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "BONBONIERA BAJADERA 300 g CENEJE 30% redna cena 9,99 PC 6,49 s SPAR plus kartico 6,99",
+   "box": [
+    0.55,
+    0.55,
+    0.93,
+    0.69
+   ],
+   "image": {
+    "xrefs": [
+     16908
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "govoreca-sovica-3v1-p40",
+   "page": 40,
+   "anchor": "GOVOREČA SOVICA",
+   "name": "Govoreča sovica 3 v 1",
+   "brand": "Svilanit",
+   "line": null,
+   "descriptor": "okrasna blazina z odejo, mera odeje cca 150 x 180 cm",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "dom"
+   ],
+   "aliases": [
+    "sovica",
+    "govoreča sovica",
+    "plišasta sovica",
+    "blazina z odejo",
+    "odeja",
+    "igrača",
+    "svilanit"
+   ],
+   "price": 2490,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 4990,
+   "discount": 50,
+   "pc": "PC 49,90",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": {
+    "from": "2026-11-25",
+    "to": "2026-12-31",
+    "evidence": "PDF str. 40: »PONUDBA VELJA OD 25. 11. DO 31. 12. 2026.«"
+   },
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "GOVOREČA SOVICA 3 V 1 okrasna blazina z odejo mera odeje cca 150 x 180 cm SAMO V INTERSPARIH 50% PRAZNIČNI POPUST s SPAR plus kartico redna cena 49,90 PC 49,90 24,90",
+   "box": [
+    0.02,
+    0.71,
+    0.515,
+    0.98
+   ],
+   "image": {
+    "xrefs": [
+     16911,
+     16885
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "slovenske-pravljice-pesmice-uganke-p40",
+   "page": 40,
+   "anchor": "PRAVLJICE,",
+   "name": "Slovenske pravljice, pesmice in uganke",
+   "brand": "Sparova bukvarnica",
+   "line": null,
+   "descriptor": "Nana mala opica, Uganke 100+1, Kuzma trinajsti škrat, Cesarjeva nova oblačila, Živalska olimpijada, Miškolin",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "drugo"
+   ],
+   "aliases": [
+    "knjige",
+    "knjiga",
+    "otroške knjige",
+    "pravljice",
+    "uganke",
+    "pesmice",
+    "bukvarnica"
+   ],
+   "price": 799,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 1999,
+   "discount": 60,
+   "pc": "PC 7,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": {
+    "from": "2026-12-02",
+    "to": "2027-04-30",
+    "evidence": "PDF str. 40: »Ponudba velja do 30. 4. 2027 oz. do razprodaje zalog.«"
+   },
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "SLOVENSKE PRAVLJICE, PESMICE IN UGANKE Nana mala opica, Uganke 100+1, Kuzma trinajsti škrat, Cesarjeva nova oblačila, Živalska olimpijada, Miškolin 60% PRAZNIČNI POPUST s SPAR plus kartico redna cena 19,99 PC 7,99 7,99",
+   "box": [
+    0.47,
+    0.775,
+    0.985,
+    0.975
+   ],
+   "image": {
+    "xrefs": [
+     16884,
+     16926,
+     16925,
+     16924,
+     16923,
+     16922
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "modelcki-za-piskote-p41",
+   "page": 41,
+   "anchor": "MODELČKI",
+   "name": "Modelčki za piškote",
+   "brand": null,
+   "line": null,
+   "descriptor": "različne velikosti in oblike",
+   "pack": "različne velikosti in oblike",
+   "qty": null,
+   "categories": [
+    "kuhinja",
+    "gospodinjstvo"
+   ],
+   "aliases": [
+    "modelčki",
+    "modelčki za piškote",
+    "piškoti",
+    "pecivo",
+    "peka",
+    "kalupi",
+    "izrezovalniki"
+   ],
+   "price": 99,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": "cena od 0,99",
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "MODELČKI ZA PIŠKOTE različne velikosti in oblike V INTERSPARIH IN HIPERMARKETIH SPAR od 0,99",
+   "box": [
+    0.0,
+    0.516,
+    0.341,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     16850,
+     16849,
+     16848
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "free-from-maslo-brez-laktoze-250g-p41",
+   "page": 41,
+   "anchor": "MASLO",
+   "name": "Maslo brez laktoze",
+   "brand": "SPAR",
+   "line": "free from",
+   "descriptor": "brez laktoze",
+   "pack": "250 g",
+   "qty": [
+    250,
+    "g"
+   ],
+   "categories": [
+    "mlecni-izdelki",
+    "namazi"
+   ],
+   "aliases": [
+    "maslo",
+    "masla",
+    "maslom",
+    "brez laktoze",
+    "brezlaktozno maslo",
+    "free from"
+   ],
+   "price": 199,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 269,
+   "discount": 26,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "MASLO brez laktoze, 250 g CENEJE 26% redna cena 2,69 s SPAR plus kartico 1,99",
+   "box": [
+    0.351,
+    0.516,
+    0.659,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     16852
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "free-from-sladka-smetana-brez-laktoze-250ml-p41",
+   "page": 41,
+   "anchor": "SLADKA SMETANA",
+   "name": "Sladka smetana brez laktoze",
+   "brand": "SPAR",
+   "line": "free from",
+   "descriptor": "brez laktoze",
+   "pack": "250 ml",
+   "qty": [
+    250,
+    "ml"
+   ],
+   "categories": [
+    "mlecni-izdelki"
+   ],
+   "aliases": [
+    "smetana",
+    "sladka smetana",
+    "smetane",
+    "smetano",
+    "brez laktoze",
+    "brezlaktozna smetana",
+    "free from"
+   ],
+   "price": 132,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SLADKA SMETANA brez laktoze, 250 ml 1,32",
+   "box": [
+    0.668,
+    0.516,
+    1.0,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     16843
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "alpsko-mleko-brez-laktoze-1l-p41",
+   "page": 41,
+   "anchor": "ALPSKO MLEKO",
+   "name": "Alpsko mleko brez laktoze",
+   "brand": "Ljubljanske mlekarne",
+   "line": null,
+   "descriptor": "brez laktoze, polnomastno ali polposneto",
+   "pack": "1 l",
+   "qty": [
+    1,
+    "l"
+   ],
+   "categories": [
+    "mlecni-izdelki",
+    "zajtrk"
+   ],
+   "aliases": [
+    "mleko",
+    "mleka",
+    "mlekom",
+    "alpsko mleko",
+    "brez laktoze",
+    "brezlaktozno mleko",
+    "ljubljanske mlekarne"
+   ],
+   "price": 149,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 199,
+   "discount": 25,
+   "pc": "PC 1,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ALPSKO MLEKO brez laktoze, polnomastno ali polposneto, Ljubljanske mlekarne, 1 l CENEJE 25% redna cena 1,99 PC 1,99 s SPAR plus kartico 1,49",
+   "box": [
+    0.351,
+    0.746,
+    0.659,
+    0.968
+   ],
+   "image": {
+    "xrefs": [
+     16845,
+     16844
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "veggie-veganska-cokolada-75g-p41",
+   "page": 41,
+   "anchor": "VEGANSKA",
+   "name": "Veganska čokolada",
+   "brand": "SPAR",
+   "line": "veggie",
+   "descriptor": "več vrst",
+   "pack": "75 g",
+   "qty": [
+    75,
+    "g"
+   ],
+   "categories": [
+    "sladkarije",
+    "sladko"
+   ],
+   "aliases": [
+    "čokolada",
+    "čokolade",
+    "veganska čokolada",
+    "vegansko",
+    "veggie",
+    "fairtrade",
+    "tablica čokolade"
+   ],
+   "price": 159,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 199,
+   "discount": 20,
+   "pc": "PC 1,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "VEGANSKA ČOKOLADA več vrst, 75 g CENEJE 20% redna cena 1,99 PC 1,99 s SPAR plus kartico 1,59",
+   "box": [
+    0.668,
+    0.746,
+    1.0,
+    0.968
+   ],
+   "image": {
+    "xrefs": [
+     16823,
+     16822
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "kivi-1kg-p46",
+   "page": 46,
+   "anchor": "KIVI",
+   "name": "Kivi",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "sadje"
+   ],
+   "aliases": [
+    "kivi",
+    "kiwi",
+    "kiviji",
+    "kivija",
+    "sadje",
+    "sveže sadje"
+   ],
+   "price": 179,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 299,
+   "discount": 40,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": {
+    "from": "2026-12-07",
+    "to": "2026-12-08",
+    "evidence": "PDF str. 46: »PRAZNIČNI ZAČETEK TEDNA PONEDELJEK 7. IN TOREK 8. DECEMBER«"
+   },
+   "availability": null,
+   "printed": "KIVI 1 kg CENEJE 40% redna cena 2,99 s SPAR plus kartico 1,79",
+   "box": [
+    0.02,
+    0.53,
+    0.19,
+    0.68
+   ],
+   "image": {
+    "xrefs": [
+     5460
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "cvetaca-1kg-p46",
+   "page": 46,
+   "anchor": "CVETAČA",
+   "name": "Cvetača",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "zelenjava"
+   ],
+   "aliases": [
+    "cvetača",
+    "cvetače",
+    "cvetačo",
+    "zelenjava",
+    "sveža zelenjava"
+   ],
+   "price": 179,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 249,
+   "discount": 28,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": {
+    "from": "2026-12-07",
+    "to": "2026-12-08",
+    "evidence": "PDF str. 46: »PRAZNIČNI ZAČETEK TEDNA PONEDELJEK 7. IN TOREK 8. DECEMBER«"
+   },
+   "availability": null,
+   "printed": "CVETAČA 1 kg CENEJE 28% redna cena 2,49 s SPAR plus kartico 1,79",
+   "box": [
+    0.225,
+    0.53,
+    0.4,
+    0.68
+   ],
+   "image": {
+    "xrefs": [
+     5458
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "bio-motovilec-100g-p46",
+   "page": 46,
+   "anchor": "MOTOVILEC",
+   "name": "Bio motovilec",
+   "brand": "SPAR Natur pur",
+   "line": null,
+   "descriptor": "pakirano",
+   "pack": "100 g",
+   "qty": [
+    100,
+    "g"
+   ],
+   "categories": [
+    "zelenjava"
+   ],
+   "aliases": [
+    "motovilec",
+    "motovilca",
+    "bio motovilec",
+    "solata",
+    "bio",
+    "naturpur"
+   ],
+   "price": 89,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 139,
+   "discount": 35,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": {
+    "from": "2026-12-07",
+    "to": "2026-12-08",
+    "evidence": "PDF str. 46: »PRAZNIČNI ZAČETEK TEDNA PONEDELJEK 7. IN TOREK 8. DECEMBER«"
+   },
+   "availability": null,
+   "printed": "IZBERI BIO BIO MOTOVILEC pakirano, 100 g CENEJE 35% redna cena 1,39 s SPAR plus kartico 0,89",
+   "box": [
+    0.425,
+    0.53,
+    0.65,
+    0.68
+   ],
+   "image": {
+    "xrefs": [
+     5459
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  }
+ ],
+ "excluded": [
+  {
+   "page": 40,
+   "text": "MEGA CENA MALE ČOKOLADNE TABLICE MILKA 87,5 g –100 g 1+1 GRATIS",
+   "reason": "akcija 1+1 gratis brez natisnjene cene izdelka"
+  },
+  {
+   "page": 40,
+   "text": "100 % SOK FRUCTAL Superior / NEKTAR FRUCTAL Superior, 1 l, 30 % CENEJE",
+   "reason": "samo odstotek, brez natisnjene cene ali redne cene; več izdelkov"
+  },
+  {
+   "page": 41,
+   "text": "RASTLINSKI NAPITEK ovseni ali riževi, Plana Plus, 1 l, 35 % CENEJE",
+   "reason": "samo odstotek, brez natisnjene cene"
+  },
+  {
+   "page": 46,
+   "text": "EKSOTIČNO SADJE IN ZELENJAVA* 25 % CENEJE",
+   "reason": "popust za skupino izdelkov brez ene cene izdelka"
+  },
+  {
+   "page": 46,
+   "text": "VSE ČOKOLADNE ALI KAKAVOVE FIGURE* 30 % CENEJE",
+   "reason": "popust za skupino izdelkov brez ene cene izdelka"
+  },
+  {
+   "page": 46,
+   "text": "VSI PAKIRANI MESNI NAREZKI* 30 % CENEJE",
+   "reason": "popust za skupino izdelkov brez ene cene izdelka"
+  },
+  {
+   "page": 46,
+   "text": "MEHČALCI SILAN* 40 % CENEJE",
+   "reason": "popust za skupino izdelkov brez ene cene izdelka"
+  },
+  {
+   "page": 46,
+   "text": "IGRAČE, KNJIGE IN POBARVANKE* 30 % CENEJE",
+   "reason": "popust za skupino izdelkov brez ene cene izdelka"
+  },
+  {
+   "page": 46,
+   "text": "VSI GRŠKI JOGURTI KOUKAKIS* 20 % CENEJE",
+   "reason": "popust za skupino izdelkov brez ene cene izdelka"
+  },
+  {
+   "page": 46,
+   "text": "KUPONI: 10 % upokojenci, 30 % / 25 % kupon na en izdelek, 10 % kupon na celoten nakup, vikend kupon 10 %",
+   "reason": "kuponi brez cene izdelka (kupon ni ponudba izdelka)"
+  }
+ ]
+}
