@@ -33,6 +33,10 @@ class InputError(Exception):
     pass
 
 
+class OverridesError(InputError):
+    """overrides.jsonl exists but cannot be read: reviewer decisions would be lost."""
+
+
 def parse_pages(spec, n):
     """'1-8,10' (1-based, inclusive) -> sorted 0-based indices. None -> all."""
     if not spec:
@@ -68,7 +72,7 @@ def _validity_fields(validity, pi):
             evs = [dict(e) for e in v["evidence"]]
             for e in evs:
                 e.setdefault("pdfPageIndex", pi)
-            f[k] = {"value": v["value"], "evidence": evs, "confidence": 1.0, "agreement": "native_only"}
+            f[k] = {"value": v["value"], "evidence": evs, "agreement": "native_only"}
         else:
             f[k] = field(None, [])
     src = validity.get("validitySource")
@@ -81,6 +85,8 @@ def _unassigned_review(g):
     """A name block without a price: an offer whose price we could not find, when it
     carries a pack expression (e.g. '1 kg'); otherwise ordinary page text."""
     blk = g["name"]
+    if blk is None:
+        return False
     for l in blk["lines"]:
         if parse_pack(l["text"]):
             return True
@@ -149,7 +155,7 @@ def process_page(doc, pi, facts, meta, ctx):
             fields.update(vfields)
             if heading:
                 fields["category"] = {"value": heading["value"], "evidence": heading["evidence"],
-                                      "confidence": 1.0, "agreement": "native_only"}
+                                      "agreement": "native_only"}
         gid = "p%03d-g%02d" % (pi, g["index"])
         crop_hash = None
         if g.get("vision"):
@@ -160,7 +166,7 @@ def process_page(doc, pi, facts, meta, ctx):
                 fields["priceCents"] = {"value": ans["priceCents"],
                                         "evidence": [{"bbox": rbox(g["bbox"]), "text": str(ans.get("text", "")),
                                                       "method": "vision", "cropHash": crop_hash}],
-                                        "confidence": 0.5, "agreement": "vision_only"}
+                                        "agreement": "vision_only"}
         # duplicate: same kind + same printed price evidence + same name as an earlier group
         dkey = (kind, json.dumps(fields.get("priceCents", {}).get("evidence"), sort_keys=True),
                 (fields.get("name") or {}).get("value"))
@@ -208,8 +214,10 @@ def _reapply_overrides(out, records):
     ov = os.path.join(out, "overrides.jsonl")
     try:
         lines = _read_jsonl(ov)
-    except ValueError:
-        return 0
+    except ValueError as exc:
+        # M1: never drop reviewer decisions silently; the run fails (exit 2) and
+        # writes no run.json, so nothing downstream reads a run without them
+        raise OverridesError(f"{ov}: {exc}") from None
     groups = {r["source"]["groupId"]: r["source"]["pdfSha256"] for r in records}
     per = {}
     for o in lines:
@@ -255,6 +263,7 @@ def run(pdf, out, catalog_id=None, pages=None, resume=False, vision_mode="off", 
            "vision": vision}
     per_page_ms, resumed = {}, []
     all_records = []
+    recon = {}
     for pi in sel:
         tp = time.perf_counter()
         ppath = os.path.join(out, "pages", "%03d.json" % pi)
@@ -279,6 +288,13 @@ def run(pdf, out, catalog_id=None, pages=None, resume=False, vision_mode="off", 
                             records=recs, complete=True)
             write_atomic(ppath, json.dumps(page_doc, ensure_ascii=False, sort_keys=True, indent=1) + "\n")
         all_records += page_doc["records"]
+        rc = (page_doc.get("stats") or {}).get("reconciliation")
+        if rc is not None:
+            recon[str(pi)] = {"priceLike": rc["priceLike"], "accounted": rc["accounted"],
+                              "unaccounted": len(rc["unaccounted"])}
+            if rc["warning"] and log:
+                log(f"page {pi}: WARNING {len(rc['unaccounted'])} price-like token(s) not accounted: "
+                    + "; ".join(u["text"] for u in rc["unaccounted"][:5]))
         per_page_ms[str(pi)] = int((time.perf_counter() - tp) * 1000)
         if log:
             log(f"page {pi}: {len(page_doc['records'])} records{' (resumed)' if pi in resumed else ''}")
@@ -306,10 +322,16 @@ def run(pdf, out, catalog_id=None, pages=None, resume=False, vision_mode="off", 
             counts["byStateReason"][r["stateReason"]] = counts["byStateReason"].get(r["stateReason"], 0) + 1
     with open(os.path.join(out, "records.jsonl"), "rb") as fh:
         rsha = sha256_bytes(fh.read())
+    warn_pages = sorted(int(k) for k, v in recon.items() if v["unaccounted"])
     report = {
-        "schema": RUN_SCHEMA, "complete": True, "pdfSha256": sha, "sourceFile": source_file,
+        # M10: a --pages subset is not a complete catalog run
+        "schema": RUN_SCHEMA, "complete": len(sel) == n, "pdfSha256": sha, "sourceFile": source_file,
         "catalogId": catalog_id, "pipelineVersion": PIPELINE_VERSION, "startedAt": started,
-        "finishedAt": _now(), "pages": n, "pagesProcessed": len(sel), "pagesSelected": [i for i in sel],
+        "finishedAt": _now(), "pages": n, "pagesTotal": n, "pagesRequested": pages if pages else None,
+        "pagesProcessed": len(sel), "pagesSelected": [i for i in sel],
+        "reconciliation": {"perPage": recon, "warningPages": warn_pages, "warningCount": len(warn_pages),
+                           "priceLike": sum(v["priceLike"] for v in recon.values()),
+                           "accounted": sum(v["accounted"] for v in recon.values())},
         "pagesResumed": resumed, "counts": counts, "vision": vision.summary(),
         "catalogMeta": {k: meta.get(k) for k in ("validFrom", "validTo", "validitySource", "pageRules", "title",
                                                  "resolution", "statements", "dateMentions",
