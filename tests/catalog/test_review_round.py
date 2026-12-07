@@ -108,6 +108,15 @@ def ce6_neighbour_percent(pg):
     _name(pg, 160, 120, "SIR EDAMEC", "300 g"); _price(pg, 160, 175, "3", "49", 30)
 
 
+def cf6_attached_percent(pg):
+    # the badge sits right at its own price, outside the text box (packshot corner);
+    # the next tile's name is near the badge but its price is far: the badge is
+    # attached to its own price, not ambiguous
+    _name(pg, 40, 120, "MASLO CAJNO", "250 g"); _price(pg, 40, 175, "2", "49", 30)
+    pg.insert_text((95, 172), "-30 %", fontname="hebo", fontsize=14)
+    _name(pg, 95, 240, "SIR EDAMEC", "300 g"); _price(pg, 95, 300, "3", "49", 30)
+
+
 def ce7_unit_price_headline(pg):
     _name(pg, 40, 120, "PISCANCJA PRSA", "pakirano, 400 g")
     _price(pg, 40, 175, "8", "99", 30)
@@ -166,6 +175,16 @@ def cf5_per100g(pg):
     _name(pg, 40, 120, "SIR PARMEZAN", "postrežno")
     _price(pg, 40, 175, "1", "99", 30)
     pg.insert_text((85, 175), "100 g", fontname="sl", fontsize=8)
+
+
+def cf7_text_that_is_not_a_condition(pg):
+    # text near a price that states no condition: a pack-size range, a 3-decimal
+    # quantity, and the legal footnote listing what a coupon does not apply to
+    _name(pg, 40, 120, "PRALNI PRASEK", "50 pranj, 2,475 kg")
+    pg.insert_text((40, 150), "od 300 g do 500 g", fontname="sl", fontsize=8)
+    _price(pg, 40, 185, "9", "99", 30)
+    pg.insert_text((40, 198), "Kupon ne velja za povratne embalaže in vinjete.", fontname="sl", fontsize=5)
+    pg.insert_text((40, 205), "Pri nakupu v spletni trgovini kartica ni potrebna.", fontname="sl", fontsize=5)
 
 
 def _flags(rec):
@@ -288,6 +307,20 @@ class ReviewRoundTest(unittest.TestCase):
         self.assertIsNone(val(r, "discountPercent"))
         for r in self._recs(ce6_neighbour_percent):
             self.assertIsNone(val(r, "discountPercent"), r)
+
+    def test_h1_attached_percent_bound(self):
+        r = self._one(cf6_attached_percent, "MASLO CAJNO")
+        self.assertFalse(_has_flag(r, "percent_unbound"), _flags(r))
+        self.assertEqual(val(r, "discountPercent"), 30)
+        self.assertIsNone(val(self._one(cf6_attached_percent, "SIR EDAMEC"), "discountPercent"))
+
+    # C1/H2/H4/H5a false positives: text that names no condition does not demote
+    def test_text_without_condition_not_flagged(self):
+        r = self._one(cf7_text_that_is_not_a_condition, "PRALNI PRASEK")
+        for flag in ("from_price_unbound", "deposit_present", "quantity_condition",
+                     "price_like_unparsed"):
+            self.assertFalse(_has_flag(r, flag), (flag, _flags(r)))
+        self.assertEqual(val(r, "priceCents"), 999)
 
     # C3: per-unit headline prices
     def test_c3_unit_price_headline(self):
