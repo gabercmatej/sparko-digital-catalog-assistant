@@ -13,7 +13,8 @@ import type { SpPlusSetting } from "@/lib/types";
 import { resolveChatEngine, type V2AccessAccount } from "@/lib/assistant/v2/access";
 import { isV2Enabled } from "@/lib/assistant/v2/config";
 import type { ChatEngine, EngineEvent } from "@/lib/assistant/v2/contracts";
-import { createV2Engine, type V2EngineOptions } from "@/lib/assistant/v2/engine";
+import type { V2EngineOptions } from "@/lib/assistant/v2/engine";
+import { createChatEngine } from "@/lib/assistant/v2/pipeline";
 import { toBrowserSse, toolLogEntry } from "./browserEvents";
 import { serverNow } from "@/lib/clock";
 import { accountBurstKey, type TurnLock } from "@/lib/assistant/ratelimit";
@@ -278,7 +279,8 @@ export async function defaultDeps(): Promise<V2Deps> {
     },
     burst: (h) => rl.accountBurstLimiter.check(h),
     liveQuota: (userId) => quota.checkV2Quota(userId, { env: process.env }),
-    engine: (opts) => createV2Engine({ ...opts, sessionStore }),
+    // S7: CHAT_V2_PIPELINE=core selects the core pipeline; unset / anything else is the frozen legacy engine.
+    engine: (opts) => createChatEngine({ ...opts, sessionStore }, process.env),
     turnLock: rl.accountTurnLock,
   };
 }

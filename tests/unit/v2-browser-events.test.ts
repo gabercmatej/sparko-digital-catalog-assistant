@@ -16,7 +16,7 @@ const ALLOWED: Record<string, string[]> = {
   text_delta: ["type", "text"],
   block: ["type", "block"],
   action: ["type", "action"],
-  done: ["type", "mode", "notice", "contextProductIds", "catalogMode", "archive"],
+  done: ["type", "mode", "notice", "contextProductIds", "catalogMode", "archive", "pipeline"],
   error: ["type", "code", "message"],
 };
 const ALLOWED_ARCHIVE = ["validFrom", "validTo", "catalogIds"];
@@ -74,6 +74,14 @@ describe("toBrowserEvent allowlist", () => {
   it("keeps the payload the chat UI needs unchanged", () => {
     expect(toBrowserEvent({ type: "text_delta", text: "Ja." })).toEqual({ type: "text_delta", text: "Ja." });
     expect(toBrowserEvent({ type: "done", mode: "fallback", notice: "n", contextProductIds: [] })).toEqual({ type: "done", mode: "fallback", notice: "n", contextProductIds: [] });
+  });
+
+  it("forwards only the pipeline label from the core engine's extra fields; receipts and fact ids stay server-side", () => {
+    const done = toBrowserEvent({ type: "done", mode: "live", contextProductIds: [], pipeline: "core", factIds: ["f1", "f2"] } as EngineEvent)!;
+    expect(done).toEqual({ type: "done", mode: "live", contextProductIds: [], pipeline: "core" });
+    const odd = toBrowserEvent({ type: "done", mode: "live", contextProductIds: [], pipeline: "anything-else" } as unknown as EngineEvent)!;
+    expect(odd).toEqual({ type: "done", mode: "live", contextProductIds: [] });
+    expect(toBrowserEvent({ type: "receipt", receipt: { op: 0, applied: true } } as unknown as EngineEvent)).toBeNull();
   });
 });
 

@@ -23,6 +23,8 @@ export type BrowserEvent =
       contextProductIds: string[];
       catalogMode?: Of<"done">["catalogMode"];
       archive?: { validFrom: string; validTo: string; catalogIds?: string[] };
+      /** Which engine answered (S7 diagnostics for E2E / evaluation; carries no user or model data). */
+      pipeline?: "legacy" | "core";
     }
   | { type: "error"; code: Of<"error">["code"]; message: string };
 
@@ -41,6 +43,7 @@ const PROJECT: { [K in EngineEvent["type"]]: (e: Of<K>) => BrowserEvent | null }
   done: (e) => {
     const out: BrowserEvent = { type: "done", mode: e.mode, contextProductIds: Array.isArray(e.contextProductIds) ? e.contextProductIds.filter((x) => typeof x === "string") : [] };
     if (typeof e.notice === "string") out.notice = e.notice;
+    if (e.pipeline === "legacy" || e.pipeline === "core") out.pipeline = e.pipeline;
     if (e.catalogMode === "archive" || e.catalogMode === "current") out.catalogMode = e.catalogMode;
     if (e.archive && typeof e.archive.validFrom === "string" && typeof e.archive.validTo === "string") {
       out.archive = { validFrom: e.archive.validFrom, validTo: e.archive.validTo };
