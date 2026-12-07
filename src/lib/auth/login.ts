@@ -57,7 +57,7 @@ export async function authenticate(store: Store, input: LoginInput, ctx: { ip: s
   const account = await findAccountByUsername(store, input.identifier);
   const passwordOk = input.password.length > 0 && (await verifyPassword(input.password, account?.passwordHash ?? (await getDummyHash())));
   if (!account || !passwordOk) return { ok: false, code: "invalid" };
-  await refundLoginAttempt(store, input.identifier, now);
+  await refundLoginAttempt(store, ctx.ip, input.identifier, now);
   if (account.status !== "active") return { ok: false, code: "revoked" };
   if (account.role === "admin") return { ok: true, account, device: null, deviceCredential: null, activated: false };
 

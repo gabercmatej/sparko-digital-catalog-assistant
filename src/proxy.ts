@@ -9,7 +9,9 @@
  *   for admin accounts only.
  * - Files (leaflet pages, product photos): seal + device cookie are checked without a store call, so
  *   a revoked browser can still load images it has cached links to until its 24 h seal expires.
- * - Missing store/secret or a store error counts as "not signed in" (fail closed).
+ * - Missing store/secret counts as "not signed in" (fail closed). A store ERROR is an outage, not a sign-out:
+ *   one retry after a short jitter, then 503 + Retry-After (never a login redirect, the cookie is never
+ *   cleared). Round trips per page request: 2 for a reviewer (session+account, device slot), 1 for an admin.
  *
  * Server code re-checks the session itself (layouts, route handlers); this is not the only check.
  */
@@ -35,6 +37,17 @@ const NO_STORE = { "Cache-Control": "no-store, max-age=0", "X-Robots-Tag": "noin
 const isAdminPath = (p: string) => p === "/skrbnik" || p.startsWith("/skrbnik/") || p.startsWith("/api/admin/");
 const isFile = (p: string) => !p.startsWith("/api/") && (/\.[a-z0-9]+$/i.test(p) || p.startsWith("/_next/"));
 const isPrefetch = (r: NextRequest) => r.headers.get("next-router-prefetch") === "1" || r.headers.get("purpose") === "prefetch";
+
+const RETRY_AFTER = "30";
+const UNAVAILABLE_TEXT = "Storitev je trenutno nedosegljiva. Poskusi znova čez minuto.";
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+function unavailable(pathname: string) {
+  const headers = { ...NO_STORE, "Retry-After": RETRY_AFTER };
+  if (pathname.startsWith("/api/")) return NextResponse.json({ ok: false, error: "store_unavailable" }, { status: 503, headers });
+  const html = `<!doctype html><html lang="sl"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Storitev ni na voljo</title></head><body><p>${UNAVAILABLE_TEXT}</p></body></html>`;
+  return new NextResponse(html, { status: 503, headers: { ...headers, "Content-Type": "text/html; charset=utf-8" } });
+}
 
 function withHeaders(res: NextResponse) {
   for (const [k, v] of Object.entries(NO_STORE)) res.headers.set(k, v);
@@ -64,13 +77,22 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   }
 
   let session: ValidSession | null = null;
+  let storeDown = false;
   if (backend && sessionCookie) {
-    try {
-      session = await validateSession(backend.store, backend.secret, sessionCookie, deviceCookie);
-    } catch {
-      console.error("[auth] proxy session check failed: store unavailable");
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        session = await validateSession(backend.store, backend.secret, sessionCookie, deviceCookie);
+        storeDown = false;
+        break;
+      } catch {
+        storeDown = true;
+        if (attempt === 0) await sleep(50 + Math.random() * 100);
+      }
     }
+    if (storeDown) console.error("[auth] proxy session check failed: store unavailable");
   }
+
+  if (storeDown && pathname !== "/prijava" && pathname !== "/aktivacija") return unavailable(pathname);
 
   if (pathname === "/prijava" || pathname === "/aktivacija") {
     if (session) return withHeaders(NextResponse.redirect(new URL(safeNext(searchParams.get("next")), request.url)));

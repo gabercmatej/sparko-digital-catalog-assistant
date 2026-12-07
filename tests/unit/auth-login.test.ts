@@ -1,8 +1,8 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { MAX_DEVICES, getAccount, issueActivationToken, listDevices, peekActivationToken, randomSecret, resetAccess, setPasswordHash, setStatus, sha256 } from "@/lib/auth/accounts";
 import { authenticate, type LoginResult } from "@/lib/auth/login";
 import { LOGIN_MESSAGES } from "@/lib/auth/messages";
-import { hashPassword } from "@/lib/auth/password";
+import { hashPassword, setHashParamsForTests } from "@/lib/auth/password";
 import { SESSION_TTL_SECONDS, createSession, destroySession, validateSession, unsealSession } from "@/lib/auth/session";
 import { StoreError, type Store } from "@/lib/auth/store";
 import { FAST, SECRET, dumpRedis, freshIp, makeStore, provision } from "./auth-helpers";
@@ -30,11 +30,19 @@ class Browser {
   }
 }
 
+// Many tests run several scrypt hashes in parallel; under CPU load the 5 s default is not enough.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
+
 beforeAll(async () => {
-  // Warm the (slow, default-params) dummy hash so individual tests do not time out.
+  // Test-only cost hook (refuses outside NODE_ENV=test): the dummy hash for unknown users and any
+  // hashPassword() default use the fast cost, so parallel hashing is deterministic under load.
+  // Production hashing (DEFAULT_PARAMS) is untouched.
+  setHashParamsForTests(FAST);
   const { store } = makeStore();
   await authenticate(store, { identifier: "nobody", password: "x" }, { ip: "203.0.113.200" });
 }, 60_000);
+
+afterAll(() => setHashParamsForTests(null));
 
 const code = (r: LoginResult) => (r.ok ? "ok" : r.code);
 
@@ -220,17 +228,28 @@ describe("credentials and rate limiting", () => {
   it("per-username failure limit -> rate_limited, even for the right password afterwards", async () => {
     const { store } = makeStore();
     const { password, token } = await provision(store, "LidijaR");
-    for (let i = 0; i < 10; i++) expect(code(await authenticate(store, { identifier: "LIDIJAR", password: "bad" }, { ip: freshIp() }))).toBe("invalid");
-    expect(code(await authenticate(store, { identifier: "lidijar", password, activationToken: token }, { ip: freshIp() }))).toBe("rate_limited");
+    const ip = freshIp(); // the budget is per (username, IP) since S6 L-2
+    for (let i = 0; i < 10; i++) expect(code(await authenticate(store, { identifier: "LIDIJAR", password: "bad" }, { ip }))).toBe("invalid");
+    expect(code(await authenticate(store, { identifier: "lidijar", password, activationToken: token }, { ip }))).toBe("rate_limited");
     // another account is unaffected
     const other = await provision(store, "Other");
     expect((await authenticate(store, { identifier: "Other", password: other.password, activationToken: other.token }, { ip: freshIp() })).ok).toBe(true);
   });
 
+  it("L-2: a failed-login flood from one IP does not lock the user out from another IP", async () => {
+    const { store } = makeStore();
+    const { password, token } = await provision(store, "LidijaR");
+    const attacker = freshIp();
+    for (let i = 0; i < 12; i++) await authenticate(store, { identifier: "LidijaR", password: "bad" }, { ip: attacker });
+    expect(code(await authenticate(store, { identifier: "LidijaR", password: "bad" }, { ip: attacker }))).toBe("rate_limited");
+    expect((await authenticate(store, { identifier: "LidijaR", password, activationToken: token }, { ip: freshIp() })).ok).toBe(true);
+  });
+
   it("unknown usernames are rate limited too (no enumeration via the limiter)", async () => {
     const { store } = makeStore();
-    for (let i = 0; i < 10; i++) await authenticate(store, { identifier: "ghost", password: "bad" }, { ip: freshIp() });
-    expect(code(await authenticate(store, { identifier: "ghost", password: "bad" }, { ip: freshIp() }))).toBe("rate_limited");
+    const ip = freshIp();
+    for (let i = 0; i < 10; i++) await authenticate(store, { identifier: "ghost", password: "bad" }, { ip });
+    expect(code(await authenticate(store, { identifier: "ghost", password: "bad" }, { ip }))).toBe("rate_limited");
   }, 60_000);
 
   it("per-IP limit -> rate_limited after 20 attempts regardless of username", async () => {
@@ -241,7 +260,7 @@ describe("credentials and rate limiting", () => {
     const ip = freshIp();
     for (let i = 0; i < 20; i++) expect(code(await authenticate(store, { identifier: i % 2 ? "U1" : "U2", password: "bad" }, { ip }))).toBe("invalid");
     expect(code(await authenticate(store, { identifier: "u99", password: "bad" }, { ip }))).toBe("rate_limited");
-    expect(code(await authenticate(store, { identifier: "U1", password: "bad" }, { ip: freshIp() }))).toBe("rate_limited"); // U1 hit its own 10-failure cap
+    expect(code(await authenticate(store, { identifier: "U1", password: "bad" }, { ip: freshIp() }))).toBe("invalid"); // U1's cap is per IP: another IP is not locked out (L-2)
     expect(code(await authenticate(store, { identifier: "u99", password: "bad" }, { ip: freshIp() }))).toBe("invalid");
   });
 

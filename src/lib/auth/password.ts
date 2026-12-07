@@ -11,6 +11,17 @@ const scrypt = (password: string, salt: Buffer, keylen: number, opts: ScryptOpti
 
 /** OWASP-recommended scrypt cost (N=2^17, r=8, p=1 ≈ 128 MiB, a few hundred ms per login). */
 export const DEFAULT_PARAMS = { N: 2 ** 17, r: 8, p: 1 };
+
+let activeParams = DEFAULT_PARAMS;
+/**
+ * Test-only: lowers the cost used for NEW hashes (hashPassword default and the dummy hash for unknown
+ * users) so parallel tests stay fast under CPU load. Refuses to run outside NODE_ENV=test; production
+ * always hashes with DEFAULT_PARAMS. Pass null to restore.
+ */
+export function setHashParamsForTests(params: typeof DEFAULT_PARAMS | null): void {
+  if (process.env.NODE_ENV !== "test") throw new Error("setHashParamsForTests is only available in tests");
+  activeParams = params ?? DEFAULT_PARAMS;
+}
 const KEY_LEN = 32;
 const SALT_LEN = 16;
 
@@ -31,7 +42,7 @@ export function parsePasswordHash(stored: string | undefined): Parsed | null {
 
 const scryptOpts = (N: number, r: number, p: number): ScryptOptions => ({ N, r, p, maxmem: 256 * N * r + 1024 * 1024 });
 
-export async function hashPassword(password: string, params = DEFAULT_PARAMS): Promise<string> {
+export async function hashPassword(password: string, params = activeParams): Promise<string> {
   const salt = randomBytes(SALT_LEN);
   const hash = await scrypt(password.normalize("NFC"), salt, KEY_LEN, scryptOpts(params.N, params.r, params.p));
   return ["scrypt", params.N, params.r, params.p, salt.toString("base64url"), hash.toString("base64url")].join(":");

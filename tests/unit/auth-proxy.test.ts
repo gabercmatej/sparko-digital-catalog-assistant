@@ -17,8 +17,15 @@ import { SECRET, freshIp, provision } from "./auth-helpers";
 
 let redis = new FakeRedis();
 let fetchFails = false;
+let failNext = 0; // fail this many store round trips, then recover
+let storeCalls = 0;
 // The store captures `fetch` when first created, so stub a delegating function once, up front.
 vi.stubGlobal("fetch", ((input: RequestInfo | URL, init?: RequestInit) => {
+  storeCalls++;
+  if (failNext > 0) {
+    failNext--;
+    return Promise.reject(new TypeError("fetch failed"));
+  }
   if (fetchFails) return Promise.reject(new TypeError("fetch failed"));
   return fakeFetch(redis)(input, init);
 }) as typeof fetch);
@@ -38,6 +45,8 @@ beforeAll(() => {
 beforeEach(() => {
   redis = new FakeRedis();
   fetchFails = false;
+  failNext = 0;
+  storeCalls = 0;
   jar.cookies = {};
   configure();
 });
@@ -114,11 +123,64 @@ describe("store / secret not configured (fail closed)", () => {
     expect(location(await call("/domov", { cookie: header })).pathname).toBe("/prijava");
     expect((await call("/catalog/x.webp", { cookie: header })).status).toBe(401);
   });
-  it("store outage -> pages and API are treated as signed out", async () => {
+});
+
+describe("store outage (R4 F4: an outage is not a sign-out)", () => {
+  it("store throws once, then succeeds -> the request passes through", async () => {
+    const { header } = await signIn("LidijaR", "reviewer");
+    failNext = 1;
+    const res = await call("/domov", { cookie: header });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("location")).toBeNull();
+  });
+  it("store throws twice -> 503 with Retry-After, never a login redirect (page and API)", async () => {
     const { header } = await signIn("LidijaR", "reviewer");
     fetchFails = true;
-    expect((await call("/api/chat", { cookie: header })).status).toBe(401);
+    const page = await call("/domov", { cookie: header });
+    expect(page.status).toBe(503);
+    expect(page.headers.get("location")).toBeNull();
+    expect(page.headers.get("retry-after")).toBe("30");
+    expect(page.headers.get("content-type")).toContain("text/html");
+    expect(await page.text()).toContain("Storitev je trenutno nedosegljiva. Poskusi znova čez minuto.");
+    const api = await call("/api/chat", { cookie: header });
+    expect(api.status).toBe(503);
+    expect(api.headers.get("retry-after")).toBe("30");
+    expect(await api.json()).toEqual({ ok: false, error: "store_unavailable" });
+  });
+  it("an outage never clears the session or device cookie", async () => {
+    const { header } = await signIn("LidijaR", "reviewer");
+    fetchFails = true;
+    const res = await call("/domov", { cookie: header });
+    expect(res.headers.getSetCookie()).toEqual([]);
+  });
+  it("login and activation pages stay reachable during an outage", async () => {
+    const { header } = await signIn("LidijaR", "reviewer");
+    fetchFails = true;
+    expect((await call("/prijava", { cookie: header })).status).toBe(200);
+  });
+  it("a genuine no-session request still redirects to /prijava", async () => {
+    expect(location(await call("/domov")).pathname).toBe("/prijava");
+  });
+  it("corrupted session JSON in the store -> treated as signed out (and warned without secrets)", async () => {
+    const { header, cookies } = await signIn("LidijaR", "reviewer");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (const k of redis.keys()) if (k.includes(":sess:")) redis.exec(["SET", k, "{not json"]);
     expect(location(await call("/domov", { cookie: header })).pathname).toBe("/prijava");
+    for (const k of redis.keys()) if (k.includes(":sess:")) redis.exec(["SET", k, JSON.stringify({ a: 1, r: "root" })]);
+    expect(location(await call("/domov", { cookie: header })).pathname).toBe("/prijava");
+    expect(warn).toHaveBeenCalled();
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(cookies[SESSION_COOKIE]);
+    warn.mockRestore();
+  });
+  it("store round trips: <= 2 for a reviewer page request, 1 for an admin (activity is recorded after the response)", async () => {
+    const rev = await signIn("LidijaR", "reviewer");
+    storeCalls = 0;
+    await call("/domov", { cookie: rev.header, "next-router-prefetch": "1" });
+    expect(storeCalls).toBeLessThanOrEqual(2);
+    const adm = await signIn("Skrbnik", "admin");
+    storeCalls = 0;
+    await call("/domov", { cookie: adm.header, "next-router-prefetch": "1" });
+    expect(storeCalls).toBe(1);
   });
 });
 
