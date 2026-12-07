@@ -12,6 +12,7 @@ import { isDemoFeatureEnabled } from "@/lib/features";
 import { offerStatusText } from "@/lib/offerStatus";
 import { hasShoppableOffers, offerPhase, retentionNotice } from "@/lib/catalogRetention";
 import { isOfferCurrent, offerWindow, referenceDate } from "@/lib/promoCalendar";
+import { printedStatus } from "@/lib/offerPhase";
 import type { ChatAction, ChatRequest, MessageBlock, Offer, Product } from "@/lib/types";
 import { catalogAnswer, detectCatalog, isGeneralCatalogQuestion, newInCatalog } from "./catalogQuery";
 import { discountTemplate, rankDiscounts } from "./discounts";
@@ -722,8 +723,8 @@ const OFFER_INTENTS: ReadonlySet<Intent> = new Set<Intent>([
 export function noActiveOffersText(now?: Date): string {
   const ref = referenceDate(now);
   const windows = offers.map((o) => offerWindow(o)).filter((w): w is NonNullable<typeof w> => !!w);
-  const ended = windows.filter((w) => w.to < ref).map((w) => w.to).sort().reverse()[0];
-  const next = windows.filter((w) => w.from > ref).map((w) => w.from).sort()[0];
+  const ended = windows.filter((w) => printedStatus(w, ref) === "expired").map((w) => w.to).sort().reverse()[0];
+  const next = windows.filter((w) => printedStatus(w, ref) === "upcoming").map((w) => w.from).sort()[0];
   if (next && !ended) return `Trenutno v SPAR katalogih ni aktivnih ponudb. Ponudba se začne ${formatDate(next)}.`;
   return (
     "Trenutno v SPAR katalogih ni aktivnih ponudb" +

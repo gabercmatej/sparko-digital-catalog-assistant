@@ -7,6 +7,7 @@ import { activeProducts, activeProductsInCatalog } from "@/lib/activeCatalog";
 import { formatDate, formatShortDate, getPrimaryOffer } from "@/lib/catalog";
 import { userFacingCatalogs } from "@/lib/catalogRetention";
 import { catalogValidity } from "@/lib/offerStatus";
+import { printedStatus } from "@/lib/offerPhase";
 import { referenceDate } from "@/lib/promoCalendar";
 import type { Catalog, Product } from "@/lib/types";
 import { catalogShortTitle } from "./placeholders";
@@ -59,7 +60,7 @@ export function catalogAnswer(c: Catalog, now?: Date): CatalogAnswer {
   const restriction = c.availability ? ` (${c.availability.charAt(0).toLowerCase()}${c.availability.slice(1).replace(/\.$/, "")})` : "";
   if (items.length) {
     const ref = referenceDate(now);
-    const running = c.pageRules.filter((r) => r.from <= ref && ref <= r.to);
+    const running = c.pageRules.filter((r) => printedStatus(r, ref) === "current");
     const pages = running.flatMap((r) => r.printedLabels.map((l, i) => l ?? String(r.pdfPages[i])));
     const partial =
       v.state === "partial" && running.length
@@ -68,7 +69,7 @@ export function catalogAnswer(c: Catalog, now?: Date): CatalogAnswer {
     return { text: `${partial}Iz kataloga ${name}${restriction} so v aktualni ponudbi:`, productIds: items.map((p) => p.id) };
   }
   const ref = referenceDate(now);
-  if (ref < c.validFrom) return { text: `Katalog ${name} velja šele od ${formatDate(c.validFrom)}.`, productIds: [] };
+  if (printedStatus({ from: c.validFrom, to: c.validTo }, ref) === "upcoming") return { text: `Katalog ${name} velja šele od ${formatDate(c.validFrom)}.`, productIds: [] };
   return {
     text: `Ponudba kataloga ${name} (${v.period}) je potekla, zato njegovih cen ne prikazujem kot aktualnih. Katalog si lahko še vedno ogledaš v letaku.`,
     productIds: [],
