@@ -121,6 +121,81 @@ describe("C4 idempotent replay", () => {
   });
 });
 
+describe("review M3: replay is keyed on (turnId, index) AND the op", () => {
+  const addA: ListOp = { op: "add", product_id: "p-a", replaces_product_id: "", packs: 1 };
+  const addB: ListOp = { op: "add", product_id: "p-b", replaces_product_id: "", packs: 3 };
+
+  it("a different op under a used (turnId, index) is refused with replay_mismatch: no apply, no foreign receipt", () => {
+    const first = applyListOps(emptyStateV3(), "t1", 0, [addA], known);
+    const other = applyListOps(first.state, "t1", 0, [addB], known);
+    expect(other.receipts).toHaveLength(1);
+    expect(other.receipts[0]).toMatchObject({ op: "add", applied: false, reason: "replay_mismatch", opId: "t1:0" });
+    expect(other.receipts[0].before).toEqual(other.receipts[0].after);
+    expect(other.receipts[0]).not.toEqual(first.receipts[0]);
+    expect(JSON.stringify(other.state.basket)).toBe(JSON.stringify(first.state.basket));
+    expect(other.state.basket?.lines.map((l) => l.productId)).toEqual(["p-a"]);
+    expect(other.state.opLog).toEqual(first.state.opLog);
+    expect(isValidState(other.state)).toBe(true);
+  });
+
+  it("same op kind and product but different packs is also a mismatch; the identical op still replays", () => {
+    const first = applyListOps(emptyStateV3(), "t1", 0, [addA], known);
+    expect(applyListOps(first.state, "t1", 0, [{ ...addA, packs: 2 }], known).receipts[0].reason).toBe("replay_mismatch");
+    const same = applyListOps(first.state, "t1", 0, [addA], known);
+    expect(same.receipts).toEqual(first.receipts);
+  });
+
+  it("an op-log entry written before the hash existed (no opHash) still replays by key, as before", () => {
+    const first = applyListOps(emptyStateV3(), "t1", 0, [addA], known);
+    const legacy: StateV3 = { ...first.state, opLog: first.state.opLog.map((e) => ({ turnId: e.turnId, index: e.index, receipt: e.receipt })) };
+    expect(isValidState(legacy)).toBe(true);
+    const again = applyListOps(legacy, "t1", 0, [addB], known);
+    expect(again.receipts).toEqual(first.receipts);
+    expect(JSON.stringify(again.state.basket)).toBe(JSON.stringify(first.state.basket));
+  });
+});
+
+describe("review L1: list_full counts live lines; removed history is pruned", () => {
+  const many = Array.from({ length: 140 }, (_, i) => `q-${i}`);
+  const knownMany = (pid: string) => many.includes(pid);
+  const add = (pid: string): ListOp => ({ op: "add", product_id: pid, replaces_product_id: "", packs: 1 });
+  const remove = (pid: string): ListOp => ({ op: "remove", product_id: pid, replaces_product_id: "", packs: 0 });
+
+  it("after 100 adds and 30 removes, 30 more adds succeed; the oldest removed lines are dropped and the state stays valid", () => {
+    let s = emptyStateV3();
+    for (let i = 0; i < 100; i += 20) s = applyListOps(s, `a${i}`, 0, many.slice(i, i + 20).map(add), knownMany).state;
+    s = applyListOps(s, "r", 0, many.slice(0, 20).map(remove), knownMany).state;
+    s = applyListOps(s, "r2", 0, many.slice(20, 30).map(remove), knownMany).state;
+    expect(s.basket?.lines).toHaveLength(100);
+    const more = applyListOps(s, "m", 0, many.slice(100, 120).map(add), knownMany);
+    const more2 = applyListOps(more.state, "m2", 0, many.slice(120, 130).map(add), knownMany);
+    expect([...more.receipts, ...more2.receipts].every((r) => r.applied)).toBe(true);
+    const lines = more2.state.basket?.lines ?? [];
+    expect(lines).toHaveLength(100);
+    expect(lines.filter((l) => l.status === "to_buy")).toHaveLength(100);
+    expect(lines.some((l) => l.productId === "q-0")).toBe(false); // the oldest removed line went first
+    expect(isValidState(more2.state)).toBe(true);
+  });
+
+  it("a 101st live line is refused with list_full and the list is unchanged", () => {
+    let s = emptyStateV3();
+    for (let i = 0; i < 100; i += 20) s = applyListOps(s, `a${i}`, 0, many.slice(i, i + 20).map(add), knownMany).state;
+    const r = applyListOps(s, "x", 0, [add("q-100")], knownMany);
+    expect(r.receipts[0]).toMatchObject({ applied: false, reason: "list_full" });
+    expect(JSON.stringify(r.state.basket)).toBe(JSON.stringify(s.basket));
+    expect(isValidState(r.state)).toBe(true);
+  });
+
+  it("re-adding a removed product reuses its line (no prune needed)", () => {
+    let s = emptyStateV3();
+    for (let i = 0; i < 100; i += 20) s = applyListOps(s, `a${i}`, 0, many.slice(i, i + 20).map(add), knownMany).state;
+    s = applyListOps(s, "r", 0, [remove("q-5")], knownMany).state;
+    const r = applyListOps(s, "b", 0, [add("q-5")], knownMany);
+    expect(r.receipts[0].applied).toBe(true);
+    expect(r.state.basket?.lines).toHaveLength(100);
+  });
+});
+
 describe("C4 undo", () => {
   it("undo restores the basket as it was before the last changing turn, byte for byte", () => {
     let checked = 0;

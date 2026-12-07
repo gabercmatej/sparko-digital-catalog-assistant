@@ -159,7 +159,7 @@ export type ListReceipt = {
 };
 
 /** One applied (or refused) list op kept for idempotent replay; `receipt.opId` = `${turnId}:${index}`. */
-export type OpLogEntry = { turnId: string; index: number; receipt: ListReceipt };
+export type OpLogEntry = { turnId: string; index: number; receipt: ListReceipt; /** Hash of the op that produced the receipt (review M3); absent in entries written before it. */ opHash?: string };
 
 /** Storage of SessionState, always keyed by authenticated userId + conversationId. */
 export interface SessionStore {
