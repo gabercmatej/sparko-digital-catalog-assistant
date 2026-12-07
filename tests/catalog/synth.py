@@ -161,3 +161,164 @@ def build_unassigned(path):
     offer(pg, 320, 450, "MLEKO ALPSKO", "0", "99", extra=["3,5 % m. m., 1 l"])
     d.save(path, garbage=0, deflate=True)
     d.close()
+
+
+# ---- layout round (1.2.0) fixtures: classes A-D from the blind set-B audit ----------
+
+PROSE = [
+    "Sveže in sadno vino z notami zrelih hrušk in cvetja.",
+    "Odlično se poda k ribam, testeninam in mehkim sirom.",
+    "Postrežemo ga ohlajenega v visokem kozarcu za belo vino.",
+    "Grozdje je ročno obrano na sončnih legah ob morju.",
+    "Vino je zorelo v jeklenih posodah na finih drožeh.",
+    "Okus je svež, mineralen in prijetno dolg v zaključku.",
+]
+
+
+def editorial_tile(pg, x, y, name, sub, euro, cents, regular, badge="-10 %", lines=18):
+    """Editorial tile: NAME, subtitle, a long description, then the price cluster at the
+    bottom. Returns the y of the price baseline."""
+    pg.insert_text((x, y), name, fontname="hebo", fontsize=11)
+    yy = y + 13
+    pg.insert_text((x, yy), sub, fontname="sl", fontsize=7)
+    yy += 11
+    for i in range(lines):
+        pg.insert_text((x, yy), PROSE[i % len(PROSE)], fontname="sl", fontsize=7)
+        yy += 9
+    pg.insert_text((x, yy), f"redna cena {regular} €", fontname="helv", fontsize=7)
+    py = yy + 30
+    _price(pg, x, py, euro, cents)
+    if badge:
+        pg.insert_text((x + 110, py - 6), badge, fontname="hebo", fontsize=16)
+    return py
+
+
+EDITORIAL = [  # name, subtitle, euro, cents, regular (10 % off)
+    ("MALVAZIJA ISTRSKA", "suho, 0,75 l", "4", "49", "4,99"),
+    ("REFOSK TERAN", "suho, 0,75 l", "6", "29", "6,99"),
+    ("REBULA BRDA", "suho, 0,75 l", "8", "09", "8,99"),
+    ("SAUVIGNON STAJERSKA", "polsuho, 0,75 l", "5", "39", "5,99"),
+    ("MERLOT VIPAVA", "suho, 0,75 l", "7", "19", "7,99"),
+]
+
+
+def build_editorial_column(path):
+    """A: two staggered editorial columns; each price cluster sits 15 pt above the NEXT
+    tile's name and ~200 pt below its own name. Greedy nearest binds every price to the
+    following tile; the first name has no price above it, the last cluster no name below."""
+    d = pymupdf.open()
+    pg = _new_page(d)
+    pg.insert_text((40, 30), VALIDITY, fontname="helv", fontsize=7)
+    footer(pg)
+    y = 60
+    for name, sub, e, c, reg in EDITORIAL[:3]:
+        py = editorial_tile(pg, 40, y, name, sub, e, c, reg)
+        y = py + 18
+    y = 160
+    for name, sub, e, c, reg in EDITORIAL[3:]:
+        py = editorial_tile(pg, 320, y, name, sub, e, c, reg)
+        y = py + 18
+    d.save(path, garbage=0, deflate=True)
+    d.close()
+
+
+THREE_ACROSS = [
+    ("CHIANTI CLASSICO", "Italija, suho, 0,75 l", "9", "99", "11,09"),
+    ("RIOJA CRIANZA", "Španija, suho, 0,75 l", "8", "49", "9,49"),
+    ("BORDEAUX ROUGE", "Francija, suho, 0,75 l", "7", "29", "8,09"),
+]
+
+
+def build_three_across(path):
+    """A variant: 3-across grid, staggered ~205 pt; each tile's price is at its bottom
+    right, ~230 pt below its own name and right beside the next tile's name."""
+    d = pymupdf.open()
+    pg = _new_page(d)
+    pg.insert_text((40, 30), VALIDITY, fontname="helv", fontsize=7)
+    footer(pg)
+    for i, (name, sub, e, c, reg) in enumerate(THREE_ACROSS):
+        x, y = 20 + 185 * i, 50 + 232 * i
+        pg.insert_text((x, y), name, fontname="hebo", fontsize=11)
+        pg.insert_text((x, y + 13), sub, fontname="sl", fontsize=7)
+        yy = y + 24
+        for k in range(20):
+            pg.insert_text((x, yy), PROSE[k % len(PROSE)][:34] + ".", fontname="sl", fontsize=6)
+            yy += 8
+        pg.insert_text((x + 100, y + 196), f"redna cena {reg} €", fontname="helv", fontsize=7)
+        _price(pg, x + 140, y + 226, e, c)
+    d.save(path, garbage=0, deflate=True)
+    d.close()
+
+
+def build_bauble_loyalty(path):
+    """B1: marked-only publication with a native marked tile; a floating
+    'NN % PRAZNIČNI POPUST / s SPAR plus kartico' bauble 60-100 pt from its tile.
+    Page 1: bauble without percent next to a plain tile, an unrelated tile far away."""
+    d = pymupdf.open()
+    pg = _new_page(d)
+    pg.insert_text((40, 30), VALIDITY, fontname="helv", fontsize=7)
+    footer(pg)
+    offer(pg, 40, 100, "SIR GAUDA", "4", "99", extra=["rezine, 200 g", "s SPAR plus kartico"])
+    offer(pg, 40, 400, "COKOLADA MLECNA", "2", "99", regular="3,99", extra=["100 g"])
+    pg.insert_text((200, 400), "25 %", fontname="hebo", fontsize=22)
+    pg.insert_text((200, 412), "PRAZNIČNI POPUST", fontname="sl", fontsize=7)
+    pg.insert_text((200, 421), "s SPAR plus kartico", fontname="sl", fontsize=7)
+    pg = _new_page(d)
+    pg.insert_text((40, 30), VALIDITY, fontname="helv", fontsize=7)
+    footer(pg)
+    offer(pg, 40, 100, "KEKSI MASLENI", "1", "49", extra=["150 g"])
+    pg.insert_text((190, 112), "PRAZNIČNI POPUST", fontname="sl", fontsize=8)
+    pg.insert_text((190, 122), "s SPAR plus kartico", fontname="sl", fontsize=8)
+    offer(pg, 40, 600, "MLEKO ALPSKO", "0", "99", extra=["3,5 % m. m., 1 l"])
+    d.save(path, garbage=0, deflate=True)
+    d.close()
+
+
+def build_graphic_marks(path):
+    """B2: marked-only footer, but no offer page carries a machine-readable mark (the
+    marks are artwork). A plain tile and a regular+lower+percent tile."""
+    d = pymupdf.open()
+    pg = _new_page(d)
+    pg.insert_text((40, 30), VALIDITY, fontname="helv", fontsize=7)
+    footer(pg)
+    offer(pg, 40, 100, "MLEKO ALPSKO", "0", "99", extra=["3,5 % m. m., 1 l"])
+    offer(pg, 40, 450, "JOGURT GRSKI", "1", "50", regular="2,00", extra=["400 g"])
+    pg.insert_text((130, 500), "-25 %", fontname="hebo", fontsize=16)
+    d.save(path, garbage=0, deflate=True)
+    d.close()
+
+
+def build_badge_neighbour(path):
+    """C: a percent-only offer whose big badge sits right beside another tile's name;
+    that tile's own price is 60 pt below its name."""
+    d = pymupdf.open()
+    pg = _new_page(d)
+    pg.insert_text((40, 30), VALIDITY, fontname="helv", fontsize=7)
+    footer(pg)
+    pg.insert_text((40, 120), "MASLO CAJNO", fontname="hebo", fontsize=11)
+    pg.insert_text((40, 133), "250 g", fontname="sl", fontsize=7)
+    _price(pg, 40, 215, "2", "49")
+    pg.insert_text((130, 128), "-20 %", fontname="hebo", fontsize=34)
+    pg.insert_text((330, 120), "VSI SIRI V KOSU", fontname="hebo", fontsize=11)
+    pg.insert_text((330, 133), "postrežno", fontname="sl", fontsize=7)
+    offer(pg, 40, 500, "MLEKO ALPSKO", "0", "99", extra=["3,5 % m. m., 1 l"])
+    d.save(path, garbage=0, deflate=True)
+    d.close()
+
+
+def build_variant_prices(path):
+    """D: one name with two variant price labels; and an 'od X' price line."""
+    d = pymupdf.open()
+    pg = _new_page(d)
+    pg.insert_text((40, 30), VALIDITY, fontname="helv", fontsize=7)
+    footer(pg)
+    pg.insert_text((40, 120), "KAVA ZRNA", fontname="hebo", fontsize=11)
+    pg.insert_text((40, 135), "500 g", fontname="sl", fontsize=7)
+    _price(pg, 40, 170, "5", "99")
+    pg.insert_text((130, 135), "1 kg", fontname="sl", fontsize=7)
+    _price(pg, 130, 170, "10", "99")
+    pg.insert_text((40, 450), "CAJ SADNI", fontname="hebo", fontsize=11)
+    pg.insert_text((40, 463), "različne vrste, 20 vrečk", fontname="sl", fontsize=7)
+    pg.insert_text((40, 495), "od 2,49 €", fontname="hebo", fontsize=20)
+    d.save(path, garbage=0, deflate=True)
+    d.close()
