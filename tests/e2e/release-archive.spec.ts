@@ -127,9 +127,14 @@ test(`S6 d-5 legacy link to a historical catalog: "not available", assets 404 wi
 test(`S6 d-1/d-2 copy at ${TODAY}: rail title and welcome promise "aktualni" only while an offer is current`, async ({ page }) => {
   await page.goto("/domov");
   if (ANY_SHOPPABLE) {
-    await expect(page.getByTestId("home-rail")).toBeVisible();
+    const rail = page.getByTestId("home-rail");
+    await expect(rail).toBeVisible();
+    await expect(rail.locator("[data-price-pill]").first()).toBeVisible();
     const current = page.getByRole("heading", { level: 2, name: "Aktualni izdelki iz kataloga" });
-    if (ANY_CURRENT) await expect(current).toBeVisible();
+    // d-1 is about the rail's own cards: the rail shows a subset, so a current offer elsewhere (e.g. the p40 offer valid
+    // to 30. 4. 2027) does not make the heading "Aktualni" when every card in the rail is past its printed validity.
+    const railHasCurrent = (await rail.locator('[data-price-pill="now"]').count()) > 0;
+    if (railHasCurrent) await expect(current).toBeVisible();
     else {
       await expect(current).toHaveCount(0);
       await expect(page.getByRole("heading", { level: 2, name: "Izdelki iz katalogov" })).toBeVisible();
