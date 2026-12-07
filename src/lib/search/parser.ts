@@ -10,7 +10,7 @@
  *  - brand detection against a lexicon of known brands; synonyms and category words are attached to terms.
  * Pure: no catalog access except the lexicon passed in.
  */
-import { CATEGORY_WORDS, IDIOMS, INTENT_CATEGORIES, OCCASIONS, PRODUCE_STEMS, PRODUCE_WORDS, STOPWORDS, SYNONYMS, VARIANT_STEMS, diminutiveBases, editDistance, fold, stem, wordTokens } from "./normalize";
+import { CATEGORY_WORDS, IDIOMS, INTENT_CATEGORIES, KIND_NOUN_STEMS, STRICT_NOUN_STEMS, OCCASIONS, PRODUCE_STEMS, PRODUCE_WORDS, STOPWORDS, SYNONYMS, VARIANT_STEMS, diminutiveBases, editDistance, fold, stem, wordTokens } from "./normalize";
 
 export type QueryTerm =
   | {
@@ -33,6 +33,10 @@ export type QueryTerm =
       variant?: boolean;
       /** Known dictionary word (synonym / occasion / category key / brand word): never matched by typo tolerance. */
       noFuzzy?: boolean;
+      /** A specific head noun: matched exactly (stem / synonym only), and every hit must carry it. */
+      strict?: boolean;
+      /** A strict noun naming a product kind: products of a known other kind, or with it only as an ingredient, do not match. */
+      kindNoun?: boolean;
       /** Produce word ("banane"): only products of this category match it (a banana cake is not bananas). */
       requiredCategory?: string;
       /** Occasion / meal word ("piknik", "grob"): alt lists what it stands for, not spellings of the word itself. */
@@ -44,6 +48,8 @@ export type QueryTerm =
       correction?: string;
       /** The word is both a colloquial synonym and a brand / line word ("jogi" = jogurt, or the Rubin Jogi line). */
       ambiguous?: boolean;
+      /** The word follows "brez" ("brez laktoze"): a product printing "brez <word>" answers it; one containing it does not. */
+      negated?: boolean;
     }
   | { kind: "percent"; text: string; value: number }
   | { kind: "size"; text: string; base: number; dim: "mass" | "volume" }
@@ -172,6 +178,8 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
   // head ("kaj za žar", "nekaj za otroke") the word after "za" is the request itself.
   let sawHead = false;
   let afterFor = false;
+  let inPurpose = false;
+  let afterWithout = false;
   for (const typed of wordTokens(text)) {
     // A misspelt brand word is matched as the brand word; text stays what the user typed, correction says the fix.
     const brandCorrection = brandFix.get(typed) ?? null;
@@ -203,7 +211,8 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
         s = fix;
       }
     }
-    const dim = known || correction ? [] : bases;
+    // A strict head noun is its own word: "vodka" is not a diminutive of "voda".
+    const dim = known || correction || STRICT_NOUN_STEMS.has(s) ? [] : bases;
     // Spelling variants (cola / kola) are not a second meaning; only a real synonym (jogi → jogurt) is.
     const ambiguous = lexWords.has(w) && synStems.some((a) => editDistance(a, s, 1) > 1 && editDistance(a, w, 1) > 1);
     const alt = [...new Set([...synStems, ...occ.map(stem), ...dim])].filter((a) => a !== s);
@@ -212,10 +221,16 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
       [s, w, ...synStems, ...dim].map((k) => INTENT_CATEGORIES[k] ?? (CATEGORY_WORDS[k] ? [CATEGORY_WORDS[k]] : null)).find(Boolean) ??
       [];
     const category = categories[0] ?? null;
+    const negated = afterWithout;
+    afterWithout = w === "brez";
     if (terms.some((t) => t.kind === "word" && t.stem === s)) continue;
     const variant = VARIANT_STEMS.has(s) || VARIANT_STEMS.has(w);
     const requiredCategory = PRODUCE_STEMS[s] ?? synStems.map((k) => PRODUCE_STEMS[k]).find(Boolean) ?? null;
-    const noFuzzy = syn.length > 0 || occ.length > 0 || category !== null || brandWords.has(w) || requiredCategory !== null || brandCorrection !== null;
+    // A purpose phrase ("tablete za pomivalni stroj") names what the product is for, not the product: never strict.
+    if (afterFor) inPurpose = true;
+    const strict = STRICT_NOUN_STEMS.has(s) && !brandWords.has(w) && !inPurpose;
+    const kindNoun = strict && KIND_NOUN_STEMS.has(s);
+    const noFuzzy = strict || syn.length > 0 || occ.length > 0 || category !== null || brandWords.has(w) || requiredCategory !== null || brandCorrection !== null;
     const intentWord = categories.length > 1 || !!INTENT_CATEGORIES[s];
     const modifier = afterFor;
     afterFor = false;
@@ -230,10 +245,13 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
       ...(modifier ? { modifier } : {}),
       ...(variant ? { variant } : {}),
       ...(noFuzzy ? { noFuzzy } : {}),
+      ...(strict ? { strict } : {}),
+      ...(kindNoun ? { kindNoun } : {}),
       ...(requiredCategory ? { requiredCategory } : {}),
       ...(occ.length > 0 ? { occasion: true } : {}),
       ...(correction ? { correction } : {}),
       ...(ambiguous ? { ambiguous } : {}),
+      ...(negated ? { negated } : {}),
     });
   }
 

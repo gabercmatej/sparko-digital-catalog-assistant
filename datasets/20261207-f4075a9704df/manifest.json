@@ -1,0 +1,214 @@
+{
+  "schema": "sparko.dataset.manifest/1",
+  "datasetVersion": "20261207-f4075a9704df",
+  "createdAt": "2026-12-07T12:33:02.902Z",
+  "files": {
+    "catalog.json": {
+      "sha256": "1667027f267909ff2ce0eeaed3de5713e1f12aa9714ee35bb700c7c76484c635",
+      "bytes": 1179484
+    },
+    "historical.json": {
+      "sha256": "005015d1d7b189d5f022a4f116d40d3e876b1cb611ad198e32029fddb93796a8",
+      "bytes": 1370133
+    },
+    "product-knowledge.json": {
+      "sha256": "728febcfdfa5000b450cf567410e93e7392ec570efc60ed4d46a4f0960fde5f7",
+      "bytes": 3645628
+    },
+    "catalog-sources.json": {
+      "sha256": "44bab718837fd8221158db07f4ca030f1e01870d94e1db89fe0ef70a6b5179a6",
+      "bytes": 767428
+    },
+    "historical-sources.json": {
+      "sha256": "bc7c76dddd6c1b0accd61ad949875c2bc0ab11f063d932557ecfbfe354058c7a",
+      "bytes": 713658
+    },
+    "future-promos.json": {
+      "sha256": "0669e133a17387d683a84168ebc1084b91072beb565bb113b32772024eeab376",
+      "bytes": 4491
+    },
+    "id-aliases.json": {
+      "sha256": "ecdb44b172c05bf1ccf52032d8f1907bfc212a382bf7584dca3b4b7addf72627",
+      "bytes": 198
+    }
+  },
+  "catalogs": [
+    {
+      "id": "spar-4926",
+      "validFrom": "2026-12-02",
+      "validTo": "2026-12-08",
+      "role": "live",
+      "sourcePdfSha256": null,
+      "latestValidTo": "2027-04-30"
+    },
+    {
+      "id": "specialitete-2026",
+      "validFrom": "2026-12-02",
+      "validTo": "2026-12-31",
+      "role": "live",
+      "sourcePdfSha256": null,
+      "latestValidTo": "2026-12-31"
+    },
+    {
+      "id": "despar-koper-1926",
+      "validFrom": "2026-12-02",
+      "validTo": "2026-12-15",
+      "role": "live",
+      "sourcePdfSha256": null,
+      "latestValidTo": "2026-12-15"
+    },
+    {
+      "id": "spar-4826",
+      "validFrom": "2026-11-25",
+      "validTo": "2026-12-01",
+      "role": "live",
+      "sourcePdfSha256": null,
+      "latestValidTo": "2026-12-31"
+    },
+    {
+      "id": "spar-4426",
+      "validFrom": "2026-10-28",
+      "validTo": "2026-11-03",
+      "role": "historical",
+      "sourcePdfSha256": null,
+      "latestValidTo": "2026-11-30"
+    },
+    {
+      "id": "interspar-1526",
+      "validFrom": "2026-10-21",
+      "validTo": "2026-10-27",
+      "role": "historical",
+      "sourcePdfSha256": null,
+      "latestValidTo": "2026-11-03"
+    },
+    {
+      "id": "spar-online-4426",
+      "validFrom": "2026-10-28",
+      "validTo": "2026-11-10",
+      "role": "historical",
+      "sourcePdfSha256": null,
+      "latestValidTo": "2026-11-10"
+    },
+    {
+      "id": "despar-koper-1626",
+      "validFrom": "2026-10-21",
+      "validTo": "2026-11-03",
+      "role": "historical",
+      "sourcePdfSha256": null,
+      "latestValidTo": "2026-11-03"
+    },
+    {
+      "id": "mega-spar-0826",
+      "validFrom": "2026-10-28",
+      "validTo": "2026-11-10",
+      "role": "historical",
+      "sourcePdfSha256": null,
+      "latestValidTo": "2026-11-10"
+    },
+    {
+      "id": "spar-4326",
+      "validFrom": "2026-10-21",
+      "validTo": "2026-10-27",
+      "role": "historical",
+      "sourcePdfSha256": null,
+      "latestValidTo": "2026-11-03"
+    },
+    {
+      "id": "spar-4126",
+      "validFrom": "2026-10-07",
+      "validTo": "2026-10-13",
+      "role": "historical",
+      "sourcePdfSha256": null,
+      "latestValidTo": "2026-10-13"
+    },
+    {
+      "id": "interspar-1426",
+      "validFrom": "2026-10-07",
+      "validTo": "2026-10-13",
+      "role": "historical",
+      "sourcePdfSha256": null,
+      "latestValidTo": "2026-10-13"
+    }
+  ],
+  "retention": {
+    "enabled": true,
+    "retainedCatalogIds": [
+      "spar-4926",
+      "specialitete-2026",
+      "despar-koper-1926",
+      "spar-4826"
+    ]
+  },
+  "counts": {
+    "products": 1669,
+    "offers": 1669,
+    "placements": 1669,
+    "knowledgeCoverage": 1
+  },
+  "idAliases": {},
+  "builtFrom": {
+    "gitSha": "b1dbeaaa87f9e7e4ba06aa8d8c203c7921f6f6da",
+    "extractRuns": [],
+    "overridesSha256": null
+  },
+  "validation": {
+    "passed": true,
+    "checks": [
+      {
+        "name": "schema",
+        "pass": true,
+        "detail": "catalog, historical and future-promos match the zod schemas"
+      },
+      {
+        "name": "unique_ids",
+        "pass": true,
+        "detail": "12 catalogs, 1669 products, 1669 offers, 1669 placements; no duplicate"
+      },
+      {
+        "name": "referential_integrity",
+        "pass": true,
+        "detail": "offers, placements, recipes and future promos reference existing rows (within the same file)"
+      },
+      {
+        "name": "identity_keys",
+        "pass": true,
+        "detail": "1669 products carry their canonical identityKey and brand"
+      },
+      {
+        "name": "id_aliases",
+        "pass": true,
+        "detail": "0 alias(es), valid and append-only"
+      },
+      {
+        "name": "knowledge",
+        "pass": true,
+        "detail": "1669/1669 products covered; file equals a fresh build"
+      },
+      {
+        "name": "validity_windows",
+        "pass": true,
+        "detail": "1669 offers resolve to a printed window"
+      },
+      {
+        "name": "sources",
+        "pass": true,
+        "detail": "every live offer has an audit-trail entry; 164 historical offer(s) predate the historical sources file"
+      },
+      {
+        "name": "compatibility",
+        "pass": true,
+        "detail": "no previous version (bootstrap)"
+      },
+      {
+        "name": "assets",
+        "pass": true,
+        "detail": "4 new live catalog(s), 763 new live product image(s) checked; 0 problem(s)"
+      },
+      {
+        "name": "retention",
+        "pass": true,
+        "detail": "retention on; 4/4 retained ids are live"
+      }
+    ]
+  }
+}

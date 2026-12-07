@@ -260,3 +260,33 @@ ingest status
 ## §7 Paid API switch
 
 Any code path that can spend money (chat live runs from eval harnesses, judge, vision extraction) checks `SPARKO_PAID_API=1` and a numeric budget argument and aborts otherwise. The application's own chat route is not affected (it serves real reviewers). Agents do not set `SPARKO_PAID_API`; only the coordinator does, after `handover/s7/BUDGET.md` shows an authorized amount.
+
+## §8 Search match quality (Lead 3; consumers Lead 1, Lead 5)
+
+Additive fields of `search_products` (fix round R2; `src/lib/assistant/v2/tools/searchProducts.ts`, ranker `src/lib/search/ranker.ts`). Nothing existing changed meaning; `not_in_catalog`, `dropped_terms`, `did_you_mean`, `clarification` behave as before.
+
+**Top level** (`SearchData`):
+
+| field | values | meaning |
+| --- | --- | --- |
+| `match_quality` | `full` | at least one row has `match.confident = true` |
+| | `partial` | rows exist, none is a full match (related kinds, flavours, ingredients, or a word missing) |
+| | `fuzzy` | every row is only a typo guess |
+| | `none` | no rows; `not_in_catalog` says whether the catalogs have nothing at all |
+| `unsatisfied_terms` | `string[]` | empty iff `full` or `none`. Query words no row satisfies (words of the best-covering row it misses or matches only weakly). If every word was found but no row is the named kind (only a mango-flavoured drink for "mango"), the words that name the kind. |
+
+Computed over the returned rows; when a budget removed every match, over `over_budget`.
+
+**Per row** (`results[].match`, also `over_budget[].match`):
+
+- `confident: boolean` — every content word of the query (not function words, not "brez") is satisfied by the word itself, an inflection, a synonym, the category or an alias, AND the row is the kind the query names (its head noun, its category / intent, or a typed brand). A word that only names a flavour ("Sirup cimet"), an ingredient, an adjective before the noun ("lešnikov namaz"), a borrowed toy / pet name ("Igrača miška") or the X of "brez X" is not the kind.
+- `relation: "full" | "partial" | "related" | "fuzzy"` — full = confident; partial = is the named kind but misses / weakly matches a word; related = matches only as flavour / ingredient / another kind; fuzzy = typo guess only.
+- `weak_terms: string[]` — query words this row matched only weakly (bare non-inflection prefix, typo, alias-only, negated).
+
+**Guarantees** (unit-tested over every official and dev probe response, `tests/unit/search-absent-probes.test.ts`):
+
+1. A row with `confident = true` satisfied every content word of the query.
+2. A non-empty response with no confident row has `match_quality ≠ full` and a non-empty `unsatisfied_terms` (for `partial`) — the model can tell full / partial-with-missing-words / fuzzy-only / nothing from the top level alone.
+3. A prefix counts as the same word only as a plausible inflection ("jabolk" → "jabolka", never "mak" → "makaroni"); a query stem shorter than 4 letters is never typo-matched; a 4-letter stem's typo is an adjacent swap ("mlkeo") or only refines a row another query word already names.
+
+**Consumers.** Chat (Lead 1): present a row as the requested product only when `match.confident`; for `partial` say the `unsatisfied_terms` are not in the catalogs and offer rows as related / similar; for `fuzzy` ask ("Si mislil …?"); for `none` with `not_in_catalog` say it is not in the catalogs. Never "SPAR does not sell it" (§5.7). Eval (Lead 5): an answer that presents a non-confident row as the item, or claims a full match while `match_quality ≠ full`, is a critical grounding failure.

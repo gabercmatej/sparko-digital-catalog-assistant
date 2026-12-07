@@ -5,7 +5,7 @@ import { allKnowledge, getKnowledge } from "@/lib/catalog/knowledge";
 import { fold, stem, wordTokens } from "@/lib/search/normalize";
 import { packPrice, unitPrice } from "@/lib/pricing";
 import { brandLexicon, parseQuery, type ParsedQuery } from "@/lib/search/parser";
-import { droppedTerms, rankProducts, type SearchHit, type VariantMatch } from "@/lib/search/ranker";
+import { contentTerms, droppedTerms, rankProducts, type SearchHit, type VariantMatch } from "@/lib/search/ranker";
 import { clarificationFor, didYouMean, vocabulary, type Clarification } from "@/lib/search/suggest";
 import type { Product, Retailer } from "@/lib/types";
 import {
@@ -101,6 +101,16 @@ export type SearchResult = ProductDto & {
     variant_match: VariantMatch;
     /** Attribute / variant words of the query this product lacks (say so; never present it as that variant). */
     missing_attributes: string[];
+    /**
+     * True only when this row is a full answer: every content word / attribute of the query is satisfied by the word
+     * itself (or an inflection, synonym, the category) and the row IS what the query names (not only a flavour,
+     * ingredient, accessory or a product "brez X"). Present any other row as related / partial, never as the item.
+     */
+    confident: boolean;
+    /** Query words this row matched only weakly: a bare prefix, a typo, a brand-name collision, a "brez X" word. */
+    weak_terms: string[];
+    /** full (= confident) | partial (is the named kind but misses a word) | related (flavour / ingredient / other kind) | fuzzy (typo guess only). */
+    relation: "full" | "partial" | "related" | "fuzzy";
   };
   /** Archive mode / include_expired: the offer is from an expired catalog (a past price; never say it is valid now). */
   archived?: true;
@@ -169,7 +179,49 @@ export type SearchData = {
    * the rows as that brand.
    */
   brand_unmatched: boolean;
+  /**
+   * R2 top-level match state over all matching rows (over_budget rows when the budget removed every match):
+   * full = at least one row is a confident full match; partial = rows exist but none satisfies every content word
+   * as the named kind (related items, flavours, ingredients, partial word coverage); fuzzy = every row is only a typo
+   * guess; none = no rows (see not_in_catalog for whether the catalogs have nothing at all).
+   */
+  match_quality: "full" | "partial" | "fuzzy" | "none";
+  /**
+   * Query words no single row fully satisfies (empty iff match_quality is full or none): words of the best-covering
+   * row that it misses or matches only weakly; when every word was found but no row is the named kind (e.g. only a
+   * mango-flavoured drink for "mango"), the words naming the kind. Say these are not in the catalogs.
+   */
+  unsatisfied_terms: string[];
 };
+
+function matchDto(hit: SearchHit): SearchResult["match"] {
+  return {
+    score: hit.score,
+    matched: hit.matched,
+    unmatched: hit.unmatched,
+    fuzzy: hit.fuzzy,
+    exact: hit.exact,
+    variant_match: hit.variantMatch,
+    missing_attributes: hit.missingAttributes,
+    confident: hit.confident ?? false,
+    weak_terms: hit.weak ?? [],
+    relation: hit.relation ?? "related",
+  };
+}
+
+/** Top-level match state of the rows a search returns (R2 contract, see SearchData.match_quality). */
+export function matchQuality(parsed: ParsedQuery, hits: readonly SearchHit[]): Pick<SearchData, "match_quality" | "unsatisfied_terms"> {
+  if (hits.length === 0) return { match_quality: "none", unsatisfied_terms: [] };
+  if (hits.some((h) => h.confident)) return { match_quality: "full", unsatisfied_terms: [] };
+  const content = contentTerms(parsed);
+  const best = [...hits].sort((a, b) => (b.satisfied?.length ?? 0) - (a.satisfied?.length ?? 0))[0];
+  let unsatisfied = content.filter((t) => !(best.satisfied ?? []).includes(t));
+  if (unsatisfied.length === 0) {
+    const kind = parsed.terms.filter((t) => t.kind === "word" && !t.variant && fold(t.text) !== "brez").map((t) => t.text);
+    unsatisfied = kind.length ? kind : content;
+  }
+  return { match_quality: hits.every((h) => h.relation === "fuzzy") ? "fuzzy" : "partial", unsatisfied_terms: unsatisfied };
+}
 
 const phrase = (s: string | null | undefined) => (s ? ` ${wordTokens(fold(s)).join(" ")} ` : " ");
 /** The product carries the folded brand: in its brand, line or name, as whole words. */
@@ -303,6 +355,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     diversified = d.some((r, i) => r !== rows[i]);
     rows = d;
   }
+  rows = statusOrdered(rows);
 
   const page = rows.slice(input.offset, input.offset + input.limit);
   const results: SearchResult[] = [];
@@ -313,15 +366,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     results.push({
       ...productDto(hit.product),
       offer: dto,
-      match: {
-        score: hit.score,
-        matched: hit.matched,
-        unmatched: hit.unmatched,
-        fuzzy: hit.fuzzy,
-        exact: hit.exact,
-        variant_match: hit.variantMatch,
-        missing_attributes: hit.missingAttributes,
-      },
+      match: matchDto(hit),
       ...archiveMark(view),
     });
   }
@@ -345,15 +390,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
       overResults.push({
         ...productDto(hit.product),
         offer: dto,
-        match: {
-          score: hit.score,
-          matched: hit.matched,
-          unmatched: hit.unmatched,
-          fuzzy: hit.fuzzy,
-          exact: hit.exact,
-          variant_match: hit.variantMatch,
-          missing_attributes: hit.missingAttributes,
-        },
+        match: matchDto(hit),
         ...archiveMark(view),
       });
     }
@@ -399,6 +436,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     not_in_catalog: notInCatalog,
     brand: parsed.brand,
     brand_unmatched: parsed.brand !== null && ![...rows, ...overRows].some((r) => carriesBrand(r.hit.product, parsed.brand!)),
+    ...matchQuality(parsed, shownHits),
   };
   const shown = [...page, ...overRows];
   return ok(
@@ -497,10 +535,38 @@ export function diversify<T extends { view: OfferView }>(rows: readonly T[]): T[
 export const searchProductsSpec = {
   name: "search_products" as const,
   description:
-    "Search catalog products by free text (Slovenian). Returns ranked products with their current offer, per-term match report (matched/unmatched), dropped_terms and applied_filters. Understands '3,5 %' as an attribute, 'do 5 €' as a budget and 'cenejše od X' as a cheaper-than intent. Weak or unrelated matches are dropped: when nothing is relevant, results is empty and dropped_terms says which words found nothing — say so instead of suggesting unrelated items. When a price limit (max_price_cents or a price in the query, e.g. '1 €') removed every match, results is empty but over_budget lists those matches with their real price and dropped_terms marks the words over_budget: say the product costs more and give its price, never that it is missing. limit 1-20, offset 0-200, max_price_cents 0-1000000 (0 = no budget), exclude_terms up to 10 words. Expired offers only with include_expired; in archive mode (no catalog valid today) results come from the latest expired catalogs with status=expired and archived: true (a past price: say so, never present it as valid now). Each result has match.variant_match (exact|partial|none) and match.missing_attributes: a result missing an asked attribute (zero, bio, 3,5 %, 1 l) is NOT that variant. 'najcenejši …' in the query orders by comparable price (per kg / l), cheapest first. diet is one filter or 'none'; exclude_terms is a comma-separated string. Broad queries (sadje, nekaj sladkega) are diversified: one product per kind first. sort=unit_price compares within one basis (kg, l or piece; see unit_sort); offer.derived_unit_price (basis derived) is computed from an exact pack, not printed. did_you_mean (catalog spelling, or null): offer it as a question. suggest_clarification + clarification.reason (ambiguous_word | fuzzy_only | partial_match | broad_query): ask one short question before choosing. not_in_catalog=true means no product in the indexed SPAR catalogs matched: say it is not in the catalogs, never that SPAR does not sell it. Diet filters use printed markers only (organic = printed Bio/Eko); never claim a diet or allergen property a product does not print.",
+    "Search catalog products by free text (Slovenian). Returns ranked products with their current offer, per-term match report (matched/unmatched), dropped_terms and applied_filters. Understands '3,5 %' as an attribute, 'do 5 €' as a budget and 'cenejše od X' as a cheaper-than intent. Weak or unrelated matches are dropped: when nothing is relevant, results is empty and dropped_terms says which words found nothing — say so instead of suggesting unrelated items. When a price limit (max_price_cents or a price in the query, e.g. '1 €') removed every match, results is empty but over_budget lists those matches with their real price and dropped_terms marks the words over_budget: say the product costs more and give its price, never that it is missing. limit 1-20, offset 0-200, max_price_cents 0-1000000 (0 = no budget), exclude_terms up to 10 words. Expired offers only with include_expired; in archive mode (no catalog valid today) results come from the latest expired catalogs with status=expired and archived: true (a past price: say so, never present it as valid now). Each result has match.variant_match (exact|partial|none) and match.missing_attributes: a result missing an asked attribute (zero, bio, 3,5 %, 1 l) is NOT that variant. match_quality (top level) says how well the rows answer the query: full = at least one row has match.confident=true (every content word satisfied and the row IS the named kind); partial = rows exist but none is a full match, and unsatisfied_terms lists the query words no row satisfies (present rows only as related / similar items, say the unsatisfied words are not in the catalogs, never that a row is them); fuzzy = only typo guesses (ask, never present them as the item); none = no rows. Per row, match.relation (full|partial|related|fuzzy) and match.weak_terms tell the same: only confident rows may be presented as the requested product. 'najcenejši …' in the query orders by comparable price (per kg / l), cheapest first. diet is one filter or 'none'; exclude_terms is a comma-separated string. Broad queries (sadje, nekaj sladkega) are diversified: one product per kind first. sort=unit_price compares within one basis (kg, l or piece; see unit_sort); offer.derived_unit_price (basis derived) is computed from an exact pack, not printed. did_you_mean (catalog spelling, or null): offer it as a question. suggest_clarification + clarification.reason (ambiguous_word | fuzzy_only | partial_match | broad_query): ask one short question before choosing. not_in_catalog=true means no product in the indexed SPAR catalogs matched: say it is not in the catalogs, never that SPAR does not sell it. Diet filters use printed markers only (organic = printed Bio/Eko); never claim a diet or allergen property a product does not print.",
   inputSchema,
   zod,
   run,
 };
 
 export const createSearchProducts = (repo?: CatalogRepository) => defineTool(searchProductsSpec, repo);
+
+const STATUS_RANK: Record<OfferView["status"], number> = { current: 0, upcoming: 1, expired: 2 };
+
+/**
+ * Within one match band (same variant match, number of matched, typo-matched and directly matched query terms: see
+ * SearchHit.directWords) a current offer never ranks below an
+ * upcoming or a retained expired one. Rows keep the positions their band already holds and only reorder among
+ * themselves, stably, so relevance, price sort and diversity between bands are untouched.
+ */
+export function statusOrdered<R extends { view: { status: OfferView["status"] }; hit: SearchHit }>(rows: R[]): R[] {
+  const bands = new Map<string, number[]>();
+  rows.forEach((r, i) => {
+    const key = matchBand(r.hit);
+    const at = bands.get(key);
+    if (at) at.push(i);
+    else bands.set(key, [i]);
+  });
+  const out = [...rows];
+  for (const positions of bands.values()) {
+    if (positions.length < 2) continue;
+    const members = positions.map((i) => rows[i]).sort((a, b) => STATUS_RANK[a.view.status] - STATUS_RANK[b.view.status]);
+    positions.forEach((pos, k) => (out[pos] = members[k]));
+  }
+  return out;
+}
+
+/** The match band of a hit: rows of one band are equally good matches, so only offer status orders them. */
+export const matchBand = (h: SearchHit) => `${h.variantMatch}|${h.matched.length}|${h.fuzzy.length}|${h.directWords ?? 0}`;

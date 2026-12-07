@@ -1,5 +1,5 @@
 /**
- * Validates src/data/catalog.json (version 3: the four user-facing S6 catalogs; retired V3.1 catalogs live in historical.json), its audit trail
+ * Validates src/data/catalog.json (version 3: the user-facing catalogs, any number; retired V3.1 catalogs live in historical.json), its audit trail
  * src/data/catalog-sources.json, src/data/historical.json (earlier catalogs, never current) and
  * src/data/future-promos.json (DEMO MOCK): schema, referential integrity, per-catalog page/placement geometry,
  * asset paths (exact case) + real WebP dimensions, price/discount consistency (no regular price or percentage
@@ -17,6 +17,12 @@ import raw from "../src/data/catalog.json";
 import rawSources from "../src/data/catalog-sources.json";
 import rawPromos from "../src/data/future-promos.json";
 import rawHistorical from "../src/data/historical.json";
+import rawAliases from "../src/data/id-aliases.json";
+import { catalogAssetFindings, existsExactCase as existsIn, type AssetFinding } from "../src/lib/catalog/assetPolicy";
+import { canonicalBrand, identityKeyOf } from "../src/lib/catalog/identity";
+import { createIdResolver, validateAliases } from "../src/lib/catalog/resolve";
+import { isUserFacingCatalog } from "../src/lib/catalogRetention";
+import { isIsoDate, ljubljanaDay } from "../src/lib/offerPhase";
 import { catalogDataSchema, futurePromoDataSchema, historicalDataSchema } from "../src/lib/schemas";
 
 type Sources = {
@@ -26,15 +32,35 @@ type Sources = {
   pages: Record<string, Record<string, { theme: string | null; offersOnPage: number | null; notes: string | null }>>;
 };
 const sources = rawSources as unknown as Sources;
-/** Reference date of the release ("today" for the current / expired checks). */
-const REFERENCE_DATE = "2026-12-07";
+/**
+ * Reference date ("today" for the current / expired report lines): `--as-of=YYYY-MM-DD`, else SPARKO_REFERENCE_DATE,
+ * else the real Europe/Ljubljana day. Only reporting and warnings depend on it, never an error, so the same data
+ * validates the same way on any day.
+ */
+const REFERENCE_DATE = referenceDate();
+function referenceDate(): string {
+  const arg = process.argv.find((a) => a.startsWith("--as-of="))?.slice("--as-of=".length);
+  const value = arg ?? process.env.SPARKO_REFERENCE_DATE ?? ljubljanaDay(new Date());
+  if (!isIsoDate(value)) {
+    console.error(`ERROR reference date ${JSON.stringify(value)} is not a real YYYY-MM-DD date`);
+    process.exit(1);
+  }
+  return value;
+}
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PUBLIC = path.join(ROOT, "public");
 const errors: string[] = [];
 const warnings: string[] = [];
+const notes: string[] = [];
 const err = (m: string) => errors.push(m);
 const warn = (m: string) => warnings.push(m);
+/** Catalog asset files: missing ones are errors for user-facing catalogs, one summary note per other catalog. */
+function reportAssets(label: string, findings: AssetFinding[]) {
+  for (const f of findings) if (f.level === "error") err(f.message);
+  const n = findings.filter((f) => f.level === "note");
+  if (n.length) notes.push(`${label}: ${n.length} asset file(s) missing, not user-facing (e.g. ${n[0].message.replace(`${label}: `, "")})`);
+}
 
 const parsed = catalogDataSchema.safeParse(raw);
 if (!parsed.success) {
@@ -58,21 +84,18 @@ const productIds = unique("product", products.map((p) => p.id));
 unique("offer", offers.map((o) => o.id));
 unique("placement", placements.map((p) => p.id));
 unique("recipe", recipes.map((r) => r.id));
-if (catalogs.length !== 4) err(`expected the 4 user-facing S6 catalogs, found ${catalogs.length}`);
-if (catalogs[0]?.id !== "spar-4926") warn("first catalog (Home order) is expected to be SPAR 49/26");
+// Data-driven: any number of user-facing catalogs; Home order is the stored homeOrder, not a fixed id.
+if (catalogs.length === 0) err("no user-facing catalog");
 unique("catalog homeOrder", catalogs.map((c) => String(c.homeOrder)));
+const homeFirst = [...catalogs].sort((a, b) => (a.homeOrder ?? Infinity) - (b.homeOrder ?? Infinity))[0];
+if (homeFirst && catalogs[0]?.id !== homeFirst.id) warn(`catalog order: ${catalogs[0]?.id} is listed first but ${homeFirst.id} has the lowest homeOrder`);
+if (!catalogs.some((c) => c.validFrom <= REFERENCE_DATE && REFERENCE_DATE <= c.validTo))
+  warn(`no catalog is valid on the reference date ${REFERENCE_DATE} (archive mode)`);
 
 // ------------------------------------------------------------- asset helpers
 /** Exists with exact case on every path segment (Vercel is case-sensitive). */
 function existsExactCase(publicPath: string): boolean {
-  const parts = publicPath.replace(/^\//, "").split("/");
-  let dir = PUBLIC;
-  for (const part of parts) {
-    if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) return false;
-    if (!fs.readdirSync(dir).includes(part)) return false;
-    dir = path.join(dir, part);
-  }
-  return true;
+  return existsIn(PUBLIC, publicPath);
 }
 
 /** Minimal WebP header parser (VP8 lossy, VP8L lossless, VP8X extended). */
@@ -93,9 +116,9 @@ function webpSize(file: string): { width: number; height: number } | null {
   return null;
 }
 
-function checkImage(label: string, img: { src: string; width: number; height: number }) {
+function checkImage(label: string, img: { src: string; width: number; height: number }, requireFile = true) {
   if (!existsExactCase(img.src)) {
-    err(`${label}: missing asset (exact case) ${img.src}`);
+    if (requireFile) err(`${label}: missing asset (exact case) ${img.src}`);
     return;
   }
   if (!img.src.endsWith(".webp")) {
@@ -112,9 +135,10 @@ function checkImage(label: string, img: { src: string; width: number; height: nu
 const catalogById = new Map(catalogs.map((c) => [c.id, c]));
 const pageKeys = new Set<string>();
 for (const c of catalogs) {
-  if (!existsExactCase(c.pdfUrl)) err(`catalog ${c.id}: pdfUrl missing: ${c.pdfUrl}`);
+  // Asset files are required only for a catalog the retention policy shows to users (src/lib/catalogRetention.ts).
+  reportAssets(`catalog ${c.id}`, catalogAssetFindings(c, { publicDir: PUBLIC, userFacing: isUserFacingCatalog(c.id), label: `catalog ${c.id}` }));
   if (!c.pdfUrl.startsWith(`/catalog/${c.id}/`)) warn(`catalog ${c.id}: pdfUrl outside /catalog/${c.id}/ (${c.pdfUrl})`);
-  checkImage(`catalog ${c.id} cover`, c.cover);
+  checkImage(`catalog ${c.id} cover`, c.cover, false);
   if (c.pages.length !== c.pageCount) err(`catalog ${c.id}: ${c.pages.length} page entries but pageCount=${c.pageCount}`);
   if (c.validFrom > c.validTo) err(`catalog ${c.id}: validFrom ${c.validFrom} after validTo ${c.validTo}`);
   if (!fs.existsSync(path.join(ROOT, c.sourceFile))) warn(`catalog ${c.id}: source file ${c.sourceFile} not found in repo root`);
@@ -136,8 +160,8 @@ for (const c of catalogs) {
     pageKeys.add(`${c.id}:${p.pdfPageIndex}`);
     if (p.pdfPageNumber !== p.pdfPageIndex + 1) err(`catalog ${c.id} page ${p.pdfPageIndex}: pdfPageNumber must be index+1`);
     if (p.pdfPageIndex >= c.pageCount) err(`catalog ${c.id} page ${p.pdfPageIndex}: index beyond pageCount`);
-    checkImage(`${c.id} page ${p.pdfPageNumber} image`, p.image);
-    checkImage(`${c.id} page ${p.pdfPageNumber} thumb`, p.thumb);
+    checkImage(`${c.id} page ${p.pdfPageNumber} image`, p.image, false);
+    checkImage(`${c.id} page ${p.pdfPageNumber} thumb`, p.thumb, false);
   }
 }
 
@@ -151,7 +175,11 @@ if (!histParsed.success) {
   const earliestCurrent = catalogs.map((c) => c.validFrom).sort()[0];
   for (const c of h.catalogs) {
     if (catalogById.has(c.id)) err(`historical catalog ${c.id}: id also used by a current catalog`);
-    if (!existsExactCase(c.pdfUrl)) err(`historical catalog ${c.id}: pdfUrl missing: ${c.pdfUrl}`);
+    // Historical catalogs are never user-facing unless the retention policy says so: their PDF / page files may be gone.
+    reportAssets(
+      `historical catalog ${c.id}`,
+      catalogAssetFindings(c, { publicDir: PUBLIC, userFacing: isUserFacingCatalog(c.id), label: `historical catalog ${c.id}` }),
+    );
     if (c.homeOrder !== null) err(`historical catalog ${c.id}: must not be on Home`);
   }
   for (const p of h.products) {
@@ -212,6 +240,14 @@ for (const o of offers) {
   } else if (o.discountPercent !== null) {
     warn(`offer ${o.id}: discountPercent without regular price`);
   }
+  // S7 additive fields: printed only, so the printed amount must appear in the source quote.
+  if (o.lowestPrice30dCents != null) {
+    const le = `${Math.floor(o.lowestPrice30dCents / 100)},${String(o.lowestPrice30dCents % 100).padStart(2, "0")}`;
+    if (!(src?.sourceQuote ?? "").includes(le)) err(`offer ${o.id}: lowest 30-day price ${le} not in its printed source quote`);
+  }
+  for (const pr of o.promotions ?? [])
+    if (!(src?.sourceQuote ?? "").toLowerCase().includes(pr.text.toLowerCase().slice(0, 20)))
+      warn(`offer ${o.id}: promotion text "${pr.text.slice(0, 40)}" not found in its source quote`);
   const v = o.validity;
   if (v.from && v.to && v.from > v.to) err(`offer ${o.id}: validity from ${v.from} after to ${v.to}`);
   if (v.status === "explicit" && (!v.from || !v.to)) warn(`offer ${o.id}: explicit validity without both dates`);
@@ -354,6 +390,29 @@ if (!promoParsed.success) {
   promoLines.push(`Prihodnje akcije (DEMO MOCK, simulirano): ${fp.promos.length}, obdobje ${fp.period.from} – ${fp.period.to}`);
 }
 
+// ------------------------------------------------------------- identity + id aliases (CONTRACTS §2)
+{
+  const hist = histParsed.success ? histParsed.data : { products: [], offers: [] };
+  const allProducts = [...products, ...hist.products];
+  for (const p of allProducts) {
+    const want = identityKeyOf({ brand: p.brand ?? null, name: p.name, descriptor: p.descriptor ?? null, packSize: p.packSize });
+    if (p.identityKey !== want) err(`product ${p.id}: identityKey ${p.identityKey} != ${want} (run npx tsx scripts/catalog/normalize-identity.ts)`);
+    if (/-p\d+(-|$)/.test(p.identityKey)) err(`product ${p.id}: identityKey carries a page suffix`);
+    if (p.brand !== canonicalBrand(p.brand)) err(`product ${p.id}: brand ${JSON.stringify(p.brand)} is not canonical`);
+  }
+  const allProductIds = new Set(allProducts.map((p) => p.id));
+  const allOffers = [...offers, ...hist.offers];
+  const allOfferIds = new Set(allOffers.map((o) => o.id));
+  for (const id of allOfferIds) if (allProductIds.has(id)) err(`offer id ${id} collides with a product id`);
+  const aliases = (rawAliases as { aliases: Record<string, string> }).aliases;
+  for (const a of validateAliases(aliases, allProductIds, allOfferIds)) err(`id alias ${a.alias}: ${a.problem}`);
+  const resolver = createIdResolver({ productIds: allProductIds, offers: allOffers, aliases });
+  const unresolved = [...allProductIds, ...allOfferIds].filter((id) => resolver.resolveProductId(id) === null);
+  if (unresolved.length) err(`${unresolved.length} published id(s) do not resolve: ${unresolved.slice(0, 5).join(", ")}`);
+  const groups = new Set(allProducts.map((p) => p.identityKey)).size;
+  console.log(`Identiteta: ${allProducts.length} izdelkov, ${groups} identityKey, ${Object.keys(aliases).length} aliasov, nerazrešenih id: ${unresolved.length}`);
+}
+
 function fmt(c: number) {
   return (c / 100).toFixed(2).replace(".", ",") + " €";
 }
@@ -376,6 +435,7 @@ function report(): never {
     if (coverageLines.length) console.log("Pokritost:\n" + coverageLines.join("\n"));
     for (const l of promoLines) console.log(l);
   }
+  for (const n of notes) console.log(`NOTE  ${n}`);
   for (const w of warnings) console.warn(`WARN  ${w}`);
   for (const e of errors) console.error(`ERROR ${e}`);
   console.log(errors.length ? `\n${errors.length} error(s)` : "\nOK – no errors");

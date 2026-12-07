@@ -137,6 +137,13 @@ export const SYNONYMS: Record<string, string[]> = {
   jogic: ["jogurt"],
   // "šlag" (whipped cream) is bought as sladka smetana
   slag: ["smetana"],
+  // phonetic spellings of foreign product words
+  mocarela: ["mozzarella"],
+  mocarele: ["mozzarella"],
+  mocarelo: ["mozzarella"],
+  // "kokice" is the everyday word for popcorn, sold as "pokovka"
+  kokice: ["pokovka"],
+  kokic: ["pokovka"],
 };
 
 /**
@@ -162,6 +169,10 @@ export const IDIOMS: [RegExp, string][] = [
   // pack words: "six pack", "šestpak", "6-pack" are a pack count
   [/\b(?:six\s*pack|sest\s*pak\w*|sest\s*pack)\b/g, " 6 x "],
   [/\b(\d+)\s*pack\b/g, " $1 x "],
+  // English appliance name: "air fryer" is sold as "zračni cvrtnik"
+  [/\bair\s*fryer\w*\b/g, " zracni cvrtnik "],
+  // "žgane pijače" (spirits) are printed as "alkoholna pijača"; a bare "pijače" would match every drink
+  [/\bzgan\w*\s+pijac\w*\b/g, " alkoholna pijaca "],
 ];
 
 /**
@@ -267,3 +278,18 @@ const PRODUCE: [string, string][] = [
 export const PRODUCE_STEMS: Record<string, string> = Object.fromEntries(PRODUCE.map(([w, c]) => [stem(w), c]));
 /** Produce stem → the first (plural) word listed for it: the spelling a typo correction suggests. */
 export const PRODUCE_WORDS: Record<string, string> = Object.fromEntries([...PRODUCE].reverse().map(([w]) => [stem(w), w]));
+
+/**
+ * Head nouns that name one specific kind of product. Such a word is matched exactly (stem or synonym), never by
+ * prefix or typo ("viski" is not "vitki", "papir" is not "papirnate"), and a multi-word query keeps only products that
+ * carry it: "toaletni papir" never answers with toilet cleaner, "puranji zrezek" never with a pork steak.
+ */
+export const STRICT_NOUN_STEMS = new Set(
+  ["puran", "papir", "stroj", "korenje", "med", "vodka", "viski", "whisky", "tofu", "humus", "zarnica"].map(stem),
+);
+/**
+ * Strict nouns that are also a product kind: a product of a known different kind (a soap "Mleko & Med", Haribo
+ * "zlati medo", dishwasher tablets "za pomivalni stroj") or one that only lists the word as an ingredient does not
+ * answer it.
+ */
+export const KIND_NOUN_STEMS = new Set(["stroj", "korenje", "med", "vodka", "viski", "whisky", "tofu", "humus", "zarnica"].map(stem));
