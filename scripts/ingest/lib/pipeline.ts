@@ -1,0 +1,668 @@
+/**
+ * `ingest run`: 16 resumable, idempotent steps (CONTRACTS §4). State lives in `.ingest/runs/<runId>/run.json`.
+ * Every step records an input hash (its parameters chained with the previous step's output hash) and an output
+ * hash; `--resume` (or re-running the same inputs) skips a done step whose input hash is unchanged.
+ * The run never publishes: step 15 only states whether `ingest publish <version>` would be accepted.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import type { Catalog } from "../../../src/lib/types";
+import { adapterFor, runExtractor, type SourceItem } from "./adapters";
+import { assemble } from "./assemble";
+import {
+  buildManifest,
+  computeVersion,
+  diffLoaded,
+  listVersions,
+  offerWindow,
+  parseTexts,
+  readManifest,
+  readPointer,
+  readVersionTexts,
+  type Texts,
+  validateDataset,
+  writeVersion,
+} from "./dataset";
+import { hashOf, sha256File, todayIso, writeAtomic, writeJson } from "./fsutil";
+import { withLock } from "./lock";
+import { DATA_FILES, publicDir, RUN_ID_RE, runDir, runsDir, versionDir } from "./paths";
+import { type Normalised, normaliseRecords, readExtraction, readOverrides, type ReviewItem } from "./records";
+import { serializeDataset } from "./serialize";
+import type { Check, Loaded } from "./types";
+
+export const STEPS = [
+  "discover",
+  "fetch",
+  "checksum",
+  "dedupe",
+  "render",
+  "extract",
+  "normalise",
+  "identity",
+  "knowledge",
+  "validity",
+  "validate",
+  "review",
+  "assemble",
+  "diff",
+  "publish_gate",
+  "report",
+] as const;
+export type StepName = (typeof STEPS)[number];
+
+export type StepState = {
+  status: "pending" | "done" | "skipped" | "failed";
+  inputHash: string | null;
+  outputHash: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  error: string | null;
+  output: Record<string, unknown> | null;
+};
+
+export type RunOptions = {
+  dryRun: boolean;
+  retire: string[];
+  homeOrder: number | null;
+  /** Override files given on the command line (the run's own `overrides.jsonl` is always read too). */
+  overrides: string[];
+  today: string;
+};
+
+export type RunState = {
+  schema: "sparko.ingest.run/1";
+  runId: string;
+  source: string;
+  options: RunOptions;
+  base: string | null;
+  createdAt: string;
+  updatedAt: string;
+  status: "running" | "done" | "failed" | "duplicate";
+  steps: Record<StepName, StepState>;
+};
+
+export type RunResult = { runId: string; dir: string; state: RunState; executed: StepName[]; skipped: StepName[] };
+
+const OVERRIDES_FILE = "overrides.jsonl";
+const statePath = (dir: string) => path.join(dir, "run.json");
+
+function freshSteps(): Record<StepName, StepState> {
+  const s = {} as Record<StepName, StepState>;
+  for (const n of STEPS) s[n] = { status: "pending", inputHash: null, outputHash: null, startedAt: null, finishedAt: null, error: null, output: null };
+  return s;
+}
+
+export function readRunState(root: string, runId: string): RunState {
+  if (!RUN_ID_RE.test(runId)) throw new Error(`invalid run id ${runId}`);
+  const f = statePath(runDir(root, runId));
+  if (!fs.existsSync(f)) throw new Error(`unknown run ${runId}`);
+  return JSON.parse(fs.readFileSync(f, "utf8")) as RunState;
+}
+
+export function listRuns(root: string): RunState[] {
+  const dir = runsDir(root);
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir)
+    .filter((n) => RUN_ID_RE.test(n) && fs.existsSync(statePath(path.join(dir, n))))
+    .map((n) => readRunState(root, n))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+/** Content fingerprint of a source (so a changed file invalidates the run's steps). */
+function fingerprint(items: SourceItem[]): string {
+  return hashOf(
+    items.map((it) =>
+      it.kind === "pdf"
+        ? { kind: it.kind, sha: sha256File(it.file) }
+        : { kind: it.kind, run: sha256File(path.join(it.dir, "run.json")), records: sha256File(path.join(it.dir, "records.jsonl")) },
+    ),
+  );
+}
+
+type Ctx = {
+  root: string;
+  dir: string;
+  state: RunState;
+  base: Loaded | null;
+  baseTexts: Texts | null;
+  out: Partial<Record<StepName, Record<string, unknown>>>;
+};
+
+type StepDef = { params: (c: Ctx) => unknown; run: (c: Ctx) => Record<string, unknown> & { skipped?: boolean } };
+
+const workDir = (c: Ctx) => path.join(c.dir, "work");
+const readWork = (c: Ctx): Texts => {
+  const t = {} as Texts;
+  for (const f of DATA_FILES) t[f] = fs.readFileSync(path.join(workDir(c), f), "utf8");
+  return t;
+};
+const needBase = (c: Ctx): Loaded => {
+  if (!c.base) throw new Error("no datasets/current.json; run `ingest init` first");
+  return c.base;
+};
+const o = <T>(c: Ctx, step: StepName, key: string) => c.out[step]?.[key] as T;
+
+function readNormalised(c: Ctx): Normalised {
+  return JSON.parse(fs.readFileSync(path.join(c.dir, "normalised.json"), "utf8")) as Normalised;
+}
+
+const STEP_DEFS: Record<StepName, StepDef> = {
+  // 1. what does the source offer? (manual dir/PDF; feed/authorized adapters are stubs that refuse)
+  discover: {
+    params: (c) => ({ source: c.state.source }),
+    run: (c) => {
+      const adapter = adapterFor(c.state.source);
+      const items = adapter.discover();
+      if (items.length !== 1) throw new Error(`expected exactly one source item, got ${items.length}`);
+      return { adapter: adapter.name, items, fingerprint: fingerprint(items) };
+    },
+  },
+  // 2. copy the input into the run directory (the original is never modified)
+  fetch: {
+    params: () => null,
+    run: (c) => {
+      const [item] = o<SourceItem[]>(c, "discover", "items");
+      const inDir = path.join(c.dir, "input");
+      fs.mkdirSync(inDir, { recursive: true });
+      if (item.kind === "pdf") {
+        fs.copyFileSync(item.file, path.join(inDir, "source.pdf"));
+        return { kind: "pdf", file: "input/source.pdf", sourceName: path.basename(item.file) };
+      }
+      for (const f of ["run.json", "records.jsonl"]) fs.copyFileSync(path.join(item.dir, f), path.join(inDir, f));
+      return { kind: "extract-run", dir: "input" };
+    },
+  },
+  // 3. checksums of what was copied
+  checksum: {
+    params: () => null,
+    run: (c) => {
+      const kind = o<string>(c, "fetch", "kind");
+      if (kind === "pdf") return { kind, pdfSha256: sha256File(path.join(c.dir, "input", "source.pdf")) };
+      const run = JSON.parse(fs.readFileSync(path.join(c.dir, "input", "run.json"), "utf8")) as { pdfSha256?: string; catalogId?: string };
+      return { kind, pdfSha256: run.pdfSha256 ?? null, catalogId: run.catalogId ?? null, recordsSha256: sha256File(path.join(c.dir, "input", "records.jsonl")) };
+    },
+  },
+  // 4. already ingested? (same PDF + same records in the current version's provenance)
+  dedupe: {
+    params: (c) => ({ base: c.state.base }),
+    run: (c) => {
+      if (!c.state.base) return { duplicate: false, reason: "no base version" };
+      const m = readManifest(c.root, c.state.base);
+      const pdf = o<string | null>(c, "checksum", "pdfSha256");
+      const rec = o<string | undefined>(c, "checksum", "recordsSha256");
+      const sameRun = m.builtFrom.extractRuns.find((r) => r.pdfSha256 === pdf && (rec == null || r.recordsSha256 === rec));
+      const samePdf = m.catalogs.find((x) => x.sourcePdfSha256 && x.sourcePdfSha256 === pdf);
+      if (sameRun) return { duplicate: true, reason: `records ${rec?.slice(0, 12)} of PDF ${pdf?.slice(0, 12)} are already in ${c.state.base}` };
+      if (samePdf) return { duplicate: true, reason: `PDF ${pdf?.slice(0, 12)} is already catalog ${samePdf.id} in ${c.state.base}` };
+      return { duplicate: false, reason: null };
+    },
+  },
+  // 5. page rendering belongs to Lead 2's pipeline; ingest only reports which page images exist
+  render: {
+    params: () => null,
+    run: (c) => {
+      const catalogId = o<string | null>(c, "checksum", "catalogId");
+      const pagesDir = catalogId ? path.join(publicDir(c.root), "catalog", catalogId, "pages") : null;
+      const present = pagesDir && fs.existsSync(pagesDir) ? fs.readdirSync(pagesDir).filter((n) => n.endsWith(".webp")).length : 0;
+      return { skipped: true, reason: "rendering is done by the catalog pipeline (Lead 2); ingest reads public/catalog/<id>/", pageImagesPresent: present };
+    },
+  },
+  // 6. extraction: read Lead 2's run, or run the local extractor with vision OFF (0 USD)
+  extract: {
+    params: () => null,
+    run: (c) => {
+      let dir = path.join(c.dir, "input");
+      if (o<string>(c, "fetch", "kind") === "pdf") {
+        const r = runExtractor(c.root, path.join(c.dir, "input", "source.pdf"), path.join(c.dir, "extract"));
+        if (!r.ok) throw new Error(r.error);
+        dir = r.dir;
+      }
+      const loaded = readExtraction(dir);
+      const paid = loaded.problems.filter((p) => p.includes("paid vision"));
+      if (paid.length) throw new Error(paid.join("; "));
+      return {
+        dir: path.relative(c.dir, dir).replace(/\\/g, "/"),
+        catalogId: loaded.run.catalogId,
+        pdfSha256: loaded.run.pdfSha256,
+        pipelineVersion: loaded.run.pipelineVersion,
+        recordsSha256: loaded.recordsSha256,
+        records: loaded.records.length,
+        problems: loaded.problems,
+      };
+    },
+  },
+  // 7. overrides + acceptance + mapping to offer candidates
+  normalise: {
+    params: (c) => ({ overrides: readOverrides(overrideFiles(c)).sha256 }),
+    run: (c) => {
+      const loaded = readExtraction(path.join(c.dir, o<string>(c, "extract", "dir")));
+      const ov = readOverrides(overrideFiles(c));
+      const norm = normaliseRecords(loaded, ov.overrides);
+      writeJson(path.join(c.dir, "normalised.json"), norm);
+      return { counts: norm.counts, overridesSha256: ov.sha256, overrideProblems: ov.problems };
+    },
+  },
+  // 8. ids (identity keys, minted ids, exact/probable matches) and the draft dataset
+  identity: {
+    params: (c) => ({ base: c.state.base, retire: c.state.options.retire, homeOrder: c.state.options.homeOrder, today: c.state.options.today }),
+    run: (c) => {
+      const base = needBase(c);
+      const loaded = readExtraction(path.join(c.dir, o<string>(c, "extract", "dir")));
+      const a = assemble(base, loaded.run, readNormalised(c), {
+        root: c.root,
+        retire: c.state.options.retire,
+        homeOrder: c.state.options.homeOrder ?? undefined,
+        today: c.state.options.today,
+      });
+      const texts = serializeDataset(a.dataset, c.baseTexts ?? {});
+      for (const f of DATA_FILES) writeAtomic(path.join(workDir(c), f), texts[f]);
+      return {
+        catalogId: a.catalogId,
+        newProducts: a.newProductIds.length,
+        newProductIds: a.newProductIds,
+        exactMatches: a.identity.exact,
+        probableMatches: a.identity.probable,
+        retired: a.retired,
+        note: "only exact identity matches may auto-merge; probable matches are listed for review and stay separate",
+      };
+    },
+  },
+  // 9. product knowledge must cover every live product
+  knowledge: {
+    params: () => null,
+    run: (c) => {
+      const d = parseTexts(readWork(c));
+      const kp = d.knowledge.products as Record<string, unknown>;
+      const ids = o<string[]>(c, "identity", "newProductIds");
+      const missing = d.catalog.products.filter((p) => !kp[p.id]).map((p) => p.id);
+      if (missing.length) throw new Error(`knowledge missing for ${missing.length} live product(s): ${missing.slice(0, 5).join(", ")}`);
+      return { liveProducts: d.catalog.products.length, newProducts: ids.length, coverage: 1 };
+    },
+  },
+  // 10. validity windows of the new catalog (printed dates stay as printed)
+  validity: {
+    params: () => null,
+    run: (c) => {
+      const d = parseTexts(readWork(c));
+      const id = o<string>(c, "identity", "catalogId");
+      const cat = d.catalog.catalogs.find((x) => x.id === id) as Catalog;
+      const pl = new Map<string, (typeof d.catalog.placements)[number]>();
+      for (const p of d.catalog.placements) if (!pl.has(p.offerId)) pl.set(p.offerId, p);
+      const bySource: Record<string, number> = {};
+      const today = c.state.options.today;
+      let expired = 0;
+      let unresolved = 0;
+      for (const off of d.catalog.offers.filter((x) => x.catalogId === id)) {
+        const w = offerWindow(off, cat, pl.get(off.id));
+        if (!w) {
+          unresolved++;
+          continue;
+        }
+        bySource[w.source] = (bySource[w.source] ?? 0) + 1;
+        if (w.to < today) expired++;
+      }
+      if (unresolved) throw new Error(`${unresolved} offer(s) of ${id} have no usable validity window`);
+      const warnings: string[] = [];
+      if (cat.validTo < today) warnings.push(`catalog ${id} ended ${cat.validTo} (before ${today})`);
+      if (expired) warnings.push(`${expired} offer(s) already expired on ${today}`);
+      return { catalog: { id, validFrom: cat.validFrom, validTo: cat.validTo }, windowSources: bySource, expired, warnings };
+    },
+  },
+  // 11. the full dataset validation (same checks as `publish`)
+  validate: {
+    params: (c) => ({ base: c.state.base }),
+    run: (c) => {
+      const checks: Check[] = validateDataset(c.root, parseTexts(readWork(c)), c.base);
+      writeJson(path.join(c.dir, "checks.json"), checks);
+      return { passed: checks.every((x) => x.pass), failed: checks.filter((x) => !x.pass).map((x) => `${x.name}: ${x.detail}`) };
+    },
+  },
+  // 12. the review queue (records not auto-accepted; nothing in it enters the dataset)
+  review: {
+    params: () => null,
+    run: (c) => {
+      const norm = readNormalised(c);
+      const items: ReviewItem[] = norm.review;
+      writeJson(path.join(c.dir, "review.json"), items);
+      const byReason: Record<string, number> = {};
+      for (const it of items) byReason[it.reason] = (byReason[it.reason] ?? 0) + 1;
+      return { pending: items.length, byReason, rejected: norm.rejected.length, nonPriced: norm.nonPriced.length };
+    },
+  },
+  // 13. write the version: dry-run → run dir only; otherwise datasets/<v>/ (unpublished)
+  assemble: {
+    params: (c) => ({ dryRun: c.state.options.dryRun }),
+    run: (c) => {
+      const texts = readWork(c);
+      const d = parseTexts(texts);
+      const checks = JSON.parse(fs.readFileSync(path.join(c.dir, "checks.json"), "utf8")) as Check[];
+      const version = computeVersion(texts, c.state.options.today);
+      const dir = c.state.options.dryRun ? path.join(c.dir, "dataset", version) : versionDir(c.root, version);
+      const reused = !c.state.options.dryRun && listVersions(c.root).includes(version);
+      const manifest = reused
+        ? readManifest(c.root, version)
+        : buildManifest(c.root, texts, d, checks, version, {
+            base: c.state.base ? readManifest(c.root, c.state.base) : null,
+            extractRuns: [
+              {
+                pdfSha256: o<string>(c, "extract", "pdfSha256"),
+                pipelineVersion: o<string>(c, "extract", "pipelineVersion"),
+                recordsSha256: o<string>(c, "extract", "recordsSha256"),
+              },
+            ],
+            overridesSha256: o<string | null>(c, "normalise", "overridesSha256"),
+            sourcePdfSha256: { [o<string>(c, "identity", "catalogId")]: o<string>(c, "extract", "pdfSha256") },
+          });
+      writeVersion(dir, texts, manifest);
+      return { version, dir: path.relative(c.root, dir).replace(/\\/g, "/"), dryRun: c.state.options.dryRun, reused, validationPassed: manifest.validation.passed };
+    },
+  },
+  // 14. what changes against the current version
+  diff: {
+    params: () => null,
+    run: (c) => {
+      const d = diffLoaded(c.state.base ?? "none", needBase(c), o<string>(c, "assemble", "version"), parseTexts(readWork(c)));
+      writeJson(path.join(c.dir, "diff.json"), d);
+      return { ...d, lostIds: d.lostIds.length, lostIdsSample: d.lostIds.slice(0, 10) } as unknown as Record<string, unknown>;
+    },
+  },
+  // 15. would `ingest publish` accept it? Never publishes.
+  publish_gate: {
+    params: () => null,
+    run: (c) => {
+      const version = o<string>(c, "assemble", "version");
+      const reasons: string[] = [];
+      if (c.state.options.dryRun) reasons.push("dry run: the version exists only in the run directory");
+      if (!o<boolean>(c, "validate", "passed")) reasons.push(`validation failed: ${o<string[]>(c, "validate", "failed").join("; ")}`);
+      const lost = o<number>(c, "diff", "lostIds");
+      if (lost) reasons.push(`${lost} id(s) of ${c.state.base} would stop resolving`);
+      const warnings = [...o<string[]>(c, "validity", "warnings")];
+      const pending = o<number>(c, "review", "pending");
+      if (pending) warnings.push(`${pending} record(s) await review and are NOT in this version (ingest review ${c.state.runId} --export)`);
+      const probable = o<unknown[]>(c, "identity", "probableMatches").length;
+      if (probable) warnings.push(`${probable} probable identity match(es) kept as separate products`);
+      return {
+        publishable: reasons.length === 0,
+        reasons,
+        warnings,
+        command: reasons.length === 0 ? `ingest publish ${version} --yes` : null,
+        published: false,
+        note: "ingest run never publishes; a person runs `ingest publish <version>` (plan) and then with --yes",
+      };
+    },
+  },
+  // 16. report.json + report.md
+  report: {
+    params: () => null,
+    run: (c) => {
+      const s = c.state;
+      const json = { runId: s.runId, source: s.source, base: s.base, options: s.options, steps: Object.fromEntries(STEPS.filter((n) => n !== "report").map((n) => [n, { status: s.steps[n].status, output: s.steps[n].output }])) };
+      writeJson(path.join(c.dir, "report.json"), json);
+      writeAtomic(path.join(c.dir, "report.md"), reportMarkdown(c));
+      return { files: ["report.json", "report.md"] };
+    },
+  },
+};
+
+function overrideFiles(c: Ctx): string[] {
+  return [...c.state.options.overrides.map((f) => path.resolve(f)), path.join(c.dir, OVERRIDES_FILE)];
+}
+
+function reportMarkdown(c: Ctx): string {
+  const s = c.state;
+  const g = (n: StepName) => s.steps[n].output ?? {};
+  const counts = (g("normalise").counts ?? {}) as Record<string, number>;
+  const gate = g("publish_gate") as { publishable?: boolean; reasons?: string[]; warnings?: string[]; command?: string | null };
+  const lines = [
+    `# Ingest run ${s.runId}`,
+    "",
+    `- Source: \`${path.basename(s.source)}\` (${(g("discover").adapter as string) ?? "?"})`,
+    `- Base version: ${s.base ?? "none"}`,
+    `- Dry run: ${s.options.dryRun ? "yes" : "no"}`,
+    `- Catalog: ${(g("identity").catalogId as string) ?? "?"}; retired: ${((g("identity").retired as string[]) ?? []).join(", ") || "none"}`,
+    `- Records: ${counts.records ?? 0}; accepted ${counts.accepted ?? 0}; review ${counts.review ?? 0}; rejected ${counts.rejected ?? 0}; non-priced ${counts.nonPriced ?? 0}; overridden ${counts.overridden ?? 0}`,
+    `- New products: ${(g("identity").newProducts as number) ?? 0}; exact matches ${((g("identity").exactMatches as unknown[]) ?? []).length}; probable ${((g("identity").probableMatches as unknown[]) ?? []).length}`,
+    `- Version: ${(g("assemble").version as string) ?? "-"} (${(g("assemble").dir as string) ?? "-"})`,
+    `- Validation: ${g("validate").passed ? "passed" : "FAILED"}`,
+    `- Publishable: ${gate.publishable ? "yes" : "no"}${gate.command ? ` — \`${gate.command}\`` : ""}`,
+    "",
+    "## Steps",
+    "",
+    "| # | step | status |",
+    "|---|---|---|",
+    ...STEPS.map((n, i) => `| ${i + 1} | ${n} | ${n === "report" ? "done" : s.steps[n].status} |`),
+  ];
+  if (gate.reasons?.length) lines.push("", "## Not publishable because", "", ...gate.reasons.map((r) => `- ${r}`));
+  if (gate.warnings?.length) lines.push("", "## Warnings", "", ...gate.warnings.map((r) => `- ${r}`));
+  const failed = (g("validate").failed as string[]) ?? [];
+  if (failed.length) lines.push("", "## Failed checks", "", ...failed.map((r) => `- ${r}`));
+  return lines.join("\n") + "\n";
+}
+
+export type StartRun = { source: string; dryRun?: boolean; retire?: string[]; homeOrder?: number | null; overrides?: string[]; today?: string; resume?: string };
+
+/**
+ * Runs (or resumes) the pipeline. The run id is derived from the source and options, so re-running the same
+ * command resumes the same run and skips every step whose inputs did not change.
+ */
+export function runPipeline(root: string, start: StartRun): RunResult {
+  let state: RunState;
+  if (start.resume) {
+    state = readRunState(root, start.resume);
+    if (start.overrides?.length) state.options.overrides = [...new Set([...state.options.overrides, ...start.overrides])];
+  } else {
+    const options: RunOptions = {
+      dryRun: !!start.dryRun,
+      retire: [...(start.retire ?? [])].sort(),
+      homeOrder: start.homeOrder ?? null,
+      overrides: (start.overrides ?? []).map((f) => path.resolve(f)),
+      today: start.today ?? todayIso(),
+    };
+    const source = start.source.startsWith("adapter:") ? start.source : path.resolve(start.source);
+    const runId = `r-${hashOf({ source, options }).slice(0, 12)}`;
+    const existing = fs.existsSync(statePath(runDir(root, runId))) ? readRunState(root, runId) : null;
+    const now = new Date().toISOString();
+    state = existing ?? { schema: "sparko.ingest.run/1", runId, source, options, base: null, createdAt: now, updatedAt: now, status: "running", steps: freshSteps() };
+  }
+  const dir = runDir(root, state.runId);
+  fs.mkdirSync(dir, { recursive: true });
+
+  return withLock(root, `ingest run ${state.runId}`, () => {
+    const pointer = readPointer(root);
+    state.base = pointer?.current ?? null;
+    const baseTexts = state.base ? readVersionTexts(root, state.base) : null;
+    const ctx: Ctx = { root, dir, state, base: baseTexts ? parseTexts(baseTexts) : null, baseTexts, out: {} };
+    const executed: StepName[] = [];
+    const skipped: StepName[] = [];
+    let prevOut = "start";
+    let stop: "duplicate" | null = null;
+    state.status = "running";
+    for (const name of STEPS) {
+      const st = state.steps[name];
+      if (stop && name !== "report") {
+        Object.assign(st, { status: "skipped", inputHash: null, outputHash: null, error: null, output: { skipped: true, reason: stop } });
+        continue;
+      }
+      const def = STEP_DEFS[name];
+      let inputHash: string;
+      try {
+        inputHash = hashOf({ step: name, prev: prevOut, params: def.params(ctx) });
+      } catch (e) {
+        return fail(ctx, name, e, executed, skipped);
+      }
+      // the report always re-runs (cheap, reflects the final state); other steps are skipped when unchanged
+      if (name !== "report" && (st.status === "done" || st.status === "skipped") && st.inputHash === inputHash && st.output) {
+        ctx.out[name] = st.output;
+        prevOut = st.outputHash ?? hashOf(st.output);
+        skipped.push(name);
+        continue;
+      }
+      st.startedAt = new Date().toISOString();
+      st.status = "pending";
+      st.error = null;
+      try {
+        const output = def.run(ctx);
+        st.output = output;
+        st.outputHash = hashOf(output);
+        st.inputHash = inputHash;
+        st.status = output.skipped ? "skipped" : "done";
+        st.finishedAt = new Date().toISOString();
+        ctx.out[name] = output;
+        prevOut = st.outputHash;
+        executed.push(name);
+        // a re-executed step with an unchanged output keeps the later steps' input hashes, so they stay skipped
+        if (name === "dedupe" && output.duplicate) stop = "duplicate";
+        saveState(ctx);
+      } catch (e) {
+        return fail(ctx, name, e, executed, skipped);
+      }
+    }
+    state.status = stop ?? "done";
+    saveState(ctx);
+    return { runId: state.runId, dir, state, executed, skipped };
+  });
+}
+
+function saveState(c: Ctx): void {
+  c.state.updatedAt = new Date().toISOString();
+  writeJson(statePath(c.dir), c.state);
+}
+
+function fail(c: Ctx, name: StepName, e: unknown, executed: StepName[], skipped: StepName[]): RunResult {
+  const st = c.state.steps[name];
+  st.status = "failed";
+  st.error = (e as Error).message ?? String(e);
+  st.finishedAt = new Date().toISOString();
+  st.inputHash = null;
+  c.state.status = "failed";
+  saveState(c);
+  return { runId: c.state.runId, dir: c.dir, state: c.state, executed, skipped };
+}
+
+// ------------------------------------------------------------------ review export / apply
+
+const CSV_COLUMNS = ["key", "groupId", "pdfPage", "kind", "reason", "question", "name", "brand", "priceCents", "packQuantity", "packUnit", "decision", "field", "value", "note"] as const;
+
+/** Spreadsheet formula injection: a cell starting with = + - @ TAB CR is prefixed with an apostrophe. */
+export function csvCell(v: unknown): string {
+  let s = v == null ? "" : typeof v === "string" ? v : JSON.stringify(v);
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+const fieldValue = (f: Record<string, unknown>, k: string) => {
+  const x = f[k];
+  return x && typeof x === "object" && "value" in x ? (x as { value: unknown }).value : x;
+};
+
+export function exportReviewCsv(root: string, runId: string): string {
+  const dir = runDir(root, readRunState(root, runId).runId);
+  const items = JSON.parse(fs.readFileSync(path.join(dir, "review.json"), "utf8")) as ReviewItem[];
+  const rows = [CSV_COLUMNS.join(",")];
+  for (const it of items) {
+    const f = it.fields;
+    const vals: Record<(typeof CSV_COLUMNS)[number], unknown> = {
+      key: it.key,
+      groupId: it.groupId,
+      pdfPage: it.pdfPageIndex + 1,
+      kind: it.kind,
+      reason: it.reason,
+      question: it.question,
+      name: fieldValue(f, "name"),
+      brand: fieldValue(f, "brand"),
+      priceCents: fieldValue(f, "priceCents"),
+      packQuantity: fieldValue(f, "packQuantity"),
+      packUnit: fieldValue(f, "packUnit"),
+      decision: "",
+      field: "",
+      value: "",
+      note: "",
+    };
+    rows.push(CSV_COLUMNS.map((k) => csvCell(vals[k])).join(","));
+  }
+  return rows.join("\r\n") + "\r\n";
+}
+
+export function parseCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) {
+      if (ch === '"' && text[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (ch === '"') q = false;
+      else cell += ch;
+    } else if (ch === '"') q = true;
+    else if (ch === ",") {
+      row.push(cell);
+      cell = "";
+    } else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && text[i + 1] === "\n") i++;
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = "";
+    } else cell += ch;
+  }
+  if (cell || row.length) {
+    row.push(cell);
+    rows.push(row);
+  }
+  return rows.filter((r) => r.some((x) => x.trim()));
+}
+
+const unescapeCell = (s: string) => (/^'[=+\-@\t\r]/.test(s) ? s.slice(1) : s);
+
+/**
+ * Turns reviewer decisions (the exported CSV with `decision` = accept|reject and/or `field` + `value`) into
+ * overrides appended to the run's `overrides.jsonl`. Only keys of this run's review queue are accepted.
+ */
+export function applyReview(root: string, runId: string, file: string, by: string, at = new Date().toISOString()): { applied: number; problems: string[] } {
+  const dir = runDir(root, readRunState(root, runId).runId);
+  const items = JSON.parse(fs.readFileSync(path.join(dir, "review.json"), "utf8")) as ReviewItem[];
+  const known = new Map(items.map((it) => [it.key, it]));
+  const rows = parseCsv(fs.readFileSync(file, "utf8"));
+  const header = (rows.shift() ?? []).map((h) => h.trim());
+  const col = (r: string[], name: string) => {
+    const i = header.indexOf(name);
+    return i < 0 ? "" : unescapeCell((r[i] ?? "").trim());
+  };
+  const problems: string[] = [];
+  const out: string[] = [];
+  rows.forEach((r, i) => {
+    const key = col(r, "key");
+    const it = known.get(key);
+    if (!it) {
+      problems.push(`row ${i + 2}: key ${key || "(empty)"} is not in the review queue of ${runId}`);
+      return;
+    }
+    const pdfSha256 = key.split(":")[0];
+    const note = col(r, "note") || null;
+    const decision = col(r, "decision").toLowerCase();
+    const field = col(r, "field");
+    if (field) {
+      if (field === "state") {
+        problems.push(`row ${i + 2}: use the decision column to accept or reject`);
+        return;
+      }
+      const raw = col(r, "value");
+      let value: unknown = raw;
+      try {
+        value = JSON.parse(raw);
+      } catch {
+        /* plain text value */
+      }
+      out.push(JSON.stringify({ pdfSha256, groupId: it.groupId, field, value, by, at, note }));
+    }
+    if (decision === "accept" || decision === "reject")
+      out.push(JSON.stringify({ pdfSha256, groupId: it.groupId, field: "state", value: decision === "accept" ? "verified" : "rejected", by, at, note }));
+    else if (decision) problems.push(`row ${i + 2}: decision must be accept or reject`);
+  });
+  if (out.length) fs.appendFileSync(path.join(dir, OVERRIDES_FILE), out.join("\n") + "\n");
+  return { applied: out.length, problems };
+}
