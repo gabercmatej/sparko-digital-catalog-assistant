@@ -338,6 +338,12 @@ def collect_statements(all_facts):
     return stmts, mentions
 
 
+def _fev(s, field):
+    """Evidence for one validity field of a statement (M5: kind=inferred when that field's
+    year was not printed)."""
+    return (s.get("fieldEvidence") or {}).get(field) or s["evidence"]
+
+
 def _resolve_year(raw, base_year, base_month, end_of_month=False):
     if raw is None:
         return None
@@ -378,11 +384,12 @@ def catalog_meta(all_facts):
         rt = s.pop("rawTo")
         rf = s["rawFrom"]
         # M5: a year the statement does not print is inferred; say so on its evidence
-        guessed = [n for n, r in (("validFrom", rf), ("validTo", rt)) if r and r[2] is None]
-        if guessed and base_year is not None:
-            note = "year not printed for %s; inferred from the publication's printed year %d" % (
-                "/".join(guessed), base_year)
-            s["evidence"] = [dict(e, kind="inferred", inference=note) for e in s["evidence"]]
+        # (per field: a printed validTo year keeps plain evidence when only validFrom is guessed)
+        for n, r in (("validFrom", rf), ("validTo", rt)):
+            if r and r[2] is None and base_year is not None:
+                note = "year not printed for %s; inferred from the publication's printed year %d" % (
+                    n, base_year)
+                s.setdefault("fieldEvidence", {})[n] = [dict(e, kind="inferred", inference=note) for e in s["evidence"]]
         s["validTo"] = _resolve_year(rt, base_year, base_month)
         rf = s.pop("rawFrom")
         s["validFrom"] = _resolve_year(rf, base_year, base_month)
@@ -428,20 +435,20 @@ def catalog_meta(all_facts):
     for s in src:
         if s["validTo"]:
             if to is None:
-                to, ev_to = s["validTo"], s["evidence"]
+                to, ev_to = s["validTo"], _fev(s, "validTo")
             elif s["validTo"] != to:
                 reasons.append("cover validTo %s vs footer validTo %s" % (to, s["validTo"]))
             else:
-                ev_to = ev_to + s["evidence"]
+                ev_to = ev_to + _fev(s, "validTo")
         if s["validFrom"]:
             if frm is None or s["validFrom"] > frm:
                 if frm is not None:
                     notes.append("validFrom narrowed from %s to %s (later of cover/footer)" % (frm, s["validFrom"]))
-                frm, ev_from = s["validFrom"], s["evidence"]
+                frm, ev_from = s["validFrom"], _fev(s, "validFrom")
             elif s["validFrom"] < frm:
                 notes.append("validFrom %s ignored, later %s kept (cover/footer intersection)" % (s["validFrom"], frm))
             else:
-                ev_from = ev_from + s["evidence"]
+                ev_from = ev_from + _fev(s, "validFrom")
     if frm and to and frm > to:
         reasons.append("empty window %s..%s" % (frm, to))
     status = "conflict" if reasons else ("ok" if frm and to else ("missing" if not (frm or to) else "incomplete"))
@@ -465,13 +472,15 @@ def catalog_meta(all_facts):
         pages = sorted(labels[p] for p in s["printedLabels"] if p in labels)
         unmapped = [p for p in s["printedLabels"] if p not in labels]
         meta["pageRules"].append({"printedLabels": s["printedLabels"], "pdfPages": pages, "validTo": s["validTo"],
-                                  "unmappedLabels": unmapped, "evidence": s["evidence"]})
+                                  "unmappedLabels": unmapped, "evidence": _fev(s, "validTo")})
         if unmapped:
             notes.append("page rule labels %s not found as printed page numbers" % unmapped)
     for s in stmts:
         out = {k: s[k] for k in ("scope", "pdfPageIndex", "validFrom", "validTo", "text", "bbox", "evidence")}
         if s["scope"] == "page_rule":
             out["printedLabels"] = s["printedLabels"]
+        if s.get("fieldEvidence"):
+            out["fieldEvidence"] = s["fieldEvidence"]
         meta["statements"].append(out)
 
     # ---- loyalty programme (F2) ---------------------------------------------
@@ -767,9 +776,9 @@ def resolve_page_validity(meta, page_index, size, offer_boxes):
             flags.append("validity_conflict:tile statements %s" % wins)
         elif wins:
             s = mine[0]
-            v["validTo"] = {"value": s["validTo"], "evidence": s["evidence"]}
+            v["validTo"] = {"value": s["validTo"], "evidence": _fev(s, "validTo")}
             if s["validFrom"]:
-                v["validFrom"] = {"value": s["validFrom"], "evidence": s["evidence"]}
+                v["validFrom"] = {"value": s["validFrom"], "evidence": _fev(s, "validFrom")}
             v["validitySource"] = "offer"
             f, t = s["validFrom"] or cat_f, s["validTo"]
             if cat_f and cat_t and t and (t < cat_f or (f and f > cat_t)):
