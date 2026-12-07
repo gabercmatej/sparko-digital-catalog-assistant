@@ -375,13 +375,24 @@ def catalog_meta(all_facts):
             base_month = s["rawFrom"][1]
             break
     for s in stmts:
-        s["validTo"] = _resolve_year(s.pop("rawTo"), base_year, base_month)
+        rt = s.pop("rawTo")
+        rf = s["rawFrom"]
+        # M5: a year the statement does not print is inferred; say so on its evidence
+        guessed = [n for n, r in (("validFrom", rf), ("validTo", rt)) if r and r[2] is None]
+        if guessed and base_year is not None:
+            note = "year not printed for %s; inferred from the publication's printed year %d" % (
+                "/".join(guessed), base_year)
+            s["evidence"] = [dict(e, kind="inferred", inference=note) for e in s["evidence"]]
+        s["validTo"] = _resolve_year(rt, base_year, base_month)
         rf = s.pop("rawFrom")
         s["validFrom"] = _resolve_year(rf, base_year, base_month)
         if s["validFrom"] and s["validTo"] and s["validFrom"] > s["validTo"] and rf and rf[2] is None:
             s["validFrom"] = _resolve_year((rf[0], rf[1], int(s["validTo"][:4]) - 1), base_year, base_month)
     for mn in mentions:
         ds = []
+        if base_year is not None and any(r[2] is None for r in mn["rawDates"]):
+            note = "year not printed; inferred from the publication's printed year %d" % base_year
+            mn["evidence"] = [dict(e, kind="inferred", inference=note) for e in mn["evidence"]]
         for (d, mo, y) in mn.pop("rawDates"):
             iso = _resolve_year((d, mo, y), base_year, base_month)
             if iso:
@@ -624,12 +635,13 @@ def resolve_page_loyalty(meta, page_index, size, offer_boxes, loose_badges=(), d
         elif prog["rule"] == "marked_only":
             out[gi] = ("none", list(prog["evidence"]) + [
                 {"bbox": rbox(gb), "text": "no SPAR plus mark on this tile; publication: loyalty terms apply "
-                                           "only to marked items", "method": "derived", "pdfPageIndex": page_index}], [])
+                                           "only to marked items", "method": "derived", "kind": "inferred",
+                 "pdfPageIndex": page_index}], [])
         elif prog["rule"] == "all":
             out[gi] = ("spar_plus", list(prog["evidence"]), [])
         elif prog["rule"] == "not_mentioned":
             out[gi] = ("none", [{"bbox": rbox(gb), "text": "no loyalty programme printed in this publication",
-                                 "method": "derived", "pdfPageIndex": page_index}], [])
+                                 "method": "derived", "kind": "inferred", "pdfPageIndex": page_index}], [])
         else:
             out[gi] = (None, [], ["loyalty_undetermined:" + (prog.get("detail") or "publication loyalty rule unclear")])
     return out
