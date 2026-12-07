@@ -33,6 +33,24 @@ export const productSchema = z.object({
   newSource: z.enum(["printed_badge", "demo_editorial"]).nullable(),
 });
 
+const smallCount = z.number().int().min(1).max(100);
+/** Printed non-price promotion (S7 additive). multi_buy needs buy > pay; nth_item_discount needs nth and percent. */
+export const offerPromotionSchema = z
+  .object({
+    kind: z.enum(["multi_buy", "nth_item_discount", "gift", "loyalty_points", "other"]),
+    text: z.string().min(1).max(300),
+    buy: smallCount.nullable().optional(),
+    pay: smallCount.nullable().optional(),
+    nth: z.number().int().min(2).max(100).nullable().optional(),
+    percent: z.number().int().min(1).max(100).nullable().optional(),
+  })
+  .refine((p) => p.kind !== "multi_buy" || (p.buy != null && p.pay != null && p.buy > p.pay), {
+    message: "multi_buy needs buy > pay",
+  })
+  .refine((p) => p.kind !== "nth_item_discount" || (p.nth != null && p.percent != null), {
+    message: "nth_item_discount needs nth and percent",
+  });
+
 export const offerSchema = z.object({
   id: z.string().regex(/^[a-z0-9-]+$/),
   productId: z.string(),
@@ -43,6 +61,10 @@ export const offerSchema = z.object({
   regularPriceCents: cents.nullable(),
   discountPercent: z.number().int().min(1).max(90).nullable(),
   unitPrice: z.object({ cents: cents.positive(), per: z.enum(["kg", "l"]) }).nullable(),
+  /** S7 additive (optional): printed lowest price of the last 30 days (Omnibus). */
+  lowestPrice30dCents: cents.positive().nullable().optional(),
+  /** S7 additive (optional): printed non-price promotions; see OfferPromotion in types.ts. */
+  promotions: z.array(offerPromotionSchema).nullable().optional(),
   conditions: z.object({ spPlusRequired: z.boolean(), couponRequired: z.boolean(), note: z.string().nullable() }),
   validity: z.object({
     status: z.enum(["explicit", "catalog_default", "unknown"]),

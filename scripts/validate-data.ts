@@ -233,6 +233,14 @@ for (const o of offers) {
   } else if (o.discountPercent !== null) {
     warn(`offer ${o.id}: discountPercent without regular price`);
   }
+  // S7 additive fields: printed only, so the printed amount must appear in the source quote.
+  if (o.lowestPrice30dCents != null) {
+    const le = `${Math.floor(o.lowestPrice30dCents / 100)},${String(o.lowestPrice30dCents % 100).padStart(2, "0")}`;
+    if (!(src?.sourceQuote ?? "").includes(le)) err(`offer ${o.id}: lowest 30-day price ${le} not in its printed source quote`);
+  }
+  for (const pr of o.promotions ?? [])
+    if (!(src?.sourceQuote ?? "").toLowerCase().includes(pr.text.toLowerCase().slice(0, 20)))
+      warn(`offer ${o.id}: promotion text "${pr.text.slice(0, 40)}" not found in its source quote`);
   const v = o.validity;
   if (v.from && v.to && v.from > v.to) err(`offer ${o.id}: validity from ${v.from} after to ${v.to}`);
   if (v.status === "explicit" && (!v.from || !v.to)) warn(`offer ${o.id}: explicit validity without both dates`);

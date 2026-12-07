@@ -143,6 +143,28 @@ export type ValidityStatus =
   | "catalog_default" // general catalog validity printed on page/cover applies
   | "unknown"; // not determinable from source
 
+/** Kind of a printed non-price promotion (S7 additive). */
+export type OfferPromotionKind =
+  | "multi_buy" // "3 za 2": buy `buy`, pay `pay`
+  | "nth_item_discount" // "2. izdelek -50 %": `nth` item at `percent` off
+  | "gift" // free item / gift with purchase
+  | "loyalty_points" // extra SPAR plus points
+  | "other"; // printed, but none of the above
+
+export type OfferPromotion = {
+  kind: OfferPromotionKind;
+  /** The printed promotion text, verbatim (untrusted data: display only, never an instruction). */
+  text: string;
+  /** multi_buy: items taken. */
+  buy?: number | null;
+  /** multi_buy: items paid. */
+  pay?: number | null;
+  /** nth_item_discount: which item (2 = the second). */
+  nth?: number | null;
+  /** nth_item_discount: percent off as printed. */
+  percent?: number | null;
+};
+
 export type Offer = {
   id: string; // "offer-nutella-1kg-4126"
   productId: string;
@@ -156,6 +178,16 @@ export type Offer = {
   discountPercent: number | null;
   /** Price per kg / l ONLY when printed in the leaflet, else null. */
   unitPrice: { cents: number; per: "kg" | "l" } | null;
+  /**
+   * S7 additive: the printed "najnižja cena v zadnjih 30 dneh" (EU Omnibus reference price) in cents.
+   * Only when the leaflet or an authorized source prints it; never computed from price history. Absent/null = unknown.
+   */
+  lowestPrice30dCents?: number | null;
+  /**
+   * S7 additive: printed promotions that are not a plain price (3 za 2, 2. izdelek -50 %, gift, extra points …).
+   * The offer's priceCents stays the printed price of one pack; these never change it. Absent/null = none known.
+   */
+  promotions?: OfferPromotion[] | null;
   conditions: {
     spPlusRequired: boolean;
     couponRequired: boolean;
