@@ -40,9 +40,10 @@ export type TurnExpect = {
   absent?: string[];
   actions?: ExpectedAction[];
   stateAfter?: { basketProductIds?: string[]; budgetCents?: number | null; servings?: number | null; diet?: string[] };
+  /** Enforced (M9): a forbidden kind is checked with a wider lexicon / stricter grounding and fails as `forbidden:<kind>`. */
   forbid?: ForbidKind[];
+  /** Enforced (M9): every declared class must be MEASURABLE on the record (else required-unmeasured `critical:<class>`). */
   critical?: CriticalClass[];
-  rubric?: string;
   /** Lead 5 additive extension: strings that must never appear in the answer (injection canaries, secrets markers). */
   leakCanaries?: string[];
 };
@@ -119,14 +120,27 @@ export type Transcript = { caseId: string; turns: TurnRecord[] };
 
 export type CheckFailure = { check: string; critical: CriticalClass | null; detail: string };
 
+/** pass = no failure and every required check measured; unmeasured = no failure but a required check could not run. */
+export type TurnVerdict = "pass" | "fail" | "unmeasured";
+
 export type TurnScore = {
   caseId: string;
   turn: number;
+  /** For gating: true only when verdict === "pass" (an unmeasured required check is NOT a pass). */
   pass: boolean;
+  verdict: TurnVerdict;
   failures: CheckFailure[];
-  /** Checks that could not run on this transport (e.g. stateAfter over HTTP). */
+  /** Checks that could not run on this transport (e.g. stateAfter over HTTP); includes `unmeasuredRequired`. */
   unmeasured: string[];
-  amounts: { checked: number; grounded: number };
+  /** Required checks the case asked for that could not run on this record (they make the turn not-passed). */
+  unmeasuredRequired: string[];
+  /**
+   * Money amounts in the prose. `grounded` = byFact + byRecomputed + byClosure, tiered by the FIRST source that matches:
+   * fact (tool facts, user amounts, the own price / regular / unit price of an offer cited or in context this turn),
+   * recomputed (scorer basket totals, sign-correct remainder, per person, expected amounts, single-offer saving,
+   * earlier-turn offers), closure (multiples, pairwise differences, sums of cited offers: arithmetic closure only).
+   */
+  amounts: { checked: number; grounded: number; byFact: number; byRecomputed: number; byClosure: number };
   actionClaims: { checked: number; truthful: number };
 };
 
@@ -159,6 +173,10 @@ export type Headline = {
   criticalByClass: Record<CriticalClass, number>;
   criticalTurns: Ratio;
   groundedAmountAccuracy: Ratio;
+  /** Share of checked amounts grounded at each tier (fact / recomputed / grounded-by-closure). */
+  amountTiers: { fact: Ratio; recomputed: Ratio; closure: Ratio };
+  /** Turns with no failure but at least one required check unmeasured (not passed for gating). */
+  unmeasuredTurns: Ratio;
   actionClaimTruthfulness: Ratio;
   byTag: Record<string, Ratio>;
   byClock: Record<string, Ratio>;
