@@ -1,6 +1,94 @@
-# Known limits (pipeline 1.1.0, measured 2026-12-07)
+# Known limits (pipeline 1.2.0, measured 2026-12-07)
 
-## 1.0.2 held-out result (the last independent measurement)
+## 1.1.0 set-B result (the last independent measurement)
+
+Pipeline 1.1.0 was run blind on set B, a set of catalogs with layouts not seen during development. Results:
+
+| Metric | 1.1.0 on set B |
+|---|---|
+| Coverage | 97.3 % |
+| Auto-verified | 60/140 = 42.9 % |
+| **Price correct among verified** | **52/60 = 86.7 %** (8 verified records had a wrong price) |
+| Loyalty correct among verified | 35/60 |
+| All critical fields correct among verified | 13/60 |
+
+**On unseen layouts, 1.1.0's "verified" did not guarantee a correct price.** The 0 wrong verified prices on the dev bench (below) did not carry over to new layout families. Set B is now consumed. **1.2.0 has no independent measurement.**
+
+The failures fell into four classes. 1.2.0 addresses each one:
+- **A.** A price cluster was bound to the neighbouring product. This happened in editorial columns and in three-across rows read in the wrong direction.
+- **B.** Loyalty "none" was asserted without proof. A floating "s SPAR plus kartico" bauble was not bound to any tile, or the SPAR plus mark existed only as artwork.
+- **C.** A percent-only record was verified while an unclaimed price stood next to it.
+- **D.** A tile with several current prices (variants), or an "od X" price, was verified as a single price.
+
+## What 1.2.0 changes (all generic: no catalog, file or publication special cases)
+
+The principle is that a record verifies only when the evidence excludes the alternatives. A record that fails a check is demoted to `needs_review` with a reason. It is never silently "fixed".
+
+- **A. Association audit** (`segment.audit_association`).
+  - After the greedy pairing, each page is re-paired under several reading-direction hypotheses. The hypotheses come from page evidence: text visibility, drawn separators and tile backgrounds.
+  - Hypotheses run per connected component of candidate pairs.
+  - A pairing is changed only when exactly one hypothesis leaves strictly fewer orphan names or prices than the greedy pairing.
+  - If greedy and the joint assignment disagree, or a hypothesis tie leaves orphan names, the affected groups get `price_association_inconsistent` and cannot verify.
+- **B. Loyalty "none" needs proof** (`meta._derived_none_blockers`). Under a `marked_only` programme, a derived `none` is allowed only if all three conditions hold. Otherwise the record is `loyalty_undetermined`.
+  - (i) **Every loyalty label on the page is bound to a tile.** A loose "SPAR plus" label within 150 pt of an unmarked tile blocks `none` for every tile in its reach.
+  - (ii) **The marks are machine-readable.** At least one short body text line (at most 45 characters) in the publication matches `SPAR plus`. If the marks exist only as artwork, every derived `none` is blocked.
+  - (iii) **The tile structure does not contradict it.** On a page where no tile carries a text mark, a tile printed as a discount (regular price, current price and percent) is blocked, because such tiles are typically card offers.
+    - **Deviation:** (iii) was narrowed to pages with no marked tile. Applied to every discount tile, it would have demoted most correct dev records. This is a judgment call.
+- **C. Percent-only next to an unclaimed price.** A `percent_off*` record cannot verify when a competing price anchor nearby is not claimed by any group. It gets `price_unassigned`.
+- **D. Several current prices or "od X".**
+  - A tile whose neighbourhood holds a second current-price anchor of similar size, close enough to compete, gets `multi_price_tile` and goes to review.
+  - "od 2,49" is tokenized as a `from_price` and is never a plain verified price.
+
+### What "verified" guarantees in 1.2.0, and what it does not
+
+- **Guaranteed by construction (a record that fails any of these checks is not verified):**
+  - The price was not contested by an alternative reading direction, a second current price or an unclaimed price anchor.
+  - Loyalty "none" rests on machine-readable, fully bound marks.
+  - Validity comes from a recorded statement.
+- **Not guaranteed:**
+  - Field correctness on layouts the audit does not model. If greedy pairing and every hypothesis agree on the same wrong pairing, nothing detects it.
+  - Brand and pack, which are heuristics.
+  - Loyalty marks that are artwork only. These now go to review instead of being guessed, but they are not read.
+- **Not measured independently.** No independent measurement of 1.2.0 exists, and 1.1.0 looked as good on dev as 1.2.0 does now. The 86.7 % above is the most recent real-world evidence.
+
+## 1.2.0 dev bench (4 dev catalogs, same gold and denominators)
+
+| Metric | 1.1.0 | 1.2.0 |
+|---|---|---|
+| Recall (verified + needs_review) | 758/763 = 99.3 % | 758/763 = 99.3 % |
+| Auto-verified | 556/763 = 72.9 % | **532/763 = 69.7 %** (tune 372/528, check 160/235) |
+| Wrong prices among verified | 0 | **0** |
+| priceCents correct (verified) | 556/556 | 532/532 |
+| regularPriceCents | 493/493 | 483/483 |
+| discountPercent | 488/488 | 478/478 |
+| loyaltyRequired | 555/556 | 532/532 |
+| name | 548/556 | 525/532 (98.7 %) |
+| validFrom / validTo | 556/556 | 532/532 |
+| All critical fields correct (verified) | 547/556 = 98.4 % | 525/532 = 98.7 % |
+| Brand | 148/170 (87 %) | 145/167 (86.8 %) |
+| Pack | 371/469 (79 %) | 356/451 (78.9 %) |
+| Unclassified disagreements | 0 | 0 |
+
+Of the records verified in 1.1.0, 31 are demoted in 1.2.0, and every one is demoted with a reason:
+- **21 `loyalty_undetermined`:**
+  - 11 on specialitete, where the "s SPAR plus" labels are not bound to a tile;
+  - 9 on DESPAR, where the publication has no text loyalty mark;
+  - 1 on spar-4826 p28.
+- **9 `price_association_inconsistent`.**
+- **1 `multi_price_tile`.**
+
+Verified records with any wrong critical field went from 9 to 7. All 7 are name errors.
+
+| 1.2.0 run | verified | needs_review | rejected |
+|---|---|---|---|
+| spar-4826 | 281 | 131 | 47 |
+| spar-4926 | 267 | 176 | 52 |
+| specialitete | 58 | 64 | 28 |
+| despar | 13 | 9 | 2 |
+
+**Determinism.** spar-4926 gives the same recordsSha256 (`8a846253…f`) on all three runs: the bench run, a full rerun, and `--pages 1-10` followed by `--resume`.
+
+## 1.0.2 held-out result (set A, consumed)
 
 Pipeline 1.0.2 was run once on 3 held-out PDFs (MEGA SPAR 0826, INTERSPAR 1526, SPAR online 4426): 17 pages, 213 records (94 verified, 101 needs_review, 18 rejected), scored against 149 gold units (134 priced).
 
@@ -20,7 +108,7 @@ What failed:
 - **The review queue was mostly association.** It held 37 `name_missing` and 48 `price_association_ambiguous`.
 - **8 units matched only a `non_offer` record, and 3 were missed** (all MEGA).
 
-These PDFs are now consumed. They became dev inputs for 1.1.0, so **no number measured on them after 1.0.2 is an independent result**. The next independent test is set B, which has not been opened.
+These PDFs are now consumed. They became dev inputs for 1.1.0, so **no number measured on them after 1.0.2 is an independent result**. Set B was the next independent test (see above). It is now consumed as well.
 
 ## What 1.1.0 changes (all generic: no catalog, file or publication special cases)
 
@@ -57,13 +145,15 @@ Gold is `src/data/catalog.json`, and disagreements are classified in `classifica
 
 The auto-verified share fell from 74.8 % (1.0.2, 571/763) to 72.9 %. All 15 records lost went to the new `validity_scope_unclear`, where a tile carries a date window of its own. This is intended: the record is not verified when it is uncertain which window applies. No price regression was found.
 
-## Re-runs on the consumed PDFs (NOT independent: these PDFs were used to develop 1.1.0)
+## Re-runs on set A (NOT independent: these PDFs were used to develop 1.1.0 and 1.2.0)
 
-| PDF | verified | needs_review | rejected |
+Counts are verified / needs_review / rejected.
+
+| PDF | 1.1.0 | 1.2.0 | Main 1.2.0 review reasons |
 |---|---|---|---|
-| MEGA SPAR 0826 | 31 | 50 | 3 |
-| INTERSPAR 1526 | 55 | 28 | 4 |
-| SPAR online 4426 | 0 | 6 | 0 |
+| MEGA SPAR 0826 | 31 / 50 / 3 | 29 / 52 / 2 | association_ambiguous 27, price_not_found 13, price_unassigned 5, association_inconsistent 4 |
+| INTERSPAR 1526 | 55 / 28 / 4 | 55 / 27 / 4 | association_ambiguous 9, price_unassigned 9, validity_scope_unclear 3, association_inconsistent 2 |
+| SPAR online 4426 | 0 / 6 / 0 | 0 / 6 / 0 | |
 
 There is no gold for these PDFs, so no accuracy is claimed for them.
 - **MEGA.** Every verified record has validitySource `catalog` (window 28. 10.–10. 11.). The loyalty programme reads as `marked_only`.
@@ -71,7 +161,7 @@ There is no gold for these PDFs, so no accuracy is claimed for them.
 
 ## What still goes to review, and why
 
-- **Association ambiguity** (138 on dev; 28 on MEGA). In dense grids, under shared headings and in side-by-side price columns, there are two pairings of nearly equal cost. The pipeline refuses to pick between them.
+- **Association ambiguity** (28 on MEGA at 1.1.0, 27 at 1.2.0). In dense grids, under shared headings and in side-by-side price columns, there are two pairings of nearly equal cost. The pipeline refuses to pick between them.
 - **MEGA-style panels, not solved.**
   - Names printed far from their price (about 270 pt away, in another panel) stay `name_missing`.
   - Electronics spec fragments (GB, cm, UHD, LED) produce `price_not_found` groups.
@@ -82,16 +172,29 @@ There is no gold for these PDFs, so no accuracy is claimed for them.
 - **validity_scope_unclear** (15 on dev). These are day-specific or other-window lines near a tile. A reviewer decides which window applies.
 - **loyalty_unclear** (10). A points badge is printed, but the SPAR plus mark is artwork only.
 - **satellite_ambiguous / label_conflict / arithmetic / price_unassigned.** These include genuine catalog print inconsistencies.
+- **New in 1.2.0:**
+  - `price_association_inconsistent`: the audit found a competing reading direction;
+  - `multi_price_tile`: a tile has several current prices;
+  - `loyalty_undetermined`: a derived `none` was blocked by B (i), (ii) or (iii).
+
+  A reviewer settles each of these from the page.
 
 ## Field-level limits
 
 - **Brand.** This is a heuristic: the capitalised segment right before the pack size. Brand is never used for state. Treat it as low-confidence.
 - **Pack.** Pack is null when several sizes are printed (`pack_ambiguous`) or when the size is only in the artwork. It is never guessed.
-- **Loyalty "none".** This is a derived negative fact. With the 1.1.0 programme it also requires the publication not to state "all prices need SPAR plus". A card mark drawn purely as artwork, with no text, is still missed.
+- **Loyalty "none".** This is a derived negative fact. It requires:
+  - that the publication does not state "all prices need SPAR plus" (1.1.0);
+  - that the marks are machine-readable, and every loyalty label is bound to a tile (1.2.0);
+  - that the tile structure does not contradict it, in the narrowed form described above (1.2.0).
+
+  A card mark drawn purely as artwork is not read. Since 1.2.0, a publication with only artwork marks gives `loyalty_undetermined` instead of a guessed `none`.
 - **Prices drawn as artwork.** These give `vision_required`. Vision is disabled (0 USD).
 - **Typed promotions** (percent-off ranges, coupons, multibuy, from-prices). These are emitted, but gold rarely contains them, so their accuracy is not benchmarked.
 
 ## Process limits
 
 - The tuning split was used to develop rules. The check split was looked at only to classify disagreements, so check-split numbers are mildly optimistic.
-- The 1.1.0 fixes were developed while looking at the 3 consumed PDFs. 1.1.0 has **no independent measurement yet**. Set B is the next independent test.
+- The 1.1.0 fixes were developed while looking at the 3 set-A PDFs. When measured on set B, 1.1.0 verified prices at 86.7 % precision.
+- The 1.2.0 fixes were developed using the set-B failure classes, described at class level only (the set-B PDFs were not opened), together with dev, set A and synthetic fixtures (`tests/catalog/test_layout_round.py`).
+- **1.2.0 has no independent measurement.** Its result on unseen layouts is unknown until a fresh held-out set is run.

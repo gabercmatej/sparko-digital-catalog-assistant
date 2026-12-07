@@ -47,10 +47,16 @@ python scripts/catalog/extract/bench.py --gold src/data/catalog.json \
 ## Tests
 
 ```
-python -m unittest tests.catalog.test_pipeline tests.catalog.test_bench tests.catalog.test_review tests.catalog.test_fixround
+python -m unittest tests.catalog.test_pipeline tests.catalog.test_bench tests.catalog.test_review tests.catalog.test_fixround tests.catalog.test_layout_round
 ```
 
-This runs 35 tests in pipeline 1.1.0. `test_fixround` covers validity conflict and page rules, the loyalty programme variants, and unassigned price tokens.
+This runs 42 tests in pipeline 1.2.0.
+- `test_fixround` covers validity conflict and page rules, the loyalty programme variants, and unassigned price tokens.
+- `test_layout_round` has 7 tests, which fail on 1.1.0 and pass on 1.2.0. They cover:
+  - the association audit (editorial column and three-across);
+  - loyalty "none" proof (floating bauble, artwork-only marks, discount structure without a mark);
+  - percent-only next to an unclaimed price;
+  - variant prices and "od X".
 
 (Run from the repo root. `discover -s tests/catalog` does not work because `tests/` has no `__init__.py`.)
 
