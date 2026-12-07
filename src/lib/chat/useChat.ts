@@ -22,6 +22,7 @@ import type { Conversation, Message } from "../types";
 import {
   buildRequest,
   failureText,
+  goToLogin,
   isChatResponse,
   MAX_INPUT_CHARS,
   productClickMessages,
@@ -39,6 +40,11 @@ const inFlight = new Map<string, AbortController>();
 
 export function isRequestInFlight(conversationId: string | null | undefined): boolean {
   return !!conversationId && inFlight.has(conversationId);
+}
+
+/** True while any V1 turn of this tab is running (a Home send then waits instead of starting a parallel turn). */
+export function anyRequestInFlight(): boolean {
+  return inFlight.size > 0;
 }
 
 /** Resolve the active conversation (user or demo). */
@@ -76,6 +82,7 @@ async function request(conversationId: string, placeholderId: string, userMessag
 
   const fail = (kind: ChatFailure, serverText?: string) => {
     updateMessage(conversationId, placeholderId, { status: "error", text: failureText(kind, serverText), retryOf: userMessageId });
+    if (kind === "unauthorized") goToLogin();
   };
 
   try {
@@ -154,11 +161,11 @@ export function sendMessage(rawText: string): boolean {
  * Home chat input: ALWAYS starts a new conversation (new id, the question as its first message) and becomes the
  * active one, BEFORE navigating to the Chat tab, so Chat renders only the new question and its pending answer
  * (one request, no timers). Earlier conversations stay untouched in History. Returns the new conversation id, or
- * null when ignored (empty or not hydrated yet).
+ * null when ignored (empty, not hydrated yet, or another turn of this tab is still running; the composer keeps the draft).
  */
 export function sendFromHome(rawText: string): string | null {
   const text = rawText.trim().slice(0, MAX_INPUT_CHARS);
-  if (!getState().hydrated || !text) return null;
+  if (!getState().hydrated || !text || inFlight.size > 0) return null;
   const conversationId = createConversation();
   sendInto(conversationId, text);
   return conversationId;

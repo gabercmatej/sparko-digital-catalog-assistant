@@ -155,3 +155,55 @@ export async function checkLiveQuota(
     return { allowed: false, reason: "limiter_error" };
   }
 }
+
+// ------------------------------------------------------------- one turn at a time per account (S7 R4 #8)
+
+export type TurnLock = {
+  /** True when this request may run a turn; false while another turn of the same account is still running. */
+  acquire(key: string): Promise<boolean>;
+  release(key: string): Promise<void>;
+};
+
+/** Longer than the chat routes' maxDuration (60 s): a lock whose release was lost (instance killed) expires by itself. */
+export const TURN_LOCK_SECONDS = 75;
+
+/**
+ * Account-keyed "turn in progress" flag in the durable store (SET NX EX: one round trip to take, one DEL to give back),
+ * so a second tab or a replayed request cannot start a parallel model turn for the same account. Store missing or
+ * failing: a per-instance set decides (a store outage must not block chat).
+ */
+export function createTurnLock(opts: { store: () => Store | null; ttlSeconds?: number }): TurnLock {
+  const ttl = opts.ttlSeconds ?? TURN_LOCK_SECONDS;
+  const local = new Map<string, number>();
+  const localAcquire = (key: string) => {
+    const now = Date.now();
+    const until = local.get(key);
+    if (until && until > now) return false;
+    local.set(key, now + ttl * 1000);
+    return true;
+  };
+  return {
+    async acquire(key) {
+      const store = opts.store();
+      if (!store) return localAcquire(key);
+      try {
+        return (await store.run("SET", store.key("turn", key), "1", "NX", "EX", ttl)) === "OK";
+      } catch {
+        console.warn("[chat] turn lock: store unavailable, using the per-instance lock");
+        return localAcquire(key);
+      }
+    },
+    async release(key) {
+      local.delete(key);
+      const store = opts.store();
+      if (!store) return;
+      try {
+        await store.run("DEL", store.key("turn", key));
+      } catch {
+        /* expires after TURN_LOCK_SECONDS */
+      }
+    },
+  };
+}
+
+export const accountTurnLock: TurnLock = createTurnLock({ store: () => getStore() });

@@ -95,6 +95,39 @@ function isObj(x: unknown): x is Record<string, unknown> {
   return typeof x === "object" && x !== null && !Array.isArray(x);
 }
 
+const strings = (x: unknown): string[] | undefined => (Array.isArray(x) ? x.filter((s): s is string => typeof s === "string") : undefined);
+
+/**
+ * S7 R4 #8: one stored message, shape-checked field by field (V1 and the V2 markers `engine` / `catalogMode` / `archive`).
+ * Unknown or malformed fields are dropped rather than trusted, so a hand-edited or stale localStorage entry cannot hand
+ * the renderer a block or marker of the wrong shape. Content (offer ids etc.) is still checked where it is rendered.
+ */
+function sanitizeMessage(m: Record<string, unknown>): Conversation["messages"][number] {
+  const status = m.status === "ok" || m.status === "error" ? m.status : m.status === "pending" ? "pending" : "ok";
+  const out: Record<string, unknown> = {
+    id: m.id,
+    role: m.role,
+    createdAt: typeof m.createdAt === "number" ? m.createdAt : 0,
+    // A request that was in flight when the page closed cannot complete; mark it recoverable.
+    text: status === "pending" ? (m.text as string) || "Odgovor je bil prekinjen." : m.text,
+    status: status === "pending" ? "error" : status,
+  };
+  if (Array.isArray(m.blocks)) out.blocks = m.blocks.filter((b) => isObj(b) && typeof b.type === "string");
+  if (m.mode === "live" || m.mode === "fallback" || m.mode === "deterministic") out.mode = m.mode;
+  const ctx = strings(m.contextProductIds);
+  if (ctx) out.contextProductIds = ctx;
+  if (typeof m.retryOf === "string") out.retryOf = m.retryOf;
+  if (Array.isArray(m.actions)) out.actions = m.actions.filter((a) => isObj(a) && typeof a.type === "string" && typeof a.productId === "string");
+  if (typeof m.modeNotice === "string") out.modeNotice = m.modeNotice;
+  if (m.engine === "v1" || m.engine === "v2") out.engine = m.engine;
+  if (m.catalogMode === "archive") {
+    out.catalogMode = "archive";
+    const a = m.archive;
+    if (isObj(a) && typeof a.validFrom === "string" && typeof a.validTo === "string") out.archive = { validFrom: a.validFrom, validTo: a.validTo };
+  }
+  return out as unknown as Conversation["messages"][number];
+}
+
 /** Sanitize an unknown parsed value into a valid PersistedState, dropping malformed entries. */
 export function sanitize(input: unknown, knownProductIds?: Set<string>): PersistedState {
   const base = emptyState();
@@ -116,8 +149,7 @@ export function sanitize(input: unknown, knownProductIds?: Set<string>): Persist
       if (!isObj(c) || typeof c.id !== "string" || !Array.isArray(c.messages)) continue;
       const messages = (c.messages as unknown[])
         .filter((m): m is Record<string, unknown> => isObj(m) && typeof m.id === "string" && (m.role === "user" || m.role === "assistant") && typeof m.text === "string")
-        // A request that was in flight when the page closed cannot complete; mark it recoverable.
-        .map((m) => (m.status === "pending" ? { ...m, status: "error", text: m.text || "Odgovor je bil prekinjen." } : m)) as unknown as Conversation["messages"];
+        .map(sanitizeMessage);
       conversations.push({
         id: c.id,
         kind: "user",

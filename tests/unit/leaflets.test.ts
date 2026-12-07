@@ -119,13 +119,20 @@ describe("home leaflets", () => {
 
 describe("sendFromHome", () => {
   const fetchMock = vi.fn();
+  // Requests stay pending during a test; afterEach fails them so no turn is left "in flight" for the next test.
+  let pending: ((e: Error) => void)[] = [];
   beforeEach(() => {
     __resetForTests();
     fetchMock.mockReset();
-    fetchMock.mockReturnValue(new Promise<Response>(() => {}));
+    fetchMock.mockImplementation(() => new Promise<Response>((_, reject) => pending.push(reject)));
     vi.stubGlobal("fetch", fetchMock);
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(async () => {
+    for (const reject of pending) reject(new Error("test end"));
+    pending = [];
+    await new Promise((r) => setTimeout(r, 0));
+    vi.unstubAllGlobals();
+  });
 
   it("ignores empty text", () => {
     expect(sendFromHome("   ")).toBeNull();
@@ -169,8 +176,11 @@ describe("sendFromHome", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("each Home question is its own conversation with exactly one request", () => {
+  it("each Home question is its own conversation with exactly one request", async () => {
     const a = sendFromHome("Prvo")!;
+    for (const reject of pending) reject(new Error("done"));
+    pending = [];
+    await new Promise((r) => setTimeout(r, 0));
     const b = sendFromHome("Drugo")!;
     expect(a).not.toBe(b);
     expect(getState().conversations.length).toBe(2);
@@ -179,10 +189,12 @@ describe("sendFromHome", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("starts a new conversation even while the active one is still waiting for its answer", () => {
+  it("S7 R4 #8: while a turn is still waiting, a second Home send is refused (null, draft kept, no request)", () => {
     const first = sendFromHome("Prvo")!;
-    const second = sendFromHome("Drugo")!;
+    expect(sendFromHome("Drugo")).toBeNull();
     expect(getConversation(first)!.messages[1].status).toBe("pending");
-    expect(getState().activeConversationId).toBe(second);
+    expect(getState().activeConversationId).toBe(first);
+    expect(getState().conversations.length).toBe(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

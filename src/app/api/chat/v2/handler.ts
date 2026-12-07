@@ -16,7 +16,7 @@ import type { ChatEngine, EngineEvent } from "@/lib/assistant/v2/contracts";
 import { createV2Engine, type V2EngineOptions } from "@/lib/assistant/v2/engine";
 import { toBrowserSse, toolLogEntry } from "./browserEvents";
 import { serverNow } from "@/lib/clock";
-import { accountBurstKey } from "@/lib/assistant/ratelimit";
+import { accountBurstKey, type TurnLock } from "@/lib/assistant/ratelimit";
 import { requireSameOrigin } from "@/lib/auth/origin";
 
 export const MAX_BODY_BYTES = 32 * 1024;
@@ -37,6 +37,8 @@ export type V2Deps = {
   /** Daily live-turn caps for this account (default: checkV2Quota — per user + global, fail closed). */
   liveQuota: (userId: string) => Promise<{ allowed: boolean }>;
   engine: (opts: Pick<V2EngineOptions, "client" | "offlineReason">) => ChatEngine;
+  /** One running turn per account (S7 R4 #8; default: accountTurnLock). Omitted in unit tests = no lock. */
+  turnLock?: TurnLock;
 };
 
 export type V2Account = V2AccessAccount & { id: string };
@@ -128,14 +130,33 @@ export async function handleV2(request: Request, deps: V2Deps, opts: { heartbeat
   if (!body) return json(400, "Sporočila nisem razumel. Poskusi znova.", "bad_request");
 
   const userId = account.id;
-  const quota = await deps.liveQuota(userId).catch(() => ({ allowed: false }));
-  const engine = deps.engine(quota.allowed ? {} : { client: null, offlineReason: "quota" });
-  // S7 clock (CONTRACTS §1): the turn's "today" is the server day (SPARKO_TEST_NOW outside production), the same one
-  // the shell hands to the UI, so cards and prose never disagree about validity.
-  const input = { userId, ...body, now: serverNow() };
+  // R4 #8: a second turn while one is still streaming (another tab, a double submit) is refused before it can touch
+  // the quota or the model. The lock is given back when the stream ends, errors or is cancelled.
+  const lockKey = burstKey(account.id);
+  if (deps.turnLock && !(await deps.turnLock.acquire(lockKey))) {
+    return json(409, "Sparko še odgovarja na prejšnje vprašanje. Počakaj na odgovor in poskusi znova.", "turn_in_progress");
+  }
+  let unlocked = false;
+  const unlock = () => {
+    if (unlocked || !deps.turnLock) return;
+    unlocked = true;
+    void deps.turnLock.release(lockKey).catch(() => undefined);
+  };
+
+  let iterator: AsyncIterator<EngineEvent>;
+  try {
+    const quota = await deps.liveQuota(userId).catch(() => ({ allowed: false }));
+    const engine = deps.engine(quota.allowed ? {} : { client: null, offlineReason: "quota" });
+    // S7 clock (CONTRACTS §1): the turn's "today" is the server day (SPARKO_TEST_NOW outside production), the same one
+    // the shell hands to the UI, so cards and prose never disagree about validity.
+    const input = { userId, ...body, now: serverNow() };
+    iterator = engine.run(input)[Symbol.asyncIterator]();
+  } catch (err) {
+    unlock();
+    throw err;
+  }
 
   const encoder = new TextEncoder();
-  const iterator = engine.run(input)[Symbol.asyncIterator]();
   // Tool names and timings stay server-side: one log line per turn, never in the browser stream.
   const tools: string[] = [];
   const flushToolLog = () => {
@@ -149,6 +170,7 @@ export async function handleV2(request: Request, deps: V2Deps, opts: { heartbeat
     if (stopped) return;
     stopped = true;
     flushToolLog();
+    unlock();
     void Promise.resolve(iterator.return?.(undefined)).catch(() => undefined);
   };
   request.signal?.addEventListener("abort", stop, { once: true });
@@ -174,6 +196,7 @@ export async function handleV2(request: Request, deps: V2Deps, opts: { heartbeat
     async pull(controller) {
       // After a cancel the controller is closed; an in-flight pull must then end quietly.
       const close = () => {
+        unlock();
         try {
           controller.close();
         } catch {
@@ -256,5 +279,6 @@ export async function defaultDeps(): Promise<V2Deps> {
     burst: (h) => rl.accountBurstLimiter.check(h),
     liveQuota: (userId) => quota.checkV2Quota(userId, { env: process.env }),
     engine: (opts) => createV2Engine({ ...opts, sessionStore }),
+    turnLock: rl.accountTurnLock,
   };
 }
