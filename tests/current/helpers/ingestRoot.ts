@@ -1,0 +1,65 @@
+/**
+ * A throw-away repository root for ingest tests: a copy of src/data and datasets/ (the sprint 6 version and its
+ * pointer) in the OS temp dir. Nothing here touches the real worktree's data, pointer or public/ assets.
+ */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { webpHeader } from "../../../scripts/ingest/lib/fsutil";
+import type { Loaded } from "../../../scripts/ingest/lib/types";
+import { createIdResolver } from "@/lib/catalog/resolve";
+
+export const REPO = path.resolve(__dirname, "..", "..", "..");
+export const FIXTURE_RUN = path.join(REPO, "tests", "fixtures", "ingest", "extract-run-basic");
+export const SAVED_LIVE_IDS: string[] = JSON.parse(fs.readFileSync(path.join(REPO, "tests", "fixtures", "ingest", "saved-live-ids.json"), "utf8")).ids;
+export const TODAY = "2026-12-07";
+
+export function makeRoot(label: string): string {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), `sparko-ingest-${label}-`));
+  fs.cpSync(path.join(REPO, "src", "data"), path.join(root, "src", "data"), { recursive: true });
+  fs.cpSync(path.join(REPO, "datasets"), path.join(root, "datasets"), { recursive: true });
+  return root;
+}
+
+export function removeRoot(root: string): void {
+  if (root.startsWith(os.tmpdir())) fs.rmSync(root, { recursive: true, force: true });
+}
+
+const put = (root: string, rel: string, data: Buffer) => {
+  const f = path.join(root, "public", ...rel.split("/").filter(Boolean));
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, data);
+};
+
+/** The page renders and PDF a manual catalog import needs (packshots are added separately). */
+export function writeCatalogAssets(root: string, catalogId: string, pages: number): void {
+  put(root, `/catalog/${catalogId}/katalog.pdf`, Buffer.from("%PDF-1.4\n% test fixture\n"));
+  put(root, `/catalog/${catalogId}/cover.webp`, webpHeader(720, 977));
+  for (let i = 1; i <= pages; i++) {
+    const nn = String(i).padStart(2, "0");
+    put(root, `/catalog/${catalogId}/pages/page-${nn}.webp`, webpHeader(720, 977));
+    put(root, `/catalog/${catalogId}/thumbs/page-${nn}.webp`, webpHeader(720, 977));
+  }
+}
+
+export function writeProductAssets(root: string, productIds: string[]): void {
+  for (const id of productIds) put(root, `/products/${id}.webp`, webpHeader(400, 400));
+}
+
+/** Resolver over live + historical products/offers + aliases of a loaded dataset (what the app resolves saved ids with). */
+export function resolverOf(d: Loaded) {
+  return createIdResolver({
+    productIds: [...d.catalog.products, ...d.historical.products].map((p) => p.id),
+    offers: [...d.catalog.offers, ...d.historical.offers],
+    aliases: d.aliases.aliases,
+  });
+}
+
+/** Every product and offer id a dataset publishes (live + historical) plus its aliases. */
+export function publishedIds(d: Loaded): string[] {
+  return [
+    ...[...d.catalog.products, ...d.historical.products].map((p) => p.id),
+    ...[...d.catalog.offers, ...d.historical.offers].map((o) => o.id),
+    ...Object.keys(d.aliases.aliases),
+  ];
+}
