@@ -12,6 +12,8 @@ import json
 import os
 import time
 
+import pymupdf
+
 from . import meta as _meta
 from .facts import intake, page_facts
 from .packshot import packshot, render_crop
@@ -86,6 +88,11 @@ def _unassigned_review(g):
 
 
 def process_page(doc, pi, facts, meta, ctx):
+    # MuPDF caches decoded images and may reuse a decode made at another
+    # resolution for an earlier page, so crop bytes would depend on which pages
+    # ran before. Emptying the store makes each page's renders independent of
+    # history (needed for byte-identical --resume).
+    pymupdf.TOOLS.store_shrink(100)
     page = doc[pi]
     toks = tokenize(facts)
     groups, stats = segment(facts, toks)
