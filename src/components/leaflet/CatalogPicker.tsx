@@ -1,17 +1,18 @@
 "use client";
 import { viewerCatalogs } from "@/lib/catalog";
-import { isUserFacingCatalog } from "@/lib/catalogRetention";
+import { pickerCatalogs } from "@/lib/catalogRetention";
 import { catalogValidity } from "@/lib/offerStatus";
 import type { ViewerCatalog } from "@/lib/types";
 import { CatalogBadge } from "./CatalogBadge";
 import styles from "./CatalogPicker.module.css";
 
-// User-facing catalogs (catalogRetention) first; everything else (historical, or not user-facing) only by id/link.
-const current = viewerCatalogs.filter((c) => !c.historical && isUserFacingCatalog(c.id));
-const earlier = viewerCatalogs.filter((c) => c.historical || !isUserFacingCatalog(c.id));
 
-/** Leaflet switcher: the six current catalogs (Home order, with period and validity line), then the historical ones that only exist for saved products. */
+/**
+ * Leaflet switcher: the user-facing catalogs (Home order, with period and validity line), then earlier ones. While the
+ * client-testing retention policy is active, "earlier" holds at most the open catalog (old link); see pickerCatalogs.
+ */
 export function CatalogPicker({ current: currentId, onPick }: { current: string; onPick: (catalogId: string) => void }) {
+  const { current, earlier } = pickerCatalogs(viewerCatalogs, currentId);
   const row = (c: ViewerCatalog) => {
     const selected = c.id === currentId;
     const { period, extra } = catalogValidity(c);

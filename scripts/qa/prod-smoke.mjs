@@ -101,7 +101,8 @@ async function homeChecks(page, tag) {
   const cards = await page.locator("[data-catalog-card]").evaluateAll((els) => els.map((e) => e.getAttribute("data-catalog-card")));
   const unexpected = cards.filter((id) => !NEW_CATALOG_IDS.includes(id));
   check(`${tag} home: catalog carousel shows only the four new catalogs`, cards.length > 0 && unexpected.length === 0, `${cards.length} cards${unexpected.length ? `, unexpected ${unexpected.join(",")}` : ""}`);
-  const products = await page.locator("[data-product-card]").count();
+  // Home rail renders ProductMiniCard ([data-mini-card]); [data-product-card] is the full card (sheet / chat).
+  const products = await page.locator('[data-testid="home-rail"] [data-mini-card]').count();
   const text = await noOldCatalogs(page, `${tag} home`);
   check(`${tag} home: not empty`, products > 0 && !EMPTY_RE.test(text), `${products} product cards`);
   const notices = text.split(RETENTION_NOTICE).length - 1;
@@ -166,15 +167,20 @@ async function chatChecks(page, tag) {
 
 async function mojKatalogChecks(page, tag) {
   await page.goto(`${BASE}/domov`, { waitUntil: "networkidle" });
-  const add = page.getByRole("button", { name: /^Dodaj v Moj katalog/ }).first();
+  // Home rail cards have no "+" corner: open the first product's sheet and add it from the full card there.
+  const first = page.locator('[data-testid="home-rail"] [data-mini-card] button').first();
+  await first.waitFor({ state: "visible", timeout: 15_000 });
+  await first.click();
+  const add = page.getByRole("dialog").getByRole("button", { name: /^Dodaj v Moj katalog/ }).first();
   await add.waitFor({ state: "visible", timeout: 15_000 });
   await add.click();
   await page.goto(`${BASE}/moj-katalog`, { waitUntil: "networkidle" });
-  const saved = await page.locator("[data-saved-box], [data-product-card]").count();
+  const SAVED = 'section[aria-label="Moji izdelki"] li';
+  const saved = await page.locator(SAVED).count();
   check(`${tag} moj katalog: saved product visible`, saved > 0, `${saved} items`);
   await noOldCatalogs(page, `${tag} moj katalog`);
   await page.reload({ waitUntil: "networkidle" });
-  const after = await page.locator("[data-saved-box], [data-product-card]").count();
+  const after = await page.locator(SAVED).count();
   check(`${tag} moj katalog: survives reload`, after > 0, `${after} items`);
 }
 

@@ -86,3 +86,18 @@ export function retentionNotice(now: Date = new Date(), cfg: CatalogRetentionCon
   if (!isRetentionActive(cfg)) return null;
   return offers.some((o) => isRetained(o.catalogId, cfg) && offerPhase(o, now, cfg) === "expired-retained") ? cfg.notice : null;
 }
+
+/**
+ * Viewer catalog switcher lists. `current`: user-facing catalogs (Home order). `earlier`: policy inactive → historical
+ * and other non-user-facing ones (normal behaviour); policy active → ONLY the catalog that is open right now if it is
+ * not user-facing (reached by an old link or a saved product), so no other pre-retention catalog is ever listed.
+ */
+export function pickerCatalogs<C extends { id: string; historical?: boolean }>(
+  all: readonly C[],
+  openId: string,
+  cfg: CatalogRetentionConfig = CATALOG_RETENTION,
+): { current: C[]; earlier: C[] } {
+  const current = all.filter((c) => !c.historical && isUserFacingCatalog(c.id, cfg));
+  const rest = all.filter((c) => c.historical || !isUserFacingCatalog(c.id, cfg));
+  return { current, earlier: isRetentionActive(cfg) ? rest.filter((c) => c.id === openId) : rest };
+}

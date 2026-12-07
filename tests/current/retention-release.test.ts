@@ -6,9 +6,10 @@
  */
 import { describe, expect, it } from "vitest";
 import { CATALOG_RETENTION } from "@/config/catalogRetention";
-import { catalogs, getCatalog, offers, placements } from "@/lib/catalog";
+import { catalogs, getCatalog, offers, placements, viewerCatalogs } from "@/lib/catalog";
 import {
   hasShoppableOffers,
+  pickerCatalogs,
   isOfferShoppable,
   isRetentionActive,
   isUserFacingCatalog,
@@ -133,6 +134,17 @@ describe.skipIf(!hasNewData)("catalog retention on the sprint 6 data", () => {
     const early = at("2026-11-20");
     expect(retentionNotice(early)).toBeNull();
     for (const o of offers.filter((x) => RETAINED.includes(x.catalogId))) expect(offerPhase(o, early)).toBe("upcoming");
+  });
+
+  it("viewer switcher lists only the 4 retained catalogs; an old one only when it is the one open; flag-off unchanged", () => {
+    const { current, earlier } = pickerCatalogs(viewerCatalogs, "spar-4926");
+    expect(current.map((c) => c.id).sort()).toEqual([...RETAINED].sort());
+    expect(earlier).toEqual([]);
+    const viaOldLink = pickerCatalogs(viewerCatalogs, "spar-4426");
+    expect(viaOldLink.current.map((c) => c.id).sort()).toEqual([...RETAINED].sort());
+    expect(viaOldLink.earlier.map((c) => c.id)).toEqual(viewerCatalogs.some((c) => c.id === "spar-4426") ? ["spar-4426"] : []);
+    const off = pickerCatalogs(viewerCatalogs, "spar-4926", OFF);
+    expect(off.current.length + off.earlier.length).toBe(viewerCatalogs.length);
   });
 
   it("catalog card state follows the real date (current / upcoming / past, never current after its pages end)", () => {
