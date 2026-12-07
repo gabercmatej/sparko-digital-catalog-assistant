@@ -33,10 +33,10 @@ import { degradedAnswer, type DegradedAnswer } from "./degraded";
 import { FactLedger } from "./facts";
 import { applyListOps, createListOpsTool, type CoreStateHandle, type ListOp } from "./listOps";
 import { CORE_SYSTEM_PROMPT, coreUserMessage, neutralizeData, stateSummary } from "./prompt";
-import { COMMIT_FAILED_TEXT, renderFallback, saveRequestedText, STATE_INVALID_TEXT, TURN_DEADLINE_TEXT } from "./renderer";
+import { COMMIT_FAILED_TEXT, receiptConfirmations, renderFallback, saveRequestedText, STATE_INVALID_TEXT, TURN_DEADLINE_TEXT } from "./renderer";
 import { bounded, CORRUPT_STATE_NOTICE, emptyStateV3, isValidState, readStateV3, type StateV3 } from "./stateV3";
 import { createCoreUpdateSessionTool, type SessionPatch } from "./updateSession";
-import { dropViolatingSentences, validateAnswer } from "./validator";
+import { dropSentences, dropViolatingSentences, type TouchedOp, validateAnswer } from "./validator";
 
 export type CoreEngineOptions = V2EngineOptions & {
   /** Tool-use rounds before a forced final answer (default 6). */
@@ -266,6 +266,24 @@ function textOf(m: Anthropic.Message): string {
 /** This turn's recorded state changes, replayed on a fresh state after a CAS conflict. */
 type Change = { kind: "ops"; ops: ListOp[]; start: number; known: ReadonlySet<string> } | { kind: "patch"; patch: SessionPatch };
 
+/** Review H2: the op behind each receipt of this turn, by opId (`${turnId}:${index}`). */
+function opsById(turnId: string, changes: readonly Change[]): Map<string, ListOp> {
+  const out = new Map<string, ListOp>();
+  for (const c of changes) if (c.kind === "ops") c.ops.forEach((op, i) => out.set(`${turnId}:${c.start + i}`, op));
+  return out;
+}
+
+/** Review H2: what the applied receipts touched (op kind + products); clear / undo / unknown op = any product. */
+function touchedBy(receipts: readonly ListReceipt[], ops: ReadonlyMap<string, ListOp>): TouchedOp[] {
+  return receipts
+    .filter((r) => r.applied)
+    .map((r) => {
+      const op = ops.get(r.opId);
+      const ids = op && r.op !== "clear" && r.op !== "undo" ? [op.product_id, op.replaces_product_id].filter((x) => !!x) : [];
+      return { op: r.op, productIds: ids };
+    });
+}
+
 function replay(base: StateV3, turnId: string, changes: readonly Change[]): { state: StateV3; receipts: ListReceipt[] } {
   let s = base;
   const receipts: ListReceipt[] = [];
@@ -466,7 +484,7 @@ async function* coreTurn(
       if (answer !== null) {
         const appliedOps = new Set(receipts.filter((r) => r.applied).map((r) => r.op));
         const first = parseDirectives(answer);
-        const v1 = validateAnswer(first.text, { ledger, appliedOps });
+        const v1 = validateAnswer(first.text, { ledger, appliedOps, touched: touchedBy(receipts, opsById(input.turnId, changes)) });
         if (v1.violations.length) {
           repaired = true;
           yield { type: "status", text: "Preverjam odgovor …" };
@@ -518,10 +536,18 @@ async function* coreTurn(
 
   // ---- final text
   const appliedOps = new Set(receipts.filter((r) => r.applied).map((r) => r.op));
+  const opById = opsById(input.turnId, changes);
+  const touched = touchedBy(receipts, opById);
   const dir = parseDirectives(answer ?? "");
   let text = dir.text;
-  let validation = validateAnswer(text, { ledger, appliedOps });
+  let validation = validateAnswer(text, { ledger, appliedOps, touched });
   if (validation.violations.length) text = dropViolatingSentences(text, validation.violations);
+  // H2: list changes are confirmed by the renderer from the receipts; the model's own (supported) claim sentences go.
+  const beforeClaims = text;
+  if (validation.claims.length) text = dropSentences(text, validation.claims);
+  /** The model answered, but only with list-change claims: the confirmations replace it (not a fallback answer). */
+  const claimsOnly = !!beforeClaims.trim() && !text.trim();
+  const confirmations = receiptConfirmations(receipts, opById, ledger.names);
   const productOf = new Map([...ledger.offerOf].map(([pid, oid]) => [oid, pid]));
   const idsOf = (offerIds: readonly string[]) => offerIds.map((oid) => productOf.get(oid)).filter((pid): pid is string => !!pid);
   const shownIds = degraded ? idsOf(degraded.offerIds).slice(0, MAX_PRODUCTS) : dir.products.filter((pid) => ledger.offerOf.has(pid)).slice(0, MAX_PRODUCTS);
@@ -530,15 +556,18 @@ async function* coreTurn(
   const cardLayout = degraded ? degraded.card : dir.card;
   const saveIds = dir.saves.filter((pid) => ledger.names.has(pid));
   const saveNames = saveIds.map((pid) => ledger.names.get(pid) ?? pid);
-  const render = (rs: readonly ListReceipt[]) => renderFallback({ receipts: rs, names: ledger.names, calcs, shownCount: shownIds.length, saveNames });
+  const render = (rs: readonly ListReceipt[]) => renderFallback({ receipts: rs, names: ledger.names, calcs, shownCount: shownIds.length, saveNames, ops: opById });
   if (degraded) {
     // Deterministic text over tool results: checked for the fact ids it rests on, never edited.
     text = degraded.text;
-    validation = validateAnswer(text, { ledger, appliedOps });
+    validation = validateAnswer(text, { ledger, appliedOps, touched });
   } else if (!text.trim()) {
     text = render(receipts);
-    if (answer !== null) mode = "fallback";
-  } else if (saveNames.length) text = `${text}\n\n${saveRequestedText(saveNames)}`;
+    if (answer !== null && !claimsOnly) mode = "fallback";
+  } else {
+    if (confirmations.length) text = `${confirmations.join(" ")}\n\n${text}`;
+    if (saveNames.length) text = `${text}\n\n${saveRequestedText(saveNames)}`;
+  }
   if (answer === null) notices.push(FALLBACK_NOTICE[fallbackReason]);
 
   // ---- state updates that are not list ops

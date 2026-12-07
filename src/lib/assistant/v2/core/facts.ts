@@ -4,7 +4,7 @@
  * a number the user stated, or a number printed in the name of a product shown in this turn.
  */
 import type { LedgerFact } from "../contracts";
-import { dateKey, scanDates, scanNumbers, statedNumbers } from "./text";
+import { dateKey, scanDates, scanNumberWords, scanNumbers, statedNumbers } from "./text";
 
 export type IdFact = LedgerFact & { id: string };
 
@@ -18,6 +18,8 @@ export class FactLedger {
   /** Money the user stated (cents) and every plain number the user stated (digits or number words). */
   readonly userCents = new Set<number>();
   readonly userNumbers = new Set<number>();
+  /** Percentages the user stated ("30 %", "trideset odstotkov"); a plain user number is not a percentage. */
+  readonly userPercents = new Set<number>();
   /** Dates the user stated, as MM-DD. */
   readonly userDates = new Set<string>();
 
@@ -30,7 +32,14 @@ export class FactLedger {
   }
 
   addUserText(text: string): void {
-    for (const n of scanNumbers(text)) this.userCents.add(n.cents);
+    for (const n of scanNumbers(text)) {
+      this.userCents.add(n.cents);
+      if (n.unit === "%" || n.unit.startsWith("odstot") || n.unit.startsWith("procent")) this.userPercents.add(n.value);
+    }
+    for (const n of scanNumberWords(text)) {
+      if (n.unit === "%") this.userPercents.add(n.value);
+      else this.userCents.add(n.cents);
+    }
     for (const v of statedNumbers(text)) {
       this.userNumbers.add(v);
       this.userCents.add(Math.round(v * 100));

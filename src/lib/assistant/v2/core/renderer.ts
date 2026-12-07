@@ -6,6 +6,7 @@
  */
 import type { ListReceipt } from "../contracts";
 import type { CalcData } from "./calculate";
+import type { ListOp } from "./listOps";
 import { formatEur } from "@/lib/pricing";
 
 export const GENERIC_APOLOGY = "Tega zdaj ne morem zanesljivo odgovoriti. Prosim, zapiši vprašanje še enkrat, morda nekoliko drugače.";
@@ -21,6 +22,8 @@ export type RenderInput = {
   calcs: readonly CalcData[];
   shownCount: number;
   saveNames: readonly string[];
+  /** The op behind each receipt (by `opId`), so confirmations can name the products. */
+  ops?: ReadonlyMap<string, ListOp>;
 };
 
 const RESULT_LABEL: Record<string, string> = {
@@ -60,17 +63,63 @@ function receiptSentence(r: ListReceipt, names: ReadonlyMap<string, string>): st
   }
 }
 
+/**
+ * Review H2: the app, not the model, confirms list changes. One sentence per run of consecutive applied receipts of
+ * the same kind, naming the products from the op that produced each receipt (tikanje). A receipt whose op is unknown
+ * gets the generic sentence. Refused receipts are not confirmed.
+ */
+export function receiptConfirmations(receipts: readonly ListReceipt[], ops: ReadonlyMap<string, ListOp> | undefined, names: ReadonlyMap<string, string>): string[] {
+  const nameOf = (pid: string) => names.get(pid) ?? pid;
+  const out: string[] = [];
+  const push = (s: string | null) => {
+    if (s && !out.includes(s)) out.push(s);
+  };
+  let run: { op: ListReceipt["op"]; items: string[] } | null = null;
+  const flush = () => {
+    if (!run) return;
+    const items = run.items.join(", ");
+    if (run.op === "add") push(`Na seznam sem dodal: ${items}.`);
+    else if (run.op === "remove") push(`S seznama sem odstranil: ${items}.`);
+    else if (run.op === "set_quantity") push(`Količino sem nastavil: ${items}.`);
+    else if (run.op === "mark_have") push(`Označil sem, da že imaš doma: ${items}.`);
+    run = null;
+  };
+  for (const r of receipts) {
+    if (!r.applied) continue;
+    const op = ops?.get(r.opId);
+    if (!op || op.op !== r.op || (r.op !== "clear" && r.op !== "undo" && !op.product_id)) {
+      flush();
+      push(receiptSentence(r, names));
+      continue;
+    }
+    if (r.op === "replace") {
+      flush();
+      push(op.replaces_product_id ? `Na seznamu sem zamenjal ${nameOf(op.replaces_product_id)} z izdelkom ${nameOf(op.product_id)}.` : receiptSentence(r, names));
+    } else if (r.op === "clear") {
+      flush();
+      push("Seznam sem izpraznil.");
+    } else if (r.op === "undo") {
+      flush();
+      push("Zadnjo spremembo sem razveljavil.");
+    } else {
+      const item = r.op === "add" || r.op === "set_quantity" ? `${nameOf(op.product_id)} (${op.packs > 0 ? op.packs : 1}×)` : nameOf(op.product_id);
+      const current = run as { op: ListReceipt["op"]; items: string[] } | null;
+      if (current && current.op === r.op) {
+        if (!current.items.includes(item)) current.items.push(item);
+      } else {
+        flush();
+        run = { op: r.op, items: [item] };
+      }
+    }
+  }
+  flush();
+  return out;
+}
+
 export function renderFallback(input: RenderInput): string {
   const out: string[] = [];
   const applied = input.receipts.filter((r) => r.applied);
-  const seen = new Set<string>();
-  for (const r of applied) {
-    const s = receiptSentence(r, input.names);
-    if (s && !seen.has(s)) {
-      out.push(s);
-      seen.add(s);
-    }
-  }
+  out.push(...receiptConfirmations(applied, input.ops, input.names));
   const last = applied.at(-1);
   if (last) {
     const list = last.lines.map((l) => `${input.names.get(l.productId) ?? l.productId} (${l.packs}×)`);

@@ -277,7 +277,8 @@ describe("C7 core scenarios", () => {
     await turn(w, "t1", "Dodaj maslo in kosmiče.", [{ tools: [["list_ops", { ops: [op("add", "maslo"), op("add", "kosmici")] }]] }, { text: "Maslo in kosmiče sem dodal." }]);
     await turn(w, "t2", "Še kavo.", [{ tools: [["list_ops", { ops: [op("add", "kava")] }]] }, { text: "Kavo sem dodal." }]);
     const t3 = await turn(w, "t3", "Prekliči to.", [{ tools: [["list_ops", { ops: [op("undo")] }]] }, { text: "Zadnjo spremembo sem razveljavil." }]);
-    expect(t3.text).toBe("Zadnjo spremembo sem razveljavil.");
+    // H2: the model's claim sentence is replaced by the renderer's confirmation (plus the list the receipt returned).
+    expect(t3.text).toBe("Zadnjo spremembo sem razveljavil. Na seznamu za nakup: Koruzni kosmiči 500 g (1×), Maslo 250 g (1×).");
     expect(lines(await state(w))).toEqual({ maslo: 1, kosmici: 1 });
     const t4 = await turn(w, "t4", "Še enkrat prekliči.", [{ tools: [["list_ops", { ops: [op("undo")] }]] }, { text: "Ničesar ni več za razveljaviti." }]);
     expect(t4.receipts.map((r) => [r.applied, r.reason])).toEqual([[false, "nothing_to_undo"]]);
@@ -557,7 +558,7 @@ describe("C5 two engines on one store", () => {
       expect(rb.receipts[0].applied).toBe(true);
       expect(ra.receipts[0].applied).toBe(true);
       expect(ra.text).not.toBe(COMMIT_FAILED_TEXT);
-      expect(ra.text).toContain("Seznam sem dopolnil.");
+      expect(ra.text).toContain("Na seznam sem dodal: Maslo 250 g (1×).");
     }
     const s = await state(w);
     expect(lines(s)).toEqual({ maslo: 10, kosmici: 10 });
