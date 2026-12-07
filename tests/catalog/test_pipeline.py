@@ -110,6 +110,14 @@ class PipelineTest(unittest.TestCase):
                 n += 1
         self.assertGreater(n, 10)
 
+    def test_page_size_shape(self):
+        # L3 ingest contract (REQUESTS 2026-12-07): source.pageSize = {width, height} in PDF points
+        for r in self.records:
+            ps = r["source"]["pageSize"]
+            self.assertEqual(sorted(ps), ["height", "width"])
+            self.assertGreater(ps["width"], 0)
+            self.assertGreater(ps["height"], 0)
+
     # ---------------------------------------------------------------- X6
     def test_typed_promotions(self):
         sadje = self.names["SADJE MIX"][0]

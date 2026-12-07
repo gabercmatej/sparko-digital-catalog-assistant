@@ -144,7 +144,7 @@ def process_page(doc, pi, facts, meta, ctx):
             "source": {"pdfSha256": ctx["sha"], "sourceFile": ctx["sourceFile"], "catalogId": ctx["catalogId"],
                        "pdfPageIndex": pi, "printedPageLabel": label, "groupId": gid,
                        "groupBbox": rbox(g["bbox"]), "pipelineVersion": PIPELINE_VERSION,
-                       "pageSize": facts["size"]},
+                       "pageSize": {"width": facts["size"][0], "height": facts["size"][1]}},
             "kind": kind,
             "fields": fields,
             "checks": checks,

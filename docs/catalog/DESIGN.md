@@ -37,7 +37,7 @@ checks[]    {rule, pass, detail}
 flags[]     e.g. price_association_ambiguous, loyalty_unclear, pack_ambiguous, label_conflict:REGULAR
 association {cost, altCost, unique}
 source      {catalogId, pdfSha256, pdfPageIndex, printedPageLabel, groupId, groupBbox, pageSize,
-             sourceFile, pipelineVersion}
+             sourceFile, pipelineVersion}   pageSize = {width, height} in PDF points (L3 ingest contract)
 packshot / visionCrop   content hashes
 review      reviewer decision metadata (after overrides)
 ```

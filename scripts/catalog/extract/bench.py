@@ -130,7 +130,7 @@ def load_run(run_dir):
 # ---------------------------------------------------------------- matching
 def match_page(gold_items, records, page_size):
     """Return list of (gold, record, tier) one-to-one. tier 2 = price center inside, 1 = IoU."""
-    W, H = page_size
+    W, H = (page_size["width"], page_size["height"]) if isinstance(page_size, dict) else page_size
     cands = []
     for gi, g in enumerate(gold_items):
         b = g["placement"]["bbox"]

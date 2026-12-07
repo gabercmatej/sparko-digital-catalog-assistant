@@ -47,7 +47,9 @@ python scripts/catalog/extract/bench.py --gold src/data/catalog.json \
 ## Tests
 
 ```
-python -m unittest discover -s tests/catalog
+python -m unittest tests.catalog.test_pipeline tests.catalog.test_bench tests.catalog.test_review
 ```
+
+(Run from the repo root. `discover -s tests/catalog` does not work because `tests/` has no `__init__.py`.)
 
 The tests build a synthetic 2-page PDF (`tests/catalog/synth.py`), so they need no real catalog.
