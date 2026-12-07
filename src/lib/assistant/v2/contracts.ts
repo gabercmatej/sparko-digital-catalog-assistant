@@ -31,14 +31,34 @@ export type ToolContext = {
 };
 
 /** One verifiable fact produced by a tool. The validator only accepts prose numbers that match a fact. */
-export type LedgerFact =
+/** S7 §5: `id` is stable and unique within one turn (assigned by the core ledger; legacy facts may omit it). */
+export type LedgerFact = (
   | { kind: "price"; productId: string; offerId: string; cents: number; label: "price" | "regular" | "unit"; per?: "kg" | "l" | "pack" | "kos" | "100g" }
   | { kind: "percent"; productId: string; offerId: string; value: number }
-  | { kind: "total"; ref: string; cents: number; label: "total" | "regular_total" | "savings" | "line" | "budget" | "difference" }
+  | {
+      kind: "total";
+      ref: string;
+      cents: number;
+      label:
+        | "total"
+        | "regular_total"
+        | "savings"
+        | "line"
+        | "budget"
+        | "difference"
+        | "total_with_card"
+        | "total_without_card"
+        | "remaining_budget"
+        | "cost_per_person"
+        | "delta_if_replace"
+        | "pairwise_difference"
+        | "cost_of_used_portion";
+    }
   | { kind: "date"; ref: string; iso: string; label: "valid_from" | "valid_to" | "as_of" }
-  | { kind: "quantity"; productId: string; amount: number; unit: string }
+  | { kind: "quantity"; productId: string; amount: number; unit: string; label?: "needed" | "packs" | "leftover" }
   | { kind: "count"; ref: string; value: number }
-  | { kind: "page"; productId: string; catalogId: string; pdfPageNumber: number; printedPageLabel: string | null };
+  | { kind: "page"; productId: string; catalogId: string; pdfPageNumber: number; printedPageLabel: string | null }
+) & { id?: string };
 
 /**
  * Catalog mode of a result / turn. "archive" = no catalog is valid on `asOf`; any offer returned comes from the most
@@ -61,7 +81,9 @@ export type ToolName =
   | "price_basket"
   | "get_catalog_location"
   | "find_recipes"
-  | "update_session";
+  | "update_session"
+  | "list_ops"
+  | "calculate";
 
 export type ToolDefinition<I = unknown, O = unknown> = {
   name: ToolName;
@@ -107,7 +129,35 @@ export type SessionState = {
   summary: string;
   /** Retention policy: the client-testing notice was already shown in this conversation (shown at most once). */
   retentionNoticeShown?: boolean;
+  /** S7 §5 state v3 (core pipeline). Absent on v2 state; `v` above stays the CAS version counter. */
+  schema?: 3;
+  /** Bounded log of applied list ops (newest last); replay key = turnId + op index. */
+  opLog?: OpLogEntry[];
+  /** Basket snapshot restorable by the next `undo` (the state before the last applied mutating turn). */
+  pendingUndo?: { turnId: string; basket: SessionState["basket"] } | null;
+  /** Receipts of the last turn that ran list ops (a replayed turnId returns these unchanged). */
+  lastReceipts?: ListReceipt[];
 };
+
+/** S7 §5.3: a digest of the basket (to_buy lines) before / after an op. `sha` = hex digest of the canonical lines. */
+export type BasketDigest = { lineCount: number; packCount: number; sha: string };
+
+export type ListOpKind = "add" | "remove" | "replace" | "set_quantity" | "mark_have" | "clear" | "undo";
+
+/** S7 §5.3. The model may claim a list change only from an `applied: true` receipt of this turn. */
+export type ListReceipt = {
+  opId: string;
+  turnId: string;
+  op: ListOpKind;
+  applied: boolean;
+  reason?: string;
+  before: BasketDigest;
+  after: BasketDigest;
+  lines: { productId: string; packs: number }[];
+};
+
+/** One applied (or refused) list op kept for idempotent replay; `receipt.opId` = `${turnId}:${index}`. */
+export type OpLogEntry = { turnId: string; index: number; receipt: ListReceipt };
 
 /** Storage of SessionState, always keyed by authenticated userId + conversationId. */
 export interface SessionStore {
@@ -139,7 +189,18 @@ export type EngineEvent =
   | { type: "block"; block: import("@/lib/types").MessageBlock }
   | { type: "action"; action: import("@/lib/types").ChatAction }
   | { type: "tool"; name: ToolName; ok: boolean; ms: number }
-  | { type: "done"; mode: "live" | "fallback"; notice?: string; contextProductIds: string[]; usage?: EngineUsage; catalogMode?: CatalogMode; archive?: ArchiveWindow }
+  | { type: "receipt"; receipt: ListReceipt }
+  | {
+      type: "done";
+      mode: "live" | "fallback";
+      notice?: string;
+      contextProductIds: string[];
+      usage?: EngineUsage;
+      catalogMode?: CatalogMode;
+      archive?: ArchiveWindow;
+      pipeline?: "legacy" | "core";
+      factIds?: string[];
+    }
   | { type: "error"; code: "bad_request" | "rate_limited" | "server_error"; message: string };
 
 /**
