@@ -22,10 +22,18 @@ const REVIEWER_ONLY: Action[] = ["reset", "new_link"];
 const fail = (status: number, error: string) => Response.json({ error }, { status, headers: NO_STORE });
 const ok = (body: Record<string, unknown> = {}) => Response.json({ ok: true, ...body }, { headers: NO_STORE });
 
-function activationBase(request: Request): string {
+/**
+ * Base URL for activation links. In production SPARKO_PUBLIC_URL is required: the Host header is never
+ * trusted to build a link that grants access (null = refuse). Elsewhere it falls back to the request origin.
+ */
+function activationBase(request: Request): string | null {
   const configured = process.env.SPARKO_PUBLIC_URL?.trim().replace(/\/+$/, "");
-  return configured || new URL(request.url).origin;
+  if (configured) return configured;
+  if (process.env.VERCEL_ENV === "production") return null;
+  return new URL(request.url).origin;
 }
+
+const NO_PUBLIC_URL = "Povezave za aktivacijo ni mogoče ustvariti: v produkciji manjka nastavitev SPARKO_PUBLIC_URL.";
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const admin = await requireAdmin();
@@ -54,17 +62,23 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!account) return fail(404, "Račun ne obstaja.");
     if (REVIEWER_ONLY.includes(action as Action) && account.role !== "reviewer") return fail(400, "Dejanje je mogoče samo za pregledovalce.");
 
+    const base = activationBase(request);
+    if (!base && (action === "reset" || action === "new_link")) {
+      console.error("[admin] activation link refused: SPARKO_PUBLIC_URL is not set in production");
+      return fail(503, NO_PUBLIC_URL);
+    }
+
     switch (action as Action) {
       case "reset": {
         const token = await resetAccess(backend.store, account);
-        return ok({ activationUrl: `${activationBase(request)}/aktivacija?token=${encodeURIComponent(token)}` });
+        return ok({ activationUrl: `${base}/aktivacija?token=${encodeURIComponent(token)}` });
       }
       case "new_link": {
         // Only for an account without a bound browser (unused/expired link). Moving an activated account
         // to another browser always goes through "reset", which first invalidates the old browser.
         if (account.activatedAt || (await listDevices(backend.store, id)).length) return fail(409, "Račun je že aktiviran. Uporabite »Ponastavi dostop«.");
         const token = await issueActivationToken(backend.store, account);
-        return ok({ activationUrl: `${activationBase(request)}/aktivacija?token=${encodeURIComponent(token)}` });
+        return ok({ activationUrl: `${base}/aktivacija?token=${encodeURIComponent(token)}` });
       }
       case "revoke":
         await setStatus(backend.store, id, "revoked");

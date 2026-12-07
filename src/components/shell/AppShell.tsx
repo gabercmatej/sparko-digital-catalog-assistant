@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
 import { hydrate, onForeignSession, recheckSession } from "@/lib/store/store";
+import { ServerDayProvider } from "@/lib/useReferenceDay";
 import { Sidebar } from "../sidebar/Sidebar";
 import { BottomNav } from "./BottomNav";
 import { Header } from "./Header";
@@ -28,11 +29,17 @@ export function AppShell({
   children,
   isAdmin = false,
   storageScope,
+  today,
+  clockLabel = null,
 }: {
   children: React.ReactNode;
   isAdmin?: boolean;
   /** Opaque per-account localStorage scope from the server (src/lib/storageScope.ts). */
   storageScope: string;
+  /** S7 clock: the server's "today" (clock.serverToday) for this request; the browser never decides validity itself. */
+  today: string;
+  /** "Testni datum: …" while the server test clock is set (never in production), else null. */
+  clockLabel?: string | null;
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
@@ -149,6 +156,7 @@ export function AppShell({
   const value = useMemo(() => ({ sidebarOpen, openSidebar, closeSidebar, keyboardOpen }), [sidebarOpen, openSidebar, closeSidebar, keyboardOpen]);
 
   return (
+    <ServerDayProvider day={today} label={clockLabel}>
     <Ctx.Provider value={value}>
       <div className={styles.shell} data-keyboard={keyboardOpen || undefined}>
         {!ownsHeader && <Header />}
@@ -161,5 +169,6 @@ export function AppShell({
         <Sidebar open={sidebarOpen} onClose={closeSidebar} isAdmin={isAdmin} />
       </div>
     </Ctx.Provider>
+    </ServerDayProvider>
   );
 }

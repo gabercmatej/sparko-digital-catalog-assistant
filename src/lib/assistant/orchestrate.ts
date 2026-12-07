@@ -73,7 +73,7 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
  * Catalog retention notice (client-testing policy): appended once per conversation, to the first reply that shows an
  * offer past its printed validity (kept by the policy). "Once" = no earlier assistant message carries it.
  */
-export function withRetentionNotice(res: HandleResult, history: { role: string; text: string }[], now: Date = new Date()): HandleResult {
+export function withRetentionNotice(res: HandleResult, history: { role: string; text: string }[], now?: Date): HandleResult {
   if (res.status !== 200) return res;
   const notice = retentionNotice(now);
   if (!notice) return res;

@@ -2,20 +2,22 @@
  * C5 — POST /api/chat/v2. Kept outside route.ts so tests can inject the gates and the engine
  * (a route file may only export Next's route fields).
  *
- * Gate order: mode (404 when CHAT_V2_MODE resolves to "off") → session (401) → per-account eligibility
+ * Gate order: mode (404 when CHAT_V2_MODE resolves to "off") → same origin (403, CSRF) → session (401) → per-account eligibility
  * (resolveChatEngine; 404 when the account is not eligible) → burst per account (429) → 32 KB body (413) → daily live quota
  * (per user + global; over quota: deterministic fallback, no model call) → SSE stream of browser events (an explicit
  * per-type field allowlist in browserEvents.ts: no `done.usage`, no `tool` events).
  * The eligibility check runs on every request from the server-side session only; no query, header or body field
  * can grant access. Errors never expose internals; logs contain categories and usage only.
  */
-import { createHash } from "node:crypto";
 import type { SpPlusSetting } from "@/lib/types";
 import { resolveChatEngine, type V2AccessAccount } from "@/lib/assistant/v2/access";
 import { isV2Enabled } from "@/lib/assistant/v2/config";
 import type { ChatEngine, EngineEvent } from "@/lib/assistant/v2/contracts";
 import { createV2Engine, type V2EngineOptions } from "@/lib/assistant/v2/engine";
 import { toBrowserSse, toolLogEntry } from "./browserEvents";
+import { serverNow } from "@/lib/clock";
+import { accountBurstKey, type TurnLock } from "@/lib/assistant/ratelimit";
+import { requireSameOrigin } from "@/lib/auth/origin";
 
 export const MAX_BODY_BYTES = 32 * 1024;
 const MAX_TEXT = 1000;
@@ -30,14 +32,21 @@ export type V2Deps = {
   rejectUnauthenticated: () => Promise<Response | null>;
   /** The signed-in account from the server-side session (default: getSession().account). */
   account: () => Promise<V2Account | null>;
-  /** Burst check for one key (F-7: the V2 key is per account, see burstKey). */
-  burst: (key: string) => { allowed: true } | { allowed: false; retryAfterSec: number };
+  /** Burst check for one key (F-7: the V2 key is per account, see burstKey; S7: durable, shared with V1). */
+  burst: (key: string) => BurstDecision | Promise<BurstDecision>;
   /** Daily live-turn caps for this account (default: checkV2Quota — per user + global, fail closed). */
   liveQuota: (userId: string) => Promise<{ allowed: boolean }>;
   engine: (opts: Pick<V2EngineOptions, "client" | "offlineReason">) => ChatEngine;
+  /** One running turn per account (S7 R4 #8; default: accountTurnLock). Omitted in unit tests = no lock. */
+  turnLock?: TurnLock;
 };
 
 export type V2Account = V2AccessAccount & { id: string };
+type BurstDecision = { allowed: boolean; retryAfterSec?: number };
+
+/** SSE comment sent while the engine is busy (tool calls, a slow model): keeps proxies from closing an idle stream. */
+export const HEARTBEAT_FRAME = ": keep-alive\n\n";
+export const HEARTBEAT_MS = 10_000;
 
 /**
  * F-7: the V2 burst bucket is keyed on the signed-in account (auth has passed), not on the first x-forwarded-for value,
@@ -45,7 +54,7 @@ export type V2Account = V2AccessAccount & { id: string };
  * and namespaced ("v2a:"), so it never collides with the V1 per-IP buckets of the shared limiter.
  */
 export function burstKey(accountId: string): string {
-  return "v2a:" + createHash("sha256").update(`sparko-v2-burst:${accountId}`).digest("hex").slice(0, 32);
+  return accountBurstKey(accountId);
 }
 
 const notFound = () => new Response("Not Found", { status: 404, headers: NO_STORE });
@@ -89,9 +98,12 @@ export function parseBody(raw: unknown): Body | null {
   return { conversationId: b.conversationId, turnId: b.turnId, text, history, savedProductIds: saved, spPlus: sp === true || sp === "yes" ? true : sp === false || sp === "no" ? false : null };
 }
 
-export async function handleV2(request: Request, deps: V2Deps): Promise<Response> {
+export async function handleV2(request: Request, deps: V2Deps, opts: { heartbeatMs?: number } = {}): Promise<Response> {
   const env = deps.env ?? process.env;
   if (!isV2Enabled(env)) return notFound();
+
+  const crossSite = requireSameOrigin(request);
+  if (crossSite) return crossSite;
 
   const unauthorized = await deps.rejectUnauthenticated();
   if (unauthorized) return unauthorized;
@@ -100,9 +112,9 @@ export async function handleV2(request: Request, deps: V2Deps): Promise<Response
   if (!account?.id) return json(401, "Za dostop se prijavite.", "unauthorized");
   if (resolveChatEngine(account, env) !== "v2") return notFound();
 
-  const burst = deps.burst(burstKey(account.id));
+  const burst = await deps.burst(burstKey(account.id));
   if (!burst.allowed) {
-    return json(429, "Prejel sem preveč vprašanj naenkrat. Počakaj nekaj sekund in poskusi znova.", "rate_limited", { "Retry-After": String(burst.retryAfterSec) });
+    return json(429, "Prejel sem preveč vprašanj naenkrat. Počakaj nekaj sekund in poskusi znova.", "rate_limited", { "Retry-After": String(burst.retryAfterSec ?? 1) });
   }
 
   const declared = Number(request.headers.get("content-length") ?? "0");
@@ -118,47 +130,114 @@ export async function handleV2(request: Request, deps: V2Deps): Promise<Response
   if (!body) return json(400, "Sporočila nisem razumel. Poskusi znova.", "bad_request");
 
   const userId = account.id;
-  const quota = await deps.liveQuota(userId).catch(() => ({ allowed: false }));
-  const engine = deps.engine(quota.allowed ? {} : { client: null, offlineReason: "quota" });
-  const input = { userId, ...body };
+  // R4 #8: a second turn while one is still streaming (another tab, a double submit) is refused before it can touch
+  // the quota or the model. The lock is given back when the stream ends, errors or is cancelled.
+  const lockKey = burstKey(account.id);
+  if (deps.turnLock && !(await deps.turnLock.acquire(lockKey))) {
+    return json(409, "Sparko še odgovarja na prejšnje vprašanje. Počakaj na odgovor in poskusi znova.", "turn_in_progress");
+  }
+  let unlocked = false;
+  const unlock = () => {
+    if (unlocked || !deps.turnLock) return;
+    unlocked = true;
+    void deps.turnLock.release(lockKey).catch(() => undefined);
+  };
+
+  let iterator: AsyncIterator<EngineEvent>;
+  try {
+    const quota = await deps.liveQuota(userId).catch(() => ({ allowed: false }));
+    const engine = deps.engine(quota.allowed ? {} : { client: null, offlineReason: "quota" });
+    // S7 clock (CONTRACTS §1): the turn's "today" is the server day (SPARKO_TEST_NOW outside production), the same one
+    // the shell hands to the UI, so cards and prose never disagree about validity.
+    const input = { userId, ...body, now: serverNow() };
+    iterator = engine.run(input)[Symbol.asyncIterator]();
+  } catch (err) {
+    unlock();
+    throw err;
+  }
 
   const encoder = new TextEncoder();
-  const iterator = engine.run(input)[Symbol.asyncIterator]();
   // Tool names and timings stay server-side: one log line per turn, never in the browser stream.
   const tools: string[] = [];
   const flushToolLog = () => {
     if (tools.length) console.info(`[chat-v2] turn=${body.turnId} tool_events=${tools.join(",")}`);
     tools.length = 0;
   };
+  // R4 #4: the turn stops when the browser goes away. Abort (request.signal) and stream cancel both end the engine's
+  // generator: the step in flight finishes, no further step (tool call, model call) starts.
+  let stopped = false;
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    flushToolLog();
+    unlock();
+    void Promise.resolve(iterator.return?.(undefined)).catch(() => undefined);
+  };
+  request.signal?.addEventListener("abort", stop, { once: true });
+  const heartbeatMs = opts.heartbeatMs ?? HEARTBEAT_MS;
+  // The engine step in flight; kept across pulls when a heartbeat is sent instead of waiting longer.
+  let pending: Promise<IteratorResult<EngineEvent>> | null = null;
+  const HEARTBEAT = Symbol("heartbeat");
+  const nextOrHeartbeat = async (): Promise<IteratorResult<EngineEvent> | typeof HEARTBEAT> => {
+    pending ??= iterator.next();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const beat = new Promise<typeof HEARTBEAT>((resolve) => {
+      timer = setTimeout(() => resolve(HEARTBEAT), heartbeatMs);
+    });
+    try {
+      const r = await Promise.race([pending, beat]);
+      if (r !== HEARTBEAT) pending = null;
+      return r;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
   const stream = new ReadableStream<Uint8Array>({
     async pull(controller) {
+      // After a cancel the controller is closed; an in-flight pull must then end quietly.
+      const close = () => {
+        unlock();
+        try {
+          controller.close();
+        } catch {
+          /* already closed (cancelled) */
+        }
+      };
+      const send = (text: string) => {
+        try {
+          controller.enqueue(encoder.encode(text));
+        } catch {
+          /* already closed (cancelled) */
+        }
+      };
+      if (stopped) return close();
       try {
         // Skip events the browser does not get (tool, unknown) so each pull enqueues at most one frame.
         for (;;) {
-          const { value, done } = await iterator.next();
+          const r = await nextOrHeartbeat();
+          if (stopped) return close();
+          if (r === HEARTBEAT) return send(HEARTBEAT_FRAME);
+          const { value, done } = r;
           if (done) {
             flushToolLog();
-            controller.close();
-            return;
+            return close();
           }
           const tool = toolLogEntry(value);
           if (tool) tools.push(tool);
           const frame = toBrowserSse(value);
-          if (frame) {
-            controller.enqueue(encoder.encode(frame));
-            return;
-          }
+          if (frame) return send(frame);
         }
       } catch (err) {
         flushToolLog();
+        if (stopped) return close();
         console.error(`[chat-v2] server_error: ${err instanceof Error ? err.name : "unknown"}`);
         const e: EngineEvent = { type: "error", code: "server_error", message: "Sparko trenutno ne more odgovoriti. Poskusi znova čez trenutek." };
-        controller.enqueue(encoder.encode(toBrowserSse(e)));
-        controller.close();
+        send(toBrowserSse(e));
+        close();
       }
     },
-    async cancel() {
-      await iterator.return?.(undefined);
+    cancel() {
+      stop();
     },
   });
   return new Response(stream, {
@@ -197,8 +276,9 @@ export async function defaultDeps(): Promise<V2Deps> {
       const a = (await getSession())?.account;
       return a ? { id: a.id, username: a.username, role: a.role } : null;
     },
-    burst: (h) => rl.burstLimiter.check(h),
+    burst: (h) => rl.accountBurstLimiter.check(h),
     liveQuota: (userId) => quota.checkV2Quota(userId, { env: process.env }),
     engine: (opts) => createV2Engine({ ...opts, sessionStore }),
+    turnLock: rl.accountTurnLock,
   };
 }

@@ -43,7 +43,7 @@ const login = (body: unknown, o: Opts = {}) =>
   POST(
     new Request(o.url ?? "http://localhost:3100/api/auth/login", {
       method: "POST",
-      headers: { "content-type": "application/json", host: "localhost:3100", "x-forwarded-for": `192.0.2.${++n}`, ...o.headers },
+      headers: { "content-type": "application/json", host: "localhost:3100", "sec-fetch-site": "same-origin", "x-forwarded-for": `192.0.2.${++n}`, ...o.headers },
       body: o.raw ?? JSON.stringify(body),
     }),
   );
@@ -200,8 +200,9 @@ describe("POST /api/auth/login", () => {
 
   it("rate limiting -> 429 with the message", async () => {
     await reviewer();
-    for (let i = 0; i < 10; i++) await login({ identifier: "LidijaR", password: "bad" });
-    const res = await login({ identifier: "LidijaR", password: "bad" });
+    const ip = { "x-forwarded-for": "192.0.2.250" }; // the budget is per (username, IP) since S6 L-2
+    for (let i = 0; i < 10; i++) await login({ identifier: "LidijaR", password: "bad" }, { headers: ip });
+    const res = await login({ identifier: "LidijaR", password: "bad" }, { headers: ip });
     expect(res.status).toBe(429);
     expect((await res.json()).code).toBe("rate_limited");
   });
@@ -228,7 +229,7 @@ describe("POST /api/auth/login", () => {
       POST(
         new Request("http://localhost:3100/api/auth/login", {
           method: "POST",
-          headers: { "content-type": "application/x-www-form-urlencoded", host: "localhost:3100", "x-forwarded-for": `192.0.2.${++n}`, ...headers },
+          headers: { "content-type": "application/x-www-form-urlencoded", host: "localhost:3100", "sec-fetch-site": "same-origin", "x-forwarded-for": `192.0.2.${++n}`, ...headers },
           body: new URLSearchParams(fields).toString(),
         }),
       );
@@ -267,7 +268,7 @@ describe("POST /api/auth/logout", () => {
     expect(await validateSession(backend.store, SECRET, session, device)).not.toBeNull();
 
     const out = await LOGOUT(
-      new Request("http://localhost:3100/api/auth/logout", { method: "POST", headers: { cookie: `${SESSION_COOKIE}=${session}; ${DEVICE_COOKIE}=${device}` } }),
+      new Request("http://localhost:3100/api/auth/logout", { method: "POST", headers: { "sec-fetch-site": "same-origin", cookie: `${SESSION_COOKIE}=${session}; ${DEVICE_COOKIE}=${device}` } }),
     );
     expect(out.status).toBe(200);
     const oc = cookiesOf(out);
@@ -282,7 +283,7 @@ describe("POST /api/auth/logout", () => {
 
   it("still clears the cookie when nothing is signed in or the store is down", async () => {
     fetchFails = true;
-    const out = await LOGOUT(new Request("http://localhost:3100/api/auth/logout", { method: "POST" }));
+    const out = await LOGOUT(new Request("http://localhost:3100/api/auth/logout", { method: "POST", headers: { "sec-fetch-site": "same-origin" } }));
     expect(out.status).toBe(200);
     expect(cookiesOf(out)[SESSION_COOKIE]).toMatch(/Max-Age=0/);
   });

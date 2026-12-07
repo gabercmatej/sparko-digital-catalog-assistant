@@ -5,7 +5,7 @@ import { futurePromos } from "@/lib/futurePromos";
 const state = vi.hoisted(() => ({ nonCurrent: new Set<string>() }));
 vi.mock("@/lib/catalogRetention", async (orig) => {
   const mod = await orig<typeof import("@/lib/catalogRetention")>();
-  return { ...mod, isOfferShoppable: (o: { id: string }, now?: Date) => !state.nonCurrent.has(o.id) && mod.isOfferShoppable(o as never, now) };
+  return { ...mod, isOfferPriceable: (o: { id: string }, now?: Date) => !state.nonCurrent.has(o.id) && mod.isOfferPriceable(o as never, now) };
 });
 
 import { collectionTotals } from "@/lib/savings";

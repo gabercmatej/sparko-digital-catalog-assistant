@@ -12,6 +12,7 @@ import { isDemoFeatureEnabled } from "@/lib/features";
 import { offerStatusText } from "@/lib/offerStatus";
 import { hasShoppableOffers, offerPhase, retentionNotice } from "@/lib/catalogRetention";
 import { isOfferCurrent, offerWindow, referenceDate } from "@/lib/promoCalendar";
+import { printedStatus } from "@/lib/offerPhase";
 import type { ChatAction, ChatRequest, MessageBlock, Offer, Product } from "@/lib/types";
 import { catalogAnswer, detectCatalog, isGeneralCatalogQuestion, newInCatalog } from "./catalogQuery";
 import { discountTemplate, rankDiscounts } from "./discounts";
@@ -719,11 +720,11 @@ const OFFER_INTENTS: ReadonlySet<Intent> = new Set<Intent>([
 ]);
 
 /** Text when nothing is current: before every catalog, or after the last offer ended. Never quotes a price. */
-export function noActiveOffersText(now: Date = new Date()): string {
+export function noActiveOffersText(now?: Date): string {
   const ref = referenceDate(now);
-  const windows = offers.map((o) => offerWindow(o)).filter((w): w is { from: string; to: string } => !!w);
-  const ended = windows.filter((w) => w.to < ref).map((w) => w.to).sort().reverse()[0];
-  const next = windows.filter((w) => w.from > ref).map((w) => w.from).sort()[0];
+  const windows = offers.map((o) => offerWindow(o)).filter((w): w is NonNullable<typeof w> => !!w);
+  const ended = windows.filter((w) => printedStatus(w, ref) === "expired").map((w) => w.to).sort().reverse()[0];
+  const next = windows.filter((w) => printedStatus(w, ref) === "upcoming").map((w) => w.from).sort()[0];
   if (next && !ended) return `Trenutno v SPAR katalogih ni aktivnih ponudb. Ponudba se začne ${formatDate(next)}.`;
   return (
     "Trenutno v SPAR katalogih ni aktivnih ponudb" +
@@ -733,7 +734,7 @@ export function noActiveOffersText(now: Date = new Date()): string {
 }
 
 /** A named product whose offer is no longer current ("Ponudba je potekla"), else null. Never quotes its price. */
-function expiredProductLine(text: string, now: Date = new Date()): string | null {
+function expiredProductLine(text: string, now?: Date): string | null {
   const hit = searchProducts(text, { list: allProducts, limit: 1 })[0];
   if (!hit || isOfferCurrent(hit.offer, now)) return null;
   const w = offerWindow(hit.offer);

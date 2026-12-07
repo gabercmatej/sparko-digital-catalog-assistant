@@ -1,11 +1,13 @@
 /**
- * WP0 A1/A2: real dates (no clamp) with an injected clock, honest "no active offers" replies, demo flags.
+ * WP0 A1/A2 + S7 clock: real dates (no clamp) with an injected clock, SPARKO_TEST_NOW, honest "no active offers"
+ * replies, demo flags (default OFF since S7).
  * The global setup pins the clock to 2026-10-28; each test here sets its own instant.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { catalogs, getPrimaryOffer, offers, products } from "@/lib/catalog";
 import { hasCurrentOffers, isOfferCurrent, ljubljanaDate, offerWindow, referenceDate } from "@/lib/promoCalendar";
-import { demoDateLabel, demoReferenceDate, isDemoFeatureEnabled } from "@/lib/features";
+import { isDemoFeatureEnabled } from "@/lib/features";
+import { installClientToday, isClockOverridden, resetClientTodayForTests, serverNow, serverToday, testClockLabel, today } from "@/lib/clock";
 import { buildDeterministicReply, noActiveOffersText, STORE_MAP_UNAVAILABLE_TEXT, STORES_UNAVAILABLE_TEXT } from "@/lib/assistant/respond";
 import { STARTER_PROMPTS, starterPrompts } from "@/lib/assistant/starters";
 import { allForecasts } from "@/lib/demoForecast";
@@ -121,67 +123,106 @@ describe("reference date = real Europe/Ljubljana date (injected clock)", () => {
   });
 });
 
-describe("explicit demo date (NEXT_PUBLIC_SPARKO_DEMO_DATE)", () => {
+describe("S7 server clock (SPARKO_TEST_NOW, server-only)", () => {
   it("is off by default: no label, real date", () => {
-    vi.stubEnv("NEXT_PUBLIC_SPARKO_DEMO_DATE", "");
+    const env = { SPARKO_TEST_NOW: "" };
     at("2026-12-01T10:00:00Z");
-    expect(demoReferenceDate()).toBeNull();
-    expect(demoDateLabel()).toBeNull();
+    expect(isClockOverridden(env)).toBe(false);
+    expect(testClockLabel(env)).toBeNull();
+    expect(serverToday(env)).toBe("2026-12-01");
     expect(referenceDate()).toBe("2026-12-01");
   });
 
-  it("pins 'today' when set to a valid date and is visibly labelled", () => {
-    vi.stubEnv("NEXT_PUBLIC_SPARKO_DEMO_DATE", "2026-10-28");
+  it("moves the server 'today' when set to a valid date and is visibly labelled", () => {
+    vi.stubEnv("SPARKO_TEST_NOW", "2026-10-28");
     at("2026-12-01T10:00:00Z");
+    expect(serverToday()).toBe("2026-10-28");
     expect(referenceDate()).toBe("2026-10-28");
     expect(hasCurrentOffers()).toBe(true);
-    expect(demoDateLabel()).toBe("Demo datum: 28. 10. 2026");
+    expect(testClockLabel()).toBe("Testni datum: 28. 10. 2026");
+  });
+
+  it("accepts a full ISO instant (Ljubljana day boundary applies)", () => {
+    expect(serverToday({ SPARKO_TEST_NOW: "2026-11-30T23:00:00Z" })).toBe("2026-12-01");
+    expect(serverNow({ SPARKO_TEST_NOW: "2026-12-09T08:30:00+01:00" }).toISOString()).toBe("2026-12-09T07:30:00.000Z");
+  });
+
+  it("is ignored in production: no env value can move the production clock", () => {
+    at("2026-12-01T10:00:00Z");
+    const env = { SPARKO_TEST_NOW: "2027-01-05", VERCEL_ENV: "production" };
+    expect(isClockOverridden(env)).toBe(false);
+    expect(serverToday(env)).toBe("2026-12-01");
+    expect(testClockLabel(env)).toBeNull();
+    // Preview deployments may use it.
+    expect(serverToday({ ...env, VERCEL_ENV: "preview" })).toBe("2027-01-05");
   });
 
   it("ignores invalid values", () => {
     at("2026-12-01T10:00:00Z");
-    for (const bad of ["2026-02-30", "28.10.2026", "yes", "2026-13-01"]) {
-      vi.stubEnv("NEXT_PUBLIC_SPARKO_DEMO_DATE", bad);
-      expect(demoReferenceDate(), bad).toBeNull();
-      expect(referenceDate(), bad).toBe("2026-12-01");
+    for (const bad of ["2026-02-30", "28.10.2026", "yes", "2026-13-01", "2026-12-09T25:00Z", "1733740800000"]) {
+      expect(isClockOverridden({ SPARKO_TEST_NOW: bad }), bad).toBe(false);
+      expect(serverToday({ SPARKO_TEST_NOW: bad }), bad).toBe("2026-12-01");
     }
+  });
+
+  it("the former NEXT_PUBLIC_SPARKO_DEMO_DATE no longer moves anything", () => {
+    vi.stubEnv("NEXT_PUBLIC_SPARKO_DEMO_DATE", "2026-10-28");
+    at("2026-12-01T10:00:00Z");
+    expect(referenceDate()).toBe("2026-12-01");
+    expect(testClockLabel()).toBeNull();
+  });
+
+  it("installClientToday is a no-op on the server (no shared module state between requests)", () => {
+    at("2026-12-01T10:00:00Z");
+    installClientToday("2026-10-28");
+    expect(today()).toBe("2026-12-01");
+    resetClientTodayForTests();
   });
 });
 
-describe("demo feature flags", () => {
-  it("default to on", () => {
+describe("demo feature flags (S7: default OFF)", () => {
+  it("default to off: no forecast, no simulated stores, no timing starter", () => {
     for (const k of ["NEXT_PUBLIC_SPARKO_DEMO_FORECAST", "NEXT_PUBLIC_SPARKO_DEMO_STORES", "NEXT_PUBLIC_SPARKO_DEMO_STORE_MAP"]) vi.stubEnv(k, "");
-    expect(isDemoFeatureEnabled("forecast")).toBe(true);
-    expect(isDemoFeatureEnabled("stores")).toBe(true);
-    expect(isDemoFeatureEnabled("storeMap")).toBe(true);
-    expect(starterPrompts()).toEqual(STARTER_PROMPTS);
+    expect(isDemoFeatureEnabled("forecast")).toBe(false);
+    expect(isDemoFeatureEnabled("stores")).toBe(false);
+    expect(isDemoFeatureEnabled("storeMap")).toBe(false);
+    expect(allForecasts()).toEqual([]);
+    expect(buildDeterministicReply(req("Kje je najbližji SPAR?")).text).toBe(STORES_UNAVAILABLE_TEXT);
+    expect(buildDeterministicReply(req("Kje v trgovini je kruh?")).text).toBe(STORE_MAP_UNAVAILABLE_TEXT);
+    // d-6: V2 cannot forecast, so the timing starter is not shown by default.
+    expect(starterPrompts().map((p) => p.message)).not.toContain("Kdaj bo izdelek najbolj znižan?");
+    expect(starterPrompts()).toEqual(STARTER_PROMPTS.slice(0, 2));
   });
 
-  it("forecast off: no forecasts and no timing starter", () => {
-    vi.stubEnv("NEXT_PUBLIC_SPARKO_DEMO_FORECAST", "off");
-    expect(isDemoFeatureEnabled("forecast")).toBe(false);
-    expect(allForecasts()).toEqual([]);
-    expect(starterPrompts()).toEqual(STARTER_PROMPTS.filter((_, i) => i !== 3));
+  it("only explicit on-values enable a flag", () => {
+    for (const v of ["on", "1", "true", "yes", " ON "]) {
+      vi.stubEnv("NEXT_PUBLIC_SPARKO_DEMO_STORES", v);
+      expect(isDemoFeatureEnabled("stores"), v).toBe(true);
+    }
+    for (const v of ["", "off", "0", "false", "maybe"]) {
+      vi.stubEnv("NEXT_PUBLIC_SPARKO_DEMO_STORES", v);
+      expect(isDemoFeatureEnabled("stores"), v).toBe(false);
+    }
   });
 
   it("stores off: honest 'not available' reply, no card, no starter", () => {
-    vi.stubEnv("NEXT_PUBLIC_SPARKO_DEMO_STORES", "false");
+    vi.stubEnv("NEXT_PUBLIC_SPARKO_DEMO_STORES", "off");
     const r = buildDeterministicReply(req("Kje je najbližji SPAR?"));
     expect(r.text).toBe(STORES_UNAVAILABLE_TEXT);
     expect(r.blocks).toEqual([]);
-    expect(starterPrompts()).toEqual(STARTER_PROMPTS.filter((_, i) => i !== 2));
+    expect(starterPrompts().map((p) => p.message)).not.toContain("Kje je meni najbližji SPAR?");
   });
 
-  it("store map off: honest 'not available' reply, no map", () => {
-    vi.stubEnv("NEXT_PUBLIC_SPARKO_DEMO_STORE_MAP", "0");
-    const r = buildDeterministicReply(req("Kje v trgovini je kruh?"));
-    expect(r.text).toBe(STORE_MAP_UNAVAILABLE_TEXT);
-    expect(r.blocks).toEqual([]);
-  });
-
-  it("on: simulated store replies say they are a demo", () => {
+  it("explicitly on: simulated store replies say they are a demo", () => {
+    vi.stubEnv("NEXT_PUBLIC_SPARKO_DEMO_STORES", "on");
+    vi.stubEnv("NEXT_PUBLIC_SPARKO_DEMO_STORE_MAP", "on");
     expect(buildDeterministicReply(req("Kje je najbližji SPAR?")).text).toContain("(Demo:");
     expect(buildDeterministicReply(req("Kje v trgovini je kruh?")).text).toContain("(Demo:");
+  });
+
+  it("all flags on restores the full starter list", () => {
+    for (const k of ["NEXT_PUBLIC_SPARKO_DEMO_FORECAST", "NEXT_PUBLIC_SPARKO_DEMO_STORES"]) vi.stubEnv(k, "on");
+    expect(starterPrompts()).toEqual(STARTER_PROMPTS);
   });
 });
 

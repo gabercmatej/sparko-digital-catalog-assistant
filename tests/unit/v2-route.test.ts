@@ -53,7 +53,7 @@ const BODY = { conversationId: "conv-1", turnId: "turn-1", text: "Koliko stane v
 function req(body: unknown = BODY, headers: Record<string, string> = {}): Request {
   return new Request("http://localhost/api/chat/v2", {
     method: "POST",
-    headers: { "content-type": "application/json", ...headers },
+    headers: { "content-type": "application/json", origin: "http://localhost", host: "localhost", ...headers },
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
 }

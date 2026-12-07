@@ -38,7 +38,7 @@ import {
   offers,
   recipeTotals,
 } from "@/lib/catalog";
-import { isOfferShoppable, userFacingCatalogs } from "@/lib/catalogRetention";
+import { isOfferPriceable, userFacingCatalogs } from "@/lib/catalogRetention";
 import { getFuturePromo, upcomingPeriod } from "@/lib/futurePromos";
 import { validityLabel } from "@/lib/offerStatus";
 import { offerWindow } from "@/lib/promoCalendar";
@@ -75,9 +75,9 @@ export function catalogShortTitle(c: { title: string }): string {
 }
 
 /** "SPAR 44/26, INTERSPAR 15/26 in …": the user-facing catalogs with shoppable offers (all user-facing as a fallback), Home order. */
-export function catalogsLabel(now: Date = new Date()): string {
+export function catalogsLabel(now?: Date): string {
   const facing = userFacingCatalogs();
-  const withCurrent = facing.filter((c) => offers.some((o) => o.catalogId === c.id && isOfferShoppable(o, now)));
+  const withCurrent = facing.filter((c) => offers.some((o) => o.catalogId === c.id && isOfferPriceable(o, now)));
   const names = (withCurrent.length ? withCurrent : facing).map(catalogShortTitle);
   return names.length > 1 ? `${names.slice(0, -1).join(", ")} in ${names[names.length - 1]}` : names.join("");
 }

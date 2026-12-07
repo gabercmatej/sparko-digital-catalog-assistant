@@ -1,9 +1,9 @@
 "use client";
 import { useCallback, useId, useReducer, useRef, useState } from "react";
 import { getProduct } from "@/lib/catalog";
-import { demoDateLabel, isDemoFeatureEnabled } from "@/lib/features";
+import { isDemoFeatureEnabled } from "@/lib/features";
 import { useHasCurrentOffers } from "@/lib/useHasCurrentOffers";
-import { useRetentionNotice } from "@/lib/useReferenceDay";
+import { useRetentionNotice, useTestClockLabel } from "@/lib/useReferenceDay";
 import { DemoBadge } from "../ui/DemoBadge";
 import { ProductSheet } from "../collection/ProductSheet";
 import { NearestStoreCard } from "../chat/demo/NearestStoreCard";
@@ -44,12 +44,12 @@ export function HomeView() {
   const closeStore = useCallback(() => setStoreOpen(false), []);
   const closeCategories = useCallback(() => setCategoriesOpen(false), []);
   const products = state.topMode === "products";
-  // WP0: real date. When no catalog offer is valid today, say so instead of showing expired prices as current.
-  // Read after hydration only (client clock), so server and client markup always match.
+  // S7 clock: "today" is the server day handed down by the shell (ServerDayProvider), identical in SSR and hydration.
+  // When no catalog offer is shoppable today, say so instead of showing expired prices as current.
   const noOffers = useHasCurrentOffers() === false;
   // Catalog retention (client-testing policy): one discreet notice once retained catalogs are past their printed validity.
   const retention = useRetentionNotice();
-  const demoDate = demoDateLabel();
+  const demoDate = useTestClockLabel();
   const storesOn = isDemoFeatureEnabled("stores");
 
   const setMode = (mode: TopMode) => dispatch({ type: "setTopMode", mode });
@@ -77,7 +77,7 @@ export function HomeView() {
       <div className={styles.column}>
         {demoDate && (
           <p className={styles.demoDate} data-testid="demo-date">
-            <DemoBadge label={demoDate} title="Demo način: aplikacija uporablja nastavljen datum namesto današnjega." />
+            <DemoBadge label={demoDate} title="Testni način: strežnik uporablja nastavljen datum namesto današnjega." />
           </p>
         )}
         <section ref={topRef} className={styles.top} aria-label="Katalogi in izdelki" data-home-zone="top">

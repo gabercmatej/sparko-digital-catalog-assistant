@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { signOutStore } from "@/lib/store/store";
+// Catalog-free on purpose: importing the client store would pull the whole catalog into the admin bundle (S7 R4-2).
+import { announceSession } from "@/lib/store/persistence";
 import styles from "./AdminDashboard.module.css";
 
 type AdminAccount = {
@@ -129,7 +130,12 @@ export function AdminDashboard() {
   };
 
   const logout = async () => {
-    signOutStore();
+    // The admin page never hydrates the store; clearing the cross-tab marker is the whole client-side sign-out.
+    try {
+      announceSession(window.localStorage, null);
+    } catch {
+      /* storage unavailable */
+    }
     try {
       await fetch("/api/auth/logout", { method: "POST" });
     } finally {

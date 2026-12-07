@@ -33,7 +33,7 @@ export type ForecastEntry = {
 };
 
 /** Forecast of one product, or undefined (no verified current offer, stale period, or the demo flag is off). */
-export function forecastFor(productId: string, now: Date = new Date()): ForecastEntry | undefined {
+export function forecastFor(productId: string, now?: Date): ForecastEntry | undefined {
   if (!isDemoFeatureEnabled("forecast")) return undefined;
   const offer = getPrimaryOffer(productId);
   if (!offer || offer.verification.status !== "verified" || !isOfferCurrent(offer, now)) return undefined;
@@ -44,6 +44,6 @@ export function forecastFor(productId: string, now: Date = new Date()): Forecast
 }
 
 /** Forecast of every verified product (editorial order). */
-export function allForecasts(now: Date = new Date()): ForecastEntry[] {
+export function allForecasts(now?: Date): ForecastEntry[] {
   return activeProducts(now).map((p) => forecastFor(p.id, now)).filter((x): x is ForecastEntry => !!x);
 }

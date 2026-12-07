@@ -45,7 +45,7 @@ async function contextFor(browser: Browser, baseURL: string, who: "admin" | "int
     baseURL,
     viewport,
     storageState: who === "internal" ? V2_INTERNAL_STATE_FILE : { cookies: [], origins: [] },
-    extraHTTPHeaders: { "x-forwarded-for": nextIp() },
+    extraHTTPHeaders: { "x-forwarded-for": nextIp(), Origin: new URL(baseURL).origin },
   });
   opened.push(context);
   // Fresh sign-in per test: the storage test signs out, which ends the saved session for later projects. The internal
@@ -148,7 +148,19 @@ test.describe(`access gate (CHAT_V2_MODE=${MODE})`, () => {
   });
 
   test("nothing the client sends can grant V2", async ({ page, baseURL }) => {
-    test.skip(REVIEWER_V2, "every account is eligible in this mode");
+    if (REVIEWER_V2) {
+      // S7 R4 #11 (no mode skips): every account is eligible here, so the inverse holds: client flags cannot opt out.
+      await page.goto("/");
+      await page.evaluate(() => {
+        localStorage.setItem("sparko:chat-v2", "0");
+        localStorage.setItem("chatV2", "off");
+      });
+      await page.context().addCookies([{ name: "chat_v2", value: "off", url: baseURL! }]);
+      const { posts } = await openChat(page);
+      await ask(page, "Koliko stane mleko?");
+      expect(posts).toEqual(["/api/chat/v2"]);
+      return;
+    }
     const req = page.request;
     const spoofs: Record<string, string>[] = [{ "x-chat-engine": "v2" }, { "x-sparko-v2": "1" }, { "x-sparko-role": "admin", "x-user": "e2e-admin" }];
     for (const headers of spoofs) {

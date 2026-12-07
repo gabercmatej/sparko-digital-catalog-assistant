@@ -1,5 +1,31 @@
 import type { NextConfig } from "next";
 
+const isDev = process.env.NODE_ENV === "development";
+
+/**
+ * S7 R4 #10. CSP without nonces (node_modules/next/dist/docs/app/guides/content-security-policy.md, "Without Nonces"):
+ * everything is same-origin (next/font self-hosts Inter; the only external link, Google Maps, is a navigation).
+ * Shipped as Report-Only while the client is testing; tests/e2e/release-headers.spec.ts asserts no page reports a
+ * violation, which is the evidence for switching the key to "Content-Security-Policy".
+ */
+const CSP = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' blob: data:",
+  "font-src 'self'",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
+/** Features the app does not use are off; clipboard and Web Share stay for the "Moj katalog" share and the admin copy. */
+const PERMISSIONS_POLICY =
+  "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), " +
+  "accelerometer=(), gyroscope=(), magnetometer=(), browsing-topics=(), clipboard-write=(self), web-share=(self)";
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Leaflet pages and product photos are served only to signed-in visitors (see src/proxy.ts), so no shared caching.
@@ -13,6 +39,11 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "same-origin" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy-Report-Only", value: CSP },
+          // Browsers ignore HSTS on plain http (localhost); on Vercel the site is https-only already. No preload: that is a
+          // domain-owner decision.
+          { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+          { key: "Permissions-Policy", value: PERMISSIONS_POLICY },
         ],
       },
       { source: "/prijava", headers: noStore },

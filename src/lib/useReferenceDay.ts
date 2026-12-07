@@ -1,24 +1,51 @@
 "use client";
-import { useSyncExternalStore } from "react";
+import { createContext, createElement, useContext, useMemo } from "react";
+import { installClientToday } from "./clock";
 import { retentionNotice } from "./catalogRetention";
-import { referenceDate } from "./promoCalendar";
+import { hasCurrentOffers, hasShoppableOffers } from "./catalogRetention";
+import { dayToDate } from "./clock";
 
-const subscribe = () => () => {};
+export { dayToDate };
+
+type ServerDay = { day: string | null; label: string | null };
+
+const ServerDayContext = createContext<ServerDay>({ day: null, label: null });
 
 /**
- * Client-only reference day ("YYYY-MM-DD", Europe/Ljubljana, real date). Server render and hydration use `null`
- * (pages may be prerendered at build time, and the client clock can differ), the real day is read after hydration.
+ * S7 clock (CONTRACTS §1): the server computes "today" once per request ((app)/layout.tsx -> AppShell) and this provider
+ * hands it to client components (context, identical in the server render and in hydration, so no mismatch) and to plain
+ * client code (`installClientToday`, read by promoCalendar.referenceDate()). The browser clock never decides validity.
  */
+export function ServerDayProvider({ day, label = null, children }: { day: string; label?: string | null; children: React.ReactNode }) {
+  installClientToday(day);
+  const value = useMemo(() => ({ day, label }), [day, label]);
+  return createElement(ServerDayContext.Provider, { value }, children);
+}
+
+/** The server's reference day ("YYYY-MM-DD", Europe/Ljubljana), or null outside the signed-in shell. */
 export function useReferenceDay(): string | null {
-  return useSyncExternalStore(subscribe, () => referenceDate(), () => null);
+  return useContext(ServerDayContext).day;
 }
 
-/** Midday of a reference day, a safe `now` for date-only helpers. */
-export function dayToDate(day: string): Date {
-  return new Date(`${day}T12:00:00Z`);
+/** "Testni datum: …" while the server clock is overridden for tests (never in production), else null. */
+export function useTestClockLabel(): string | null {
+  return useContext(ServerDayContext).label;
 }
 
-/** Client-only catalog retention notice (catalogRetention.retentionNotice), null before hydration or when not due. */
+/** The catalog retention notice for the server day (catalogRetention.retentionNotice), or null when not due. */
 export function useRetentionNotice(): string | null {
-  return useSyncExternalStore(subscribe, () => retentionNotice(), () => null);
+  const day = useReferenceDay();
+  return useMemo(() => (day ? retentionNotice(dayToDate(day)) : null), [day]);
+}
+
+/** Is any offer shoppable on the server day? null outside the shell (day unknown). */
+export function useHasShoppableOffers(): boolean | null {
+  const day = useReferenceDay();
+  return useMemo(() => (day ? hasShoppableOffers(dayToDate(day)) : null), [day]);
+}
+
+/** Is any user-facing offer current on the server day? null outside the shell (day unknown). */
+export function useHasCurrentOffers(): boolean | null {
+  const day = useReferenceDay();
+  return useMemo(() => (day ? hasCurrentOffers(dayToDate(day)) : null), [day]);
 }

@@ -6,10 +6,18 @@ import { createAccount, generatePassword, issueActivationToken, type Account } f
 import { hashPassword } from "../../src/lib/auth/password";
 import { createStore, type Store } from "../../src/lib/auth/store";
 
-export const E2E_UPSTASH_PORT = Number(process.env.E2E_UPSTASH_PORT ?? 3199);
+/** Port of the Playwright-started `next start` (S7: 3200-3209 are reserved for E2E on the shared machine). */
+export const E2E_PORT = Number(process.env.E2E_PORT ?? 3200);
+/** The fake Upstash listens next to the app (E2E_PORT + 1) so parallel runs on other ports never share a store. */
+export const E2E_UPSTASH_PORT = Number(process.env.E2E_UPSTASH_PORT ?? E2E_PORT + 1);
 export const E2E_UPSTASH_URL = `http://127.0.0.1:${E2E_UPSTASH_PORT}`;
-export const E2E_UPSTASH_TOKEN = "fake-token";
-export const E2E_STORE_PREFIX = "e2e:";
+/**
+ * The suite runner (scripts/e2e/run.mjs) gives every matrix entry a random token, and the fake store refuses any other
+ * one: a concurrent ad-hoc run on the shared machine that reuses this port can then never write into this run's store.
+ */
+export const E2E_UPSTASH_TOKEN = process.env.E2E_UPSTASH_TOKEN || "fake-token";
+/** Isolated per-port key prefix (never the production `sparko:v2:` prefix). */
+export const E2E_STORE_PREFIX = `e2e:${E2E_PORT}:`;
 export const E2E_SECRET = "e2e-test-secret-0123456789-abcdefghijklmnopqrstuvwxyz";
 
 export const E2E_REVIEWER = "e2e-reviewer";

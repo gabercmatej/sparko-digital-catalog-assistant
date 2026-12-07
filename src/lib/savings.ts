@@ -4,14 +4,14 @@
  * Rules:
  *  - one saved product = one purchasable unit at exactly the price shown on its card (offer.priceCents):
  *    a package for pack / kos, 1 kg at the €/kg price, 100 g at the shown price. Weights are never inferred;
- *  - offers outside the shopping view (catalogRetention.isOfferShoppable: expired and not retained, historical or not
- *    yet valid) are excluded from both sums; retained catalogs (client-testing policy) count at their printed price;
+ *  - offers that may not be priced (catalogRetention.isOfferPriceable: expired and not retained, historical, or
+ *    upcoming / not yet valid, which is listed as "Velja od …" but never priced) are excluded from both sums; retained catalogs (client-testing policy) count at their printed price;
  *    the saved items stay in the list and `excludedCount()` tells how many were left out;
  *  - SPAR plus prices are the shown card price, so they are used as is;
  *  - savings = max(0, regular - price) only for a verified numeric regular price, otherwise 0 (never invented).
  */
 import { getPrimaryOffer } from "./catalog";
-import { isOfferShoppable } from "./catalogRetention";
+import { isOfferPriceable } from "./catalogRetention";
 
 export type CollectionTotals = {
   /** Sum of the shown prices (cents) of all saved products with a current offer. */
@@ -24,12 +24,12 @@ export type CollectionTotals = {
   pricedCount: number;
 };
 
-export function collectionTotals(productIds: string[], now: Date = new Date()): CollectionTotals {
+export function collectionTotals(productIds: string[], now?: Date): CollectionTotals {
   const ids = [...new Set(productIds)];
   const t: CollectionTotals = { totalCents: 0, savingsCents: 0, itemCount: ids.length, pricedCount: 0 };
   for (const id of ids) {
     const o = getPrimaryOffer(id);
-    if (!o || !isOfferShoppable(o, now)) continue;
+    if (!o || !isOfferPriceable(o, now)) continue;
     t.totalCents += o.priceCents;
     t.pricedCount++;
     if (typeof o.regularPriceCents === "number" && Number.isFinite(o.regularPriceCents)) {
@@ -40,11 +40,11 @@ export function collectionTotals(productIds: string[], now: Date = new Date()): 
 }
 
 /** Number of distinct saved products that are NOT counted in the totals (offer expired, historical or not yet valid). */
-export function excludedCount(productIds: string[], now: Date = new Date()): number {
+export function excludedCount(productIds: string[], now?: Date): number {
   let n = 0;
   for (const id of new Set(productIds)) {
     const o = getPrimaryOffer(id);
-    if (!o || !isOfferShoppable(o, now)) n++;
+    if (!o || !isOfferPriceable(o, now)) n++;
   }
   return n;
 }

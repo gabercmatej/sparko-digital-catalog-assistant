@@ -88,7 +88,7 @@ describe("handleV2 browser stream", () => {
     engine,
   });
   const request = (text: string) =>
-    new Request("http://localhost/api/chat/v2", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ conversationId: "c1", turnId: "t1", text }) });
+    new Request("http://localhost/api/chat/v2", { method: "POST", headers: { "content-type": "application/json", origin: "http://localhost", host: "localhost" }, body: JSON.stringify({ conversationId: "c1", turnId: "t1", text }) });
 
   it("keeps usage and tool events out of the stream and logs the tool events on the server", async () => {
     const info = vi.spyOn(console, "info").mockImplementation(() => {});

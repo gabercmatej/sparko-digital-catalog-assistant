@@ -11,10 +11,11 @@
  */
 import { CATALOG_RETENTION, type CatalogRetentionConfig } from "@/config/catalogRetention";
 import { catalogs, getCatalog, offers } from "./catalog";
+import { isPhaseListable, isPhasePriceable, phaseOf, phaseRank, type OfferPhase } from "./offerPhase";
 import { offerWindow, referenceDate } from "./promoCalendar";
 import type { Catalog, Offer } from "./types";
 
-export type OfferPhase = "upcoming" | "current" | "expired-retained" | "expired";
+export { phaseRank, type OfferPhase };
 
 const OFF = new Set(["off", "0", "false", "no"]);
 const catalogIdSet = new Set(catalogs.map((c) => c.id));
@@ -49,32 +50,39 @@ export function userFacingCatalogs(cfg: CatalogRetentionConfig = CATALOG_RETENTI
 }
 
 /** Phase of an offer on the reference date. Expired offers of a retained catalog are `expired-retained`. */
-export function offerPhase(o: Offer, now: Date = new Date(), cfg: CatalogRetentionConfig = CATALOG_RETENTION): OfferPhase {
-  const w = offerWindow(o);
-  const ref = referenceDate(now);
-  if (w && ref < w.from) return "upcoming";
-  if (w && ref <= w.to) return "current";
-  return isRetained(o.catalogId, cfg) ? "expired-retained" : "expired";
+export function offerPhase(o: Offer, now?: Date, cfg: CatalogRetentionConfig = CATALOG_RETENTION): OfferPhase {
+  return phaseOf(offerWindow(o), referenceDate(now), isRetained(o.catalogId, cfg));
 }
 
 /**
- * True when the offer belongs to the shopping view (Home grid, categories, search, discounts, recommendations,
- * chat candidates): a user-facing catalog AND either valid today or retained (expired-retained / upcoming).
+ * True when the offer may be shown at all (status labels for saved items, old chats): a user-facing catalog AND a
+ * listable phase (offerPhase.isPhaseListable: current, expired-retained, or upcoming labelled "Velja od …").
+ * The priced shopping view (Home grid, search, discounts, recommendations, meals, budget, V1 candidates) uses
+ * isOfferPriceable instead. S6 d-3: the shopping view used to admit upcoming offers of retained catalogs while the
+ * chat pool excluded them; now neither prices an upcoming offer, so UI and chat agree.
  */
-export function isOfferShoppable(o: Offer, now: Date = new Date(), cfg: CatalogRetentionConfig = CATALOG_RETENTION): boolean {
+export function isOfferShoppable(o: Offer, now?: Date, cfg: CatalogRetentionConfig = CATALOG_RETENTION): boolean {
   if (!getCatalog(o.catalogId) || !isUserFacingCatalog(o.catalogId, cfg)) return false;
-  const phase = offerPhase(o, now, cfg);
-  return phase === "current" || isRetained(o.catalogId, cfg);
+  return isPhaseListable(offerPhase(o, now, cfg));
 }
 
-/** Preference when one article has several shoppable offers: current, then expired-retained, then upcoming. */
-export function phaseRank(phase: OfferPhase): number {
-  return phase === "current" ? 0 : phase === "expired-retained" ? 1 : phase === "upcoming" ? 2 : 3;
+/**
+ * True when the offer's price may enter a total (offerPhase.isPhasePriceable): a user-facing catalog and current or
+ * expired-retained. Upcoming offers are listed ("Velja od …") but never priced (S6 d-3).
+ */
+export function isOfferPriceable(o: Offer, now?: Date, cfg: CatalogRetentionConfig = CATALOG_RETENTION): boolean {
+  if (!getCatalog(o.catalogId) || !isUserFacingCatalog(o.catalogId, cfg)) return false;
+  return isPhasePriceable(offerPhase(o, now, cfg));
 }
 
 /** True when the shopping view is non-empty on the reference date. */
-export function hasShoppableOffers(now: Date = new Date(), cfg: CatalogRetentionConfig = CATALOG_RETENTION): boolean {
+export function hasShoppableOffers(now?: Date, cfg: CatalogRetentionConfig = CATALOG_RETENTION): boolean {
   return offers.some((o) => isOfferShoppable(o, now, cfg));
+}
+
+/** True when at least one user-facing offer is current (printed validity) on the reference date. S6 d-1/d-2 copy. */
+export function hasCurrentOffers(now?: Date, cfg: CatalogRetentionConfig = CATALOG_RETENTION): boolean {
+  return offers.some((o) => !!getCatalog(o.catalogId) && isUserFacingCatalog(o.catalogId, cfg) && offerPhase(o, now, cfg) === "current");
 }
 
 /**
@@ -82,7 +90,7 @@ export function hasShoppableOffers(now: Date = new Date(), cfg: CatalogRetention
  * its printed validity (i.e. the app is showing expired catalog prices because of the policy). Show it ONCE
  * (one banner near the catalog list; in chat at most once per conversation).
  */
-export function retentionNotice(now: Date = new Date(), cfg: CatalogRetentionConfig = CATALOG_RETENTION): string | null {
+export function retentionNotice(now?: Date, cfg: CatalogRetentionConfig = CATALOG_RETENTION): string | null {
   if (!isRetentionActive(cfg)) return null;
   return offers.some((o) => isRetained(o.catalogId, cfg) && offerPhase(o, now, cfg) === "expired-retained") ? cfg.notice : null;
 }

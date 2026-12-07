@@ -8,10 +8,12 @@
  *        (deterministic answers keep working, response mode "fallback" with a notice);
  *      - development → live AI allowed.
  *    Upstash errors fail closed for live AI only.
- * 2) Best-effort in-memory burst limiter for ALL requests (default 30 / minute per IP per instance).
- *    It is NOT durable: serverless instances do not share memory and restarts reset it.
+ * 2) Burst limiter for ALL chat requests (default 30 / minute): durable and keyed on the signed-in account
+ *    (`accountBurstLimiter`, shared by V1 and V2); the in-memory per-instance limiter is its fallback when the store
+ *    is not configured or fails.
  */
 import { createHash } from "node:crypto";
+import { getStore, type Store } from "@/lib/auth/store";
 
 export const LIVE_LIMIT = 20;
 export const LIVE_WINDOW_SECONDS = 600;
@@ -54,9 +56,61 @@ export function createBurstLimiter(limit = BURST_LIMIT, windowMs = BURST_WINDOW_
   };
 }
 
-/** Shared per-instance limiter used by the route. */
+/** Shared per-instance limiter (memory fallback of the durable account limiter below). */
 /** CHAT_BURST_LIMIT overrides the per-minute limit (set only by the E2E test server, which sends many requests from one IP). */
 export const burstLimiter = createBurstLimiter(Number(process.env.CHAT_BURST_LIMIT) || BURST_LIMIT);
+
+// ------------------------------------------------------------- durable, account-keyed burst limiter (S7 R4 #9)
+
+export type BurstResult = { allowed: boolean; retryAfterSec: number };
+export type BurstLimiter = { check(key: string, now?: number): Promise<BurstResult> };
+
+/**
+ * The burst bucket of a signed-in account, shared by V1 (/api/chat) and V2 (/api/chat/v2): one user, one bucket, on
+ * every instance. Hashed and namespaced, so the account id never appears in a store key or a log line.
+ */
+export function accountBurstKey(accountId: string): string {
+  return "v2a:" + createHash("sha256").update(`sparko-v2-burst:${accountId}`).digest("hex").slice(0, 32);
+}
+
+/**
+ * Fixed-window burst limiter in the durable store (one pipeline: INCR + EXPIRE, i.e. one round trip), so the limit
+ * holds across serverless instances and restarts. No store configured, or a store error: the per-instance memory
+ * limiter decides (a store outage must not block chat, and must not let a burst through unlimited either).
+ */
+export function createDurableBurstLimiter(opts: { store: () => Store | null; limit?: number; windowMs?: number; memory?: ReturnType<typeof createBurstLimiter> }): BurstLimiter {
+  const limit = opts.limit ?? BURST_LIMIT;
+  const windowMs = opts.windowMs ?? BURST_WINDOW_MS;
+  const memory = opts.memory ?? createBurstLimiter(limit, windowMs);
+  return {
+    async check(key, now = Date.now()) {
+      const store = opts.store();
+      if (!store) return memory.check(key, now);
+      const windowId = Math.floor(now / windowMs);
+      const k = store.key("burst", key, windowId);
+      try {
+        const [count] = await store.pipeline([
+          ["INCR", k],
+          ["EXPIRE", k, Math.ceil(windowMs / 1000) + 5],
+        ]);
+        const n = Number(count);
+        if (!Number.isFinite(n)) throw new Error("bad count");
+        if (n > limit) return { allowed: false, retryAfterSec: Math.max(1, Math.ceil(((windowId + 1) * windowMs - now) / 1000)) };
+        return { allowed: true, retryAfterSec: 0 };
+      } catch {
+        console.warn("[chat] burst limiter: store unavailable, using the per-instance limiter");
+        return memory.check(key, now);
+      }
+    },
+  };
+}
+
+/** The production account limiter (store from the auth env; memory fallback = `burstLimiter`). */
+export const accountBurstLimiter: BurstLimiter = createDurableBurstLimiter({
+  store: () => getStore(),
+  limit: Number(process.env.CHAT_BURST_LIMIT) || BURST_LIMIT,
+  memory: burstLimiter,
+});
 
 // ------------------------------------------------------------- durable live-AI quota
 
@@ -101,3 +155,55 @@ export async function checkLiveQuota(
     return { allowed: false, reason: "limiter_error" };
   }
 }
+
+// ------------------------------------------------------------- one turn at a time per account (S7 R4 #8)
+
+export type TurnLock = {
+  /** True when this request may run a turn; false while another turn of the same account is still running. */
+  acquire(key: string): Promise<boolean>;
+  release(key: string): Promise<void>;
+};
+
+/** Longer than the chat routes' maxDuration (60 s): a lock whose release was lost (instance killed) expires by itself. */
+export const TURN_LOCK_SECONDS = 75;
+
+/**
+ * Account-keyed "turn in progress" flag in the durable store (SET NX EX: one round trip to take, one DEL to give back),
+ * so a second tab or a replayed request cannot start a parallel model turn for the same account. Store missing or
+ * failing: a per-instance set decides (a store outage must not block chat).
+ */
+export function createTurnLock(opts: { store: () => Store | null; ttlSeconds?: number }): TurnLock {
+  const ttl = opts.ttlSeconds ?? TURN_LOCK_SECONDS;
+  const local = new Map<string, number>();
+  const localAcquire = (key: string) => {
+    const now = Date.now();
+    const until = local.get(key);
+    if (until && until > now) return false;
+    local.set(key, now + ttl * 1000);
+    return true;
+  };
+  return {
+    async acquire(key) {
+      const store = opts.store();
+      if (!store) return localAcquire(key);
+      try {
+        return (await store.run("SET", store.key("turn", key), "1", "NX", "EX", ttl)) === "OK";
+      } catch {
+        console.warn("[chat] turn lock: store unavailable, using the per-instance lock");
+        return localAcquire(key);
+      }
+    },
+    async release(key) {
+      local.delete(key);
+      const store = opts.store();
+      if (!store) return;
+      try {
+        await store.run("DEL", store.key("turn", key));
+      } catch {
+        /* expires after TURN_LOCK_SECONDS */
+      }
+    },
+  };
+}
+
+export const accountTurnLock: TurnLock = createTurnLock({ store: () => getStore() });

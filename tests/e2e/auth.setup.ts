@@ -37,7 +37,7 @@ setup("provision test accounts, activate reviewer and save session", async ({ re
 
   // A second reviewer listed in CHAT_V2_INTERNAL (release-v2 specs), activated in its own "browser".
   const internal = await provisionAccount(store, E2E_V2_INTERNAL_USER, "reviewer", E2E_V2_INTERNAL_PASSWORD);
-  const other = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { "x-forwarded-for": "10.99.0.2" } });
+  const other = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { "x-forwarded-for": "10.99.0.2", Origin: new URL(baseURL!).origin } });
   try {
     expect((await other.get(`/aktivacija?token=${internal.token}`, { maxRedirects: 0 })).status()).toBe(307);
     const r2 = await other.post("/api/auth/login", { data: { identifier: E2E_V2_INTERNAL_USER, password: E2E_V2_INTERNAL_PASSWORD, next: "/domov" } });

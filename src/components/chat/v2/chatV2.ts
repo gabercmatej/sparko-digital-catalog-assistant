@@ -17,6 +17,7 @@ import { getDemoConversation, isDemoId } from "@/lib/demo-conversations";
 import {
   buildRequest,
   failureText,
+  goToLogin,
   isChatResponse,
   MAX_INPUT_CHARS,
   REQUEST_TIMEOUT_MS,
@@ -28,7 +29,7 @@ import {
   type ChatFailure,
 } from "@/lib/chat/messages";
 import { getOffer } from "@/lib/catalog";
-import { isRequestInFlight, retryMessage, sendFromHome, sendMessage } from "@/lib/chat/useChat";
+import { anyRequestInFlight, isRequestInFlight, retryMessage, sendFromHome, sendMessage } from "@/lib/chat/useChat";
 import { appendMessage, createConversation, forkConversation, getConversation, getState, isSaved, newId, removeProduct, saveProduct, updateMessage } from "@/lib/store/store";
 import type { ChatAction, Message, MessageBlock } from "@/lib/types";
 
@@ -281,9 +282,17 @@ export function useChatV2Streaming(conversationId: string | null | undefined): b
   );
 }
 
-/** Pre-token V2 failures that hand the turn to V1. Rate limits and bad requests are the user's answer, not a V2 fault. */
+/**
+ * Pre-token V2 failures that hand the turn to V1. Rate limits, bad requests (incl. 409 turn_in_progress) and an expired
+ * session are the user's answer, not a V2 fault.
+ */
 function fallsBackToV1(kind: ChatFailure): boolean {
-  return kind !== "rate_limited" && kind !== "bad_request";
+  return kind !== "rate_limited" && kind !== "bad_request" && kind !== "unauthorized";
+}
+
+/** True while any turn of this tab (V1 or V2) runs: a Home send then waits instead of starting a parallel turn. */
+function anyTurnInFlight(): boolean {
+  return inFlight.size > 0 || anyRequestInFlight();
 }
 
 /**
@@ -299,6 +308,7 @@ async function requestV1Into(conversationId: string, placeholderId: string, user
   const timer = setTimeout(() => controller.abort("timeout"), REQUEST_TIMEOUT_MS);
   const fail = (kind: ChatFailure, serverText?: string) => {
     updateMessage(conversationId, placeholderId, { status: "error", text: failureText(kind, serverText), retryOf: userMessageId });
+    if (kind === "unauthorized") goToLogin();
   };
   const stop = () => controller.abort("cancelled");
   outer.signal.addEventListener("abort", stop);
@@ -356,7 +366,8 @@ async function requestV2(conversationId: string, placeholderId: string, userMess
   const last = req.messages[req.messages.length - 1];
   const text = last?.role === "user" ? last.text : (conv.messages.find((m) => m.id === userMessageId)?.text ?? "");
   const history = req.messages.slice(0, last?.role === "user" ? -1 : undefined).map((m) => ({ role: m.role, text: m.text }));
-  const body = { conversationId, turnId: newId("t"), text, history, savedProductIds: req.savedProductIds, spPlus: req.spPlus };
+  // One turn id per user message: a retry of the same question is the same turn in the server logs and traces.
+  const body = { conversationId, turnId: `t-${userMessageId}`, text, history, savedProductIds: req.savedProductIds, spPlus: req.spPlus };
 
   // `turn` stays registered for the whole turn (V2 stream and, if needed, the V1 fallback) so the composer stays busy.
   const turn = new AbortController();
@@ -387,6 +398,7 @@ async function requestV2(conversationId: string, placeholderId: string, userMess
       return;
     }
     updateMessage(conversationId, placeholderId, { status: "error", text: failureText(kind, serverText), retryOf: userMessageId });
+    if (kind === "unauthorized") goToLogin();
   };
 
   const apply = (e: V2Event) => {
@@ -444,10 +456,12 @@ async function requestV2(conversationId: string, placeholderId: string, userMess
       for (;;) {
         const { value, done } = await reader.read();
         if (done) break;
-        arm();
         buf += decoder.decode(value, { stream: true });
         const { events, rest } = parseSseFrames(buf);
         buf = rest;
+        // Only real events re-arm the idle timer: the server's ": keep-alive" comments keep proxies open but must not
+        // hide an engine that has stopped producing anything.
+        if (events.length > 0) arm();
         for (const e of events) apply(e);
         if (handOff) {
           void reader.cancel().catch(() => undefined);
@@ -502,7 +516,7 @@ export function sendMessageV2(rawText: string): boolean {
 /** V2 counterpart of sendFromHome: always a NEW conversation. */
 export function sendFromHomeV2(rawText: string): string | null {
   const text = rawText.trim().slice(0, MAX_INPUT_CHARS);
-  if (!getState().hydrated || !text) return null;
+  if (!getState().hydrated || !text || anyTurnInFlight()) return null;
   const conversationId = createConversation();
   sendInto(conversationId, text);
   return conversationId;
@@ -579,7 +593,7 @@ export function sendChatFromHome(rawText: string): string | null {
   if (engineState === "v2") return sendFromHomeV2(rawText);
   if (engineState === "v1") return sendFromHome(rawText);
   const text = rawText.trim().slice(0, MAX_INPUT_CHARS);
-  if (!getState().hydrated || !text) return null;
+  if (!getState().hydrated || !text || anyTurnInFlight()) return null;
   const conversationId = createConversation();
   const { userId, placeholderId } = appendTurn(conversationId, text);
   void dispatchPendingTurn(conversationId, placeholderId, userId);

@@ -15,6 +15,7 @@
  * cookies out of a browser profile can reuse them until an admin resets the account.
  */
 import { sealData, unsealData } from "iron-session";
+import { z } from "zod";
 import { randomSecret, sha256, isWellFormedSecret, type Account, type Role } from "./accounts";
 import { hashFromReply, type Env, type Store } from "./store";
 
@@ -39,7 +40,15 @@ export function authSecret(env: Env = process.env): string | null {
 
 export type SealedSession = { v: 2; sid: string; a: string; r: Role; dh: string | null; iat: number };
 
-type SessionRecord = { a: string; r: Role; g: number; s: number | null; dh: string | null; iat: number };
+const sessionRecordSchema = z.object({
+  a: z.string().min(1).max(128),
+  r: z.enum(["admin", "reviewer"]),
+  g: z.number().int().nonnegative(),
+  s: z.number().int().nonnegative().nullable(),
+  dh: z.string().min(1).max(128).nullable(),
+  iat: z.number().nonnegative(),
+});
+type SessionRecord = z.infer<typeof sessionRecordSchema>;
 
 export type ValidSession = { sid: string; account: Account; slot: number | null };
 
@@ -103,8 +112,12 @@ export async function validateSession(
   if (typeof rawRecord !== "string") return null;
   let record: SessionRecord;
   try {
-    record = JSON.parse(rawRecord) as SessionRecord;
+    const checked = sessionRecordSchema.safeParse(JSON.parse(rawRecord));
+    if (!checked.success) throw new Error("schema");
+    record = checked.data;
   } catch {
+    // Never log the record itself.
+    console.warn("[auth] session record in the store is malformed; treated as signed out");
     return null;
   }
   const h = hashFromReply(rawAccount);

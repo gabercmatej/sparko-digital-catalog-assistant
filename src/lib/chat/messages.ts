@@ -143,7 +143,7 @@ export function removeResultLine(productId: string, removed: boolean): string {
   return removed ? `${name} sem odstranil iz tvojega Mojega kataloga.` : `${name} ni v tvojem Mojem katalogu, zato ni bilo kaj odstraniti.`;
 }
 
-export type ChatFailure = "timeout" | "network" | "not_found" | "rate_limited" | "bad_request" | "server_error" | "invalid_response";
+export type ChatFailure = "timeout" | "network" | "not_found" | "rate_limited" | "bad_request" | "server_error" | "invalid_response" | "unauthorized";
 
 export function failureText(kind: ChatFailure, serverText?: string): string {
   switch (kind) {
@@ -151,6 +151,8 @@ export function failureText(kind: ChatFailure, serverText?: string): string {
       return "Odgovor je trajal predolgo. Poskusi znova.";
     case "network":
       return "Ni povezave s strežnikom. Preveri povezavo in poskusi znova.";
+    case "unauthorized":
+      return "Prijava je potekla. Po ponovni prijavi je tvoje vprašanje še tukaj in ga lahko pošlješ znova.";
     case "rate_limited":
       return "Prejel sem preveč vprašanj naenkrat. Počakaj nekaj sekund in poskusi znova.";
     case "bad_request":
@@ -164,6 +166,7 @@ export function failureText(kind: ChatFailure, serverText?: string): string {
 }
 
 export function statusToFailure(status: number, code?: string): ChatFailure {
+  if (status === 401 || code === "unauthorized") return "unauthorized";
   if (code === "rate_limited" || status === 429) return "rate_limited";
   if (status === 404) return "not_found";
   if (code === "bad_request" || (status >= 400 && status < 500)) return "bad_request";
@@ -192,4 +195,24 @@ export function relativeDate(ts: number, now = Date.now()): string {
 /** The composer's single trailing action: an inactive voice hint while empty, Send once there is text. */
 export function composerAction(value: string): "mic" | "send" {
   return value.trim().length > 0 ? "send" : "mic";
+}
+
+/**
+ * R4 #8: where a chat turn that got 401 (session gone: expired, revoked, signed out in another tab) sends the browser.
+ * The question itself is already in the account's own (scoped) conversation with a retry button, so nothing is lost and
+ * nothing is written outside that account's storage. `next` brings the reviewer back to the same screen.
+ */
+export function loginUrlFor(pathname: string, search = ""): string {
+  const next = `${pathname || "/"}${search}`;
+  return next === "/" || !next.startsWith("/") || next.startsWith("//") ? "/prijava" : `/prijava?next=${encodeURIComponent(next)}`;
+}
+
+/**
+ * S7 R4 #8: a 401 during a chat turn sends the browser to login and back. The question is already in the account's
+ * conversation (the failed answer carries retryOf), so after login it is still there to resend; nothing is stored
+ * outside the account-scoped store.
+ */
+export function goToLogin(): void {
+  if (typeof window === "undefined") return;
+  window.location.assign(loginUrlFor(window.location.pathname, window.location.search));
 }

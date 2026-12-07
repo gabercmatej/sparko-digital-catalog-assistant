@@ -49,7 +49,7 @@ const act = (id: string, action: unknown, headers: Record<string, string> = {}) 
   POST(
     new Request(`http://localhost:3100/api/admin/accounts/${id}`, {
       method: "POST",
-      headers: { "content-type": "application/json", host: "localhost:3100", ...headers },
+      headers: { "content-type": "application/json", host: "localhost:3100", "sec-fetch-site": "same-origin", ...headers },
       body: JSON.stringify({ action }),
     }),
     { params: Promise.resolve({ id }) },
@@ -120,6 +120,44 @@ describe("POST /api/admin/accounts/[id]", () => {
     expect((await act("r_missing", "reset")).status).toBe(404);
     expect((await act("bad id!", "reset")).status).toBe(400);
     expect((await act("r_missing", "reset", { origin: "https://evil.example" })).status).toBe(403);
+  });
+
+  it("L-4: production refuses to build activation links without SPARKO_PUBLIC_URL", async () => {
+    const backend = authBackend()!;
+    const rev = await signIn("LidijaR", "reviewer");
+    await asAdmin();
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("SPARKO_PUBLIC_URL", "");
+    const res = await act(rev.account.id, "reset", { host: "evil.example" });
+    expect(res.status).toBe(503);
+    const body = await res.json();
+    expect(body.error).toContain("SPARKO_PUBLIC_URL");
+    expect(body.activationUrl).toBeUndefined();
+    // refused before anything changed: the reviewer's session is still valid
+    expect(await validateSession(backend.store, SECRET, rev.cookies[SESSION_COOKIE], rev.cookies[DEVICE_COOKIE])).not.toBeNull();
+    // configured -> the configured base is used, never the Host header
+    vi.stubEnv("SPARKO_PUBLIC_URL", "https://sparko.example/");
+    const ok = await act(rev.account.id, "reset", { host: "evil.example" });
+    expect(ok.status).toBe(200);
+    expect((await ok.json()).activationUrl).toMatch(/^https:\/\/sparko\.example\/aktivacija\?token=/);
+  });
+
+  it("outside production the request origin is still the fallback", async () => {
+    const rev = await signIn("LidijaR", "reviewer");
+    await asAdmin();
+    vi.stubEnv("VERCEL_ENV", "preview");
+    const res = await act(rev.account.id, "reset");
+    expect((await res.json()).activationUrl).toMatch(/^http:\/\/localhost:3100\/aktivacija\?token=/);
+  });
+
+  it("a state-changing POST without Origin and without Sec-Fetch-Site is rejected (403)", async () => {
+    const rev = await signIn("LidijaR", "reviewer");
+    await asAdmin();
+    const res = await POST(
+      new Request(`http://localhost:3100/api/admin/accounts/${rev.account.id}`, { method: "POST", headers: { "content-type": "application/json", host: "localhost:3100" }, body: JSON.stringify({ action: "revoke" }) }),
+      { params: Promise.resolve({ id: rev.account.id }) },
+    );
+    expect(res.status).toBe(403);
   });
 
   it("an admin cannot revoke themselves; revoke/restore work for reviewers", async () => {

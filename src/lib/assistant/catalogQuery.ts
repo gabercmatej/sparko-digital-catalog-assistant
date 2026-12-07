@@ -7,6 +7,7 @@ import { activeProducts, activeProductsInCatalog } from "@/lib/activeCatalog";
 import { formatDate, formatShortDate, getPrimaryOffer } from "@/lib/catalog";
 import { userFacingCatalogs } from "@/lib/catalogRetention";
 import { catalogValidity } from "@/lib/offerStatus";
+import { printedStatus } from "@/lib/offerPhase";
 import { referenceDate } from "@/lib/promoCalendar";
 import type { Catalog, Product } from "@/lib/types";
 import { catalogShortTitle } from "./placeholders";
@@ -52,14 +53,14 @@ function pageList(pages: string[]): string {
 export type CatalogAnswer = { text: string; productIds: string[] };
 
 /** Current offers of one catalog, or an honest expiry note (dates written out by the server). */
-export function catalogAnswer(c: Catalog, now: Date = new Date()): CatalogAnswer {
+export function catalogAnswer(c: Catalog, now?: Date): CatalogAnswer {
   const name = catalogShortTitle(c);
   const items = activeProductsInCatalog(c.id, now);
   const v = catalogValidity(c, now);
   const restriction = c.availability ? ` (${c.availability.charAt(0).toLowerCase()}${c.availability.slice(1).replace(/\.$/, "")})` : "";
   if (items.length) {
     const ref = referenceDate(now);
-    const running = c.pageRules.filter((r) => r.from <= ref && ref <= r.to);
+    const running = c.pageRules.filter((r) => printedStatus(r, ref) === "current");
     const pages = running.flatMap((r) => r.printedLabels.map((l, i) => l ?? String(r.pdfPages[i])));
     const partial =
       v.state === "partial" && running.length
@@ -68,7 +69,7 @@ export function catalogAnswer(c: Catalog, now: Date = new Date()): CatalogAnswer
     return { text: `${partial}Iz kataloga ${name}${restriction} so v aktualni ponudbi:`, productIds: items.map((p) => p.id) };
   }
   const ref = referenceDate(now);
-  if (ref < c.validFrom) return { text: `Katalog ${name} velja šele od ${formatDate(c.validFrom)}.`, productIds: [] };
+  if (printedStatus({ from: c.validFrom, to: c.validTo }, ref) === "upcoming") return { text: `Katalog ${name} velja šele od ${formatDate(c.validFrom)}.`, productIds: [] };
   return {
     text: `Ponudba kataloga ${name} (${v.period}) je potekla, zato njegovih cen ne prikazujem kot aktualnih. Katalog si lahko še vedno ogledaš v letaku.`,
     productIds: [],
@@ -79,7 +80,7 @@ export function catalogAnswer(c: Catalog, now: Date = new Date()): CatalogAnswer
  * "Kaj je novega v katalogu?": current offers with a printed NOVO badge; when there are none, the offers that
  * started with the newest catalogs (their validFrom is the latest start date). Never a made-up "new" flag.
  */
-export function newInCatalog(now: Date = new Date()): { text: string; products: Product[] } {
+export function newInCatalog(now?: Date): { text: string; products: Product[] } {
   const list = activeProducts(now);
   const printed = list.filter((p) => p.isNew);
   if (printed.length) return { text: "Novo v aktualni ponudbi (z oznako NOVO v katalogu):", products: printed };

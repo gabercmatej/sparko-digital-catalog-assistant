@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { APIConnectionTimeoutError } from "@anthropic-ai/sdk";
 import { formatPrice, getPlacementsForProduct, getPrimaryOffer, getProduct, products } from "@/lib/catalog";
 import { fold } from "@/lib/assistant/normalize";
@@ -11,13 +11,30 @@ import { buildDeterministicReply } from "@/lib/assistant/respond";
 import { checkLiveQuota, createBurstLimiter } from "@/lib/assistant/ratelimit";
 import { checkProse, validateModelOutput } from "@/lib/assistant/validate";
 
+// S7: demo features default OFF (features.ts). This file covers the demo-ON behaviour, so it switches them on
+// explicitly; the default-OFF behaviour is covered in reference-date.test.ts.
+beforeEach(() => {
+  for (const k of ["NEXT_PUBLIC_SPARKO_DEMO_FORECAST", "NEXT_PUBLIC_SPARKO_DEMO_STORES", "NEXT_PUBLIC_SPARKO_DEMO_STORE_MAP"]) vi.stubEnv(k, "on");
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+
 // The chat route is session-gated; these tests exercise chat behaviour, so the gate is mocked open.
 // (The 401 path itself is covered in auth-route / e2e auth specs.)
 const mockSession = vi.hoisted(() => ({ signedIn: true }));
-vi.mock("@/lib/auth/server", () => ({
-  rejectUnauthenticated: async () => (mockSession.signedIn ? null : Response.json({ code: "unauthorized" }, { status: 401 })),
-  hasValidSession: async () => mockSession.signedIn,
-}));
+vi.mock("@/lib/auth/server", async () => {
+  const origin = await vi.importActual<typeof import("@/lib/auth/origin")>("@/lib/auth/origin");
+  return {
+    ...origin,
+    rejectUnauthenticated: async () => (mockSession.signedIn ? null : Response.json({ code: "unauthorized" }, { status: 401 })),
+    hasValidSession: async () => mockSession.signedIn,
+    getSession: async () => (mockSession.signedIn ? { account: { id: "acc-llm", username: "t", role: "reviewer" } } : null),
+    getSessionState: async () => (mockSession.signedIn ? { account: { id: "acc-llm", username: "t", role: "reviewer" } } : null),
+    storeUnavailableResponse: () => Response.json({ ok: false, error: "store_unavailable" }, { status: 503 }),
+  };
+});
 
 // Data-driven anchor: an S-BUDGET product without a printed discount (the role "skuta" played in the old catalog).
 const ANCHOR = products.find((p) => p.line === "S-BUDGET" && fold(p.name).startsWith("zasek"))!;
@@ -313,17 +330,23 @@ describe("route handler", () => {
     delete process.env.ANTHROPIC_API_KEY;
     try {
       const { POST } = await import("@/app/api/chat/route");
-      const good = await POST(new Request("http://x/api/chat", { method: "POST", body: JSON.stringify(req("Koliko stane zaseka?")), headers: { "x-forwarded-for": "10.0.0.1" } }));
+      const good = await POST(new Request("http://x/api/chat", { method: "POST", body: JSON.stringify(req("Koliko stane zaseka?")), headers: { origin: "http://x", host: "x", "x-forwarded-for": "10.0.0.1" } }));
       expect(good.status).toBe(200);
       expect(good.headers.get("cache-control")).toBe("no-store");
       const json = (await good.json()) as ChatResponse;
       expect(json.conversationId).toBe("conv-1");
       expect(json.mode).toBe("fallback");
-      const bad = await POST(new Request("http://x/api/chat", { method: "POST", body: "{nope", headers: { "x-forwarded-for": "10.0.0.2" } }));
+      const bad = await POST(new Request("http://x/api/chat", { method: "POST", body: "{nope", headers: { origin: "http://x", host: "x", "x-forwarded-for": "10.0.0.2" } }));
       expect(bad.status).toBe(400);
       expect(await bad.json()).toMatchObject({ code: "bad_request" });
-      const huge = await POST(new Request("http://x/api/chat", { method: "POST", body: "x".repeat(40_000), headers: { "x-forwarded-for": "10.0.0.3" } }));
+      const huge = await POST(new Request("http://x/api/chat", { method: "POST", body: "x".repeat(40_000), headers: { origin: "http://x", host: "x", "x-forwarded-for": "10.0.0.3" } }));
       expect(huge.status).toBe(413);
+      // S7 R4 #10: a cross-site POST is refused before the session or the model is touched.
+      const foreign = await POST(new Request("http://x/api/chat", { method: "POST", body: JSON.stringify(req("Koliko stane zaseka?")), headers: { origin: "https://evil.example", host: "x" } }));
+      expect(foreign.status).toBe(403);
+      expect(await foreign.json()).toMatchObject({ code: "forbidden" });
+      const noOrigin = await POST(new Request("http://x/api/chat", { method: "POST", body: JSON.stringify(req("Koliko stane zaseka?")), headers: { host: "x" } }));
+      expect(noOrigin.status).toBe(403);
     } finally {
       if (saved !== undefined) process.env.ANTHROPIC_API_KEY = saved;
     }
