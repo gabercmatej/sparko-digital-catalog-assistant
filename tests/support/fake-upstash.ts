@@ -5,6 +5,7 @@
  * real HTTP server (E2E). Never used by application code.
  */
 import { createServer, type Server } from "node:http";
+import { TURN_UNLOCK_SCRIPT } from "../../src/lib/assistant/ratelimit";
 import { CAS_SCRIPT } from "../../src/lib/assistant/v2/sessionStoreUpstash";
 
 type Value = { type: "string"; v: string } | { type: "hash"; v: Map<string, string> } | { type: "set"; v: Set<string> } | { type: "list"; v: string[] };
@@ -95,6 +96,12 @@ export class FakeRedis {
       case "EVAL": {
         // Only the chat-v2 session CAS script (src/lib/assistant/v2/sessionStoreUpstash.ts) is supported.
         const [script, numKeys, key, expected, json, ttl] = a;
+        if (script === TURN_UNLOCK_SCRIPT && numKeys === "1") {
+          // Turn-lock compare-and-delete (src/lib/assistant/ratelimit.ts).
+          if ((this.get(key, "string")?.v ?? null) !== expected) return 0;
+          this.data.delete(key);
+          return 1;
+        }
         if (script !== CAS_SCRIPT || numKeys !== "1") throw new Error("ERR unsupported script");
         const cur = this.get(key, "string")?.v ?? null;
         if (expected === "") {

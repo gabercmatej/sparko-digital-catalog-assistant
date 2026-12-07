@@ -159,46 +159,58 @@ export async function checkLiveQuota(
 // ------------------------------------------------------------- one turn at a time per account (S7 R4 #8)
 
 export type TurnLock = {
-  /** True when this request may run a turn; false while another turn of the same account is still running. */
-  acquire(key: string): Promise<boolean>;
-  release(key: string): Promise<void>;
+  /**
+   * An owner token when this request may run a turn; null while another turn of the same account is still running.
+   * Only the token gives the lock back (review M4): a late release cannot delete a newer turn's lock.
+   */
+  acquire(key: string): Promise<string | null>;
+  /** Give the lock back only while it is still held with `token` (atomic compare-and-delete in the store). */
+  release(key: string, token: string): Promise<void>;
 };
 
 /** Longer than the chat routes' maxDuration (60 s): a lock whose release was lost (instance killed) expires by itself. */
 export const TURN_LOCK_SECONDS = 75;
 
+/** Atomic compare-and-delete: delete KEYS[1] only while it still holds this owner's token (ARGV[1]). */
+export const TURN_UNLOCK_SCRIPT = `if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end`;
+
+const ownerToken = (): string => globalThis.crypto.randomUUID();
+
 /**
- * Account-keyed "turn in progress" flag in the durable store (SET NX EX: one round trip to take, one DEL to give back),
- * so a second tab or a replayed request cannot start a parallel model turn for the same account. Store missing or
- * failing: a per-instance set decides (a store outage must not block chat).
+ * Account-keyed "turn in progress" flag in the durable store (SET NX EX with a random owner token: one round trip to
+ * take; an EVAL compare-and-delete to give back), so a second tab or a replayed request cannot start a parallel model
+ * turn for the same account, and a turn that releases late (its lock expired and another turn took it) cannot free the
+ * other turn's lock. Store missing or failing: a per-instance map decides (a store outage must not block chat).
  */
 export function createTurnLock(opts: { store: () => Store | null; ttlSeconds?: number }): TurnLock {
   const ttl = opts.ttlSeconds ?? TURN_LOCK_SECONDS;
-  const local = new Map<string, number>();
-  const localAcquire = (key: string) => {
+  const local = new Map<string, { token: string; until: number }>();
+  const localAcquire = (key: string): string | null => {
     const now = Date.now();
-    const until = local.get(key);
-    if (until && until > now) return false;
-    local.set(key, now + ttl * 1000);
-    return true;
+    const held = local.get(key);
+    if (held && held.until > now) return null;
+    const token = ownerToken();
+    local.set(key, { token, until: now + ttl * 1000 });
+    return token;
   };
   return {
     async acquire(key) {
       const store = opts.store();
       if (!store) return localAcquire(key);
+      const token = ownerToken();
       try {
-        return (await store.run("SET", store.key("turn", key), "1", "NX", "EX", ttl)) === "OK";
+        return (await store.run("SET", store.key("turn", key), token, "NX", "EX", ttl)) === "OK" ? token : null;
       } catch {
         console.warn("[chat] turn lock: store unavailable, using the per-instance lock");
         return localAcquire(key);
       }
     },
-    async release(key) {
-      local.delete(key);
+    async release(key, token) {
+      if (local.get(key)?.token === token) local.delete(key);
       const store = opts.store();
       if (!store) return;
       try {
-        await store.run("DEL", store.key("turn", key));
+        await store.run("EVAL", TURN_UNLOCK_SCRIPT, 1, store.key("turn", key), token);
       } catch {
         /* expires after TURN_LOCK_SECONDS */
       }

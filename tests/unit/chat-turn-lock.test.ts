@@ -68,28 +68,31 @@ describe("createTurnLock (R4 #8)", () => {
     const { redis, make } = sharedStore();
     const a = createTurnLock({ store: make });
     const b = createTurnLock({ store: make });
-    expect(await a.acquire("u1")).toBe(true);
-    expect(await b.acquire("u1")).toBe(false); // other instance, same account
-    expect(await b.acquire("u2")).toBe(true); // other account is independent
+    const ta = await a.acquire("u1");
+    expect(ta).toBeTruthy();
+    expect(await b.acquire("u1")).toBeNull(); // other instance, same account
+    expect(await b.acquire("u2")).toBeTruthy(); // other account is independent
     expect(redis.ttl("test:turn:turn:u1")).toBe(TURN_LOCK_SECONDS);
-    await a.release("u1");
-    expect(await b.acquire("u1")).toBe(true);
+    await a.release("u1", ta!);
+    expect(await b.acquire("u1")).toBeTruthy();
   });
 
   it("without a store, or when the store fails, a per-instance lock decides (an outage never blocks chat)", async () => {
     const none = createTurnLock({ store: () => null });
-    expect(await none.acquire("u1")).toBe(true);
-    expect(await none.acquire("u1")).toBe(false);
-    await none.release("u1");
-    expect(await none.acquire("u1")).toBe(true);
+    const t1 = await none.acquire("u1");
+    expect(t1).toBeTruthy();
+    expect(await none.acquire("u1")).toBeNull();
+    await none.release("u1", t1!);
+    expect(await none.acquire("u1")).toBeTruthy();
 
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const broken = createStore({ url: FAKE_URL, token: FAKE_TOKEN, prefix: "test:turn:", fetchImpl: async () => new Response("x", { status: 500 }) });
     const failing = createTurnLock({ store: () => broken });
-    expect(await failing.acquire("u1")).toBe(true);
-    expect(await failing.acquire("u1")).toBe(false);
-    await failing.release("u1");
-    expect(await failing.acquire("u1")).toBe(true);
+    const t2 = await failing.acquire("u1");
+    expect(t2).toBeTruthy();
+    expect(await failing.acquire("u1")).toBeNull();
+    await failing.release("u1", t2!);
+    expect(await failing.acquire("u1")).toBeTruthy();
     warn.mockRestore();
   });
 
@@ -97,10 +100,39 @@ describe("createTurnLock (R4 #8)", () => {
     expect(TURN_LOCK_SECONDS).toBeGreaterThan(60);
     const { redis, make } = sharedStore();
     const lock = createTurnLock({ store: make, ttlSeconds: 1 });
-    expect(await lock.acquire("u1")).toBe(true);
+    expect(await lock.acquire("u1")).toBeTruthy();
     const t0 = Date.now();
     redis.now = () => t0 + 1500;
-    expect(await createTurnLock({ store: make, ttlSeconds: 1 }).acquire("u1")).toBe(true);
+    expect(await createTurnLock({ store: make, ttlSeconds: 1 }).acquire("u1")).toBeTruthy();
+  });
+
+  it("M4: late release of turn A does not delete turn B's lock (owner token, compare-and-delete)", async () => {
+    const { redis, make } = sharedStore();
+    const instA = createTurnLock({ store: make, ttlSeconds: 1 });
+    const instB = createTurnLock({ store: make, ttlSeconds: 1 });
+    const tokenA = await instA.acquire("u1");
+    expect(tokenA).toBeTruthy();
+    // A's lock expires (A is still running, e.g. stuck past the TTL); B takes the lock.
+    const t0 = Date.now();
+    redis.now = () => t0 + 1500;
+    const tokenB = await instB.acquire("u1");
+    expect(tokenB).toBeTruthy();
+    expect(tokenB).not.toBe(tokenA);
+    // A finally finishes and releases with its own (stale) token: B's lock must survive.
+    await instA.release("u1", tokenA!);
+    expect(await createTurnLock({ store: make, ttlSeconds: 1 }).acquire("u1")).toBeNull();
+    // B's own release frees it.
+    await instB.release("u1", tokenB!);
+    expect(await createTurnLock({ store: make, ttlSeconds: 1 }).acquire("u1")).toBeTruthy();
+  });
+
+  it("M4: per-instance fallback also only releases the owner's lock", async () => {
+    const lock = createTurnLock({ store: () => null });
+    const t1 = await lock.acquire("u1");
+    await lock.release("u1", "someone-else");
+    expect(await lock.acquire("u1")).toBeNull();
+    await lock.release("u1", t1!);
+    expect(await lock.acquire("u1")).toBeTruthy();
   });
 });
 

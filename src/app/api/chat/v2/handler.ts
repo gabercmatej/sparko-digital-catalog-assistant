@@ -14,7 +14,7 @@ import { resolveChatEngine, type V2AccessAccount } from "@/lib/assistant/v2/acce
 import { isV2Enabled } from "@/lib/assistant/v2/config";
 import type { ChatEngine, EngineEvent } from "@/lib/assistant/v2/contracts";
 import type { V2EngineOptions } from "@/lib/assistant/v2/engine";
-import { createChatEngine } from "@/lib/assistant/v2/pipeline";
+import { chatPipeline, createChatEngine } from "@/lib/assistant/v2/pipeline";
 import { toBrowserSse, toolLogEntry } from "./browserEvents";
 import { serverNow } from "@/lib/clock";
 import { accountBurstKey, type TurnLock } from "@/lib/assistant/ratelimit";
@@ -134,15 +134,22 @@ export async function handleV2(request: Request, deps: V2Deps, opts: { heartbeat
   // R4 #8: a second turn while one is still streaming (another tab, a double submit) is refused before it can touch
   // the quota or the model. The lock is given back when the stream ends, errors or is cancelled.
   const lockKey = burstKey(account.id);
-  if (deps.turnLock && !(await deps.turnLock.acquire(lockKey))) {
+  // M4: the lock is held with an owner token; only this turn's token can give it back.
+  const lockToken = deps.turnLock ? await deps.turnLock.acquire(lockKey) : null;
+  if (deps.turnLock && !lockToken) {
     return json(409, "Sparko še odgovarja na prejšnje vprašanje. Počakaj na odgovor in poskusi znova.", "turn_in_progress");
   }
   let unlocked = false;
   const unlock = () => {
-    if (unlocked || !deps.turnLock) return;
+    if (unlocked || !deps.turnLock || !lockToken) return;
     unlocked = true;
-    void deps.turnLock.release(lockKey).catch(() => undefined);
+    void deps.turnLock.release(lockKey, lockToken).catch(() => undefined);
   };
+  // H1 (core pipeline only; the legacy engine is frozen): the turn gets an abort signal, and on a stop the lock is
+  // given back only once the engine's generator has actually settled, so no second turn can start while the first
+  // one could still call the model or commit.
+  const core = chatPipeline(env) === "core";
+  const turnAbort = new AbortController();
 
   let iterator: AsyncIterator<EngineEvent>;
   try {
@@ -150,7 +157,7 @@ export async function handleV2(request: Request, deps: V2Deps, opts: { heartbeat
     const engine = deps.engine(quota.allowed ? {} : { client: null, offlineReason: "quota" });
     // S7 clock (CONTRACTS §1): the turn's "today" is the server day (SPARKO_TEST_NOW outside production), the same one
     // the shell hands to the UI, so cards and prose never disagree about validity.
-    const input = { userId, ...body, now: serverNow() };
+    const input = core ? { userId, ...body, now: serverNow(), signal: turnAbort.signal } : { userId, ...body, now: serverNow() };
     iterator = engine.run(input)[Symbol.asyncIterator]();
   } catch (err) {
     unlock();
@@ -166,18 +173,35 @@ export async function handleV2(request: Request, deps: V2Deps, opts: { heartbeat
   };
   // R4 #4: the turn stops when the browser goes away. Abort (request.signal) and stream cancel both end the engine's
   // generator: the step in flight finishes, no further step (tool call, model call) starts.
+  // The engine step in flight; kept across pulls when a heartbeat is sent instead of waiting longer.
+  let pending: Promise<IteratorResult<EngineEvent>> | null = null;
   let stopped = false;
+  // Set once the engine's generator has finished (done, threw, or returned after a stop).
+  let settled = false;
   const stop = () => {
     if (stopped) return;
     stopped = true;
     flushToolLog();
-    unlock();
-    void Promise.resolve(iterator.return?.(undefined)).catch(() => undefined);
+    if (!core) {
+      unlock();
+      void Promise.resolve(iterator.return?.(undefined)).catch(() => undefined);
+      return;
+    }
+    turnAbort.abort();
+    if (settled) return unlock();
+    // The step in flight sees the abort and ends; return() then finishes the generator. Only then is the lock free.
+    const inFlight: Promise<unknown> = pending ?? Promise.resolve();
+    void inFlight
+      .catch(() => undefined)
+      .then(() => iterator.return?.(undefined))
+      .catch(() => undefined)
+      .finally(() => {
+        settled = true;
+        unlock();
+      });
   };
   request.signal?.addEventListener("abort", stop, { once: true });
   const heartbeatMs = opts.heartbeatMs ?? HEARTBEAT_MS;
-  // The engine step in flight; kept across pulls when a heartbeat is sent instead of waiting longer.
-  let pending: Promise<IteratorResult<EngineEvent>> | null = null;
   const HEARTBEAT = Symbol("heartbeat");
   const nextOrHeartbeat = async (): Promise<IteratorResult<EngineEvent> | typeof HEARTBEAT> => {
     pending ??= iterator.next();
@@ -197,7 +221,8 @@ export async function handleV2(request: Request, deps: V2Deps, opts: { heartbeat
     async pull(controller) {
       // After a cancel the controller is closed; an in-flight pull must then end quietly.
       const close = () => {
-        unlock();
+        // Core: after a stop, stop() gives the lock back once the generator settled.
+        if (!core || !stopped || settled) unlock();
         try {
           controller.close();
         } catch {
@@ -220,6 +245,7 @@ export async function handleV2(request: Request, deps: V2Deps, opts: { heartbeat
           if (r === HEARTBEAT) return send(HEARTBEAT_FRAME);
           const { value, done } = r;
           if (done) {
+            settled = true;
             flushToolLog();
             return close();
           }
@@ -229,6 +255,7 @@ export async function handleV2(request: Request, deps: V2Deps, opts: { heartbeat
           if (frame) return send(frame);
         }
       } catch (err) {
+        settled = true;
         flushToolLog();
         if (stopped) return close();
         console.error(`[chat-v2] server_error: ${err instanceof Error ? err.name : "unknown"}`);

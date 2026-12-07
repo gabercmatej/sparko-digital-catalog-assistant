@@ -182,6 +182,11 @@ export type EngineTurnInput = {
   savedProductIds: string[];
   /** Injected clock for tests/evals; defaults to new Date(). */
   now?: Date;
+  /**
+   * Core pipeline only (review H1): aborted when the browser goes away. The core engine stops before its next model
+   * call, tool call and commit, and an aborted turn commits nothing. The frozen legacy engine never receives it.
+   */
+  signal?: AbortSignal;
 };
 
 /** Streamed events (SSE `event:` names). Blocks reuse the existing MessageBlock union of src/lib/types.ts. */
