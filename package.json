@@ -17,7 +17,7 @@
     "test:e2e:legacy": "node scripts/e2e/run.mjs legacy",
     "ingest": "tsx scripts/ingest/cli.ts",
     "extract": "python -m scripts.catalog.extract",
-    "test:extract": "python -m unittest tests.catalog.test_pipeline tests.catalog.test_bench tests.catalog.test_review tests.catalog.test_fixround tests.catalog.test_layout_round",
+    "test:extract": "python -m unittest tests.catalog.test_pipeline tests.catalog.test_bench tests.catalog.test_review tests.catalog.test_fixround tests.catalog.test_layout_round tests.catalog.test_review_round",
     "eval:dev-open": "tsx evals/v2/run.ts",
     "eval:mutations": "tsx evals/v2/run-mutations.ts",
     "eval:browser": "tsx evals/browser/v2/harness.ts",
