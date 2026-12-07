@@ -10,7 +10,8 @@ import { findStoreSection, storeLocationText } from "@/lib/demo/storeMap";
 import { NEAREST_STORE_TEXT } from "@/lib/demo/stores";
 import { isDemoFeatureEnabled } from "@/lib/features";
 import { offerStatusText } from "@/lib/offerStatus";
-import { hasCurrentOffers, isOfferCurrent, offerWindow, referenceDate } from "@/lib/promoCalendar";
+import { hasShoppableOffers, offerPhase, retentionNotice } from "@/lib/catalogRetention";
+import { isOfferCurrent, offerWindow, referenceDate } from "@/lib/promoCalendar";
 import type { ChatAction, ChatRequest, MessageBlock, Offer, Product } from "@/lib/types";
 import { catalogAnswer, detectCatalog, isGeneralCatalogQuestion, newInCatalog } from "./catalogQuery";
 import { discountTemplate, rankDiscounts } from "./discounts";
@@ -77,15 +78,24 @@ function cardSuffix(o: Offer): string {
  * filter of searchProducts, so every price sentence checks this first and never quotes such a price as current.
  */
 function notCurrentStatus(o: Offer): string | null {
-  return isOfferCurrent(o) ? null : offerStatusText(o) ?? "Ponudba ni več veljavna";
+  // A retained offer past its printed validity (client-testing policy) is quoted as a catalog price with its
+  // past-tense printed validity (listLine / priceTemplate), never as current.
+  const phase = offerPhase(o);
+  return phase === "current" || phase === "expired-retained" ? null : offerStatusText(o) ?? "Ponudba ni več veljavna";
+}
+
+/** True for an offer quoted under the retention policy after its printed validity (verbatim answer, no model). */
+function isPastRetained(o: Offer): boolean {
+  return offerPhase(o) === "expired-retained";
 }
 
 function listLine(p: Product, o: Offer): string {
   const status = notCurrentStatus(o);
   if (status) return `• {{name:${p.id}}}, {{pack:${p.id}}}: ${status}, cene ne prikazujem kot aktualne`;
   const disc = o.discountPercent != null ? ` ({{discount:${o.id}}} ceneje)` : "";
+  const past = isPastRetained(o) ? ` · {{validity:${o.id}}}` : "";
   // The source catalog on every line: several catalogs with different dates are current at once.
-  return `• {{name:${p.id}}}, {{pack:${p.id}}}: {{price:${o.id}}}${cardSuffix(o)}${disc} · {{catalog:${o.id}}}`;
+  return `• {{name:${p.id}}}, {{pack:${p.id}}}: {{price:${o.id}}}${cardSuffix(o)}${disc} · {{catalog:${o.id}}}${past}`;
 }
 
 function shortLabel(p: Product): string {
@@ -224,7 +234,7 @@ function singleDraft(h: SearchHit, spPlus: ChatRequest["spPlus"]): Draft {
     candidateProductIds: [h.product.id],
     candidateRecipeIds: [],
     // A non-current offer is answered verbatim (the model must not turn it back into a present-tense price).
-    allowModel: isOfferCurrent(h.offer),
+    allowModel: offerPhase(h.offer) === "current",
   };
 }
 
@@ -769,6 +779,38 @@ function catalogScopedDraft(d: DetectedIntent): Draft | null {
   return null;
 }
 
+/**
+ * Retention policy past the printed validity (retentionNotice() due): the shopping view also holds expired-retained
+ * catalog prices, so fixed phrases must not call it "aktualna ponudba". Order matters (longest first). Offers past
+ * their printed validity are answered verbatim (no model rephrasing into a present-tense price).
+ */
+const RETAINED_WORDING: [RegExp, string][] = [
+  [/so v aktualni ponudbi/g, "so v ponudbi"],
+  [/Novo v aktualni ponudbi/g, "Novo v katalogih"],
+  [/aktualno ponudbo v katalogu/g, "ponudbo v katalogih"],
+  [/aktualnih SPAR katalogih/g, "SPAR katalogih"],
+  [/aktualne SPAR kataloge/g, "SPAR kataloge"],
+  [/iz aktualne ponudbe/g, "iz katalogov"],
+  [/v aktualni ponudbi/g, "v katalogih"],
+  [/aktualno ponudbo/g, "ponudbo v katalogih"],
+];
+
+/** Offer ids shown as cards/rows in a reply (products and discount blocks). */
+export function blockOfferIds(blocks: MessageBlock[]): string[] {
+  return blocks.flatMap((b) => (b.type === "products" ? b.offerIds : b.type === "discount_timeline" ? b.currentOfferIds : []));
+}
+
+function retainedWording(draft: Draft): Draft {
+  let template = draft.template;
+  for (const [re, to] of RETAINED_WORDING) template = template.replace(re, to);
+  const offerIds = blockOfferIds(draft.blocks);
+  const past = offerIds.some((id) => {
+    const o = offers.find((x) => x.id === id);
+    return !!o && offerPhase(o) !== "current";
+  });
+  return { ...draft, template, allowModel: draft.allowModel && !past };
+}
+
 // ------------------------------------------------------------------ entry point
 
 export function buildDeterministicReply(req: ChatRequest, deps: ResponderDeps = {}): DeterministicReply {
@@ -780,7 +822,7 @@ export function buildDeterministicReply(req: ChatRequest, deps: ResponderDeps = 
   if (special) draft = special;
   // Real date past (or before) every offer: offer questions get the honest "no current offers" answer, never an
   // expired price presented as current. Small talk, help, store features and removing saved items still work.
-  else if (OFFER_INTENTS.has(d.intent) && !hasCurrentOffers()) draft = noActiveOffersDraft(d);
+  else if (OFFER_INTENTS.has(d.intent) && !hasShoppableOffers()) draft = noActiveOffersDraft(d);
   else switch (d.intent) {
     // Small talk: no numbers, no products, no dates – a live model may rephrase these within the guardrails.
     case "greeting":
@@ -809,7 +851,7 @@ export function buildDeterministicReply(req: ChatRequest, deps: ResponderDeps = 
             : storeMap
               ? " Pomagam ti lahko tudi poiskati izdelek v trgovini."
               : "";
-      const noneActive = hasCurrentOffers() ? "" : `\n${noActiveOffersText()}`;
+      const noneActive = hasShoppableOffers() ? "" : `\n${noActiveOffersText()}`;
       draft = simpleDraft(
         "Pomagam ti raziskovati aktualne SPAR kataloge – preverim cene in akcije, poiščem izdelke, predlagam jedi in izdelke glede na tvoj proračun, dodajam izdelke v Moj katalog in ti pokažem, kje jih najdeš v letaku." +
           location +
@@ -874,6 +916,7 @@ export function buildDeterministicReply(req: ChatRequest, deps: ResponderDeps = 
   }
   if (draft.kind === "unknown_product") intent = "unknown_product";
   for (const rid of draft.candidateRecipeIds) if (!getRecipe(rid)) throw new Error("unknown recipe");
+  if (retentionNotice()) draft = retainedWording(draft);
   const text = render(draft.template, ctx);
   return {
     intent,

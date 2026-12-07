@@ -3,9 +3,9 @@ import { getPrimaryOffer, products } from "@/lib/catalog";
 import { futurePromos } from "@/lib/futurePromos";
 
 const state = vi.hoisted(() => ({ nonCurrent: new Set<string>() }));
-vi.mock("@/lib/promoCalendar", async (orig) => {
-  const mod = await orig<typeof import("@/lib/promoCalendar")>();
-  return { ...mod, isOfferCurrent: (o: { id: string }, now?: Date) => !state.nonCurrent.has(o.id) && mod.isOfferCurrent(o as never, now) };
+vi.mock("@/lib/catalogRetention", async (orig) => {
+  const mod = await orig<typeof import("@/lib/catalogRetention")>();
+  return { ...mod, isOfferShoppable: (o: { id: string }, now?: Date) => !state.nonCurrent.has(o.id) && mod.isOfferShoppable(o as never, now) };
 });
 
 import { collectionTotals } from "@/lib/savings";
