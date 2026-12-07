@@ -1,6 +1,8 @@
 "use client";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { usePathname } from "next/navigation";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { browserDayMoved } from "@/lib/clock";
+import { ljubljanaDay } from "@/lib/offerPhase";
 import { hydrate, onForeignSession, recheckSession } from "@/lib/store/store";
 import { ServerDayProvider } from "@/lib/useReferenceDay";
 import { Sidebar } from "../sidebar/Sidebar";
@@ -73,6 +75,28 @@ export function AppShell({
       window.removeEventListener("focus", onVisible);
     };
   }, []);
+
+  // A tab left open over midnight still holds yesterday's server day. When the browser's own calendar day moves (checked
+  // when the tab becomes visible and once a minute), ask the server for the layout again: it hands down the new "today".
+  // The browser clock is only the trigger; it never decides validity itself.
+  const router = useRouter();
+  const seenBrowserDay = useRef<string | null>(null);
+  useEffect(() => {
+    seenBrowserDay.current = ljubljanaDay(new Date());
+    const check = () => {
+      if (document.visibilityState !== "visible" || !seenBrowserDay.current) return;
+      const moved = browserDayMoved(seenBrowserDay.current);
+      if (!moved) return;
+      seenBrowserDay.current = moved;
+      router.refresh();
+    };
+    document.addEventListener("visibilitychange", check);
+    const timer = window.setInterval(check, 60_000);
+    return () => {
+      document.removeEventListener("visibilitychange", check);
+      window.clearInterval(timer);
+    };
+  }, [router]);
 
   // A page restored from the back/forward cache (e.g. Back after Odjava) skips the server, so re-check the session.
   useEffect(() => {

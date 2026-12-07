@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { catalogs, getPrimaryOffer, offers, products } from "@/lib/catalog";
 import { hasCurrentOffers, isOfferCurrent, ljubljanaDate, offerWindow, referenceDate } from "@/lib/promoCalendar";
 import { isDemoFeatureEnabled } from "@/lib/features";
-import { installClientToday, isClockOverridden, resetClientTodayForTests, serverNow, serverToday, testClockLabel, today } from "@/lib/clock";
+import { browserDayMoved, installClientToday, isClockOverridden, resetClientTodayForTests, serverNow, serverToday, testClockLabel, today } from "@/lib/clock";
 import { buildDeterministicReply, noActiveOffersText, STORE_MAP_UNAVAILABLE_TEXT, STORES_UNAVAILABLE_TEXT } from "@/lib/assistant/respond";
 import { STARTER_PROMPTS, starterPrompts } from "@/lib/assistant/starters";
 import { allForecasts } from "@/lib/demoForecast";
@@ -274,5 +274,13 @@ describe("context fallback never quotes an expired offer in the present tense (r
     const r = buildDeterministicReply(withContext("Kaj je ceneje?", live.id));
     expect(r.text).toMatch(EURO);
     expect(r.text).not.toContain("Ponudba je potekla");
+  });
+});
+
+describe("browser day rollover is only a trigger to re-ask the server (review M7)", () => {
+  it("same Ljubljana day -> null; after local midnight -> the new day", () => {
+    expect(browserDayMoved("2026-12-07", new Date("2026-12-07T22:59:00Z"))).toBeNull(); // 23:59 in Ljubljana
+    expect(browserDayMoved("2026-12-07", new Date("2026-12-07T23:00:30Z"))).toBe("2026-12-08"); // 00:00:30 in Ljubljana
+    expect(browserDayMoved("2026-12-08", new Date("2026-12-07T23:00:30Z"))).toBeNull();
   });
 });

@@ -65,6 +65,16 @@ export function today(): IsoDate {
   return serverToday();
 }
 
+/**
+ * Browser only, a TRIGGER and never a decision: the browser's own calendar day (Europe/Ljubljana) when it differs from
+ * the day the browser saw last, else null. A tab left open over midnight uses it to ask the server for the real "today"
+ * again (AppShell -> router.refresh()); validity is still decided only from the server's day.
+ */
+export function browserDayMoved(seen: IsoDate, now: Date = new Date()): IsoDate | null {
+  const day = ljubljanaDay(now);
+  return day === seen ? null : day;
+}
+
 /** A safe instant inside a day (12:00 Ljubljana in winter) for helpers that take a `now: Date`. */
 export function dayToDate(day: IsoDate): Date {
   return new Date(`${day}T11:00:00Z`);
