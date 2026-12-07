@@ -82,10 +82,12 @@ describe("product knowledge invariants", () => {
     expect(c.brand).toBeGreaterThanOrEqual(Math.floor(total * 0.7));
   });
 
-  it("committed JSON is up to date with a rebuild", () => {
+  // S7: this project reads the pinned v3.1 fixture (@/data alias), so it compares against the FIXTURE knowledge file.
+  // The live src/data gate is tests/current/catalog-knowledge.test.ts.
+  it("committed fixture JSON is up to date with a rebuild", () => {
     const rebuilt = serializeKnowledge(buildKnowledge(cat, his, src));
     // Line endings only: a checkout with core.autocrlf=true writes CRLF; the content must match byte for byte otherwise.
-    const onDisk = fs.readFileSync(path.join(process.cwd(), "src", "data", "product-knowledge.json"), "utf8").replace(/\r\n/g, "\n");
+    const onDisk = fs.readFileSync(path.join(process.cwd(), "tests", "fixtures", "datasets", "v3.1", "product-knowledge.json"), "utf8").replace(/\r\n/g, "\n");
     expect(onDisk).toBe(rebuilt);
   });
 });

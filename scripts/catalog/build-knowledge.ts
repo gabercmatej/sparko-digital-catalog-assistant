@@ -523,14 +523,18 @@ export function computeStats(products: Record<string, ProductKnowledge>): Knowle
   return { products: list.length, coverage };
 }
 
-export function buildKnowledge(catalog: SrcData, historical: SrcData, sources: SrcSources): KnowledgeFile {
+/**
+ * Every product of BOTH datasets gets an entry (S7 gate: knowledge coverage 100 % of live + historical ids).
+ * Source quotes come from the dataset's own sources file; `historicalSources` falls back to `sources`.
+ */
+export function buildKnowledge(catalog: SrcData, historical: SrcData, sources: SrcSources, historicalSources: SrcSources = sources): KnowledgeFile {
   const products: Record<string, ProductKnowledge> = {};
-  for (const data of [catalog, historical]) {
+  for (const [data, src] of [[catalog, sources], [historical, historicalSources]] as const) {
     const offerByProduct = new Map<string, string>();
     for (const o of data.offers) if (!offerByProduct.has(o.productId)) offerByProduct.set(o.productId, o.id);
     for (const p of data.products) {
       const offerId = offerByProduct.get(p.id);
-      const quote = (offerId && sources.offers[offerId]?.sourceQuote) || null;
+      const quote = (offerId && src.offers[offerId]?.sourceQuote) || null;
       products[p.id] = extractProduct(p, quote);
     }
   }
@@ -551,7 +555,8 @@ export function serializeKnowledge(file: KnowledgeFile): string {
 function main(): void {
   const dir = path.join(process.cwd(), "src", "data");
   const read = (f: string) => JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
-  const file = buildKnowledge(read("catalog.json"), read("historical.json"), read("catalog-sources.json"));
+  const hist = fs.existsSync(path.join(dir, "historical-sources.json")) ? read("historical-sources.json") : undefined;
+  const file = buildKnowledge(read("catalog.json"), read("historical.json"), read("catalog-sources.json"), hist);
   fs.writeFileSync(path.join(dir, "product-knowledge.json"), serializeKnowledge(file));
   console.log(`products: ${file.stats.products}`);
   for (const [k, v] of Object.entries(file.stats.coverage)) console.log(`  ${k.padEnd(18)} ${v}/${file.stats.products}`);
