@@ -57,3 +57,120 @@ Branch `feat/v4-chat-intel`. This file describes what the V2 chat engine guarant
 
 ## Tests
 `env -u ANTHROPIC_API_KEY npx vitest run tests/unit/v2-*` runs offline. The validator false-positive / false-negative corpus is `tests/unit/v2-validator-corpus.test.ts`.
+
+---
+
+# Core pipeline (S7, Lead 1, branch `sprint7/chat`)
+
+Everything above describes the **legacy** engine. It is frozen bug-for-bug: its system prompt and tool schemas are byte-identical to `41f5bd0` (`tests/unit/v2-core-legacy-snapshot.test.ts`).
+
+## Selection
+The server flag is `CHAT_V2_PIPELINE=legacy|core`, and the default is `legacy`. Only a trimmed, case-insensitive `core` selects the core pipeline (`core/flag.ts`).
+
+The route must build the engine with `createChatEngine(opts, env = process.env)` from `@/lib/assistant/v2/pipeline`. This returns `createV2Engine` (legacy) or `createCoreEngine` (`core/engine.ts`) with the same `V2EngineOptions`.
+
+Core adds these options:
+- `maxIterations` (default 6)
+- `timeoutMs` per model call (default 25 000)
+- `retries` (default 2, exponential backoff on 408 / 409 / 429 / 5xx / 529 / connection errors / timeout)
+- `sleep`
+- `maxTokens` (default 1500)
+
+`opts.routing` is ignored: core has no model router. It always uses `opts.model`, else `CHAT_V2_MODEL`, else Haiku 5.5.
+
+## Turn
+1. **Read state.** State v3 is read through `readStateV3`:
+   - v2 state migrates;
+   - a schema-invalid or corrupt value resets to empty state with **one** visible `done.notice` (`CORRUPT_STATE_NOTICE`).
+2. **Model loop.** The model sees:
+   - a short, principle-based Slovenian system prompt (`core/prompt.ts`, no keyword rules);
+   - a state summary;
+   - the user text;
+   - client history, quoted as unverified context.
+
+   It calls tools freely. There is **no intent router and no regex classification of the message**. The tools are:
+   - the catalog tools, except `price_basket` / `update_session`;
+   - `list_ops`;
+   - `calculate`;
+   - core `update_session`.
+
+   Each tool result is returned with `facts: [{id, …}]`. Ids are `f1, f2, …`, stable and unique within the turn.
+3. **Validate.** `validateAnswer` (`core/validator.ts`, no regex) checks every number in the answer against this turn's facts:
+   - every money amount must equal a price / total fact or a user-stated amount;
+   - after an aggregate word ("skupaj", "ostane", "na osebo", "razlika", "prihranek", …), the amount must be a `total` fact or a user amount;
+   - every claimed list change ("dodal", "odstranil", "izpraznil", …) needs an `applied: true` receipt of that op kind.
+
+   On a violation, the engine makes one repair call (`tool_choice: none`). Any sentence still violating after that is dropped. If no answer is left, the deterministic renderer (`core/renderer.ts`) writes it from receipts and calculations only.
+4. **Commit.** State is committed with CAS (`SessionStore.put` with the version read). On a conflict, the engine re-reads, re-applies this turn's recorded ops / patches on the fresh state, and retries (≤ 3).
+   - If the committed receipts differ from what the model saw, the answer is replaced by the renderer text (e.g. "Seznam sem dopolnil.").
+   - If the commit fails three times, the answer is `COMMIT_FAILED_TEXT` and no receipts are emitted.
+5. **Events.** The engine emits events in this order:
+   1. `status`
+   2. `tool`
+   3. `text_delta` (the whole validated text; nothing is ever retracted)
+   4. `block` (products, ≤ 8, only from offers seen this turn)
+   5. `action` (`save`: a Moj katalog save is only *requested*, and the text says so)
+   6. `receipt` (one per list op)
+   7. `done`, with `pipeline: "core"` and `factIds` (the fact ids the validated answer cites)
+
+   An uncaught error yields `error` / `server_error`. A null `client` (no key) yields a `fallback` with `NO_MODEL_NOTICE`.
+
+## Tools (snake_case input; every field required — empty string / 0 = unset)
+
+### `list_ops`
+Input: `{ops: [{op, product_id, replaces_product_id, packs}] (1–20)}`.
+- `op` is one of `add | remove | replace | set_quantity | mark_have | clear | undo`. `packs` is 1–99, and 0 means 1.
+- Each op returns one `ListReceipt`: `{opId: "<turnId>:<index>", turnId, op, applied, reason?, before, after, lines}`. `before` / `after` are `BasketDigest {lineCount, packCount, sha}`.
+- An unknown product, or a remove of a line that does not exist, gives `applied: false` with a `reason`.
+- **Replay:** the same `turnId` replays the stored receipts unchanged and does not apply anything twice. The `opLog` is bounded to 64.
+- **Undo:** restores `pendingUndo`, the basket before the last applied mutating turn. A second undo gives `nothing_to_undo`.
+
+### `calculate`
+Input: `{kind, items: [{product_id, packs}], budget_cents, persons, needed_amount, needed_unit}`.
+- `kind` is one of `total | remaining_budget | cost_per_person | delta_if_replace | pairwise_difference | packs_needed | cost_of_used_portion | unit_price`.
+- `items` empty means the to-buy list.
+- All math uses integer cents, rounded half-up.
+- **SPAR plus:**
+  - `spPlus: false`: totals use regular prices, never card prices;
+  - `spPlus: null`: both `with_card` and `without_card` are returned;
+  - upcoming offers are never part of today's totals.
+- Facts are `total` facts with labels such as `total_with_card`, `remaining_budget`, `cost_per_person`, `delta_if_replace`, `pairwise_difference` and `cost_of_used_portion`.
+
+### `update_session`
+Input: `{evidence, goal, goal_summary, budget_cents, clear_budget, servings, diet_add, exclude_terms}`.
+- `evidence` must be a quote from the **current** user message (after folding case and diacritics). Otherwise the tool returns `not_permitted`.
+- History or assistant text never sets a constraint.
+
+## State v3 (`core/stateV3.ts`, contracts §5)
+`SessionState` gains these fields; `v` stays the CAS counter:
+- `schema: 3`
+- `opLog` (≤ 64)
+- `pendingUndo`
+- `lastReceipts` (≤ 20)
+
+Basket lines are ≤ 100. State keeps the existing Upstash key space and the 24 h TTL. No new keys are added.
+
+## Contract additions (S7 §5, additive)
+- `LedgerFact` gains optional `id` and new `total` labels.
+- `quantity.label` is optional.
+- `ToolName` gains `list_ops` and `calculate`.
+- New types: `ListOpKind`, `ListReceipt`, `BasketDigest`, `OpLogEntry`.
+- The new `SessionState` fields listed above.
+- `EngineEvent` gains `receipt`.
+- `done` gains `pipeline` and `factIds`.
+
+`browserEvents.ts` drops `receipt` until Lead 4 decides the browser projection.
+
+## Limits and what is not proven
+- The offline fake-model scenarios prove the tools, state, validator, renderer, CAS and idempotency. They do **not** prove the model's language understanding, which needs the live comparison (`scripts/chat/compare-live.ts`, paid, not run).
+- The validator checks numbers and list claims. It does not check non-numeric statements, such as a wrong product name with a correct price.
+- A product added only through `list_ops` has no offer in the turn ledger, so it shows no card unless a catalog tool or `calculate` priced it.
+
+## Core tests (offline)
+- `tests/unit/v2-core-*.test.ts`:
+  - state / list ops / calculate property tests
+  - scenarios (15, including the 8-turn breakfast and the C5 interleave)
+  - validator corpus (C2 / C3)
+  - legacy snapshot (C1)
+  - compare-live gate
+- `npx tsx scripts/chat/count-regex.ts --max-core 99` (C8).

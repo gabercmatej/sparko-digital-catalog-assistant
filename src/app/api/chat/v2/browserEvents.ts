@@ -36,6 +36,8 @@ const PROJECT: { [K in EngineEvent["type"]]: (e: Of<K>) => BrowserEvent | null }
   block: (e) => ({ type: "block", block: e.block }),
   action: (e) => ({ type: "action", action: e.action }),
   tool: () => null,
+  // S7 §5 (Lead 1): receipts are not forwarded until Lead 4 decides the browser projection (REQUESTS.md).
+  receipt: () => null,
   done: (e) => {
     const out: BrowserEvent = { type: "done", mode: e.mode, contextProductIds: Array.isArray(e.contextProductIds) ? e.contextProductIds.filter((x) => typeof x === "string") : [] };
     if (typeof e.notice === "string") out.notice = e.notice;
