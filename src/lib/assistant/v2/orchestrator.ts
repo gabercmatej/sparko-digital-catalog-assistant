@@ -710,7 +710,10 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
     if (!bad.length || end.final) return outcome(end.status, end.reason);
     // Sentences were removed. A substantive answer stands without them; a repair only patches an answer that is now
     // empty, or one that lost the price / discount it was about while no card shows it.
-    const lostFigure = bad.some((b) => b.violations.some((v) => v.kind === "money" || v.kind === "percent"));
+    // S6: a sentence removed for glitch tokens that carried an amount counts as a lost figure too.
+    const lostFigure = bad.some(
+      (b) => b.violations.some((v) => v.kind === "money" || v.kind === "percent") || (b.violations.some((v) => v.kind === "language") && /\d\s*(?:€|eur|%)/iu.test(b.sentence)),
+    );
     const needsPatch = !hasAnswer() || (lostFigure && !gates.some((g) => g.blocks.length > 0));
     if (!needsPatch) return outcome("live");
     const all = bad.slice();
