@@ -10,7 +10,7 @@
  *  - brand detection against a lexicon of known brands; synonyms and category words are attached to terms.
  * Pure: no catalog access except the lexicon passed in.
  */
-import { CATEGORY_WORDS, IDIOMS, INTENT_CATEGORIES, KIND_NOUN_STEMS, STRICT_NOUN_STEMS, OCCASIONS, PRODUCE_STEMS, PRODUCE_WORDS, STOPWORDS, SYNONYMS, VARIANT_STEMS, diminutiveBases, editDistance, fold, stem, wordTokens } from "./normalize";
+import { ADJECTIVE_FORM, CATEGORY_WORDS, IDIOMS, INTENT_CATEGORIES, KIND_NOUN_STEMS, NEGATED_ADJECTIVE, STRICT_NOUN_STEMS, OCCASIONS, PRODUCE_STEMS, PRODUCE_WORDS, STOPWORDS, SYNONYMS, VARIANT_STEMS, diminutiveBases, editDistance, fold, stem, wordTokens } from "./normalize";
 
 export type QueryTerm =
   | {
@@ -180,6 +180,7 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
   let afterFor = false;
   let inPurpose = false;
   let afterWithout = false;
+  let lastNegated = false;
   for (const typed of wordTokens(text)) {
     // A misspelt brand word is matched as the brand word; text stays what the user typed, correction says the fix.
     const brandCorrection = brandFix.get(typed) ?? null;
@@ -190,6 +191,11 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
     }
     if (STOPWORDS.has(w)) {
       ignored.push(w);
+      // A stopword closes the "brez" noun phrase and the purpose phrase; a coordinator right after a negated noun
+      // continues the negation ("brez glutena in laktoze").
+      afterWithout = (w === "in" || w === "ali") && lastNegated;
+      lastNegated = false;
+      inPurpose = false;
       if (w === "za" || w === "h" || w === "k") afterFor = sawHead;
       continue;
     }
@@ -221,14 +227,20 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
       [s, w, ...synStems, ...dim].map((k) => INTENT_CATEGORIES[k] ?? (CATEGORY_WORDS[k] ? [CATEGORY_WORDS[k]] : null)).find(Boolean) ??
       [];
     const category = categories[0] ?? null;
-    const negated = afterWithout;
-    afterWithout = w === "brez";
-    if (terms.some((t) => t.kind === "word" && t.stem === s)) continue;
-    const variant = VARIANT_STEMS.has(s) || VARIANT_STEMS.has(w);
-    const requiredCategory = PRODUCE_STEMS[s] ?? synStems.map((k) => PRODUCE_STEMS[k]).find(Boolean) ?? null;
+    // "brez" negates its whole noun phrase: "brez dodanega sladkorja" lacks sugar, not only the adjective.
+    const negated: boolean = afterWithout;
+    afterWithout = w === "brez" || (negated && NEGATED_ADJECTIVE.test(w));
+    lastNegated = negated && !afterWithout;
     // A purpose phrase ("tablete za pomivalni stroj") names what the product is for, not the product: never strict.
+    // It runs from the word after "za" / "h" / "k" through its adjectives to the first noun ("pomivalni stroj").
     if (afterFor) inPurpose = true;
-    const strict = STRICT_NOUN_STEMS.has(s) && !brandWords.has(w) && !inPurpose;
+    const purpose = inPurpose;
+    if (inPurpose && !ADJECTIVE_FORM.test(w)) inPurpose = false;
+    // A repeated word is one term, unless "brez" turns it around ("sladkor brez sladkorja" asks for both).
+    if (terms.some((t) => t.kind === "word" && t.stem === s && !!t.negated === negated)) continue;
+    const variant = VARIANT_STEMS.has(s) || VARIANT_STEMS.has(w);
+    const requiredCategory = negated ? null : (PRODUCE_STEMS[s] ?? synStems.map((k) => PRODUCE_STEMS[k]).find(Boolean) ?? null);
+    const strict = STRICT_NOUN_STEMS.has(s) && !brandWords.has(w) && !purpose && !negated;
     const kindNoun = strict && KIND_NOUN_STEMS.has(s);
     const noFuzzy = strict || syn.length > 0 || occ.length > 0 || category !== null || brandWords.has(w) || requiredCategory !== null || brandCorrection !== null;
     const intentWord = categories.length > 1 || !!INTENT_CATEGORIES[s];
