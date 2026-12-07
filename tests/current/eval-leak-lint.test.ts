@@ -32,7 +32,7 @@ describe("eval leak lint", () => {
       `eval-leak: ${report.counts.leakedPrompts}/${report.counts.distinctPrompts} prompts leaked, ${report.counts.leakedIds} ids, new=${newKeys.length}, resolved=${resolved.length}`,
     );
     expect(newKeys).toEqual([]);
-  });
+  }, 60_000); // whole-repo scan: ~2 s alone, over the 5 s default when the full suite runs in parallel
 
   it("detects new leaks on a synthetic tree and ignores exempt locations", () => {
     const root = makeRoot();

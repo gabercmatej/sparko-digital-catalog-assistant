@@ -4,6 +4,7 @@
  *
  *   npx tsx evals/v2/run.ts                                   dev-open, fallback engine, in-process     (0 USD)
  *   npx tsx evals/v2/run.ts --via route                       same through the real POST /api/chat/v2 handler
+ *   npx tsx evals/v2/run.ts --pipeline core                   record the S7 core pipeline instead of the legacy engine
  *   npx tsx evals/v2/run.ts --engine fake                     scripted oracle (scorer self-check, no engine)
  *   SPARKO_PAID_API=1 npx tsx evals/v2/run.ts --engine live --budget-usd 2 [--reps 1]      paid, capped
  *   SPARKO_PAID_API=1 npx tsx evals/v2/run.ts --judge --budget-usd 0.5 [--judge-model m]   optional quality judge, capped, non-gating
@@ -36,6 +37,8 @@ const casesPath = argValue(argv, "--cases") ?? DEV_OPEN_PATH;
 const out = argValue(argv, "--out");
 const engineMode = (argValue(argv, "--engine") ?? "fallback") as "fallback" | "fake" | "live";
 const via = (argValue(argv, "--via") ?? "inproc") as Transport;
+const pipeline = (argValue(argv, "--pipeline") ?? "legacy") as "legacy" | "core";
+if (!["legacy", "core"].includes(pipeline)) throw new Error("--pipeline legacy|core");
 const reps = Math.max(1, Number(argValue(argv, "--reps") ?? 1) | 0);
 const labelArg = (argValue(argv, "--label") ?? "dev") as RunMeta["label"];
 const only = argValue(argv, "--only");
@@ -89,7 +92,7 @@ async function main() {
     for (const c of cases) {
       let t: Transcript;
       try {
-        t = engineMode === "fake" ? fakeTranscript(ds, c) : await recordCase(c, { transport: via, client, gate, baseUrl: argValue(argv, "--base-url") ?? undefined, cookie });
+        t = engineMode === "fake" ? fakeTranscript(ds, c) : await recordCase(c, { transport: via, client, gate, pipeline, baseUrl: argValue(argv, "--base-url") ?? undefined, cookie });
       } catch (e) {
         if (e instanceof PaidRefused) {
           stopped = e.message;
@@ -118,7 +121,7 @@ async function main() {
     casesPath,
     casesRaw: raw,
     datasetSha256: ds.sha256,
-    engine: { pipeline: engineMode === "fake" ? "scripted-oracle" : "v2", model: engineMode === "live" ? resolveModel() : null, mode: engineMode },
+    engine: { pipeline: engineMode === "fake" ? "scripted-oracle" : pipeline === "core" ? "v2-core" : "v2", model: engineMode === "live" ? resolveModel() : null, mode: engineMode },
     transport: engineMode === "fake" ? "inproc" : via,
     label: labelArg,
     reps,

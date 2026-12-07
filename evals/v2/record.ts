@@ -13,6 +13,7 @@
 import { handleV2, type V2Deps } from "@/app/api/chat/v2/handler";
 import type { ChatEngine, EngineEvent, SessionState, ToolDefinition } from "@/lib/assistant/v2/contracts";
 import { createV2Engine } from "@/lib/assistant/v2/engine";
+import { createCoreEngine } from "@/lib/assistant/v2/core/engine";
 import type { ModelClient } from "@/lib/assistant/v2/orchestrator";
 import { InMemorySessionStore } from "@/lib/assistant/v2/sessionStore";
 import { createCatalogTools } from "@/lib/assistant/v2/tools";
@@ -29,6 +30,8 @@ export type RecordOptions = {
   /** http transport only. */
   baseUrl?: string;
   cookie?: string;
+  /** Which engine to record (inproc / route). Default legacy; http records whatever the server runs. */
+  pipeline?: "legacy" | "core";
 };
 
 const USER_ID = "eval-v2-user";
@@ -141,7 +144,7 @@ export async function recordCase(c: EvalCase, opts: RecordOptions): Promise<Tran
   const store = new InMemorySessionStore(() => now);
   const sink = { facts: [] as FactLike[] };
   const engine = metered(
-    createV2Engine({ client: opts.client, sessionStore: store, now: () => now, tools: tappedTools(sink), log: () => {} }),
+    (opts.pipeline === "core" ? createCoreEngine : createV2Engine)({ client: opts.client, sessionStore: store, now: () => now, tools: tappedTools(sink), log: () => {} }),
     opts.gate,
     c.id,
   );
