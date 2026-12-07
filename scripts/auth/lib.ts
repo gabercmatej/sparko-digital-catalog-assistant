@@ -408,8 +408,57 @@ export function buildEmailText(p: { username: string; password: string; url: str
   ].join("\n");
 }
 
+/** Sedem client format (as used for NinaŠ): short Slovenian email, written with a UTF-8 BOM by onboardReviewer. */
+export function buildSedemEmailText(p: { username: string; password: string; url: string; baseUrl: string }): string {
+  return [
+    "Zadeva: SPARko – osebni dostop do aplikacije",
+    "",
+    "Pozdravljeni!",
+    "",
+    "Za vpogled v predstavitveno aplikacijo SPARko smo vam pripravili osebni dostop.",
+    "",
+    "Vaši prijavni podatki:",
+    "",
+    `Aktivacijska povezava: ${p.url}`,
+    `Uporabniško ime: ${p.username}`,
+    `Geslo: ${p.password}`,
+    "",
+    "Aktivacijska povezava je namenjena samo prvi prijavi. Dostop se ob aktivaciji poveže z brskalnikom, v katerem povezavo odprete.",
+    "",
+    "Priporočamo, da povezavo odprete na telefonu, neposredno v brskalniku Chrome ali Safari, saj je aplikacija optimizirana predvsem za mobilne naprave. Ne uporabljajte zasebnega načina ali brskalnika znotraj e-poštne aplikacije.",
+    "",
+    "Po prvi prijavi lahko aplikacijo ponovno odprete na:",
+    "",
+    `${p.baseUrl}/`,
+    "",
+    "Za naslednje obiske uporabite isti brskalnik na isti napravi. Po izteku prijave ponovno vnesete uporabniško ime in geslo.",
+    "",
+    "Dostop je oseben in ga ni mogoče uporabljati v drugih brskalnikih ali napravah. V primeru težav nam sporočite, da vam ponastavimo dostop.",
+    "",
+    "Lep pozdrav,",
+    "Ekipa Sedem d.o.o.",
+    "",
+  ].join("\r\n");
+}
+
+export type OnboardLayout = "dir" | "flat";
+
+const ymd = (d: Date) => timestamp(d).slice(0, 8);
+
+/** Flat layout: <outDir>/sparko-<user>-credentials-<YYYYMMDD>.txt and sparko-<user>-email-<YYYYMMDD>.txt; never overwrites. */
+export function resolveFlatPaths(outDir: string | undefined, username: string, repoRoot = process.cwd(), now = new Date()) {
+  const base = resolve(outDir ?? defaultOutDir());
+  assertOutsideRepo(base, repoRoot, "--out-dir");
+  const credentials = join(base, `sparko-${username}-credentials-${ymd(now)}.txt`);
+  const email = join(base, `sparko-${username}-email-${ymd(now)}.txt`);
+  for (const f of [credentials, email]) if (existsSync(f)) throw new UsageError(`Refusing to overwrite existing file: ${f}`);
+  return { base, credentials, email };
+}
+
 export type OnboardOptions = {
   reviewer: string;
+  /** "dir" (default): <user>-<ts>/credentials.txt + email.txt. "flat": Sedem/NinaŠ file names and email template. */
+  layout?: OnboardLayout;
   username?: string;
   baseUrl?: string;
   outDir?: string;
@@ -418,14 +467,17 @@ export type OnboardOptions = {
   hash?: HashParams;
   now?: Date;
 };
-export type OnboardResult = { username: string; dir: string };
+export type OnboardResult = { username: string; dir: string; files: string[] };
 
-/** Provisions exactly one reviewer (never rotates) and writes credentials.txt + email.txt to a new directory. */
+/** Provisions exactly one reviewer (never rotates) and writes the credentials + email files (never overwrites). */
 export async function onboardReviewer(store: Store, o: OnboardOptions): Promise<OnboardResult> {
   const username = o.username ? validateUsername(o.username) : deriveUsername(o.reviewer);
   const baseUrl = validateBaseUrl(o.baseUrl ?? DEFAULT_BASE_URL);
   const now = o.now ?? new Date();
-  const dir = resolveOnboardDir(o.outDir, username, o.repoRoot, now);
+  const layout = o.layout ?? "dir";
+  if (layout !== "dir" && layout !== "flat") throw new UsageError(`Unknown --layout "${String(layout)}" (dir | flat).`);
+  const flat = layout === "flat" ? resolveFlatPaths(o.outDir, username, o.repoRoot, now) : null;
+  const dir = flat ? flat.base : resolveOnboardDir(o.outDir, username, o.repoRoot, now);
   if (await findAccountByUsername(store, username)) throw new UsageError(`Account already exists: ${username} (onboard never rotates).`);
   const password = generatePassword();
   const account = await createAccount(store, { username, role: "reviewer", passwordHash: await hashPassword(password, o.hash) });
@@ -433,7 +485,13 @@ export async function onboardReviewer(store: Store, o: OnboardOptions): Promise<
   const token = await issueActivationToken(store, account);
   const url = `${baseUrl}/aktivacija?token=${token}`;
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  writeFileSync(join(dir, "credentials.txt"), buildCredentialsText({ username: account.username, password, url, generated: now }), { mode: 0o600, flag: "wx" });
-  writeFileSync(join(dir, "email.txt"), buildEmailText({ username: account.username, password, url, baseUrl, contact: o.contact }), { mode: 0o600, flag: "wx" });
-  return { username: account.username, dir };
+  if (flat) {
+    writeFileSync(flat.credentials, renderFile("create", [{ account, password, token }], baseUrl), { mode: 0o600, flag: "wx" });
+    writeFileSync(flat.email, "\uFEFF" + buildSedemEmailText({ username: account.username, password, url, baseUrl }), { mode: 0o600, flag: "wx" });
+    return { username: account.username, dir, files: [flat.credentials, flat.email] };
+  }
+  const files = [join(dir, "credentials.txt"), join(dir, "email.txt")];
+  writeFileSync(files[0], buildCredentialsText({ username: account.username, password, url, generated: now }), { mode: 0o600, flag: "wx" });
+  writeFileSync(files[1], buildEmailText({ username: account.username, password, url, baseUrl, contact: o.contact }), { mode: 0o600, flag: "wx" });
+  return { username: account.username, dir, files };
 }

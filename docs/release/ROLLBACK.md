@@ -9,6 +9,15 @@ Production deploys from `main` (Vercel project `sparko-digital-catalog-assistant
 
 When a new release is promoted, update this table: the outgoing production becomes the rollback target.
 
+**S6 (client-testing release, see `S6-RELEASE-RUNBOOK.md`)**: once the S6 RC is live, the table becomes
+current = `<S6 deployment>` / `<RC sha>`, rollback target = `…-mdavje3mu-…` / caa291f (`npx vercel rollback sparko-digital-catalog-assistant-mdavje3mu-matej-gaberc.vercel.app`).
+S6 runs with `CHAT_V2_MODE=all`; after a full rollback set it back to `internal` (what caa291f ran with). Hobby: only the
+immediately previous production deployment can be rolled back to, and a rollback turns off domain auto-assignment —
+the next push stays unpromoted until `npx vercel promote <url>`. caa291f has no catalog retention policy and shows the
+expired V3.1 catalogs; items saved from the four S6 catalogs do not resolve there until roll-forward. To disable only the
+retention policy, do NOT roll back: follow runbook §6 (flag in `src/config/catalogRetention.ts`, Lead 3) — and only once
+valid catalogs are ingested, otherwise Home is empty.
+
 ## Step 1 — Chat V2 off (app is fine, V2 misbehaves)
 
 1. Vercel → Project → Settings → Environment Variables → Production: set `CHAT_V2_MODE=off`.

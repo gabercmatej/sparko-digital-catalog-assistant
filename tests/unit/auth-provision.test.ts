@@ -156,4 +156,37 @@ describe("onboard", () => {
 
     await expect(onboardReviewer(store, { reviewer: "Nina Š.", outDir: out, repoRoot: join(out, "repo"), hash: FAST })).rejects.toThrow(/already exists/);
   });
+
+  it("flat layout writes Sedem-format files (BOM, CRLF), refuses existing accounts in any case/accent and never overwrites", async () => {
+    const { store, redis } = makeStore();
+    const out = tmp();
+    const now = new Date(2026, 11, 7, 9, 0, 0);
+    const res = await onboardReviewer(store, { reviewer: "Testing01", layout: "flat", outDir: out, repoRoot: join(out, "repo"), hash: FAST, now });
+    expect(res.username).toBe("Testing01");
+    expect(res.files).toEqual([join(out, "sparko-Testing01-credentials-20261207.txt"), join(out, "sparko-Testing01-email-20261207.txt")]);
+    expect(readdirSync(out).sort()).toEqual(["sparko-Testing01-credentials-20261207.txt", "sparko-Testing01-email-20261207.txt"]);
+
+    const creds = readFileSync(res.files[0], "utf8");
+    const raw = readFileSync(res.files[1]);
+    expect([...raw.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    const email = raw.toString("utf8").slice(1);
+    expect(email.split("\r\n")[0]).toBe("Zadeva: SPARko – osebni dostop do aplikacije");
+    expect(email).not.toMatch(/[^\r]\n/);
+    const password = /^Password: (.+)$/m.exec(creds)?.[1] ?? "";
+    const url = /^Activation URL: (.+)$/m.exec(creds)?.[1] ?? "";
+    expect(creds).toContain("Role: reviewer");
+    expect(email).toContain(`Aktivacijska povezava: ${url}`);
+    expect(email).toContain("Uporabniško ime: Testing01");
+    expect(email).toContain(`Geslo: ${password}`);
+    expect(email).toContain("https://sparko-digital-catalog-assistant.vercel.app/\r\n");
+    expect(email.trimEnd().endsWith("Ekipa Sedem d.o.o.")).toBe(true);
+
+    // Existing account (case-insensitive) -> refused before any write; existing file -> refused before account creation.
+    const before = dumpRedis(redis);
+    await expect(onboardReviewer(store, { reviewer: "TESTING01", layout: "flat", outDir: tmp(), repoRoot: join(out, "repo"), hash: FAST, now })).rejects.toThrow(/already exists/);
+    await expect(onboardReviewer(store, { reviewer: "Testing02", username: "Testing01", layout: "flat", outDir: out, repoRoot: join(out, "repo"), hash: FAST, now })).rejects.toThrow(/overwrite/);
+    expect(dumpRedis(redis)).toBe(before);
+    await expect(onboardReviewer(store, { reviewer: "Testing02", layout: "bogus" as never, outDir: out, repoRoot: join(out, "repo"), hash: FAST })).rejects.toBeInstanceOf(UsageError);
+    expect(await findAccountByUsername(store, "Testing02")).toBeNull();
+  });
 });
