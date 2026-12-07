@@ -146,6 +146,8 @@ To turn it off (after the client-testing period):
 
 Current → after this release: rollback target = `sparko-digital-catalog-assistant-mdavje3mu-matej-gaberc.vercel.app`
 (caa291f). Update `docs/release/ROLLBACK.md` table after promotion.
+**Done 2026-12-07:** live = 2c7e918 (`…-hv723tflm-…`); see ROLLBACK.md for why mdavje3mu may need `vercel promote`
+rather than `vercel rollback` now.
 
 | Problem | Action |
 |---|---|

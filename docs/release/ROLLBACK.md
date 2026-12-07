@@ -4,8 +4,16 @@ Production deploys from `main` (Vercel project `sparko-digital-catalog-assistant
 
 | | Deployment | Commit |
 |---|---|---|
-| Current production | `sparko-digital-catalog-assistant-mdavje3mu-matej-gaberc.vercel.app` | caa291f |
-| Previous (rollback target) | `sparko-digital-catalog-assistant-8gagx7hmw-matej-gaberc.vercel.app` | pre-WP0 |
+| Current production (S6, 2026-12-07) | `sparko-digital-catalog-assistant-hv723tflm-matej-gaberc.vercel.app` (and the docs/QA-script-only commit after it) | 2c7e918 |
+| Earlier S6 build (picker defect, superseded) | `sparko-digital-catalog-assistant-9za3hryjl-matej-gaberc.vercel.app` | e4602a1 |
+| Failed build (never live) | `sparko-digital-catalog-assistant-j50ni1emg-matej-gaberc.vercel.app` | dd1b825 (TS2307 in `evals/browser`, fixed by `.vercelignore`) |
+| Pre-S6 (full rollback target) | `sparko-digital-catalog-assistant-mdavje3mu-matej-gaberc.vercel.app` | caa291f |
+
+S6 note: because several S6 deployments followed caa291f, mdavje3mu is no longer the *immediately* previous production
+deployment, so Hobby `vercel rollback` may refuse it. Order of preference: (1) Chat V2 problem only → set
+`CHAT_V2_MODE=internal` in Vercel and redeploy (V1 answers ordinary reviewers, nothing else changes); (2) full rollback →
+`npx vercel promote sparko-digital-catalog-assistant-mdavje3mu-matej-gaberc.vercel.app` (then set `CHAT_V2_MODE=internal`),
+or, if promote is refused, `git revert` the S6 range on main and push. Accounts in Upstash are untouched by any of these.
 
 When a new release is promoted, update this table: the outgoing production becomes the rollback target.
 
