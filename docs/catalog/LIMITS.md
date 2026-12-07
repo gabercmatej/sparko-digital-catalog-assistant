@@ -1,4 +1,4 @@
-# Known limits (pipeline 1.2.0, measured 2026-12-07)
+# Known limits (pipeline 1.3.0, measured 2026-12-07)
 
 ## 1.1.0 set-B result (the last independent measurement)
 
@@ -12,7 +12,7 @@ Pipeline 1.1.0 was run blind on set B, a set of catalogs with layouts not seen d
 | Loyalty correct among verified | 35/60 |
 | All critical fields correct among verified | 13/60 |
 
-**On unseen layouts, 1.1.0's "verified" did not guarantee a correct price.** The 0 wrong verified prices on the dev bench (below) did not carry over to new layout families. Set B is now consumed. **1.2.0 has no independent measurement.**
+**On unseen layouts, 1.1.0's "verified" did not guarantee a correct price.** The 0 wrong verified prices on the dev bench (below) did not carry over to new layout families. Set B is now consumed. **Neither 1.2.0 nor 1.3.0 has an independent measurement.**
 
 The failures fell into four classes. 1.2.0 addresses each one:
 - **A.** A price cluster was bound to the neighbouring product. This happened in editorial columns and in three-across rows read in the wrong direction.
@@ -50,6 +50,57 @@ The principle is that a record verifies only when the evidence excludes the alte
   - Brand and pack, which are heuristics.
   - Loyalty marks that are artwork only. These now go to review instead of being guessed, but they are not read.
 - **Not measured independently.** No independent measurement of 1.2.0 exists, and 1.1.0 looked as good on dev as 1.2.0 does now. The 86.7 % above is the most recent real-world evidence.
+
+## What 1.3.0 changes (independent review findings)
+
+An independent code review found ways a 1.2.0 record could verify with an unsupported or wrongly associated value. 1.3.0 adds structural text rules (`rules.py`, see DESIGN.md) and closes the review/override gaps. Every new rule only adds a blocking flag or a review reason; none fills a field.
+
+- **Conditions the record does not model now block `verified`:** count conditions ("2 za", "N+M", "pri nakupu 3 kosov"), unbound "od"/"že od" markers, per-unit headline prices ("€/kg", "100 g" on the price row), a printed unit price inconsistent with price ÷ pack, deposits, percent badges outside the tile, price-like text no token used, and two side-by-side prices with no regular-price evidence (`regular_unproven`).
+- **Page reconciliation:** every visible price-like span is accounted for or logged as a WARNING in `run.json → reconciliation`, and its nearest group (or its own `non_offer` record) is in review. No price-like text is silently dropped.
+- **Brand** is set only from a known brand or a descriptor that heads the name (H3).
+- **Inferred values** (a derived `none`, a catalog-window validity) carry `kind:"inferred"` evidence that states the rule instead of quoting text (M5). Evidence objects no longer carry a `confidence` key.
+- **Subset runs** (`--pages`) write `complete:false` with `pagesRequested`/`pagesTotal`; a corrupt `overrides.jsonl` makes the rerun exit 2 instead of being skipped (M1); review export neutralises spreadsheet formulas, import requires `--by`, rejects duplicates, is all-or-nothing and re-validates against the hard checks.
+
+### What the 1.3.0 rules still demote conservatively (on dev)
+
+These are kept in review on purpose, because the text does state something the record does not model:
+- **Unit-price labels** ("cena za 100 g", "redna cena za kg") on the price row: 17 dev records (11 spar-4926, 5 specialitete, 1 spar-4826) verified in 1.2.0 now go to `unit_price_headline`. Some of them are probably correct per-pack prices with a unit label beside them; the rule cannot tell from text.
+- **Percent badges far from their price** (specialitete): 10 records go to `percent_unbound`. A badge closer than 30 pt to its own price, with every other price at least max(40 pt, 2.5× that gap) away, is bound.
+- **Side-by-side prices** without a strike-through or label (DESPAR, C2): 8 records go to `multi_price_tile` / `regular_unproven`.
+- **"4 + 2 kos", "1+1"**: 3 records go to `quantity_condition`, and 1 tile printing "cena za 2 kose 0,99" goes to `price_like_unparsed`.
+- **Loyalty-threshold lines** ("OB NAKUPU NAD 20 EUR") give `price_like_unparsed` on the nearest tile (none of these was verified in 1.2.0).
+
+Text that states no condition is not flagged: pack-size ranges ("od 300 g do 500 g"), 3-decimal quantities ("2,475 kg"), and coupon footnotes listing "povratna embalaža" among exclusions or "Pri nakupu v spletni trgovini …".
+
+## 1.3.0 dev bench (4 dev catalogs, same gold and denominators)
+
+| Metric | 1.2.0 | 1.3.0 |
+|---|---|---|
+| Recall (verified + needs_review) | 758/763 = 99.3 % | 758/763 = 99.3 % |
+| Auto-verified | 532/763 = 69.7 % | **493/763 = 64.6 %** (tune 352/528, check 141/235) |
+| Wrong prices among verified | 0 | **0** |
+| priceCents correct (verified) | 532/532 | 493/493 |
+| regularPriceCents | 483/483 | 445/445 |
+| discountPercent | 478/478 | 440/440 |
+| loyaltyRequired | 532/532 | 493/493 |
+| name | 525/532 (98.7 %) | 486/493 (98.6 %) |
+| validFrom / validTo | 532/532 | 493/493 |
+| All critical fields correct (verified) | 525/532 = 98.7 % | 486/493 = 98.6 % |
+| Brand | 145/167 (86.8 %) | 128/137 (93.4 %) |
+| Pack | 356/451 (78.9 %) | 331/423 (78.3 %) |
+| Unclassified disagreements | 0 | 0 |
+| Reconciliation warnings (pages with unaccounted price-like text) | n/a | 8 (spar-4826 3, spar-4926 4, specialitete 1, despar 0) |
+
+Of the records verified in 1.2.0, 39 are demoted in 1.3.0, each with a reason: 17 `unit_price_headline`, 10 `percent_unbound`, 8 `multi_price_tile`, 3 `quantity_condition`, 1 `price_like_unparsed`. The 7 verified records with a wrong critical field are name errors, as in 1.2.0.
+
+| 1.3.0 run | verified | needs_review | rejected |
+|---|---|---|---|
+| spar-4826 | 277 | 138 | 45 |
+| spar-4926 | 255 | 191 | 51 |
+| specialitete | 43 | 79 | 28 |
+| despar | 5 | 25 | 2 |
+
+The dev numbers show 1.3.0 is not worse on prices and is stricter; they say nothing about unseen layouts. Determinism was not re-measured for 1.3.0.
 
 ## 1.2.0 dev bench (4 dev catalogs, same gold and denominators)
 
@@ -176,12 +227,13 @@ There is no gold for these PDFs, so no accuracy is claimed for them.
   - `price_association_inconsistent`: the audit found a competing reading direction;
   - `multi_price_tile`: a tile has several current prices;
   - `loyalty_undetermined`: a derived `none` was blocked by B (i), (ii) or (iii).
+- **New in 1.3.0:** `regular_unproven`, `quantity_condition`, `from_price_unbound`, `unit_price_headline`, `unit_price_inconsistent`, `deposit_present`, `percent_unbound`, `price_like_unparsed` (see REVIEW.md).
 
   A reviewer settles each of these from the page.
 
 ## Field-level limits
 
-- **Brand.** This is a heuristic: the capitalised segment right before the pack size. Brand is never used for state. Treat it as low-confidence.
+- **Brand.** Since 1.3.0, brand is set only when the descriptor before the pack size is a known brand (the brand lexicon of `src/data/catalog.json`) or heads the product name; a capitalised descriptor alone is not a brand. A brand missing from the lexicon stays null. Brand is never used for state.
 - **Pack.** Pack is null when several sizes are printed (`pack_ambiguous`) or when the size is only in the artwork. It is never guessed.
 - **Loyalty "none".** This is a derived negative fact. It requires:
   - that the publication does not state "all prices need SPAR plus" (1.1.0);
@@ -197,4 +249,5 @@ There is no gold for these PDFs, so no accuracy is claimed for them.
 - The tuning split was used to develop rules. The check split was looked at only to classify disagreements, so check-split numbers are mildly optimistic.
 - The 1.1.0 fixes were developed while looking at the 3 set-A PDFs. When measured on set B, 1.1.0 verified prices at 86.7 % precision.
 - The 1.2.0 fixes were developed using the set-B failure classes, described at class level only (the set-B PDFs were not opened), together with dev, set A and synthetic fixtures (`tests/catalog/test_layout_round.py`).
-- **1.2.0 has no independent measurement.** Its result on unseen layouts is unknown until a fresh held-out set is run.
+- The 1.3.0 rules were developed from the independent review findings, dev catalogs and synthetic layouts (`tests/catalog/test_review_round.py`); no held-out PDF was opened.
+- **1.2.0 and 1.3.0 have no independent measurement.** Their result on unseen layouts is unknown until a fresh held-out set is run.

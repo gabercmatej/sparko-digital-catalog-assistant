@@ -9,10 +9,10 @@ python -m scripts.catalog.extract <catalog.pdf> --out <runDir> [--catalog-id spa
        [--pages 1-8] [--resume] [--vision off|cache-only|on] [--budget-usd N] [--quiet]
 ```
 
-- `--pages` is 1-based and inclusive, for example `3`, `1-8` or `1,4,9-12`. `complete=true` in run.json means every *requested* page is done.
+- `--pages` is 1-based and inclusive, for example `3`, `1-8` or `1,4,9-12`. Since 1.3.0 a subset run is never `complete`: run.json has `complete=false`, `pagesRequested` (the spec) and `pagesTotal`, so a partial run cannot be ingested as a catalog. `complete=true` needs every page of the PDF.
 - `--resume` reuses `pages/<n>.json` when it matches pdfSha256, pipelineVersion, catalogId, vision mode and the meta hash. Run `--pages 1-4` and then `--resume` with no `--pages`: only pages 5..N are extracted, and the output is byte-identical to a single full run.
 - `--catalog-id` defaults to a slug of the file name.
-- Exit codes: **0** done (review items are normal), **2** input error (missing or unreadable PDF, bad `--pages`, vision refused), **3** internal error (traceback on stderr).
+- Exit codes: **0** done (review items are normal), **2** input error (missing or unreadable PDF, bad `--pages`, vision refused, corrupt `overrides.jsonl` in the run directory), **3** internal error (traceback on stderr).
 
 ## Outputs (`<runDir>/`)
 
@@ -20,7 +20,7 @@ python -m scripts.catalog.extract <catalog.pdf> --out <runDir> [--catalog-id spa
 |---|---|
 | `records.jsonl` | one record per offer group, sorted (page, groupId) |
 | `review/queue.jsonl` | the `needs_review` records, each with a plain-language `question` |
-| `run.json` | the run report: counts by state and stateReason, pages, pagesResumed, timings, vision summary (calls / cacheHits / usd), recordsSha256, overridesApplied, catalog meta |
+| `run.json` | the run report: counts by state and stateReason, pages, pagesResumed, timings, vision summary (calls / cacheHits / usd), recordsSha256, overridesApplied, catalog meta, `reconciliation` (price-like spans per page, accounted or not; `warningCount` pages with unaccounted spans, also logged as WARNING) |
 | `pages/<n>.json` | per-page resume units |
 | `crops/<sha>.png` | packshot and vision crops, content-addressed |
 | `overrides.jsonl` | reviewer decisions, re-applied on every rerun |
@@ -31,7 +31,7 @@ python -m scripts.catalog.extract <catalog.pdf> --out <runDir> [--catalog-id spa
 python -m scripts.catalog.extract review <runDir> --export review.csv
 # reviewer fills decision / corrected values in the CSV
 python -m scripts.catalog.extract review <runDir> --from-csv review.csv --by <name> [--out overrides.jsonl]
-python -m scripts.catalog.extract review <runDir> --apply overrides.jsonl
+python -m scripts.catalog.extract review <runDir> --apply overrides.jsonl --by <name>
 ```
 
 See REVIEW.md.
@@ -47,10 +47,12 @@ python scripts/catalog/extract/bench.py --gold src/data/catalog.json \
 ## Tests
 
 ```
-python -m unittest tests.catalog.test_pipeline tests.catalog.test_bench tests.catalog.test_review tests.catalog.test_fixround tests.catalog.test_layout_round
+python -m unittest tests.catalog.test_pipeline tests.catalog.test_bench tests.catalog.test_review tests.catalog.test_fixround tests.catalog.test_layout_round tests.catalog.test_review_round
 ```
 
-This runs 42 tests in pipeline 1.2.0.
+(`npm run test:extract` runs the same.) This runs 67 tests in pipeline 1.3.0.
+- `test_review_round` (20 tests, 1.3.0) ports the independent reviewer's layouts: neighbour price as old price, quantity conditions, unbound from markers, unit-price headlines and inconsistent unit prices, deposit, out-of-tile percent badge, whole-euro and small unparsed prices, the brand gate, two prices in one tile, a percent badge attached to its own price, and text that names no condition (size ranges, 3-decimal quantities, coupon footnotes); plus a typed promotion without its value (M9), corrupt overrides (M1), inferred evidence (M5), `--pages` subsets (M10), the reconciliation block and the absence of a confidence key.
+- `test_review` covers the review CLI (export/import, formula neutralisation, `--by`, duplicates, all-or-nothing, re-validation).
 - `test_fixround` covers validity conflict and page rules, the loyalty programme variants, and unassigned price tokens.
 - `test_layout_round` has 7 tests, which fail on 1.1.0 and pass on 1.2.0. They cover:
   - the association audit (editorial column and three-across);

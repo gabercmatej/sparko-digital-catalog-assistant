@@ -6,6 +6,8 @@ that is not printed is null with no evidence; nothing is guessed.
 """
 from __future__ import annotations
 
+import json
+import os
 import re
 
 from .tokens import _PACK as _PACK_ALL, parse_pack
@@ -26,10 +28,29 @@ def ev(bbox, text, method=NATIVE):
     return {"bbox": rbox(bbox), "text": text, "method": method}
 
 
-def field(value, evidence, method_conf=1.0):
+def field(value, evidence):
+    """1.3.0: no 'confidence' key. The old constant 1.0 was not derived from anything;
+    state comes from the validators, and the evidence list is the support."""
     if value is None:
-        return {"value": None, "evidence": [], "confidence": 0.0, "agreement": "none"}
-    return {"value": value, "evidence": evidence, "confidence": method_conf, "agreement": "native_only"}
+        return {"value": None, "evidence": [], "agreement": "none"}
+    return {"value": value, "evidence": evidence, "agreement": "native_only"}
+
+
+_LEXICON_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "..", "src", "data", "catalog.json")
+_LEXICON = None
+
+
+def brand_lexicon():
+    """Known brand names (lower case) from the published catalog (read-only)."""
+    global _LEXICON
+    if _LEXICON is None:
+        try:
+            with open(_LEXICON_PATH, encoding="utf-8") as fh:
+                data = json.load(fh)
+            _LEXICON = {clean_text(p["brand"]).lower() for p in data.get("products", []) if p.get("brand")}
+        except (OSError, ValueError):
+            _LEXICON = set()
+    return _LEXICON
 
 
 def _first(sats, typ):
@@ -52,6 +73,26 @@ def _brand(segments):
                 return None
             return (p, pline)
     return None
+
+
+_BASE = {"g": ("g", 1), "kg": ("g", 1000), "ml": ("ml", 1), "l": ("ml", 1000), "kos": ("kos", 1)}
+_PER = {"kg": ("g", 1000), "l": ("ml", 1000), "100g": ("g", 100), "100ml": ("ml", 100), "kos": ("kos", 1)}
+
+
+def _expected_unit(price, pack, per):
+    """Unit price implied by the headline price and the pack, in cents per `per`;
+    None when the units do not convert."""
+    q, u, cnt, _ = pack
+    if per not in _PER or u not in _BASE or not q:
+        return None
+    base, mul = _BASE[u]
+    pbase, pmul = _PER[per]
+    total = q * mul * (cnt or 1)
+    if base != pbase:
+        if pbase == "kos" and cnt:
+            return price / cnt
+        return None
+    return price * pmul / total
 
 
 def parse_group(g):
@@ -104,6 +145,13 @@ def parse_group(g):
         if cnt is not None:
             f["packCount"] = field(cnt, e)
     b = _brand(segments)
+    if b:
+        # H3: a brand needs positive evidence - a known brand name, or the same words
+        # heading the product name; a capitalised descriptor alone is not a brand
+        head = (f["name"]["value"] or "").lower()
+        cand = clean_text(b[0]).lower()
+        if cand not in brand_lexicon() and not (head == cand or head.startswith(cand + " ")):
+            b = None
     f["brand"] = field(b[0], [ev(b[1]["bbox"], b[1]["text"])]) if b else field(None, [])
     if desc:
         var = clean_text(", ".join(seg for seg, _ in segments
@@ -147,7 +195,10 @@ def parse_group(g):
     pct = sats.get("PERCENT") or []
     if len(pct) > 1 and len({x["value"] for x in pct}) > 1:
         flags.append("label_conflict:PERCENT")
-    if pct:
+    if pct and g.get("percentUnbound") is pct[0]:
+        # H1: the badge lies outside the tile: not the record's value (flag set in rules)
+        f["discountPercent"] = field(None, [])
+    elif pct:
         t = pct[0]
         f["discountPercent"] = field(t["value"], [ev(t["bbox"], t["text"])])
         if g.get("farPercent"):
@@ -159,6 +210,13 @@ def parse_group(g):
     if t:
         f["unitPriceCents"] = field(t["value"], [ev(t["bbox"], t["text"])])
         f["unitPriceUnit"] = field(t.get("per"), [ev(t["bbox"], t["text"])])
+        if p is not None and pack and "pack_ambiguous" not in flags:
+            exp = _expected_unit(p["value"], pack[0], t.get("per"))
+            if exp is not None and abs(t["value"] - exp) > max(2.0, 0.015 * exp):
+                flags.append(f"unit_price_inconsistent:{t['value']} vs {round(exp)}")
+    dep = g.get("deposit")
+    if dep:
+        f["depositCents"] = field(dep["value"], [ev(dep["bbox"], dep["text"])])
 
     # --- loyalty ---------------------------------------------------------------
     loy = None

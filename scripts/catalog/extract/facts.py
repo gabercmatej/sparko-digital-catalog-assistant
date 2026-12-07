@@ -83,8 +83,24 @@ def page_facts(page) -> dict:
                     "dir": [round(ldir[0], 3) + 0.0, round(ldir[1], 3) + 0.0],
                     "text": clean_text("".join(spans[s]["text"] for s in line_span_ids)),
                 })
-    rects = []
+    rects, strokes = [], []
     for dr in page.get_drawings():
+        # thin line work (strike-through evidence): straight "l" items and
+        # thin rectangles, stroked or filled. Kept separate from rects.
+        # Only short paths (<= 4 items): strike lines are single segments, while
+        # vector artwork has many items and would bloat the facts.
+        for it in (dr.get("items", []) if len(dr.get("items", [])) <= 4 else []):
+            if not it:
+                continue
+            if it[0] == "l":
+                p, q = it[1], it[2]
+                if abs(p.x - q.x) + abs(p.y - q.y) >= 4:
+                    strokes.append([r1(p.x), r1(p.y), r1(q.x), r1(q.y)])
+            elif it[0] == "re":
+                rr = it[1]
+                if rr.width >= 4 and 0 < rr.height <= 3:
+                    ym = (rr.y0 + rr.y1) / 2
+                    strokes.append([r1(rr.x0), r1(ym), r1(rr.x1), r1(ym)])
         fill = dr.get("fill")
         if fill is None:
             continue
@@ -114,4 +130,4 @@ def page_facts(page) -> dict:
     except Exception:  # noqa: BLE001
         label = None
     return {"size": [r1(W), r1(H)], "label": label, "spans": spans, "lines": lines,
-            "rects": rects, "images": images}
+            "rects": rects, "strokes": strokes, "images": images}
