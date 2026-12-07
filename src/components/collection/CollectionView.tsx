@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { catalogs, DEMO_LABEL, formatPrice, getOffer, getPlacementsForProduct, getPrimaryOffer, getProduct, historicalCatalogs, unitLabel, RETAILER_LABEL, retailerOf } from "@/lib/catalog";
 import { currentEquivalent } from "@/lib/activeCatalog";
 import { offerState, offerStatusText } from "@/lib/offerStatus";
+import { offerPhase } from "@/lib/catalogRetention";
 import { getRecommendations, type Recommendation } from "@/lib/recommendations";
 import { removeProduct, saveProduct, showToast, useStore } from "@/lib/store/store";
 import type { SavedItem } from "@/lib/types";
@@ -59,8 +60,10 @@ function shareText(items: SavedItem[]): string {
     const o = getPrimaryOffer(it.productId);
     const r = retailerOf(it.productId);
     if (!p || !o) return [];
-    if (offerState(o) !== "current") return [`${p.name}, ${p.packSize} – ${offerStatusText(o) ?? "ponudba ni aktualna"}`];
     const unit = unitLabel(p.packSize, o.priceUnit);
+    // Retained catalog past its printed validity: the printed price with its catalog and end date, never as current.
+    if (offerPhase(o) === "expired-retained") return [`${p.name}, ${p.packSize} – ${formatPrice(o.priceCents)}${unit ? " " + unit : ""} (${offerStatusText(o)})`];
+    if (offerState(o) !== "current") return [`${p.name}, ${p.packSize} – ${offerStatusText(o) ?? "ponudba ni aktualna"}`];
     return [`${p.name}, ${p.packSize} – ${formatPrice(o.priceCents)}${unit ? " " + unit : ""}${r ? ` (${RETAILER_LABEL[r]})` : ""}`];
   });
   return ["Moj katalog (Sparko)", ...lines.map((l) => `• ${l}`)].join("\n");

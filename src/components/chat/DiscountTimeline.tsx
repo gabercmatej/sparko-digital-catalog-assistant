@@ -4,6 +4,7 @@ import { DEMO_FORECAST_LABEL, forecastFor } from "@/lib/demoForecast";
 import { isDemoFeatureEnabled } from "@/lib/features";
 import { upcomingItem, upcomingPeriod } from "@/lib/futurePromos";
 import { offerState } from "@/lib/offerStatus";
+import { offerPhase } from "@/lib/catalogRetention";
 import { isPromoUpcoming } from "@/lib/promoCalendar";
 import { DemoBadge } from "../ui/DemoBadge";
 import { Icon } from "../ui/Icon";
@@ -52,8 +53,10 @@ export function DiscountTimeline({
   if (!current.length && !upcoming.length && !forecast.length) return null;
   const period = currentPeriod(current.map((o) => o.id));
   // A message stored while the offers were current: once they all expired the section is labelled as past.
+  // Retained catalogs (client-testing policy) are past their printed dates but still shown: never "this week".
   const anyCurrent = current.some((o) => offerState(o) === "current");
-  const currentTitle = anyCurrent ? "Znižano ta teden" : "Pretekla ponudba";
+  const anyRetained = current.some((o) => offerPhase(o) === "expired-retained");
+  const currentTitle = anyCurrent ? "Znižano ta teden" : anyRetained ? "Znižano v katalogih" : "Pretekla ponudba";
   const nextPeriod = upcoming.length
     ? formatPeriod(upcomingPeriod.from, upcomingPeriod.to)
     : forecast[0]
