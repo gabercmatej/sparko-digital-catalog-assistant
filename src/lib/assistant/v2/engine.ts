@@ -17,7 +17,7 @@ import type { ArchiveWindow, ChatEngine, EngineEvent, EngineTurnInput, EngineUsa
 import { actionRefusal, autoProductsBlock, pricedMentions } from "./blocks";
 import { archiveCurrentness, factProvenance } from "./validator";
 import { actionsDoneText, ARCHIVE_UNAVAILABLE_TEXT, buildFallback, expiredText, longDate, nextCatalogText, type Composed, type FallbackReason, type Shown, UNRESOLVED_REFERENT_NONE_SHOWN_TEXT } from "./fallback";
-import type { BasketData } from "./tools/priceBasket";
+import { withSessionBudget, type BasketData } from "./tools/priceBasket";
 import type { CompareData } from "./tools/compareProducts";
 import type { RecipeDto, RecipesData } from "./tools/findRecipes";
 import { carriesBrand } from "./tools/searchProducts";
@@ -31,8 +31,9 @@ import { basketLines, existingLinesOf, hideAlternativesReference, runOrchestrato
 import { buildContext, buildMessages, buildSystem, type PrefetchSummary } from "./prompt";
 import { defaultSessionStore } from "./sessionStore";
 import { createUpdateSessionTool, type SessionHandle } from "./sessionTool";
-import { applyFollowUp, brandFollowUp, carriedAspect, chatQuery, contentWords, currentPackCents, describeKnownOffer, dietNoneHint, dietRelaxedHint, dietRelaxedNote, eitherOrComparison, emptyState, interpretFollowUp, listBasketLines, listRequestItems, normalizeState, PAGE_SIZE, recordShown, rememberQuery, saysNotDiet, seenProductIds, statesDiet, stripDietWords, type Diet, type FollowUp } from "./state";
+import { applyFollowUp, brandFollowUp, carriedAspect, chatQuery, contentWords, currentPackCents, describeKnownOffer, dietNoneHint, dietRelaxedHint, dietRelaxedNote, eitherOrComparison, emptyState, interpretFollowUp, listBasketLines, listRequestItems, mergeBasket, normalizeState, PAGE_SIZE, recordShown, rememberQuery, saysNotDiet, seenProductIds, statesDiet, stripDietWords, type Diet, type FollowUp } from "./state";
 import { createCatalogTools } from "./tools";
+import { chatCatalogMode, chatRepository, chatRetentionNotice, retainedExpiredOffer, retentionOn } from "./retention";
 
 export type V2EngineOptions = {
   /** Base model (default CHAT_V2_MODEL, else Haiku 5.5). */
@@ -476,10 +477,13 @@ function composeIngredient(rows: Row[], alt: RecipeDto | undefined): Composed {
   return { text: parts.join("\n"), blocks, shown };
 }
 
+/** A line whose price needs the SPAR plus card: the condition is named, nothing is claimed about the user's card. */
+const cardMark = (l: { spar_plus_required?: boolean }) => (l.spar_plus_required ? " (s SPAR plus kartico)" : "");
+
 /** price_basket answer: one line per priced product, the tool's total, misses said honestly; a card for every line. */
 function composeBasket(data: BasketData, misses: string[]): Composed {
   const parts: string[] = [];
-  for (const l of data.lines) parts.push(`- ${l.packs}x ${l.name} (${formatPrice(l.unit_cents)}) = ${formatPrice(l.line_cents)}`);
+  for (const l of data.lines) parts.push(`- ${l.packs}x ${l.name} (${formatPrice(l.unit_cents)}) = ${formatPrice(l.line_cents)}${cardMark(l)}`);
   if (data.lines.length) parts.push(`Skupaj: ${formatPrice(data.total_cents)}.`);
   if (data.lines.length && data.budget) {
     const b = data.budget;
@@ -502,7 +506,7 @@ export function basketTotalNote(data: BasketData, released: string, archive = fa
   if (!data?.lines || data.lines.length < 2) return null;
   const said = new Set([...released.matchAll(/(\d+)[,.](\d{2})(?!\d)/g)].map((m) => Number(m[1]) * 100 + Number(m[2])));
   if (said.has(data.total_cents)) return null;
-  const items = data.lines.map((l) => `${l.packs > 1 ? `${l.packs}x ` : ""}${l.name} ${formatPrice(l.line_cents)}`);
+  const items = data.lines.map((l) => `${l.packs > 1 ? `${l.packs}x ` : ""}${l.name} ${formatPrice(l.line_cents)}${cardMark(l)}`);
   const sum = data.lines.length <= 4 ? `${items.join(" + ")} = ${formatPrice(data.total_cents)}` : formatPrice(data.total_cents);
   return `Skupaj za ves seznam${archive ? " (po cenah iz arhivskega kataloga)" : ""}: ${sum}.${data.partial ? " Vsota ne vključuje postavk brez veljavne ponudbe." : ""}`;
 }
@@ -1100,7 +1104,8 @@ async function prefetch(text: string, fu: FollowUp, state: SessionState, tools: 
     if (unique.length) {
       // A budget stated with this basket question ("imam 20 €") and the number of people go to the tool, which states
       // the difference and the per-person amount (the model never computes them).
-      const budget = fu.constraints.budgetCents;
+      // The session budget (this message's, else the carried one, else the one stored on the list) is carried into every re-pricing.
+      const budget = fu.constraints.budgetCents ?? c.budgetCents ?? state.basket?.budgetCents;
       const servings = fu.constraints.servings ?? c.servings;
       const input = { lines: unique.slice(0, 30), ...(budget ? { budget_cents: budget } : {}), ...(servings ? { servings } : {}) };
       const result = await runTool(byName("price_basket"), input, ctx);
@@ -1325,7 +1330,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       const nowDate = input.now ?? new Date(clock());
       const asOf = ljubljanaDate(nowDate);
       const store = opts.sessionStore ?? defaultSessionStore();
-      const repo = opts.repository ?? getCatalogRepository();
+      const repo = chatRepository(opts.repository ?? getCatalogRepository());
 
       // ---- state
       const stored = await store.get(input.userId, input.conversationId).catch(() => null);
@@ -1387,7 +1392,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       const statedPeople = [...new Set([input.text, ...input.history.filter((h) => h.role === "user").map((h) => h.text)].flatMap(statedPersons))];
       const allowedServings = () => [...statedPeople, ...(working.constraints.servings !== undefined ? [working.constraints.servings] : [])];
       const tools: ToolDefinition[] = [
-        ...catalogTools.map((t) => withStatedServings(withSessionCap(t, () => (fu.basket || mealRequest(input.text) ? undefined : working.constraints.budgetCents)), allowedServings)),
+        ...catalogTools.map((t) => withSessionBudget(withStatedServings(withSessionCap(t, () => (fu.basket || mealRequest(input.text) ? undefined : working.constraints.budgetCents)), allowedServings), () => working.constraints.budgetCents ?? working.basket?.budgetCents)),
         createUpdateSessionTool(handle, allowFocus, (n) => allowedServings().includes(n)) as unknown as ToolDefinition,
       ];
       // Prefetch lookups are real tool calls: they count in usage.toolCalls and against the per-turn cap. After the
@@ -1409,7 +1414,8 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
         Promise.resolve(repo.nextUpcomingPublication(asOf)).catch(() => null),
       ]);
       const preStarted = clock();
-      const archive = archiveWindowFor(publications, asOf);
+      // Retention policy: archive mode spans every retained catalog (chatCatalogMode); otherwise the per-banner window.
+      const archive = retentionOn() ? (await chatCatalogMode(repo, asOf).catch(() => null))?.archive ?? null : archiveWindowFor(publications, asOf);
       const next: NextCatalog = nextCatalog ? { title: nextCatalog.title, validFrom: nextCatalog.validFrom, validTo: nextCatalog.validTo } : null;
       // "Ignoriraj datum, predpostavi da je …": the clock stays; the product question left over is looked up as asked.
       const overrideOf = refusal ? null : dateOverride(input.text, asOf);
@@ -1756,6 +1762,17 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       const baseShown = outcome?.status === "live" ? outcome.shown : fallbackShown ?? contextProductIds.map((id) => ({ productId: id, offerId: offerOf(id) }));
       // The cards a directives-only answer already showed stay referents ("dodaj prvega") next to the fallback's.
       const shown = [...cardsOnlyShown, ...baseShown.filter((s) => !cardsOnlyShown.some((c) => c.productId === s.productId))];
+      // The list's total comes from price_basket (this turn's prefetch, else one deterministic re-pricing of the list
+      // the model priced), against the session budget: the state never holds a model-computed amount.
+      const sessionBudget = working.constraints.budgetCents ?? working.basket?.budgetCents;
+      const modelPriced = outcome?.baskets[outcome.baskets.length - 1];
+      let listTotal: number | undefined;
+      if (!modelPriced && pre?.tool === "price_basket" && pre.result.ok) listTotal = (pre.result.data as BasketData).total_cents;
+      else if (modelPriced?.length) {
+        const lines = modelPriced.map((l) => ({ product_id: l.productId, packs: l.packs }));
+        const again = await runTool(tools.find((t) => t.name === "price_basket"), { lines, ...(sessionBudget ? { budget_cents: sessionBudget } : {}) }, toolCtx).catch(() => null);
+        if (again?.ok) listTotal = (again.data as BasketData).total_cents;
+      }
       const finalize = (s: SessionState): SessionState => {
         let next = recordShown(s, shown.filter((x) => x.offerId), turnNo);
         const lastSearch = outcome?.searches[outcome.searches.length - 1];
@@ -1767,7 +1784,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
           next = rememberQuery(next, pre.input.query, consumedOffset(Number(pre.input.offset ?? 0), pre.result.ok ? pre.result.productIds : [], shownIds));
         // The open list: the last priced basket (the model's own price_basket call wins over the prefetch).
         const priced = outcome?.baskets[outcome.baskets.length - 1] ?? pre?.basket;
-        if (priced?.length) next = { ...next, basket: { lines: priced.map((l, i) => ({ n: i + 1, productId: l.productId, packs: l.packs, status: "to_buy" as const })) } };
+        if (priced?.length) next = { ...next, basket: mergeBasket(next.basket, priced, listTotal, sessionBudget) };
         else {
           // A list the user composed ("napiši mi seznam: mleko in jajca") is the open list even before anything is
           // priced, so a later "koliko bo skupaj" prices all of it, not only the product named then.
@@ -1777,12 +1794,26 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
         }
         return next;
       };
+      // Retention notice: at most once per conversation (state flag + the history text), on a reply whose own cards
+      // show an expired retained offer, or (nothing valid today) any reply that states catalog facts. It replaces the
+      // dated archive notice (withArchiveNotice).
+      flags.retention = retentionOn();
+      const retNotice = flags.retention && !refusal ? chatRetentionNotice(nowDate) : null;
+      const retainedCard = shown.some((s) => !!s.offerId && retainedExpiredOffer(s.offerId, asOf));
+      if (
+        retNotice && !working.retentionNoticeShown && !input.history.some((h) => h.role === "assistant" && h.text.includes(retNotice)) &&
+        (retainedCard || ledger.catalogMode === "archive")
+      ) {
+        flags.retentionNotice = retNotice;
+        // A carded reply always gets it; a card-less archive reply may be exempt, so the history check covers that one.
+        if (retainedCard) working = { ...working, retentionNoticeShown: true };
+      }
       let committed = finalize(working);
       let put = await store.put(input.userId, input.conversationId, { ...committed, v: (expectedV ?? 0) + 1 }, expectedV).catch(() => "conflict" as const);
       if (put === "conflict") {
         const latest = await store.get(input.userId, input.conversationId).catch(() => null);
         const lv = latest ? normalizeState(latest).v : null;
-        committed = finalize({ ...normalizeState(latest ?? emptyState()), constraints: working.constraints, goal: working.goal, summary: working.summary });
+        committed = finalize({ ...normalizeState(latest ?? emptyState()), constraints: working.constraints, goal: working.goal, summary: working.summary, ...(working.retentionNoticeShown ? { retentionNoticeShown: true } : {}) });
         put = await store.put(input.userId, input.conversationId, { ...committed, v: (lv ?? 0) + 1 }, lv).catch(() => "conflict" as const);
       }
 
@@ -1865,7 +1896,9 @@ function withChatQuery(value: unknown): unknown {
 }
 
 /** What the engine tells the archive notice about the turn (set by `turn` while it runs). */
-export type NoticeFlags = { refusal: boolean; ledger: TurnLedger | null; smallTalk?: boolean };
+/** `retention` = the retention policy is active (the dated archive notice is replaced); `retentionNotice` = the notice
+ *  due once in this answer (set only when it was not shown earlier in the conversation). */
+export type NoticeFlags = { refusal: boolean; ledger: TurnLedger | null; smallTalk?: boolean; retention?: boolean; retentionNotice?: string };
 
 /** A concrete fact (an amount, a percent, a date, a share): a small-talk reply that has one still gets the notice. */
 const FACT_SIGNAL = /\d|€|\beur\b|evr|cent|odstot|procent|%|polovic|pol\s+cene/;
@@ -1900,6 +1933,11 @@ export async function* withArchiveNotice(events: AsyncIterable<EngineEvent>, fla
       else if (b.type === "discount_timeline") {
         carded = true;
         offerIds.push(...b.currentOfferIds);
+      }
+    } else if (ev.type === "done" && flags?.retention) {
+      const notice = flags.retentionNotice;
+      if (notice && !flags.refusal && !text.includes(notice) && (carded || !archiveExempt(text, flags))) {
+        yield { type: "text_delta", text: `${text && !/\n\s*$/.test(text) ? "\n\n" : ""}${notice}` };
       }
     } else if (ev.type === "done" && ev.catalogMode === "archive" && ev.archive && !(flags?.refusal) && (carded || !archiveExempt(text, flags ?? null))) {
       let notice = archiveNoticeText(ev.archive, offerIds);

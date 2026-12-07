@@ -1,0 +1,11 @@
+{
+  "//": "Evals are pinned to the V3.1 dataset snapshot (historical case ids). Run: npx tsx --tsconfig evals/tsconfig.json evals/run.ts ...",
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@/data/*": ["../tests/fixtures/datasets/v3.1/*"],
+      "@/*": ["../src/*"]
+    }
+  },
+  "include": ["./**/*.ts", "../src/**/*.ts", "../src/**/*.tsx"]
+}

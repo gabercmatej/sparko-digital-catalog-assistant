@@ -1,7 +1,8 @@
 import { z } from "zod";
 import type { LedgerFact, ToolContext } from "@/lib/assistant/v2/contracts";
-import { archiveCatalogIds, recentFirst, type CatalogRepository, type OfferView } from "@/lib/catalog/repository";
-import { defineTool, err, offerDto, offerFacts, ok, productDto, upcomingHint, type OfferDto, type ProductDto } from "./common";
+import { chatArchiveIds } from "../retention";
+import { recentFirst, type CatalogRepository, type OfferView } from "@/lib/catalog/repository";
+import { defineTool, err, offerDto, offerFacts, ok, previousOfferHint, productDto, upcomingHint, type OfferDto, type ProductDto } from "./common";
 import { s } from "./schema";
 
 const zod = z.strictObject({
@@ -31,13 +32,13 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
   const all = await repo.getOffersForProduct(product.id, ctx.asOf);
   // Archive mode (nothing valid today): the product's offers of the latest expired catalogs count as its offers,
   // marked status "expired". Otherwise expired offers only with include_expired.
-  const archived = new Set(await archiveCatalogIds(repo, ctx.asOf));
+  const archived = new Set(await chatArchiveIds(repo, ctx.asOf));
   const shown = (v: OfferView) => v.status !== "expired" || input.include_expired || archived.has(v.catalog.id);
   const order = (a: OfferView, b: OfferView) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || (a.status === "expired" ? recentFirst(a, b) : 0);
   const views = all.filter(shown).sort(order);
   if (!views.some((v) => v.status === "current" || (v.status === "expired" && archived.has(v.catalog.id))) && !input.include_expired) {
     const upcoming = views.filter((v) => v.status === "upcoming");
-    const hint = { ...(await upcomingHint(repo, ctx.asOf)), upcoming_offer_ids: upcoming.map((v) => v.offer.id) };
+    const hint = { ...(await upcomingHint(repo, ctx.asOf)), scope: "product" as const, previous_offer: await previousOfferHint(repo, product.id, product.name, ctx.asOf), upcoming_offer_ids: upcoming.map((v) => v.offer.id) };
     return err(ctx, "unavailable", `"${product.name}" has no offer valid on ${ctx.asOf}.`, hint);
   }
   const offers: OfferDto[] = [];

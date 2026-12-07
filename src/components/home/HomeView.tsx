@@ -3,6 +3,7 @@ import { useCallback, useId, useReducer, useRef, useState } from "react";
 import { getProduct } from "@/lib/catalog";
 import { demoDateLabel, isDemoFeatureEnabled } from "@/lib/features";
 import { useHasCurrentOffers } from "@/lib/useHasCurrentOffers";
+import { useRetentionNotice } from "@/lib/useReferenceDay";
 import { DemoBadge } from "../ui/DemoBadge";
 import { ProductSheet } from "../collection/ProductSheet";
 import { NearestStoreCard } from "../chat/demo/NearestStoreCard";
@@ -46,6 +47,8 @@ export function HomeView() {
   // WP0: real date. When no catalog offer is valid today, say so instead of showing expired prices as current.
   // Read after hydration only (client clock), so server and client markup always match.
   const noOffers = useHasCurrentOffers() === false;
+  // Catalog retention (client-testing policy): one discreet notice once retained catalogs are past their printed validity.
+  const retention = useRetentionNotice();
   const demoDate = demoDateLabel();
   const storesOn = isDemoFeatureEnabled("stores");
 
@@ -139,6 +142,11 @@ export function HomeView() {
           {noOffers && (
             <p className={styles.railEmpty} data-testid="home-no-offers" role="status">
               Trenutno ni aktivnih ponudb. Pretekle kataloge si lahko še vedno ogledaš med katalogi zgoraj.
+            </p>
+          )}
+          {!noOffers && retention && (
+            <p className={styles.railEmpty} data-testid="retention-notice" role="note">
+              {retention}
             </p>
           )}
           <ul className={styles.rail} key={`${railTitle(state)}|${rail.length}|${rail[0]}`} data-testid="home-rail">

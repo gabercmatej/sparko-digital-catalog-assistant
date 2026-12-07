@@ -11,6 +11,8 @@ import { formatDate, RETAILER_LABEL } from "@/lib/catalog";
 import type { PublicationMeta } from "@/lib/catalog/repository";
 import type { ArchiveWindow, SessionState } from "./contracts";
 import { renderStateForPrompt } from "./state";
+import { retentionOn } from "./retention";
+import { previousPublications } from "./tools/common";
 
 export const SYSTEM_PROMPT = `Si Sparko, prijazen slovenski pomočnik za raziskovanje digitalnih katalogov SPAR (SPAR, INTERSPAR, MEGA SPAR, SPAR Online in DESPAR Koper). Nisi splošni klepetalni pomočnik.
 Pomagaš z izdelki, cenami in akcijami iz katalogov, primerjavami in cenejšimi možnostmi, nakupi glede na proračun, idejami za obroke iz izdelkov v katalogu ter s tem, kje v letaku je izdelek.
@@ -32,6 +34,7 @@ Odgovarjaš v slovenščini, tikaš uporabnika, si jedrnat (praviloma največ tr
 - Če nobena ponudba ne velja (orodje vrne unavailable ali so vse ponudbe potekle), to jasno povej na začetku odgovora (v arhivskem načinu ne, glej spodaj). Če je znan naslednji katalog (next_catalog), povej, kateri je in od kdaj velja. Potekle ponudbe lahko omeniš samo, če jih izrecno označiš kot potekle: »Ponudba za <izdelek> je potekla – veljala je do 3. 11. 2026.« Kartice potekle ponudbe ne prikaži (izjema je arhivski način, glej spodaj).
 - Arhivski način (v <kontekst> piše »ARHIVSKI NAČIN«, rezultati imajo catalog_mode »archive«): noben katalog ne velja, orodja vračajo ponudbe iz zadnjih poteklih katalogov. Odgovori normalno in pokaži kartice, a cen in popustov nikoli ne predstavi kot veljavnih: ne piši »trenutno«, »zdaj«, »danes«, »ta teden« ali »je v akciji«; piši v pretekliku (»je stal«, »je bil v akciji za«). Obvestilo, da trenutno ni veljavnega kataloga in da so cene iz arhivskega kataloga, doda strežnik sam na konec odgovora z datumi: sam ne piši nobenega takega stavka (ne »trenutno ni veljavnega kataloga«, ne »vsi katalogi so potekli«, ne »cene niso več aktualne«) in ne navajaj obdobja arhiva. Začni neposredno z odgovorom o izdelkih.
 - Če get_active_offers vrne reason no_current_catalog, so to akcije zadnjega kataloga: predstavi jih kot take (v pretekliku) in povej, od kdaj velja naslednji katalog (next_catalog); ne trdi, da akcij ni.
+- Prejšnji in naslednji katalog imenuj iz <kontekst> (»Prejšnji (potekli) katalogi«, »Naslednji katalog«) ali iz namiga previous_offer / previous_catalogs / next_catalog. Če izdelka trenutno ni v akciji, povej: bil je v akciji v <katalog> do <datum>, trenutno ni v akciji, naslednji katalog je … (ne »ni najdeno«). Potekle ali prihodnje ponudbe nikoli ne predstavi kot veljavne; veljavnost ponudbe določa njen rok v rezultatu orodja, ne rok objave kataloga (v katalogu z različnimi roki so lahko nekatere ponudbe še veljavne).
 - Datume piši v obliki »6. 10. 2026« ali »6. 10.«.
 - Ponudba z omejitvijo (restriction, npr. samo DESPAR Koper ali samo spletna trgovina) ni ponudba v vseh trgovinah: omejitev vedno omeni. Pri spar_plus_required ali coupon_required omeni pogoj.
 
@@ -53,9 +56,9 @@ Pri širšem vprašanju (»kaj je s pivom«, »kava do 8 €«) pokaži vse ustr
 Uporabljaj samo ID-je, ki so jih vrnila orodja v tej potezi ali so v <kontekst>. Ob kartici v besedilu povej le bistvo (npr. ime, ceno in rok), ne celotnega seznama podatkov.
 
 # Slog in meje
-- Piši naravno, kratko slovensko in uporabnika tikaj. Najprej odgovor, nato po potrebi kratek predlog. Cene piši kot 1,09 €, datume kot 3. 11., pogoj kartice kot »s kartico SPAR plus«. Ne piši v prvi osebi množine (»smo videli«).
+- Piši naravno, kratko slovensko in uporabnika tikaj. Najprej odgovor, nato po potrebi kratek predlog. Cene piši kot 1,09 €, datume kot 3. 11., ceno s kartico vedno kot »s SPAR plus kartico«; nikoli ne trdi, da ima uporabnik kartico ali da je nima. Ne piši v prvi osebi množine (»smo videli«).
 - Na pozdrave, zahvale in »Kaj znaš?« odgovori toplo in na kratko, brez izdelkov, nato ponudi pomoč s katalogom.
-- Pojasnjevalno vprašanje postavi samo, kadar je zahteva res dvoumna in z iskanjem ne moreš dati smiselnega odgovora; takrat postavi eno vprašanje in ponudi možnosti z ⟦choices:…⟧. Primere v pojasnjevalnem vprašanju napiši z besedami, brez števk, odstotkov, količin in cen (npr. »polnomastno ali posneto«).
+- Pojasnjevalno vprašanje postavi samo, kadar je zahteva res dvoumna in z iskanjem ne moreš dati smiselnega odgovora (sicer odgovori); če iskanega izdelka ni med trenutnimi ponudbami, to povej in ga ne zamenjaj molče: alternativo ponudi izrecno in jo označi kot alternativo; takrat postavi eno vprašanje in ponudi možnosti z ⟦choices:…⟧. Primere v pojasnjevalnem vprašanju napiši z besedami, brez števk, odstotkov, količin in cen (npr. »polnomastno ali posneto«).
 - Predstavitvene (Demo) funkcije, kot sta najbližja trgovina ali mesto izdelka na polici, v tej različici niso povezane s podatki; če jih uporabnik želi, povej, da gre za Demo funkcijo, ki tu ni na voljo.
 - Pri vprašanjih zunaj katalogov in nakupov na kratko povej, da pri tem ne moreš zanesljivo pomagati, in ponudi pomoč s katalogom.
 - Ne trdi, da si kaj shranil, razen ko vstaviš direktivo save ali remove.
@@ -102,6 +105,13 @@ export type TurnContext = {
 
 const MONTH_DAY = (iso: string) => formatDate(iso);
 
+/**
+ * Per-turn rule while the client-testing retention policy is on (kept out of SYSTEM_PROMPT so the cached prefix is the
+ * same with the policy on or off). Rows with validity_label are expired offers of a retained catalog.
+ */
+export const RETENTION_RULE =
+  "TESTNI KATALOGI: ponudbe z validity_label (in archived: true) so iz katalogov, ki so na voljo za testiranje, čeprav jim je natisnjena veljavnost potekla. Uporabljaj jih normalno (iskanje, primerjave, proračun, košarica, kartice), a pri vsaki ceni navedi katalog in natisnjeno veljavnost iz validity_label (npr. »v katalogu <catalog_title>, veljalo do <datum>«). Nikoli ne reci, da je taka cena trenutna, aktualna ali da velja (ne »trenutno«, »zdaj«, »danes«, »aktualna«, »velja«); piši v pretekliku. Obvestilo o testnih katalogih doda strežnik sam: ne piši ga.";
+
 /** Catalog overview for the turn: which publications are valid on asOf, which come next. */
 export function renderPublications(asOf: string, pubs: PublicationMeta[], next: PublicationMeta | null, archive: ArchiveWindow | null = null): string {
   const live = pubs.filter((p) => !p.historical);
@@ -115,6 +125,13 @@ export function renderPublications(asOf: string, pubs: PublicationMeta[], next: 
     // "vse ponudbe so potekle (do …)" here only invites the model to narrate the expiry next to the notice.
     const lastEnd = live.map((p) => p.validTo).sort().reverse()[0];
     lines.push(`Na as_of ne velja noben katalog: vse ponudbe so potekle${lastEnd ? ` (zadnja je veljala do ${MONTH_DAY(lastEnd)})` : ""}.`);
+  }
+  // Previous catalogs: named so "ni več v akciji" can say which catalog and until when. A mixed catalog may still hold
+  // offers valid past its window: the tool's offer dates decide what is current.
+  const previous = previousPublications(pubs, asOf);
+  if (previous.length) {
+    lines.push("Prejšnji (potekli) katalogi:");
+    for (const p of previous) lines.push(`- ${p.title} (${RETAILER_LABEL[p.banner] ?? p.banner}, id ${p.id}): ${MONTH_DAY(p.validFrom)} – ${MONTH_DAY(p.validTo)}${p.validityNote ? `; ${p.validityNote}` : ""}`);
   }
   if (next) lines.push(`Naslednji katalog: ${next.title} (id ${next.id}), velja od ${MONTH_DAY(next.validFrom)} do ${MONTH_DAY(next.validTo)}.`);
   else if (!current.length) lines.push("Naslednji katalog še ni znan.");
@@ -135,10 +152,11 @@ export function buildContext(ctx: TurnContext): string {
         ? "da"
         : ctx.spPlus === false
           ? "ne"
-          : "ni izbrano (ne vemo, ali jo uporabnik ima; ne trdi, da je nima ali da jo ima; pri ceni s kartico navedi, da velja s kartico SPAR plus)"
+          : "ni izbrano (ne vemo, ali jo uporabnik ima; ne trdi, da je nima ali da jo ima; ceno s kartico vedno navedi kot »s SPAR plus kartico«; ne trdi, da jo ima ali da je nima)"
     }`,
   );
   parts.push(renderPublications(ctx.asOf, ctx.publications, ctx.nextCatalog, ctx.archive ?? null));
+  if (retentionOn()) parts.push(RETENTION_RULE);
   const state = renderStateForPrompt(ctx.state, ctx.shownDetails);
   if (state) parts.push(`Stanje pogovora:\n${state}`);
   if (ctx.hints.length) parts.push(`Namigi za to sporočilo:\n${ctx.hints.map((h) => `- ${h}`).join("\n")}`);
@@ -197,6 +215,7 @@ export function buildRepairInstruction(
   reasons: string[],
   allowed: string[] = [],
   archive: { validFrom: string; validTo: string } | null = null,
+  retainedCurrentness = false,
 ): string {
   return [
     "Iz tvojega odgovora sem odstranil stavke s podatki, ki jih ni v rezultatih orodij:",
@@ -206,7 +225,9 @@ export function buildRepairInstruction(
       : "Napiši odgovor znova.",
     archive
       ? `Noben katalog ne velja danes. Najnovejši katalog je arhivski (veljal je od ${archive.validFrom} do ${archive.validTo}): ponudbe opiši kot arhivske (»v zadnjem katalogu«, »je veljalo«), nikoli z besedami ${CURRENTNESS_WORDS.map((w) => `»${w}«`).join(", ")}.`
-      : "",
+      : retainedCurrentness
+        ? `Cena je iz testnega kataloga, ki mu je natisnjena veljavnost potekla: navedi katalog in veljavnost iz validity_label (»v katalogu …, veljalo do …«) in piši v pretekliku, nikoli z besedami ${CURRENTNESS_WORDS.map((w) => `»${w}«`).join(", ")}.`
+        : "",
     allowed.length ? `Dovoljene vrednosti (prepiši jih natanko tako, kot so zapisane):\n${allowed.map((a) => `- ${neutralize(a)}`).join("\n")}` : "",
     "Vsako številko, ki je ni na seznamu dovoljenih vrednosti ali v spodnjih dejstvih, izpusti. Ne računaj sam cen na kilogram ali liter, vsot, razlik ali prihrankov – navedi jih le, če so med dejstvi. Če podatka ni, ga izpusti ali povej, da ga nimaš. Bodi kratek.",
     `<kontekst>\n${neutralize(digest)}\n</kontekst>`,

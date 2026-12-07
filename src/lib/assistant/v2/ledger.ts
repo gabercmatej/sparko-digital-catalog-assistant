@@ -9,6 +9,7 @@ import { formatDate, formatPrice, getOffer, getOffersForProduct, getProduct, pro
 import { packPrice, unitPrice } from "@/lib/pricing";
 import { offerWindow } from "@/lib/promoCalendar";
 import type { ArchiveWindow, CatalogMode, LedgerFact, SessionState } from "./contracts";
+import { retainedExpiredOffer } from "./retention";
 import { matchesNamedReference, nameMatches, type NamedReference } from "./state";
 
 /** A category request the tools answered: the category words, the user's word stems for it, the product count. */
@@ -218,7 +219,11 @@ export class TurnLedger {
     if (!known || known.productId !== productId) return null;
     // An offer from an earlier turn may have expired since: its price is no longer a fact, today's offer's is.
     // In archive mode (no catalog valid today) an offer of the archived catalogs keeps its (archived) price.
-    const today = offerValidOn(offerId, this.asOf) || this.inArchive(offerId) ? { productId, offerId } : todayOffer(productId, this.asOf);
+    // Retention policy: an expired offer of a retained catalog keeps its (archived) price when nothing replaces it today.
+    const today =
+      offerValidOn(offerId, this.asOf) || this.inArchive(offerId)
+        ? { productId, offerId }
+        : (todayOffer(productId, this.asOf) ?? (retainedExpiredOffer(offerId, this.asOf) ? { productId, offerId } : null));
     if (!today) return null;
     ({ productId, offerId } = today);
     const o = getOffer(offerId);
@@ -373,9 +378,31 @@ export class TurnLedger {
     return a.catalogIds.includes(o.catalogId) || (w.to >= a.validFrom && w.from <= a.validTo);
   }
 
-  /** An offer whose price may be presented this turn: valid today, or (archive mode) from the archived catalogs. */
+  /**
+   * An offer whose price may be presented this turn: valid today, (archive mode) from the archived catalogs, or
+   * (retention policy, any mode) an expired offer of a retained catalog — quoted as a past price, never as current.
+   */
   usable(offerId: string): boolean {
-    return offerValidOn(offerId, this.asOf) || this.inArchive(offerId);
+    return offerValidOn(offerId, this.asOf) || this.inArchive(offerId) || retainedExpiredOffer(offerId, this.asOf);
+  }
+
+  /**
+   * Retention policy: is `cents` a price of a retained catalog's EXPIRED offer and of no offer valid today? Such a
+   * price in a sentence must not be framed as current (validator: currentness), even in current mode.
+   */
+  archivedOnlyMoney(cents: number): boolean {
+    let archived = false;
+    for (const f of this.facts) {
+      if (f.kind !== "price" || f.cents !== cents) continue;
+      if (offerValidOn(f.offerId, this.asOf)) return false;
+      if (retainedExpiredOffer(f.offerId, this.asOf)) archived = true;
+    }
+    return archived;
+  }
+
+  /** Retention policy: did this turn's tools surface any expired offer of a retained catalog? */
+  usedRetainedExpired(): boolean {
+    return this.facts.some((f) => (f.kind === "price" || f.kind === "percent") && retainedExpiredOffer(f.offerId, this.asOf));
   }
 
   /** The user's carried price cap in cents (inclusive; null = none). */

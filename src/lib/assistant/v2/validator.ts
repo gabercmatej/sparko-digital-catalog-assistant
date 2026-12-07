@@ -6,9 +6,10 @@
 import { getOffer, getProduct, getRecipe, products as catalogProducts } from "@/lib/catalog";
 import { foldWords, nameTokens, wordMatches } from "./blocks";
 import { deniesCategory } from "./categoryTypo";
+import { languageIssues } from "./outputGuard";
 import { COUNT_WORDS, toBaseQuantity, type TurnLedger } from "./ledger";
 
-export type ClaimKind = "money" | "percent" | "date" | "quantity" | "count" | "persons" | "page" | "catalog" | "currentness" | "absence";
+export type ClaimKind = "money" | "percent" | "date" | "quantity" | "count" | "persons" | "page" | "catalog" | "currentness" | "absence" | "language";
 /** `index` = position of the claim in the sentence (used to bind a price to the product named next to it). */
 export type Claim = { kind: ClaimKind; raw: string; value: number | string; unit?: string; index?: number };
 export type Violation = Claim & { reason: string };
@@ -128,6 +129,8 @@ export function extractClaims(sentence: string): Claim[] {
 /** Violations of one sentence (empty = the sentence may be released). */
 export function validateSentence(sentence: string, ledger: TurnLedger, previous?: string): Violation[] {
   const out: Violation[] = [];
+  // S6: glitch tokens (foreign script letters, stray English) — the sentence never reaches the user.
+  for (const w of languageIssues(sentence)) out.push({ kind: "language", raw: w.raw, value: w.raw, index: w.index, reason: w.reason });
   const claims = extractClaims(sentence);
   const hasMoneyClaim = claims.some((c) => c.kind === "money");
   const mentions = hasMoneyClaim ? productMentions(sentence, ledger) : [];
@@ -175,7 +178,9 @@ export function validateSentence(sentence: string, ledger: TurnLedger, previous?
   out.push(...falseAbsence(sentence, claims, ledger));
   out.push(...falseCategoryAbsence(sentence, ledger));
   if (hasMoneyClaim) out.push(...rangeViolations(sentence, ledger, previous));
-  if (ledger.catalogMode === "archive") {
+  // Archive mode, or (retention policy) a sentence quoting a price that only an expired retained offer has.
+  const archivedPrice = claims.some((c) => c.kind === "money" && typeof c.value === "number" && ledger.archivedOnlyMoney(c.value));
+  if (ledger.catalogMode === "archive" || archivedPrice) {
     const w = archiveCurrentness(sentence);
     if (w) out.push({ kind: "currentness", raw: w, value: w, reason: "arhivska ponudba ne velja več – ne piši, da je trenutna / v akciji zdaj" });
   }

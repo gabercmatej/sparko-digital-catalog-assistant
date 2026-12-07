@@ -1,8 +1,10 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { catalogHref, homeLeaflets, leafletShortTitle } from "@/lib/catalog";
-import { catalogValidity } from "@/lib/offerStatus";
+import { isUserFacingCatalog } from "@/lib/catalogRetention";
+import { catalogStateRank, catalogValidity } from "@/lib/offerStatus";
+import { dayToDate, useReferenceDay } from "@/lib/useReferenceDay";
 import { CatalogBadge } from "../leaflet/CatalogBadge";
 import { Icon } from "../ui/Icon";
 import styles from "./CatalogCarousel.module.css";
@@ -12,6 +14,8 @@ import styles from "./CatalogCarousel.module.css";
  * horizontal, scroll-snapped row inside the same fixed-height box the two cards used to fill. Phones show
  * about 1.5 cards (the next one visibly cut off), wider boxes about 2.3; a slim progress bar sits below the
  * row and pointer devices get previous / next buttons. Only the small cover images load here, never a PDF.
+ * Only user-facing catalogs (catalogRetention); after hydration they are ordered by the real date: current, partly
+ * valid, upcoming, then expired (Home order within a state).
  */
 export function CatalogCarousel() {
   const trackRef = useRef<HTMLUListElement>(null);
@@ -55,12 +59,21 @@ export function CatalogCarousel() {
   };
 
   const thumbW = Math.max(0.12, Math.min(1, state.visible));
+  const day = useReferenceDay();
+  const leaflets = useMemo(() => {
+    const facing = homeLeaflets.filter((c) => isUserFacingCatalog(c.id));
+    if (!day) return facing.map((c) => ({ c, v: null }));
+    const now = dayToDate(day);
+    return facing
+      .map((c) => ({ c, v: catalogValidity(c, now) }))
+      .sort((a, b) => catalogStateRank(a.v) - catalogStateRank(b.v) || (a.c.homeOrder ?? 0) - (b.c.homeOrder ?? 0));
+  }, [day]);
 
   return (
     <div className={styles.carousel} data-testid="catalog-carousel">
-      <ul ref={trackRef} className={styles.track} aria-label={`Katalogi (${homeLeaflets.length})`}>
-        {homeLeaflets.map((c, i) => {
-          const { period, extra, state: validity } = catalogValidity(c);
+      <ul ref={trackRef} className={styles.track} aria-label={`Katalogi (${leaflets.length})`}>
+        {leaflets.map(({ c, v }, i) => {
+          const { period, extra, state: validity } = v ?? { period: catalogValidity(c).period, extra: null, state: "unknown" };
           const ar = { "--cover-ar": String(c.cover.width / c.cover.height) } as CSSProperties;
           return (
             <li key={c.id} className={styles.slide} style={ar}>

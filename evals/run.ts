@@ -25,6 +25,7 @@ import type { BlockSummary, CaseFile, CaseRun, EvalCase, JudgeScore, Metrics, Mo
 import { aggregate, costUsd, parseEngineLogLine, passByTag, SCORER_VERSION, scoreCase } from "./score";
 import { familyMarkdown, familyOf, familyScores, type FamilyReport } from "./families";
 import { resolveModel } from "../src/lib/assistant/v2/config";
+import { assertPinnedDataset } from "./lib/dataset";
 import { clockTag, REPLAY_PROFILE, replayMarkdown, resolveClock, scoreReplayCase, summarizeReplay, type ReplayTurnScore } from "./replay";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -757,6 +758,7 @@ async function main(): Promise<void> {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  assertPinnedDataset();
   main().catch((e) => {
     console.error(`run failed: ${(e as Error).message}`);
     process.exitCode = 1;
