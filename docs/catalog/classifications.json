@@ -1,994 +1,998 @@
 {
- "despar-koper-1926:1:p001-g03:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "despar-koper-1926:2:offer-ocisccen-pagar-despar1926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:0:offer-bozicna-zvezda-12cm-p01-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:0:p000-g02:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:0:p000-g12:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:10:offer-chio-tortilla-cips-300g-omaka-s-sirom-200ml-p11-4826:pack": {
-  "class": "extractor_error",
-  "note": "bundle (chips 300 g + dip 200 ml); last pack segment taken"
- },
- "spar-4826:10:offer-philips-mesalnik-hr2040-00-p11-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:10:offer-tortilje-la-fiesta-245g-p11-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:11:offer-bio-klementine-1kg-p12-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:11:offer-bio-pomaranc-1kg-p12-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:12:offer-asiana-bio-sojina-omaka-150ml-p13-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:12:offer-jajca-prosto-reje-m-humek-10-p13-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:12:offer-kikkoman-sezamovo-olje-125ml-p13-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:13:offer-piscancje-meso-ik-italijansko-natur-premium-800g-p14-4826:brand": {
-  "class": "extractor_error",
-  "note": "descriptor before pack is producer/variant, not gold's brand"
- },
- "spar-4826:13:offer-piscancji-kebab-ik-natur-premium-500g-p14-4826:brand": {
-  "class": "extractor_error",
-  "note": "descriptor before pack is producer/variant, not gold's brand"
- },
- "spar-4826:13:p013-g06:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:14:offer-ave-pleskavice-xxl-720g-p15-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:14:offer-piscancje-prsi-slim-fit-250g-p15-4826:brand": {
-  "class": "extractor_error",
-  "note": "descriptor before pack is producer/variant, not gold's brand"
- },
- "spar-4826:14:p014-g00:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:14:p014-g07:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:15:offer-ocisceni-brancin-1kg-p16-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:16:offer-natur-pur-bio-studentska-hrana-300g-p17-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:19:offer-ferrero-kinder-maxi-king-3x35g-p20-4826:brand": {
-  "class": "extractor_error",
-  "note": "descriptor before pack is producer/variant, not gold's brand"
- },
- "spar-4826:19:offer-mileram-mu-cuisine-400g-p20-4826:brand": {
-  "class": "extractor_error",
-  "note": "descriptor before pack is producer/variant, not gold's brand"
- },
- "spar-4826:19:p019-g04:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:1:offer-b-ball-bounce-p02-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:1:offer-codenames-pictures-p02-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:1:offer-puncka-cherie-p02-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:20:p020-g03:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:20:p020-g10:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:21:offer-rio-mare-tunina-v-oljcnem-olju-3x60g-p22-4826:brand": {
-  "class": "extractor_error",
-  "note": "descriptor before pack is producer/variant, not gold's brand"
- },
- "spar-4826:21:p021-g00:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:21:p021-g06:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:21:p021-g07:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:21:p021-g10:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:22:p022-g00:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:22:p022-g05:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:22:p022-g10:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:23:offer-nutella-peanut-371g-p24-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:23:p023-g04:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:23:p023-g05:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:24:p024-g00:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:24:p024-g06:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:24:p024-g09:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:25:offer-bonboniera-centerpiece-celebrations-173g-p26-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:26:offer-sok-juice-bar-rauch-800ml-p27-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:26:p026-g00:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:26:p026-g06:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:26:p026-g08:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:26:p026-g10:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:28:offer-prigrizek-s-presenecenjem-joy-toy-20g-p29-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:28:offer-vermut-martini-bianco-fiero-0-75l-p29-4826:name": {
-  "class": "extractor_error",
-  "note": "descriptor word 'Sladko' taken as name"
- },
- "spar-4826:28:offer-vermut-martini-bianco-fiero-0-75l-p29-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:28:p028-g00:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:28:p028-g13:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:28:p028-g14:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:29:p029-g02:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:29:p029-g03:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:29:p029-g06:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:29:p029-g12:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:2:offer-gorenjka-mini-rolade-280g-p03-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:2:p002-g05:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:30:offer-mehcalec-silan-znizani-favoriti-p31-4826:brand": {
-  "class": "extractor_error",
-  "note": "descriptor before pack is producer/variant/sub-brand, not gold's brand"
- },
- "spar-4826:30:offer-somat-excellence-strojno-pomivanje-p31-4826:brand": {
-  "class": "extractor_error",
-  "note": "descriptor before pack is producer/variant/sub-brand, not gold's brand"
- },
- "spar-4826:30:p030-g05:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:30:p030-g07:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:30:p030-g08:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:30:p030-g10:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:30:p030-g11:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:31:offer-brivnik-bic-sensitive-pure-lady-p32-4826:brand": {
-  "class": "extractor_error",
-  "note": "descriptor before pack is producer/variant/sub-brand, not gold's brand"
- },
- "spar-4826:31:offer-zobna-pasta-vademecum-2v1-75ml-p32-4826:brand": {
-  "class": "extractor_error",
-  "note": "descriptor before pack is producer/variant/sub-brand, not gold's brand"
- },
- "spar-4826:31:p031-g03:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:31:p031-g04:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:31:p031-g05:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:31:p031-g09:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:32:offer-orphea-diseci-listici-12-p33-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:32:p032-g00:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:32:p032-g02:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:32:p032-g05:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:32:p032-g06:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:33:offer-lego-11376-ford-model-t-p34-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:33:offer-lego-11380-cestno-kolo-p34-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:33:offer-lego-11381-jaguar-e-type-p34-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:33:offer-lego-40813-srecna-macka-p34-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:33:offer-lego-80118-ognjemet-za-sreco-p34-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:33:offer-lego-80120-krap-skace-cez-zmajska-vrata-p34-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:34:offer-lego-21361-gremlini-gizmo-p35-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:34:offer-lego-21368-snoopyjeva-pasja-uta-p35-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:34:offer-lego-21370-et-p35-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:34:offer-lego-31218-pokrajina-japonske-cesnje-p35-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:40:offer-curaprox-hydrosonic-pro-zobna-scetka-p41-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:40:offer-gorenje-opekac-kruha-t700xg-p41-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:40:offer-krups-kavni-aparat-kp123810-dolce-gusto-p41-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:40:offer-philips-lumea-ipl-bri973-00-p41-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:40:offer-philips-lumea-ipl-bri977-00-p41-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:40:offer-simpex-dvojni-zracni-cvrtnik-36637-emerio-p41-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:41:p041-g02:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:41:p041-g03:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:41:p041-g04:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:41:p041-g05:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:41:p041-g07:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:41:p041-g08:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:41:p041-g13:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (coupon) not modelled in gold"
- },
- "spar-4826:41:p041-g14:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (coupon) not modelled in gold"
- },
- "spar-4826:5:p005-g06:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:5:p005-g12:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4826:6:offer-gliss-sampon-in-balzam-400-200ml-p07-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:6:offer-sampy-mehcalec-2l-80-pranj-p07-4826:brand": {
-  "class": "extractor_error",
-  "note": "descriptor before pack is producer/variant/sub-brand, not gold's brand"
- },
- "spar-4826:8:offer-spar-premium-drozeni-kruh-hise-denk-400g-p09-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:8:offer-spar-premium-linske-oci-z-marelicnim-polnilom-250g-p09-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4826:9:offer-orhideja-brez-lonccka-p10-4826:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:0:offer-barcaffe-classic-100g-p01-4926:name": {
-  "class": "gold_error",
-  "note": "printed name is KAVA BARCAFFE CLASSIC; gold paraphrases"
- },
- "spar-4926:0:offer-dobble-connect-power-up-p01-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:0:p000-g01:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (multibuy) not modelled in gold"
- },
- "spar-4926:0:p000-g07:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:10:p010-g03:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:10:p010-g04:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:10:p010-g06:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:10:p010-g09:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:10:p010-g10:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:11:p011-g10:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:12:offer-testenine-pujsa-pepa-500g-p13-4926:missed": {
-  "class": "extractor_error",
-  "note": "offer not emitted as a matched record"
- },
- "spar-4926:12:p012-g00:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:12:p012-g04:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:13:offer-cokoladni-koscki-spar-100g-p14-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:13:offer-jedilna-cokolada-spar-250g-p14-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:13:offer-mandlji-listici-spar-100g-p14-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:13:p013-g00:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:13:p013-g01:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:14:offer-flips-smokice-85g-p15-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:14:p014-g03:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:14:p014-g05:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:17:offer-biskvitno-pecivo-milka-p18-4926:missed": {
-  "class": "extractor_error",
-  "note": "offer on dense multi-product page not emitted as matched record"
- },
- "spar-4926:17:offer-bonboniera-milka-i-love-p18-4926:missed": {
-  "class": "extractor_error",
-  "note": "offer on dense multi-product page not emitted as matched record"
- },
- "spar-4926:17:offer-bozicni-mix-milka-plisasta-igraca-96g-p18-4926:missed": {
-  "class": "extractor_error",
-  "note": "offer on dense multi-product page not emitted as matched record"
- },
- "spar-4926:17:offer-pecivo-barni-150g-p18-4926:missed": {
-  "class": "extractor_error",
-  "note": "offer on dense multi-product page not emitted as matched record"
- },
- "spar-4926:17:offer-raffaello-cubo-xmas-70g-p18-4926:brand": {
-  "class": "extractor_error",
-  "note": "descriptor before pack is producer/variant/sub-brand, not gold's brand"
- },
- "spar-4926:18:offer-jagodna-torta-spar-slascice-1000g-p19-4926:name": {
-  "class": "extractor_error",
-  "note": "neighbouring cake name (same 14,99 price) associated"
- },
- "spar-4926:18:offer-jagodna-torta-spar-slascice-1000g-p19-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:19:offer-kava-zlatna-dzezva-mleta-300g-p20-4926:name": {
-  "class": "gold_error",
-  "note": "printed name is KAVA ZLATNA DZEZVA; gold paraphrases"
- },
- "spar-4926:19:p019-g04:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:19:p019-g07:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:20:offer-clipsy-prigrizek-30g-p21-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:20:offer-lays-cips-130g-p21-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:20:offer-pom-bar-ketchup-100g-p21-4926:brand": {
-  "class": "extractor_error",
-  "note": "descriptor before pack is producer/variant, not gold's brand"
- },
- "spar-4926:20:p020-g01:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:20:p020-g07:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:21:p021-g06:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:22:p022-g28:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:23:offer-whiskas-temptations-60g-p24-4926:brand": {
-  "class": "extractor_error",
-  "note": "descriptor before pack is producer/variant/sub-brand, not gold's brand"
- },
- "spar-4926:23:p023-g15:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:23:p023-g16:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:23:p023-g17:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:24:p024-g00:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:25:offer-colgate-pasta-advanced-white-75ml-p26-4926:brand": {
-  "class": "extractor_error",
-  "note": "descriptor before pack is producer/variant, not gold's brand"
- },
- "spar-4926:25:offer-colgate-zobna-scetka-ultra-soft-2kos-p26-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:25:p025-g03:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:25:p025-g12:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:25:p025-g13:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:25:p025-g14:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:26:p026-g01:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:26:p026-g06:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:26:p026-g11:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:27:offer-biobaza-losjon-za-telo-250ml-p28-4926:brand": {
-  "class": "extractor_error",
-  "note": "descriptor before pack is producer/variant, not gold's brand"
- },
- "spar-4926:28:p028-g00:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (multibuy) not modelled in gold"
- },
- "spar-4926:28:p028-g01:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:28:p028-g03:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:28:p028-g04:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:28:p028-g05:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:30:offer-set-nozev-simpex-5-delni-p31-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:30:offer-set-posod-za-shranjevanje-5-delni-p31-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:30:p030-g07:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:31:offer-gorenje-grelnik-vode-k17plb-p32-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:31:offer-gorenje-kontaktni-zar-gcg2000m-p32-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:31:offer-gorenje-kuhinjski-robot-mmc1500lb-p32-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:31:offer-gorenje-mikrovalovna-pecica-mo20e1b5-p32-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:31:offer-gorenje-opekac-kruha-t850lpb-p32-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:31:offer-gorenje-palicasti-mesalnik-hb800lb-p32-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:31:offer-gorenje-rocni-mesalnik-m450lb-p32-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:31:offer-gorenje-salamoreznica-r506e-p32-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:31:offer-gorenje-zracni-cvrtnik-af1750lb-p32-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:32:offer-kenwood-pekac-za-pico-kp010-000gy-p33-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:32:offer-linea-kavni-aparat-lecm0661-p33-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:32:offer-profi-cook-zracni-cvrtnik-pc-fr-1287h-p33-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:32:offer-schneider-aparat-za-sladkorno-peno-p33-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:32:offer-simpex-kontaktni-zar-p33-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:32:offer-tefal-zracni-cvrtnik-ey245ge0-p33-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:32:offer-vorner-opekac-kruha-vst-0591-p33-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:33:offer-art-society-druzabna-igra-p34-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:33:offer-love-letter-druzabna-igra-p34-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:33:offer-nestabilni-samorogi-druzabna-igra-p34-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:33:offer-take-time-druzabna-igra-p34-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:33:offer-werewolves-druzabna-igra-p34-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:34:offer-aqua-druzabna-igra-p35-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:34:offer-dixit-odyssey-druzabna-igra-p35-4926:name": {
-  "class": "extractor_error",
-  "note": "marketing sentences joined into name"
- },
- "spar-4926:34:offer-dixit-odyssey-druzabna-igra-p35-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:34:offer-lego-ninjago-druzabna-igra-p35-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:34:offer-perudo-pack-druzabna-igra-p35-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:34:offer-spicy-druzabna-igra-p35-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:34:offer-the-royal-game-druzabna-igra-p35-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:35:offer-bitzee-harry-potter-interaktivni-ljubljencek-p36-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:35:offer-codenames-harry-potter-druzabna-igra-p36-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:35:offer-lego-76424-letec-ford-anglia-p36-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:35:offer-lego-76442-grad-bradavicarka-uroki-p36-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:35:offer-lego-76469-osvobojeni-hisni-vilinec-trapets-p36-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:37:offer-trdi-bonboni-pionir-karamela-lesnik-100g-p38-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:37:offer-vafelj-knoppers-40g-p38-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:37:p037-g01:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:37:p037-g04:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:38:offer-activity-junior-p39-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:38:offer-druzabna-igra-otroci-proti-starsem-p39-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:39:offer-govoreca-sovica-3v1-p40-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:39:offer-slovenske-pravljice-pesmice-uganke-p40-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:39:p039-g02:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:39:p039-g03:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (multibuy) not modelled in gold"
- },
- "spar-4926:3:offer-govedje-podplecje-vrat-ik-p04-4926:name": {
-  "class": "extractor_error",
-  "note": "line-join artefact 'VRATIK' vs printed 'VRAT IK' (meaning preserved)"
- },
- "spar-4926:3:offer-piscancji-curry-ik-natur-premium-500g-p04-4926:brand": {
-  "class": "extractor_error",
-  "note": "descriptor before pack is producer/variant/sub-brand, not gold's brand"
- },
- "spar-4926:3:offer-piscancji-file-zrezki-ik-natur-premium-500g-p04-4926:brand": {
-  "class": "extractor_error",
-  "note": "descriptor before pack is producer/variant/sub-brand, not gold's brand"
- },
- "spar-4926:40:offer-alpsko-mleko-brez-laktoze-1l-p41-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:40:p040-g04:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:45:p045-g02:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:45:p045-g03:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:45:p045-g04:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:45:p045-g05:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:45:p045-g06:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:45:p045-g08:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "spar-4926:45:p045-g17:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (coupon) not modelled in gold"
- },
- "spar-4926:5:offer-bio-dimljen-losos-naturpur-100g-p06-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:5:offer-ekstra-devisko-oljcno-olje-monini-750ml-p06-4926:brand": {
-  "class": "extractor_error",
-  "note": "descriptor before pack is producer/variant/sub-brand, not gold's brand"
- },
- "spar-4926:5:offer-ocisceena-orada-300-500g-p06-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:6:offer-tartufata-black-zigante-80g-p07-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:7:offer-pecena-piscancja-bedra-spar-to-go-1kg-p08-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:8:offer-cokoladni-preliv-spar-250g-p09-4926:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "spar-4926:9:offer-maslo-spar-250g-p10-4926:brand": {
-  "class": "extractor_error",
-  "note": "descriptor before pack is producer/variant, not gold's brand"
- },
- "spar-4926:9:offer-skyr-mu-2x140g-p10-4926:brand": {
-  "class": "extractor_error",
-  "note": "descriptor before pack is producer/variant, not gold's brand"
- },
- "spar-4926:9:p009-g06:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "specialitete-2026:0:offer-drozeni-kruh-hise-denk-400g-p01-spec2026:name": {
-  "class": "extractor_error",
-  "note": "short prose credit line taken as name"
- },
- "specialitete-2026:0:offer-drozeni-kruh-hise-denk-400g-p01-spec2026:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "specialitete-2026:10:offer-piskoti-vec-vrst-p11-spec2026:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "specialitete-2026:12:offer-prosecco-polsuho-fantinel-p13-spec2026:loyaltyRequired": {
-  "class": "gold_error",
-  "note": "no card label printed at the 9,49 Prosecco (checked rendered page); gold says spPlusRequired"
- },
- "specialitete-2026:1:p001-g06:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "'od 5,99' VSI TATARSKI BIFTKI KODILA from-price not in gold (name also truncated: extractor)"
- },
- "specialitete-2026:2:p002-g01:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "specialitete-2026:3:p003-g02:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "specialitete-2026:3:p003-g08:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- },
- "specialitete-2026:4:offer-sir-camembert-president-250g-p05-spec2026:brand": {
-  "class": "extractor_error",
-  "note": "descriptor before pack is producer/variant/sub-brand, not gold's brand"
- },
- "specialitete-2026:6:offer-marinirana-svinjska-kraca-spar-premium-p07-spec2026:name": {
-  "class": "extractor_error",
-  "note": "origin badge line taken as name"
- },
- "specialitete-2026:8:offer-hobotnica-cela-lovka-p09-spec2026:pack": {
-  "class": "extractor_error",
-  "note": "pack left null (not wrong): no single pack expression in descriptor text"
- },
- "specialitete-2026:8:p008-g06:unmatched_verified": {
-  "class": "gold_omission",
-  "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
- }
+  "despar-koper-1926:1:p001-g03:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "despar-koper-1926:2:offer-ocisccen-pagar-despar1926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:0:offer-bozicna-zvezda-12cm-p01-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:0:p000-g02:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:0:p000-g12:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:10:offer-chio-tortilla-cips-300g-omaka-s-sirom-200ml-p11-4826:pack": {
+    "class": "extractor_error",
+    "note": "bundle (chips 300 g + dip 200 ml); last pack segment taken"
+  },
+  "spar-4826:10:offer-philips-mesalnik-hr2040-00-p11-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:10:offer-tortilje-la-fiesta-245g-p11-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:11:offer-bio-klementine-1kg-p12-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:11:offer-bio-pomaranc-1kg-p12-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:12:offer-asiana-bio-sojina-omaka-150ml-p13-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:12:offer-jajca-prosto-reje-m-humek-10-p13-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:12:offer-kikkoman-sezamovo-olje-125ml-p13-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:13:offer-piscancje-meso-ik-italijansko-natur-premium-800g-p14-4826:brand": {
+    "class": "extractor_error",
+    "note": "descriptor before pack is producer/variant, not gold's brand"
+  },
+  "spar-4826:13:offer-piscancji-kebab-ik-natur-premium-500g-p14-4826:brand": {
+    "class": "extractor_error",
+    "note": "descriptor before pack is producer/variant, not gold's brand"
+  },
+  "spar-4826:13:p013-g06:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:14:offer-ave-pleskavice-xxl-720g-p15-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:14:offer-piscancje-prsi-slim-fit-250g-p15-4826:brand": {
+    "class": "extractor_error",
+    "note": "descriptor before pack is producer/variant, not gold's brand"
+  },
+  "spar-4826:14:p014-g00:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:14:p014-g07:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:15:offer-ocisceni-brancin-1kg-p16-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:16:offer-natur-pur-bio-studentska-hrana-300g-p17-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:19:offer-ferrero-kinder-maxi-king-3x35g-p20-4826:brand": {
+    "class": "extractor_error",
+    "note": "descriptor before pack is producer/variant, not gold's brand"
+  },
+  "spar-4826:19:offer-mileram-mu-cuisine-400g-p20-4826:brand": {
+    "class": "extractor_error",
+    "note": "descriptor before pack is producer/variant, not gold's brand"
+  },
+  "spar-4826:19:p019-g04:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:1:offer-b-ball-bounce-p02-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:1:offer-codenames-pictures-p02-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:1:offer-puncka-cherie-p02-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:20:p020-g03:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:20:p020-g10:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:21:offer-rio-mare-tunina-v-oljcnem-olju-3x60g-p22-4826:brand": {
+    "class": "extractor_error",
+    "note": "descriptor before pack is producer/variant, not gold's brand"
+  },
+  "spar-4826:21:p021-g00:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:21:p021-g06:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:21:p021-g07:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:21:p021-g10:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:22:p022-g00:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:22:p022-g05:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:22:p022-g10:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:23:offer-nutella-peanut-371g-p24-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:23:p023-g04:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:23:p023-g05:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:24:p024-g00:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:24:p024-g06:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:24:p024-g09:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:25:offer-bonboniera-centerpiece-celebrations-173g-p26-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:26:offer-sok-juice-bar-rauch-800ml-p27-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:26:p026-g00:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:26:p026-g06:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:26:p026-g08:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:26:p026-g10:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:28:offer-prigrizek-s-presenecenjem-joy-toy-20g-p29-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:28:offer-vermut-martini-bianco-fiero-0-75l-p29-4826:name": {
+    "class": "extractor_error",
+    "note": "descriptor word 'Sladko' taken as name"
+  },
+  "spar-4826:28:offer-vermut-martini-bianco-fiero-0-75l-p29-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:28:p028-g00:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:28:p028-g13:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:28:p028-g14:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:29:p029-g02:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:29:p029-g03:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:29:p029-g06:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:29:p029-g12:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:2:offer-gorenjka-mini-rolade-280g-p03-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:2:p002-g05:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:30:offer-mehcalec-silan-znizani-favoriti-p31-4826:brand": {
+    "class": "extractor_error",
+    "note": "descriptor before pack is producer/variant/sub-brand, not gold's brand"
+  },
+  "spar-4826:30:offer-somat-excellence-strojno-pomivanje-p31-4826:brand": {
+    "class": "extractor_error",
+    "note": "descriptor before pack is producer/variant/sub-brand, not gold's brand"
+  },
+  "spar-4826:30:p030-g05:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:30:p030-g07:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:30:p030-g08:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:30:p030-g10:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:30:p030-g11:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:31:offer-brivnik-bic-sensitive-pure-lady-p32-4826:brand": {
+    "class": "extractor_error",
+    "note": "descriptor before pack is producer/variant/sub-brand, not gold's brand"
+  },
+  "spar-4826:31:offer-zobna-pasta-vademecum-2v1-75ml-p32-4826:brand": {
+    "class": "extractor_error",
+    "note": "descriptor before pack is producer/variant/sub-brand, not gold's brand"
+  },
+  "spar-4826:31:p031-g03:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:31:p031-g04:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:31:p031-g05:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:31:p031-g09:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:32:offer-orphea-diseci-listici-12-p33-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:32:p032-g00:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:32:p032-g02:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:32:p032-g05:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:32:p032-g06:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:33:offer-lego-11376-ford-model-t-p34-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:33:offer-lego-11380-cestno-kolo-p34-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:33:offer-lego-11381-jaguar-e-type-p34-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:33:offer-lego-40813-srecna-macka-p34-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:33:offer-lego-80118-ognjemet-za-sreco-p34-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:33:offer-lego-80120-krap-skace-cez-zmajska-vrata-p34-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:34:offer-lego-21361-gremlini-gizmo-p35-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:34:offer-lego-21368-snoopyjeva-pasja-uta-p35-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:34:offer-lego-21370-et-p35-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:34:offer-lego-31218-pokrajina-japonske-cesnje-p35-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:40:offer-curaprox-hydrosonic-pro-zobna-scetka-p41-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:40:offer-gorenje-opekac-kruha-t700xg-p41-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:40:offer-krups-kavni-aparat-kp123810-dolce-gusto-p41-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:40:offer-philips-lumea-ipl-bri973-00-p41-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:40:offer-philips-lumea-ipl-bri977-00-p41-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:40:offer-simpex-dvojni-zracni-cvrtnik-36637-emerio-p41-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:41:p041-g02:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:41:p041-g03:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:41:p041-g04:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:41:p041-g05:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:41:p041-g07:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:41:p041-g08:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:41:p041-g13:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (coupon) not modelled in gold"
+  },
+  "spar-4826:41:p041-g14:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (coupon) not modelled in gold"
+  },
+  "spar-4826:5:p005-g06:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:5:p005-g12:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4826:6:offer-gliss-sampon-in-balzam-400-200ml-p07-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:6:offer-sampy-mehcalec-2l-80-pranj-p07-4826:brand": {
+    "class": "extractor_error",
+    "note": "descriptor before pack is producer/variant/sub-brand, not gold's brand"
+  },
+  "spar-4826:8:offer-spar-premium-drozeni-kruh-hise-denk-400g-p09-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:8:offer-spar-premium-linske-oci-z-marelicnim-polnilom-250g-p09-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4826:9:offer-orhideja-brez-lonccka-p10-4826:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:0:offer-barcaffe-classic-100g-p01-4926:name": {
+    "class": "gold_error",
+    "note": "printed name is KAVA BARCAFFE CLASSIC; gold paraphrases"
+  },
+  "spar-4926:0:offer-dobble-connect-power-up-p01-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:0:p000-g01:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (multibuy) not modelled in gold"
+  },
+  "spar-4926:0:p000-g07:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:10:p010-g03:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:10:p010-g04:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:10:p010-g06:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:10:p010-g09:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:10:p010-g10:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:11:p011-g10:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:12:offer-testenine-pujsa-pepa-500g-p13-4926:missed": {
+    "class": "extractor_error",
+    "note": "offer not emitted as a matched record"
+  },
+  "spar-4926:12:p012-g00:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:12:p012-g04:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:13:offer-cokoladni-koscki-spar-100g-p14-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:13:offer-jedilna-cokolada-spar-250g-p14-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:13:offer-mandlji-listici-spar-100g-p14-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:13:p013-g00:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:13:p013-g01:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:14:offer-flips-smokice-85g-p15-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:14:p014-g03:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:14:p014-g05:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:17:offer-biskvitno-pecivo-milka-p18-4926:missed": {
+    "class": "extractor_error",
+    "note": "offer on dense multi-product page not emitted as matched record"
+  },
+  "spar-4926:17:offer-bonboniera-milka-i-love-p18-4926:missed": {
+    "class": "extractor_error",
+    "note": "offer on dense multi-product page not emitted as matched record"
+  },
+  "spar-4926:17:offer-bozicni-mix-milka-plisasta-igraca-96g-p18-4926:missed": {
+    "class": "extractor_error",
+    "note": "offer on dense multi-product page not emitted as matched record"
+  },
+  "spar-4926:17:offer-pecivo-barni-150g-p18-4926:missed": {
+    "class": "extractor_error",
+    "note": "offer on dense multi-product page not emitted as matched record"
+  },
+  "spar-4926:17:offer-raffaello-cubo-xmas-70g-p18-4926:brand": {
+    "class": "extractor_error",
+    "note": "descriptor before pack is producer/variant/sub-brand, not gold's brand"
+  },
+  "spar-4926:18:offer-jagodna-torta-spar-slascice-1000g-p19-4926:name": {
+    "class": "extractor_error",
+    "note": "neighbouring cake name (same 14,99 price) associated"
+  },
+  "spar-4926:18:offer-jagodna-torta-spar-slascice-1000g-p19-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:19:offer-kava-zlatna-dzezva-mleta-300g-p20-4926:name": {
+    "class": "gold_error",
+    "note": "printed name is KAVA ZLATNA DZEZVA; gold paraphrases"
+  },
+  "spar-4926:19:p019-g04:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:19:p019-g07:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:20:offer-clipsy-prigrizek-30g-p21-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:20:offer-lays-cips-130g-p21-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:20:offer-pom-bar-ketchup-100g-p21-4926:brand": {
+    "class": "extractor_error",
+    "note": "descriptor before pack is producer/variant, not gold's brand"
+  },
+  "spar-4926:20:p020-g01:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:20:p020-g07:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:21:p021-g06:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:22:p022-g28:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:23:offer-whiskas-temptations-60g-p24-4926:brand": {
+    "class": "extractor_error",
+    "note": "descriptor before pack is producer/variant/sub-brand, not gold's brand"
+  },
+  "spar-4926:23:p023-g15:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:23:p023-g16:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:23:p023-g17:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:24:p024-g00:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:25:offer-colgate-pasta-advanced-white-75ml-p26-4926:brand": {
+    "class": "extractor_error",
+    "note": "descriptor before pack is producer/variant, not gold's brand"
+  },
+  "spar-4926:25:offer-colgate-zobna-scetka-ultra-soft-2kos-p26-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:25:p025-g03:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:25:p025-g12:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:25:p025-g13:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:25:p025-g14:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:26:p026-g01:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:26:p026-g06:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:26:p026-g11:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:27:offer-biobaza-losjon-za-telo-250ml-p28-4926:brand": {
+    "class": "extractor_error",
+    "note": "descriptor before pack is producer/variant, not gold's brand"
+  },
+  "spar-4926:28:p028-g00:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (multibuy) not modelled in gold"
+  },
+  "spar-4926:28:p028-g01:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:28:p028-g03:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:28:p028-g04:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:28:p028-g05:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:30:offer-set-nozev-simpex-5-delni-p31-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:30:offer-set-posod-za-shranjevanje-5-delni-p31-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:30:p030-g07:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:31:offer-gorenje-grelnik-vode-k17plb-p32-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:31:offer-gorenje-kontaktni-zar-gcg2000m-p32-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:31:offer-gorenje-kuhinjski-robot-mmc1500lb-p32-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:31:offer-gorenje-mikrovalovna-pecica-mo20e1b5-p32-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:31:offer-gorenje-opekac-kruha-t850lpb-p32-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:31:offer-gorenje-palicasti-mesalnik-hb800lb-p32-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:31:offer-gorenje-rocni-mesalnik-m450lb-p32-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:31:offer-gorenje-salamoreznica-r506e-p32-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:31:offer-gorenje-zracni-cvrtnik-af1750lb-p32-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:32:offer-kenwood-pekac-za-pico-kp010-000gy-p33-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:32:offer-linea-kavni-aparat-lecm0661-p33-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:32:offer-profi-cook-zracni-cvrtnik-pc-fr-1287h-p33-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:32:offer-schneider-aparat-za-sladkorno-peno-p33-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:32:offer-simpex-kontaktni-zar-p33-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:32:offer-tefal-zracni-cvrtnik-ey245ge0-p33-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:32:offer-vorner-opekac-kruha-vst-0591-p33-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:33:offer-art-society-druzabna-igra-p34-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:33:offer-love-letter-druzabna-igra-p34-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:33:offer-nestabilni-samorogi-druzabna-igra-p34-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:33:offer-take-time-druzabna-igra-p34-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:33:offer-werewolves-druzabna-igra-p34-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:34:offer-aqua-druzabna-igra-p35-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:34:offer-dixit-odyssey-druzabna-igra-p35-4926:name": {
+    "class": "extractor_error",
+    "note": "marketing sentences joined into name"
+  },
+  "spar-4926:34:offer-dixit-odyssey-druzabna-igra-p35-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:34:offer-lego-ninjago-druzabna-igra-p35-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:34:offer-perudo-pack-druzabna-igra-p35-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:34:offer-spicy-druzabna-igra-p35-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:34:offer-the-royal-game-druzabna-igra-p35-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:35:offer-bitzee-harry-potter-interaktivni-ljubljencek-p36-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:35:offer-codenames-harry-potter-druzabna-igra-p36-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:35:offer-lego-76424-letec-ford-anglia-p36-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:35:offer-lego-76442-grad-bradavicarka-uroki-p36-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:35:offer-lego-76469-osvobojeni-hisni-vilinec-trapets-p36-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:37:offer-trdi-bonboni-pionir-karamela-lesnik-100g-p38-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:37:offer-vafelj-knoppers-40g-p38-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:37:p037-g01:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:37:p037-g04:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:38:offer-activity-junior-p39-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:38:offer-druzabna-igra-otroci-proti-starsem-p39-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:39:offer-govoreca-sovica-3v1-p40-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:39:offer-slovenske-pravljice-pesmice-uganke-p40-4926:loyaltyRequired": {
+    "class": "extractor_error",
+    "note": "verified with loyalty none; the \"60% PRAZNICNI POPUST s SPAR plus kartico\" bubble ~240pt right of the price (beyond label radius) belongs to this offer (19,99->7,99). Price correct, loyalty wrong. Check split: classified only, not tuned."
+  },
+  "spar-4926:39:offer-slovenske-pravljice-pesmice-uganke-p40-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:39:p039-g02:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:39:p039-g03:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (multibuy) not modelled in gold"
+  },
+  "spar-4926:3:offer-govedje-podplecje-vrat-ik-p04-4926:name": {
+    "class": "extractor_error",
+    "note": "line-join artefact 'VRATIK' vs printed 'VRAT IK' (meaning preserved)"
+  },
+  "spar-4926:3:offer-piscancji-curry-ik-natur-premium-500g-p04-4926:brand": {
+    "class": "extractor_error",
+    "note": "descriptor before pack is producer/variant/sub-brand, not gold's brand"
+  },
+  "spar-4926:3:offer-piscancji-file-zrezki-ik-natur-premium-500g-p04-4926:brand": {
+    "class": "extractor_error",
+    "note": "descriptor before pack is producer/variant/sub-brand, not gold's brand"
+  },
+  "spar-4926:40:offer-alpsko-mleko-brez-laktoze-1l-p41-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:40:p040-g04:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:45:p045-g02:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:45:p045-g03:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:45:p045-g04:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:45:p045-g05:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:45:p045-g06:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:45:p045-g08:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "spar-4926:45:p045-g17:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (coupon) not modelled in gold"
+  },
+  "spar-4926:5:offer-bio-dimljen-losos-naturpur-100g-p06-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:5:offer-ekstra-devisko-oljcno-olje-monini-750ml-p06-4926:brand": {
+    "class": "extractor_error",
+    "note": "descriptor before pack is producer/variant/sub-brand, not gold's brand"
+  },
+  "spar-4926:5:offer-ocisceena-orada-300-500g-p06-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:6:offer-tartufata-black-zigante-80g-p07-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:7:offer-pecena-piscancja-bedra-spar-to-go-1kg-p08-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:8:offer-cokoladni-preliv-spar-250g-p09-4926:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "spar-4926:9:offer-maslo-spar-250g-p10-4926:brand": {
+    "class": "extractor_error",
+    "note": "descriptor before pack is producer/variant, not gold's brand"
+  },
+  "spar-4926:9:offer-skyr-mu-2x140g-p10-4926:brand": {
+    "class": "extractor_error",
+    "note": "descriptor before pack is producer/variant, not gold's brand"
+  },
+  "spar-4926:9:p009-g06:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "specialitete-2026:0:offer-drozeni-kruh-hise-denk-400g-p01-spec2026:name": {
+    "class": "extractor_error",
+    "note": "short prose credit line taken as name"
+  },
+  "specialitete-2026:0:offer-drozeni-kruh-hise-denk-400g-p01-spec2026:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "specialitete-2026:10:offer-piskoti-vec-vrst-p11-spec2026:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "specialitete-2026:12:offer-prosecco-polsuho-fantinel-p13-spec2026:loyaltyRequired": {
+    "class": "gold_error",
+    "note": "no card label printed at the 9,49 Prosecco (checked rendered page); gold says spPlusRequired"
+  },
+  "specialitete-2026:1:p001-g06:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "'od 5,99' VSI TATARSKI BIFTKI KODILA from-price not in gold (name also truncated: extractor)"
+  },
+  "specialitete-2026:2:p002-g01:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "specialitete-2026:3:p003-g02:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "specialitete-2026:3:p003-g08:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  },
+  "specialitete-2026:4:offer-sir-camembert-president-250g-p05-spec2026:brand": {
+    "class": "extractor_error",
+    "note": "descriptor before pack is producer/variant/sub-brand, not gold's brand"
+  },
+  "specialitete-2026:6:offer-marinirana-svinjska-kraca-spar-premium-p07-spec2026:name": {
+    "class": "extractor_error",
+    "note": "origin badge line taken as name"
+  },
+  "specialitete-2026:8:offer-hobotnica-cela-lovka-p09-spec2026:pack": {
+    "class": "extractor_error",
+    "note": "pack left null (not wrong): no single pack expression in descriptor text"
+  },
+  "specialitete-2026:8:p008-g06:unmatched_verified": {
+    "class": "gold_omission",
+    "note": "typed non-priced promotion (percent_off_product) not modelled in gold"
+  }
 }
