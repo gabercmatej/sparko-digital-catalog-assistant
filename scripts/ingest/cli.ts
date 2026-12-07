@@ -121,6 +121,7 @@ function main(argv: string[]): number {
       if (RUN_ID_RE.test(target)) {
         const s = readRunState(root, target);
         if (s.options.dryRun) throw new Error(`run ${target} was a dry run; its version is not in datasets/`);
+        if (s.steps.assemble.output?.inDatasets === false) throw new Error(`run ${target} did not pass validation; its version is not in datasets/ (fix and --resume)`);
         const v = s.steps.assemble.output?.version as string | undefined;
         if (!v) throw new Error(`run ${target} has not assembled a version`);
         target = v;

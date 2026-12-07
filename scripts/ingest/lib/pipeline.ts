@@ -23,7 +23,7 @@ import {
   validateDataset,
   writeVersion,
 } from "./dataset";
-import { hashOf, sha256File, todayIso, writeAtomic, writeJson } from "./fsutil";
+import { hashOf, sha256File, todayIso, webpSize, writeAtomic, writeJson } from "./fsutil";
 import { withLock } from "./lock";
 import { DATA_FILES, publicDir, RUN_ID_RE, runDir, runsDir, versionDir } from "./paths";
 import { type Normalised, normaliseRecords, readExtraction, readOverrides, type ReviewItem } from "./records";
@@ -311,7 +311,9 @@ const STEP_DEFS: Record<StepName, StepDef> = {
   },
   // 11. the full dataset validation (same checks as `publish`)
   validate: {
-    params: (c) => ({ base: c.state.base }),
+    // assets are produced outside ingest (page renders, packshots): their state is part of the input, so a resume
+    // after adding them re-validates
+    params: (c) => ({ base: c.state.base, assets: assetFingerprint(c) }),
     run: (c) => {
       const checks: Check[] = validateDataset(c.root, parseTexts(readWork(c)), c.base);
       writeJson(path.join(c.dir, "checks.json"), checks);
@@ -332,14 +334,16 @@ const STEP_DEFS: Record<StepName, StepDef> = {
   },
   // 13. write the version: dry-run → run dir only; otherwise datasets/<v>/ (unpublished)
   assemble: {
-    params: (c) => ({ dryRun: c.state.options.dryRun }),
+    params: (c) => ({ dryRun: c.state.options.dryRun, today: c.state.options.today }),
     run: (c) => {
       const texts = readWork(c);
       const d = parseTexts(texts);
       const checks = JSON.parse(fs.readFileSync(path.join(c.dir, "checks.json"), "utf8")) as Check[];
       const version = computeVersion(texts, c.state.options.today);
-      const dir = c.state.options.dryRun ? path.join(c.dir, "dataset", version) : versionDir(c.root, version);
-      const reused = !c.state.options.dryRun && listVersions(c.root).includes(version);
+      // only a validated version goes to datasets/ (versions there are immutable); a failed or dry one stays in the run dir
+      const local = c.state.options.dryRun || !checks.every((x) => x.pass);
+      const dir = local ? path.join(c.dir, "dataset", version) : versionDir(c.root, version);
+      const reused = !local && listVersions(c.root).includes(version);
       const manifest = reused
         ? readManifest(c.root, version)
         : buildManifest(c.root, texts, d, checks, version, {
@@ -355,7 +359,7 @@ const STEP_DEFS: Record<StepName, StepDef> = {
             sourcePdfSha256: { [o<string>(c, "identity", "catalogId")]: o<string>(c, "extract", "pdfSha256") },
           });
       writeVersion(dir, texts, manifest);
-      return { version, dir: path.relative(c.root, dir).replace(/\\/g, "/"), dryRun: c.state.options.dryRun, reused, validationPassed: manifest.validation.passed };
+      return { version, dir: path.relative(c.root, dir).replace(/\\/g, "/"), dryRun: c.state.options.dryRun, inDatasets: !local, reused, validationPassed: manifest.validation.passed };
     },
   },
   // 14. what changes against the current version
@@ -404,6 +408,25 @@ const STEP_DEFS: Record<StepName, StepDef> = {
     },
   },
 };
+
+/** Presence and size of every asset the new catalog and its new products reference. */
+function assetFingerprint(c: Ctx): string {
+  const d = parseTexts(readWork(c));
+  const id = o<string>(c, "identity", "catalogId");
+  const fresh = new Set(o<string[]>(c, "identity", "newProductIds"));
+  const cat = d.catalog.catalogs.find((x) => x.id === id);
+  const srcs = [
+    ...(cat ? [cat.pdfUrl, cat.cover.src, ...cat.pages.flatMap((p) => [p.image.src, p.thumb.src])] : []),
+    ...d.catalog.products.filter((p) => fresh.has(p.id)).map((p) => p.image.src),
+  ];
+  const pub = publicDir(c.root);
+  return hashOf(
+    srcs.map((s) => {
+      const f = path.join(pub, ...s.split("/").filter(Boolean));
+      return [s, fs.existsSync(f) ? (webpSize(f) ?? fs.statSync(f).size) : null];
+    }),
+  );
+}
 
 function overrideFiles(c: Ctx): string[] {
   return [...c.state.options.overrides.map((f) => path.resolve(f)), path.join(c.dir, OVERRIDES_FILE)];
