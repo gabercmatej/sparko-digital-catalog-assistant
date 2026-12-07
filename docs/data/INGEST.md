@@ -1,0 +1,137 @@
+# Dataset ingest: operator flow
+
+`scripts/ingest/cli.ts` (`npm run ingest -- …`) turns an extracted catalog into a new immutable dataset version and,
+only on a typed human command, makes it the live one. It is local only: no network, no scheduler, no deploy. Nothing
+reaches `src/data/` or `datasets/current.json` except through `publish`, `rollback` or `repair`, each with `--by`.
+
+Storage (ADR-001): `datasets/<YYYYMMDD>-<sha12>/` holds the 7 data files and `manifest.json` and is never modified
+after it is written. `datasets/current.json` is the pointer; `src/data/` is a byte-identical copy of the pointed-to
+version. `datasets/history.jsonl` and `datasets/audit/<version>/log.jsonl` are append-only. Run state lives in
+`.ingest/runs/<runId>/`.
+
+Every command takes `--root <dir>`. For practice, use a scratch copy of the repository, never the real `datasets/`.
+
+## The sequence
+
+```sh
+# 1. extract (catalog tooling; the PDF is downloaded by hand, spar.si blocks automated download)
+npm run extract -- <pdf> --out <outDir>    # --vision off (default): no paid API; see docs/catalog
+
+# 2. ingest run: normalise, mint ids, validate, assemble a version into datasets/ (never publishes)
+npx tsx scripts/ingest/cli.ts run <outDir>
+#    missing page renders / packshots -> the version stays out of datasets/; add them, then:
+npx tsx scripts/ingest/cli.ts run --resume <runId>
+
+# 3. review: decide every queued record (accept | reject, or field + value to correct one field)
+npx tsx scripts/ingest/cli.ts review <runId> --export review.csv
+npx tsx scripts/ingest/cli.ts review <runId> --apply review.csv --by <name>
+npx tsx scripts/ingest/cli.ts run --resume <runId>          # builds the reviewed version
+
+# 4. audit: a human checks the new/changed offers against the PDF
+npx tsx scripts/ingest/cli.ts audit <runId|version> --export audit.csv     # [--n 60] [--seed <hex>]
+npx tsx scripts/ingest/cli.ts audit <runId|version> --apply audit.csv --by <name>
+
+# 5. diff against the live version (ids, aliases, counts)
+npx tsx scripts/ingest/cli.ts diff <currentVersion> <version>
+
+# 6. publish: without --yes it only prints the plan
+npx tsx scripts/ingest/cli.ts publish <version>
+npx tsx scripts/ingest/cli.ts publish <version> --yes --by <name>
+
+# 7. rollback: without --yes it only prints the plan
+npx tsx scripts/ingest/cli.ts rollback [--to <version>]
+npx tsx scripts/ingest/cli.ts rollback [--to <version>] --yes --by <name>
+
+# any time
+npx tsx scripts/ingest/cli.ts status
+```
+
+### Review sheet (step 3)
+
+One row per queued record; PDF text in the sheet is untrusted data. Cells that a spreadsheet would run as a formula
+(`= + - @`, tab, CR) are written with a leading `'`. Per row: `decision` = `accept` or `reject`, and/or `field` +
+`value` to correct one field (repeat the row for a second field). A row is applied entirely or not at all; bad rows are
+listed and nothing of them is recorded. Refused on purpose:
+
+- `accept` on `text_looks_like_instructions` (text that reads like an instruction can only be rejected);
+- `accept` on `page_size_unknown` (the offer cannot be placed; reject or re-extract);
+- `accept` or a field fix on an `invalid_record` (a schema-invalid extractor line can only be rejected).
+
+### Audit sheet (step 4)
+
+The population is every offer of the version that is new or changed against the live version. With N or fewer of them
+(N = `--n`, default 60) the sheet has all of them; otherwise a seeded sample of at least N spread over the catalog
+pages (round-robin over `catalog:page`), plus every flagged offer. The seed is printed and logged, so the same sample can
+be drawn again.
+
+Per row `decision` = `ok`, `wrong` (with `field` + the correct `value`) or `reject`. Every row must be decided. The
+sign-off is appended to `datasets/audit/<version>/log.jsonl`: who, when, sample size, population size, seed, ok /
+wrong / rejected counts and the sha256 of the sheet. The manifest only references that log; the version files are
+never changed.
+
+Any `wrong` or `reject` row fails the audit for that version, for good: a later all-ok sheet does not un-fail it,
+because the wrong value is in the version's immutable files. `--apply` writes the corrections as an overrides file in
+the run directory and prints the next command:
+
+```sh
+npx tsx scripts/ingest/cli.ts run --resume <runId> --overrides .ingest/runs/<runId>/audit-corrections-<sha12>.jsonl
+```
+
+That builds a NEW version, which needs its own audit. The live version from before the ingest CLI existed is
+grandfathered (`audit: legacy`).
+
+## What each gate refuses
+
+`publish <version>` changes nothing and exits 1 when any of these holds (all reasons are listed together):
+
+| Refusal | Way out |
+| --- | --- |
+| `--yes` without `--by <name>` | add `--by` |
+| version files do not match their manifest | the version was altered on disk; rebuild it with `ingest run` |
+| `build validation failed` (manifest) | the version was never publishable; fix and `run --resume` |
+| `re-validation at publish time failed` | validation is run again against the current live version; fix the data or assets |
+| ids of the live version would stop resolving / aliases removed | keep the ids (retire, don't delete) |
+| `no human audit` | step 4 |
+| `the audit by X failed` | apply the corrections file, audit the new version |
+| `the audit is stale` | export and audit again |
+| `N schema-invalid extractor line(s)` | reject them in review or re-extract; `--allow-pending` does not cover them |
+| `N review item(s) … are pending` | decide them, or `--allow-pending --by <name>` (recorded in the history) |
+
+Without `--yes` the plan is printed: dataset diff, audit state, pending counts, offer counts (+added, -removed,
+~changed) and the first 20 offer changes. The full per-offer diff is written to
+`.ingest/runs/<runId>/publish-diff-<version>.txt`.
+
+`rollback` (to `previous`, or `--to <version>`):
+
+| Refusal | Way out |
+| --- | --- |
+| no `--by <name>` | add `--by` (without `--yes` the plan is still printed) |
+| target files do not match their manifest | pick another target |
+| `failed its build validation` | that version was never publishable |
+| `re-validation of <target> failed` | the target no longer validates (e.g. a missing asset); fix or pick another |
+
+Rollback deletes nothing; ids that only the rolled-back version had are listed (`lostIds`) so the loss is visible.
+The history is only ever appended to.
+
+## Crash recovery
+
+`publish` and `rollback` work in this order: stage all files in `.ingest/staging-*`, check their sha256 against the
+manifest, rename them over `src/data/` one by one, write `datasets/current.json`, append to `datasets/history.jsonl`.
+A lock (`.ingest/datasets.lock`) keeps two commands from interleaving.
+
+After a crash, `status` shows `healthy: false` with the cause:
+
+- `srcDataDrift`: some `src/data` files differ from the pointer's version (crash during the swap, before the pointer moved);
+- `historyMatchesPointer: false`: the pointer moved but the history line is missing;
+- `leftoverStaging`: a staging directory was left behind.
+
+To heal, either of these, both safe to repeat:
+
+```sh
+npx tsx scripts/ingest/cli.ts repair --by <name>                  # re-syncs src/data to the pointer, records it
+npx tsx scripts/ingest/cli.ts publish <version> --yes --by <name>  # simply finish the interrupted publish
+```
+
+`repair` never moves the pointer: if the crash happened before the pointer was written, `src/data` returns to the
+still-live version and the publish can be run again. Re-running `publish` of the version that is already current
+only re-syncs `src/data` (a no-op when nothing drifted). Every repair is appended to the history.
