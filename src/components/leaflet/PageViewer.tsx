@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import type { CatalogPage } from "@/lib/types";
+import { pageSrcSet } from "@/config/pageVariants";
 import type { HighlightEvent } from "@/lib/store/store";
 import {
   centerOnRect,
@@ -130,6 +131,10 @@ export function PageViewer({
 
   const [size, setSize] = useState<Size | null>(null);
   const [imgState, setImgState] = useState<"loading" | "loaded" | "error">("loading");
+  // Two page widths (srcset): the browser picks by the fitted size; once the reader zooms in, `sizes` asks for
+  // the full-width image so the zoomed page stays sharp (sticky for this page).
+  const [zoomedIn, setZoomedIn] = useState(false);
+  const zoomedInRef = useRef(false);
 
   // Latest props for native listeners / effects without re-subscribing.
   const latest = useRef({ items, targetProductId, onOpenPlacement, onSwipe, canSwipe, onScaleChange, image: page.image });
@@ -138,6 +143,8 @@ export function PageViewer({
   });
 
   const content = size ? fitContain(size, page.image) : null;
+  const srcSet = pageSrcSet(page.image);
+  const sizes = zoomedIn ? `${page.image.width}px` : content ? `${Math.ceil(content.width)}px` : "min(100vw, 75vh)";
 
   const onImageLoaded = useCallback(() => setImgState("loaded"), []);
 
@@ -175,6 +182,10 @@ export function PageViewer({
     (next: View, opts: { animate?: boolean; commit?: boolean } = {}) => {
       viewRef.current = next;
       apply({ animate: opts.animate });
+      if (next.scale > 1.2 && !zoomedInRef.current) {
+        zoomedInRef.current = true;
+        setZoomedIn(true);
+      }
       if (opts.commit !== false) latest.current.onScaleChange?.(next.scale);
     },
     [apply],
@@ -505,6 +516,8 @@ export function PageViewer({
           <img
             ref={imgRef}
             src={page.image.src}
+            srcSet={srcSet}
+            sizes={srcSet ? sizes : undefined}
             width={page.image.width}
             height={page.image.height}
             alt={`${pageLabel} originalnega SPAR letaka`}
@@ -556,6 +569,8 @@ export function PageViewer({
                           {/* eslint-disable-next-line @next/next/no-img-element -- crop of the same pre-rendered page image */}
                           <img
                             src={page.image.src}
+                            srcSet={srcSet}
+                            sizes={srcSet ? sizes : undefined}
                             alt=""
                             draggable={false}
                             decoding="async"
