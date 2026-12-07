@@ -47,8 +47,10 @@ python scripts/catalog/extract/bench.py --gold src/data/catalog.json \
 ## Tests
 
 ```
-python -m unittest tests.catalog.test_pipeline tests.catalog.test_bench tests.catalog.test_review
+python -m unittest tests.catalog.test_pipeline tests.catalog.test_bench tests.catalog.test_review tests.catalog.test_fixround
 ```
+
+This runs 35 tests in pipeline 1.1.0. `test_fixround` covers validity conflict and page rules, the loyalty programme variants, and unassigned price tokens.
 
 (Run from the repo root. `discover -s tests/catalog` does not work because `tests/` has no `__init__.py`.)
 

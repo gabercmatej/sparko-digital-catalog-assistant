@@ -14,6 +14,12 @@ Every `needs_review` record goes to `review/queue.jsonl` with a `question` that 
 | `regular_not_above_price` / `lowest30_above_regular` / `discount_arithmetic` / `unit_price_inconsistent` | printed numbers contradict each other | correct the misread value, or confirm that the print is like that |
 | `vision_required` | the price is drawn as artwork, not text | read the price from the page image |
 | `validity_missing` / `validity_inconsistent` | no or conflicting validity text | set the validity or reject |
+| `validity_conflict` | the cover and footer (or two page statements) print different windows; validFrom/validTo are left `null` | pick the window that applies |
+| `validity_scope_unclear` | a different date line is printed near the offer (a day-only offer, or another period) | decide whether it applies to this offer and set the dates |
+| `loyalty_undetermined` | the offer has a card mark, but the publication's loyalty rule is unclear (or the reverse) | check whether the SPAR plus card is required |
+| `price_unassigned` | a printed price in the offer's area was not used by any offer | say which price belongs to the product |
+| `price_not_found` / `promo_unpriced` | a name or promotion with no price (electronics spec fragments, unpriced tiles) | add the price, or reject it if it is not an offer |
+| `satellite_ambiguous` on `percent_off_product` | a giant % badge with no price in its group | confirm the product and the price, or keep it as a percent-only promotion |
 | `instruction_text` | text near the offer reads like an instruction (untrusted) | verify the record by hand |
 
 ## Overrides
