@@ -3,7 +3,7 @@
  * Secrets stay server-side; errors never expose internals; logs contain only categories.
  */
 import { providerFromEnv } from "@/lib/assistant/anthropic";
-import { getSession, requireSameOrigin } from "@/lib/auth/server";
+import { getSessionState, requireSameOrigin, storeUnavailableResponse } from "@/lib/auth/server";
 import { BAD_REQUEST_TEXT, handleChat } from "@/lib/assistant/orchestrate";
 import { accountBurstKey, accountBurstLimiter, checkLiveQuota, clientIp, hashIp } from "@/lib/assistant/ratelimit";
 import type { ChatErrorResponse } from "@/lib/types";
@@ -23,7 +23,9 @@ export async function POST(request: Request) {
   // CSRF first (pure, no store round trip), then the session, then the account's durable burst bucket (shared with V2).
   const forbidden = requireSameOrigin(request);
   if (forbidden) return forbidden;
-  const session = await getSession();
+  const session = await getSessionState();
+  // Store outage after one retry: 503, never 401 (the client keeps the reviewer signed in; no quota is touched).
+  if (session === "unavailable") return storeUnavailableResponse();
   if (!session) return Response.json({ error: "Za dostop se prijavite.", code: "unauthorized" }, { status: 401, headers: NO_STORE });
 
   const ipHash = hashIp(clientIp(request.headers));

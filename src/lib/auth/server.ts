@@ -1,10 +1,14 @@
 /**
  * Session checks next to sensitive server code (layouts, route handlers). The proxy is the first
  * gate; these keep data protected even if a matcher change ever let a request past it.
- * Every check goes to the durable store; a missing store/secret or a store error means "signed out".
+ * A missing store/secret means "signed out". A store ERROR is an outage, not a sign-out (S7 R4-7): one retry, then
+ * "unavailable" (route handlers answer 503 store_unavailable, never 401, so the chat client keeps the reviewer signed
+ * in and no turn is spent). When the proxy has just validated this request it hands the result over (./handoff.ts),
+ * so a page costs at most 2 store round trips in total instead of 4.
  */
 import { cache } from "react";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { HANDOFF_HEADER, verifyHandoff } from "./handoff";
 import { DEVICE_COOKIE, SESSION_COOKIE, authSecret, validateSession, type ValidSession } from "./session";
 import { getStore, type Env, type Store } from "./store";
 
@@ -24,23 +28,55 @@ export function authBackend(env: Env = process.env): AuthBackend | null {
   return null;
 }
 
-/** Validates a session from raw cookie values. Never throws. */
-export async function sessionFromCookies(sessionCookie: string | undefined, deviceCookie: string | undefined): Promise<ValidSession | null> {
+/** A session, null (signed out), or "unavailable" (the store failed twice: an outage, not a sign-out). */
+export type SessionState = ValidSession | null | "unavailable";
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Validates a session from raw cookie values (+ the proxy's hand-off header, if any). Never throws. */
+export async function sessionStateFromCookies(
+  sessionCookie: string | undefined,
+  deviceCookie: string | undefined,
+  handoff?: string | null,
+): Promise<SessionState> {
   const backend = authBackend();
   if (!backend || !sessionCookie) return null;
-  try {
-    return await validateSession(backend.store, backend.secret, sessionCookie, deviceCookie);
-  } catch {
-    console.error("[auth] session check failed: store unavailable");
-    return null;
+  const handed = verifyHandoff(handoff, sessionCookie, deviceCookie, backend.secret);
+  if (handed) return handed;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      return await validateSession(backend.store, backend.secret, sessionCookie, deviceCookie);
+    } catch {
+      if (attempt === 0) await sleep(50 + Math.random() * 100);
+    }
   }
+  console.error("[auth] session check failed: store unavailable");
+  return "unavailable";
 }
 
-/** Current request's session (deduplicated per render). */
-export const getSession = cache(async (): Promise<ValidSession | null> => {
+/** Like sessionStateFromCookies, with an outage reported as null (callers that only need "is there a session"). */
+export async function sessionFromCookies(sessionCookie: string | undefined, deviceCookie: string | undefined): Promise<ValidSession | null> {
+  const state = await sessionStateFromCookies(sessionCookie, deviceCookie);
+  return state === "unavailable" ? null : state;
+}
+
+/** Current request's session state (deduplicated per render). */
+export const getSessionState = cache(async (): Promise<SessionState> => {
   const jar = await cookies();
-  return sessionFromCookies(jar.get(SESSION_COOKIE)?.value, jar.get(DEVICE_COOKIE)?.value);
+  let handoff: string | null = null;
+  try {
+    handoff = (await headers()).get(HANDOFF_HEADER);
+  } catch {
+    handoff = null;
+  }
+  return sessionStateFromCookies(jar.get(SESSION_COOKIE)?.value, jar.get(DEVICE_COOKIE)?.value, handoff);
 });
+
+/** Current request's session (deduplicated per render); an outage reads as null. */
+export async function getSession(): Promise<ValidSession | null> {
+  const state = await getSessionState();
+  return state === "unavailable" ? null : state;
+}
 
 export async function hasValidSession(): Promise<boolean> {
   return (await getSession()) !== null;
@@ -48,15 +84,24 @@ export async function hasValidSession(): Promise<boolean> {
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
-/** Route handlers: 401 response when the request has no valid session, otherwise null. */
+/** 503 for a store outage: the client must not treat it as a sign-out. */
+export function storeUnavailableResponse(): Response {
+  return Response.json({ ok: false, error: "store_unavailable" }, { status: 503, headers: { ...NO_STORE, "Retry-After": "30" } });
+}
+
+/** Route handlers: 401 when the request has no valid session, 503 during a store outage, otherwise null. */
 export async function rejectUnauthenticated(): Promise<Response | null> {
-  if (await hasValidSession()) return null;
+  const state = await getSessionState();
+  if (state === "unavailable") return storeUnavailableResponse();
+  if (state) return null;
   return Response.json({ error: "Za dostop se prijavite.", code: "unauthorized" }, { status: 401, headers: NO_STORE });
 }
 
 /** Admin route handlers: the admin session, or a 401/403 response. */
 export async function requireAdmin(): Promise<{ session: ValidSession; response: null } | { session: null; response: Response }> {
-  const session = await getSession();
+  const state = await getSessionState();
+  if (state === "unavailable") return { session: null, response: storeUnavailableResponse() };
+  const session = state;
   if (!session) return { session: null, response: Response.json({ error: "Za dostop se prijavite.", code: "unauthorized" }, { status: 401, headers: NO_STORE }) };
   if (session.account.role !== "admin") return { session: null, response: Response.json({ error: "Dostop zavrnjen.", code: "forbidden" }, { status: 403, headers: NO_STORE }) };
   return { session, response: null };

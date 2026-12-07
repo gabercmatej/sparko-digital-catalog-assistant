@@ -12,6 +12,9 @@
  * - Missing store/secret counts as "not signed in" (fail closed). A store ERROR is an outage, not a sign-out:
  *   one retry after a short jitter, then 503 + Retry-After (never a login redirect, the cookie is never
  *   cleared). Round trips per page request: 2 for a reviewer (session+account, device slot), 1 for an admin.
+ *   The validated session is handed to the server re-check through a MAC'd internal request header (see
+ *   lib/auth/handoff.ts), so layouts and route handlers do not repeat the lookup. Any client-sent copy of that
+ *   header is deleted here on every request.
  *
  * Server code re-checks the session itself (layouts, route handlers); this is not the only check.
  */
@@ -19,6 +22,7 @@ import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server
 import { recordActivity } from "@/lib/auth/analytics";
 import { isWellFormedSecret } from "@/lib/auth/accounts";
 import { authBackend } from "@/lib/auth/server";
+import { HANDOFF_HEADER, signHandoff } from "@/lib/auth/handoff";
 import {
   ACTIVATION_COOKIE,
   DEVICE_COOKIE,
@@ -54,9 +58,17 @@ function withHeaders(res: NextResponse) {
   return res;
 }
 
+/** Pass the request on with any client-sent hand-off header removed (and ours set when given). */
+function forward(request: NextRequest, handoff?: string) {
+  const headers = new Headers(request.headers);
+  headers.delete(HANDOFF_HEADER);
+  if (handoff) headers.set(HANDOFF_HEADER, handoff);
+  return NextResponse.next({ request: { headers } });
+}
+
 export async function proxy(request: NextRequest, event: NextFetchEvent) {
   const { pathname, search, searchParams } = request.nextUrl;
-  if (PUBLIC_API.has(pathname)) return NextResponse.next();
+  if (PUBLIC_API.has(pathname)) return forward(request);
 
   // Strip the activation token from the URL before anything renders.
   if (pathname === "/aktivacija" && searchParams.has("token")) {
@@ -72,7 +84,7 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
 
   if (isFile(pathname)) {
     const sealed = backend && sessionCookie ? await unsealSession(sessionCookie, backend.secret, deviceCookie) : null;
-    if (sealed) return NextResponse.next();
+    if (sealed) return forward(request);
     return new NextResponse("Unauthorized", { status: 401, headers: NO_STORE });
   }
 
@@ -96,7 +108,7 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
 
   if (pathname === "/prijava" || pathname === "/aktivacija") {
     if (session) return withHeaders(NextResponse.redirect(new URL(safeNext(searchParams.get("next")), request.url)));
-    return withHeaders(NextResponse.next());
+    return withHeaders(forward(request));
   }
 
   if (session) {
@@ -108,7 +120,7 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
       const pageView = request.headers.get("sec-fetch-dest") === "document";
       event.waitUntil(recordActivity(backend.store, session.account.id, { pageView }).catch(() => console.error("[auth] visit not recorded: store unavailable")));
     }
-    const res = NextResponse.next();
+    const res = backend && sessionCookie ? forward(request, signHandoff(session, sessionCookie, deviceCookie, backend.secret)) : forward(request);
     res.headers.set("X-Robots-Tag", "noindex, nofollow");
     if (isAdminPath(pathname)) res.headers.set("Cache-Control", "no-store, max-age=0");
     return res;

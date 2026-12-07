@@ -31,6 +31,8 @@ vi.mock("@/lib/auth/server", async () => {
     rejectUnauthenticated: async () => (mockSession.signedIn ? null : Response.json({ code: "unauthorized" }, { status: 401 })),
     hasValidSession: async () => mockSession.signedIn,
     getSession: async () => (mockSession.signedIn ? { account: { id: "acc-llm", username: "t", role: "reviewer" } } : null),
+    getSessionState: async () => (mockSession.signedIn ? { account: { id: "acc-llm", username: "t", role: "reviewer" } } : null),
+    storeUnavailableResponse: () => Response.json({ ok: false, error: "store_unavailable" }, { status: 503 }),
   };
 });
 
