@@ -498,6 +498,8 @@ export function runPipeline(root: string, start: StartRun): RunResult {
     const ctx: Ctx = { root, dir, state, base: baseTexts ? parseTexts(baseTexts) : null, baseTexts, out: {} };
     const executed: StepName[] = [];
     const skipped: StepName[] = [];
+    // a hash of EVERY earlier step's output: a later step re-runs when any upstream output changed (e.g. validate
+    // passes after assets were added, while the review step in between produces the same output as before)
     let prevOut = "start";
     let stop: "duplicate" | null = null;
     state.status = "running";
@@ -517,7 +519,7 @@ export function runPipeline(root: string, start: StartRun): RunResult {
       // the report always re-runs (cheap, reflects the final state); other steps are skipped when unchanged
       if (name !== "report" && (st.status === "done" || st.status === "skipped") && st.inputHash === inputHash && st.output) {
         ctx.out[name] = st.output;
-        prevOut = st.outputHash ?? hashOf(st.output);
+        prevOut = hashOf([prevOut, st.outputHash ?? hashOf(st.output)]);
         skipped.push(name);
         continue;
       }
@@ -532,9 +534,9 @@ export function runPipeline(root: string, start: StartRun): RunResult {
         st.status = output.skipped ? "skipped" : "done";
         st.finishedAt = new Date().toISOString();
         ctx.out[name] = output;
-        prevOut = st.outputHash;
+        prevOut = hashOf([prevOut, st.outputHash]);
         executed.push(name);
-        // a re-executed step with an unchanged output keeps the later steps' input hashes, so they stay skipped
+        // a re-executed step with an unchanged output keeps the chain (and so the later steps' input hashes) unchanged
         if (name === "dedupe" && output.duplicate) stop = "duplicate";
         saveState(ctx);
       } catch (e) {
