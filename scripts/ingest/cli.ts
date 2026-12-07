@@ -1,13 +1,15 @@
 /**
- * SPARko dataset ingestion CLI (CONTRACTS §4). Local only: no network, no scheduler, no deploy.
- * `publish` and `rollback` only move `datasets/current.json` and regenerate the `src/data` copy.
+ * SPARko dataset ingestion CLI (CONTRACTS §4; operator flow in docs/data/INGEST.md). Local only: no network, no
+ * scheduler, no deploy. `publish` and `rollback` only move `datasets/current.json` and regenerate the `src/data` copy.
  *
  *   tsx scripts/ingest/cli.ts init
  *   tsx scripts/ingest/cli.ts run <source> [--dry-run] [--resume <runId>] [--retire <catalogId>]... [--home-order N] [--overrides <file>]... [--allow-partial]
  *   tsx scripts/ingest/cli.ts review <runId> [--export [file] | --apply <file> --by <name>]
+ *   tsx scripts/ingest/cli.ts audit <runId|version> [--export [file] [--n 60] [--seed <hex>] | --apply <file> --by <name>]
  *   tsx scripts/ingest/cli.ts diff <vA> <vB>
- *   tsx scripts/ingest/cli.ts publish <runId|version> [--yes]
- *   tsx scripts/ingest/cli.ts rollback [--to <version>]
+ *   tsx scripts/ingest/cli.ts publish <runId|version> [--yes --by <name>] [--allow-pending]
+ *   tsx scripts/ingest/cli.ts rollback [--to <version>] [--yes --by <name>]
+ *   tsx scripts/ingest/cli.ts repair --by <name>
  *   tsx scripts/ingest/cli.ts status
  *
  * Global: --root <dir> (default: the repository root). <source> is a directory with run.json + records.jsonl
@@ -15,10 +17,12 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { diffVersions, drift, init, listVersions, publish, readManifest, readPointer, rollback } from "./lib/dataset";
+import { applyAudit, auditStatus, exportAudit } from "./lib/audit";
+import { diffVersions, init, listVersions, readManifest, readPointer } from "./lib/dataset";
 import { readLock } from "./lib/lock";
 import { RUN_ID_RE, VERSION_RE } from "./lib/paths";
 import { applyReview, exportReviewCsv, listRuns, readRunState, runPipeline, STEPS } from "./lib/pipeline";
+import { health, publish, readHistory, repair, rollback } from "./lib/release";
 
 type Args = { _: string[]; flags: Map<string, string[]> };
 const BOOL = new Set(["dry-run", "yes", "json", "help", "allow-partial", "allow-pending"]);
@@ -43,10 +47,28 @@ const flag = (a: Args, k: string) => a.flags.get(k)?.at(-1);
 const flags = (a: Args, k: string) => (a.flags.get(k) ?? []).flatMap((v) => v.split(",")).filter(Boolean);
 const has = (a: Args, k: string) => a.flags.has(k);
 const print = (v: unknown) => console.log(typeof v === "string" ? v : JSON.stringify(v, null, 2));
+const by = (a: Args) => {
+  const b = flag(a, "by");
+  return b && b !== "true" ? b : undefined;
+};
 
 function usage(): never {
   print(fs.readFileSync(__filename, "utf8").split("*/")[0].replace(/^\/\*\*?|^ \* ?/gm, ""));
   process.exit(2);
+}
+
+/** A run id resolves to the version it assembled into datasets/. */
+function resolveVersion(root: string, target: string): string {
+  if (RUN_ID_RE.test(target)) {
+    const s = readRunState(root, target);
+    if (s.options.dryRun) throw new Error(`run ${target} was a dry run; its version is not in datasets/`);
+    if (s.steps.assemble.output?.inDatasets === false) throw new Error(`run ${target} did not pass validation; its version is not in datasets/ (fix and --resume)`);
+    const v = s.steps.assemble.output?.version as string | undefined;
+    if (!v) throw new Error(`run ${target} has not assembled a version`);
+    return v;
+  }
+  if (!VERSION_RE.test(target)) throw new Error(`not a version or run id: ${target}`);
+  return target;
 }
 
 function main(argv: string[]): number {
@@ -57,7 +79,7 @@ function main(argv: string[]): number {
 
   switch (cmd) {
     case "init": {
-      const r = init(root, flag(a, "by") ?? "ingest-cli");
+      const r = init(root, by(a) ?? "ingest-cli");
       print({ version: r.version, created: r.created, validation: r.manifest.validation.passed, counts: r.manifest.counts });
       return r.manifest.validation.passed ? 0 : 1;
     }
@@ -91,9 +113,9 @@ function main(argv: string[]): number {
       const runId = rest[0];
       if (!runId || !RUN_ID_RE.test(runId)) usage();
       if (has(a, "apply")) {
-        const by = flag(a, "by");
-        if (!by || by === "true") throw new Error("--apply needs --by <reviewer name>");
-        const r = applyReview(root, runId, path.resolve(flag(a, "apply")!), by);
+        const who = by(a);
+        if (!who) throw new Error("--apply needs --by <reviewer name>");
+        const r = applyReview(root, runId, path.resolve(flag(a, "apply")!), who);
         print({ ...r, next: `ingest run --resume ${runId}` });
         return r.problems.length ? 1 : 0;
       }
@@ -110,6 +132,40 @@ function main(argv: string[]): number {
       print({ runId, status: s.status, review: s.steps.review.output, gate: s.steps.publish_gate.output });
       return 0;
     }
+    case "audit": {
+      if (!rest[0]) usage();
+      const version = resolveVersion(root, rest[0]);
+      if (has(a, "apply")) {
+        const who = by(a);
+        if (!who) throw new Error("--apply needs --by <auditor name>");
+        const r = applyAudit(root, version, path.resolve(flag(a, "apply")!), who);
+        print({
+          version,
+          passed: r.passed,
+          problems: r.problems,
+          signoff: r.entry,
+          corrections: r.corrections,
+          next: r.problems.length
+            ? "fix the sheet and apply again (nothing was recorded)"
+            : r.passed
+              ? `ingest publish ${version} --yes --by <name>`
+              : `audit FAILED: ingest run --resume <runId> --overrides ${r.corrections ?? "<corrections file>"}; the new version needs its own audit`,
+        });
+        return r.passed ? 0 : 1;
+      }
+      if (has(a, "export")) {
+        const n = flag(a, "n");
+        const r = exportAudit(root, version, { n: n ? Number(n) : undefined, seed: flag(a, "seed") });
+        const out = flag(a, "export");
+        if (out && out !== "true") {
+          fs.writeFileSync(path.resolve(out), r.csv);
+          print({ written: path.resolve(out), ...r.entry, legacy: r.legacy });
+        } else process.stdout.write(r.csv);
+        return 0;
+      }
+      print({ version, audit: auditStatus(root, version) });
+      return 0;
+    }
     case "diff": {
       const [va, vb] = rest;
       if (!va || !vb) usage();
@@ -117,34 +173,59 @@ function main(argv: string[]): number {
       return 0;
     }
     case "publish": {
-      let target = rest[0];
-      if (!target) usage();
-      if (RUN_ID_RE.test(target)) {
-        const s = readRunState(root, target);
-        if (s.options.dryRun) throw new Error(`run ${target} was a dry run; its version is not in datasets/`);
-        if (s.steps.assemble.output?.inDatasets === false) throw new Error(`run ${target} did not pass validation; its version is not in datasets/ (fix and --resume)`);
-        const v = s.steps.assemble.output?.version as string | undefined;
-        if (!v) throw new Error(`run ${target} has not assembled a version`);
-        target = v;
-      }
-      if (!VERSION_RE.test(target)) throw new Error(`not a version or run id: ${target}`);
-      const plan = publish(root, target, { yes: has(a, "yes"), by: flag(a, "by") ?? "ingest-cli" });
-      print({ ...plan, note: plan.done ? "pointer moved and src/data regenerated (local only; nothing deployed)" : plan.refused.length ? "refused" : "plan only; re-run with --yes to move the pointer" });
+      if (!rest[0]) usage();
+      const version = resolveVersion(root, rest[0]);
+      const plan = publish(root, version, { yes: has(a, "yes"), by: by(a), allowPending: has(a, "allow-pending") });
+      const { offers, ...summary } = plan;
+      print({
+        ...summary,
+        offers: offers && { added: offers.added, removed: offers.removed, changed: offers.changed, fullDiff: offers.file },
+        note: plan.done
+          ? plan.resync
+            ? "src/data re-synced to the current version (local only; nothing deployed)"
+            : "pointer moved and src/data regenerated (local only; nothing deployed)"
+          : plan.refused.length
+            ? "REFUSED: nothing changed"
+            : plan.resync
+              ? "already current and src/data matches; nothing to do"
+              : `plan only; re-run with --yes --by <name> to move the pointer`,
+      });
+      if (offers?.head.length) print(`first ${offers.head.length} offer change(s) (full list: ${offers.file}):\n${offers.head.join("\n")}`);
       return plan.refused.length ? 1 : 0;
     }
     case "rollback": {
-      // CONTRACTS §4: rollback acts immediately (it is the emergency path); it only moves the pointer, deletes nothing
-      print({ ...rollback(root, { to: flag(a, "to"), by: flag(a, "by") ?? "ingest-cli" }), note: "pointer moved back and src/data regenerated (local only; nothing deployed or deleted)" });
-      return 0;
+      const r = rollback(root, { to: flag(a, "to"), by: by(a), yes: has(a, "yes") });
+      print({
+        ...r,
+        note: r.done
+          ? "pointer moved back and src/data regenerated (local only; nothing deployed or deleted)"
+          : r.refused.length
+            ? "REFUSED: nothing changed"
+            : r.from === r.to
+              ? "already current and src/data matches; nothing to do"
+              : "plan only; re-run with --yes --by <name> to roll back",
+      });
+      return r.refused.length ? 1 : 0;
+    }
+    case "repair": {
+      const r = repair(root, { by: by(a) });
+      print(r);
+      return r.after.ok ? 0 : 1;
     }
     case "status": {
       const p = readPointer(root);
       const m = p ? readManifest(root, p.current) : null;
+      const h = health(root);
       print({
         pointer: p,
+        healthy: h.ok,
         versions: listVersions(root),
-        current: m && { counts: m.counts, validation: m.validation.passed, catalogs: m.catalogs.filter((c) => c.role === "live").map((c) => c.id) },
-        srcDataDrift: p ? drift(root) : null,
+        current: m && { counts: m.counts, validation: m.validation.passed, catalogs: m.catalogs.filter((c) => c.role === "live").map((c) => c.id), audit: auditStatus(root, p!.current).state },
+        srcDataDrift: p ? h.srcDataDrift : null,
+        historyMatchesPointer: h.historyMatchesPointer,
+        leftoverStaging: h.staging,
+        fix: h.ok ? null : "ingest repair --by <name> (re-syncs src/data to the pointer and records it)",
+        lastHistory: readHistory(root).slice(-5),
         lock: readLock(root),
         runs: listRuns(root).map((r) => ({ runId: r.runId, status: r.status, dryRun: r.options.dryRun, version: r.steps.assemble.output?.version ?? null, updatedAt: r.updatedAt })),
       });

@@ -9,6 +9,8 @@ import path from "node:path";
 import type { Catalog } from "../../../src/lib/types";
 import { adapterFor, runExtractor, type SourceItem } from "./adapters";
 import { assemble } from "./assemble";
+import { csvCell, parseCsv, unescapeCell } from "./audit";
+export { csvCell, parseCsv, unescapeCell };
 import {
   buildManifest,
   computeVersion,
@@ -335,7 +337,7 @@ const STEP_DEFS: Record<StepName, StepDef> = {
       writeJson(path.join(c.dir, "review.json"), items);
       const byReason: Record<string, number> = {};
       for (const it of items) byReason[it.reason] = (byReason[it.reason] ?? 0) + 1;
-      return { pending: items.length, byReason, rejected: norm.rejected.length, nonPriced: norm.nonPriced.length };
+      return { pending: items.length, invalidRecords: items.filter((it) => it.kind === "invalid_record").length, byReason, rejected: norm.rejected.length, nonPriced: norm.nonPriced.length };
     },
   },
   // 13. write the version: dry-run → run dir only; otherwise datasets/<v>/ (unpublished)
@@ -395,16 +397,21 @@ const STEP_DEFS: Record<StepName, StepDef> = {
       if (lost) reasons.push(`${lost} id(s) of ${c.state.base} would stop resolving`);
       const warnings = [...o<string[]>(c, "validity", "warnings")];
       const pending = o<number>(c, "review", "pending");
-      if (pending) warnings.push(`${pending} record(s) await review and are NOT in this version (ingest review ${c.state.runId} --export)`);
+      const invalid = o<number | undefined>(c, "review", "invalidRecords") ?? 0;
+      if (invalid)
+        reasons.push(`${invalid} schema-invalid records.jsonl line(s) unresolved: reject them in the review sheet or re-extract (ingest review ${c.state.runId} --export); --allow-pending does not cover them`);
+      if (pending - invalid > 0)
+        reasons.push(`${pending - invalid} record(s) await review and are NOT in this version: decide them (ingest review ${c.state.runId} --export / --apply) or publish with --allow-pending --by <name>`);
       const probable = o<unknown[]>(c, "identity", "probableMatches").length;
       if (probable) warnings.push(`${probable} probable identity match(es) kept as separate products`);
       return {
         publishable: reasons.length === 0,
         reasons,
         warnings,
-        command: reasons.length === 0 ? `ingest publish ${version} --yes` : null,
+        audit: `ingest audit ${version} --export <file>, check every row against the PDF, then ingest audit ${version} --apply <file> --by <name>`,
+        command: reasons.length === 0 ? `ingest publish ${version} --yes --by <name>` : null,
         published: false,
-        note: "ingest run never publishes; a person runs `ingest publish <version>` (plan) and then with --yes",
+        note: "ingest run never publishes; a person audits the version (ingest audit), reads the plan (ingest publish <version>) and publishes with --yes --by <name>",
       };
     },
   },
@@ -485,7 +492,7 @@ export function runPipeline(root: string, start: StartRun): RunResult {
   let state: RunState;
   if (start.resume) {
     state = readRunState(root, start.resume);
-    if (start.overrides?.length) state.options.overrides = [...new Set([...state.options.overrides, ...start.overrides])];
+    if (start.overrides?.length) state.options.overrides = [...new Set([...state.options.overrides, ...start.overrides.map((f) => path.resolve(f))])];
   } else {
     const options: RunOptions = {
       dryRun: !!start.dryRun,
@@ -617,13 +624,6 @@ export const CSV_COLUMNS = [
 ] as const;
 const RECORD_COLUMNS = ["name", "brand", "variant", "priceCents", "regularPriceCents", "discountPercent", "loyaltyRequired", "loyaltyPriceCents", "packQuantity", "packUnit", "packCount", "unitPriceCents", "unitPriceUnit", "validFrom", "validTo", "storeScope", "conditions", "category"] as const;
 
-/** Spreadsheet formula injection: a cell starting with = + - @ TAB CR is prefixed with an apostrophe. */
-export function csvCell(v: unknown): string {
-  let s = v == null ? "" : typeof v === "string" ? v : JSON.stringify(v);
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
 const fieldValue = (f: Record<string, unknown>, k: string) => {
   const x = f[k];
   return x && typeof x === "object" && "value" in x ? (x as { value: unknown }).value : x;
@@ -657,39 +657,12 @@ export function exportReviewCsv(root: string, runId: string): string {
   return rows.join("\r\n") + "\r\n";
 }
 
-export function parseCsv(text: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = "";
-  let q = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (q) {
-      if (ch === '"' && text[i + 1] === '"') {
-        cell += '"';
-        i++;
-      } else if (ch === '"') q = false;
-      else cell += ch;
-    } else if (ch === '"') q = true;
-    else if (ch === ",") {
-      row.push(cell);
-      cell = "";
-    } else if (ch === "\n" || ch === "\r") {
-      if (ch === "\r" && text[i + 1] === "\n") i++;
-      row.push(cell);
-      rows.push(row);
-      row = [];
-      cell = "";
-    } else cell += ch;
-  }
-  if (cell || row.length) {
-    row.push(cell);
-    rows.push(row);
-  }
-  return rows.filter((r) => r.some((x) => x.trim()));
-}
 
-export const unescapeCell = (s: string) => (/^'[=+\-@\t\r]/.test(s) ? s.slice(1) : s);
+/** Review reasons a reviewer cannot accept away: the record stays in review until it is rejected or re-extracted. */
+const NOT_ACCEPTABLE: Record<string, string> = {
+  text_looks_like_instructions: "text that reads like an instruction can only be rejected (PDF text is untrusted data)",
+  page_size_unknown: "an offer without a known PDF page size cannot be placed; reject it or re-run the extraction with page sizes",
+};
 
 /**
  * Turns reviewer decisions (the exported CSV with `decision` = accept|reject and/or `field` + `value`) into
@@ -724,6 +697,9 @@ export function applyReview(root: string, runId: string, file: string, by: strin
     const field = col(r, "field");
     if (it.kind === "invalid_record" && (field || decision === "accept"))
       rowProblems.push(`${row}: an invalid records.jsonl line can only be rejected (or fixed by re-running the extraction)`);
+    else if (decision === "accept" && it.reason in NOT_ACCEPTABLE)
+      // an accept would be recorded and then ignored by the next run, leaving the item pending without a word
+      rowProblems.push(`${row}: ${NOT_ACCEPTABLE[it.reason]}`);
     else if (field) {
       if (field === "state") rowProblems.push(`${row}: use the decision column to accept or reject`);
       else {

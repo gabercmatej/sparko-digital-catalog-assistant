@@ -53,6 +53,8 @@ export const manifestSchema = z.object({
     extractRuns: z.array(z.object({ pdfSha256: z.string(), pipelineVersion: z.string(), recordsSha256: z.string() })),
     overridesSha256: z.string().nullable(),
   }),
+  /** The append-only human audit log of this version (relative to datasets/). The version content never changes. */
+  audit: z.object({ log: z.string() }).optional(),
   validation: z.object({ passed: z.boolean(), checks: z.array(z.object({ name: z.string(), pass: z.boolean(), detail: z.string() })) }),
 });
 export type DatasetManifest = z.infer<typeof manifestSchema>;

@@ -1,6 +1,5 @@
 /**
- * Dataset versions, manifest, pointer, validation, diff, publish and rollback (CONTRACTS §4).
- * Everything is local: publish/rollback only move `datasets/current.json` and regenerate the `src/data` copy.
+ * Dataset versions, manifest, pointer, validation and diff (CONTRACTS §4). publish/rollback/repair live in ./release.
  * Nothing is ever deleted; a version directory is immutable once written.
  */
 import { execFileSync } from "node:child_process";
@@ -327,6 +326,7 @@ export function buildManifest(root: string, texts: Texts, d: Loaded, checks: Che
       }),
       overridesSha256: extras.overridesSha256 ?? null,
     },
+    audit: { log: `audit/${version}/log.jsonl` },
     validation: { passed: checks.every((c) => c.pass), checks },
   });
 }
@@ -358,20 +358,8 @@ export function readPointer(root: string): DatasetPointer | null {
   return pointerSchema.parse(JSON.parse(fs.readFileSync(file, "utf8")));
 }
 
-function writePointer(root: string, p: DatasetPointer): void {
+export function writePointer(root: string, p: DatasetPointer): void {
   writeJson(pointerPath(root), pointerSchema.parse(p));
-}
-
-/** Regenerates the `src/data` copy from a version (atomic per file) and verifies the bytes. */
-export function syncSrcData(root: string, version: string): void {
-  const texts = readVersionTexts(root, version);
-  for (const f of DATA_FILES) {
-    const target = path.join(srcDataDir(root), f);
-    if (fs.existsSync(target) && fs.readFileSync(target, "utf8") === texts[f]) continue;
-    writeAtomic(target, texts[f]);
-  }
-  const drifted = drift(root, version);
-  if (drifted.length) throw new Error(`src/data copy failed: ${drifted.join(", ")}`);
 }
 
 /** Files of src/data whose bytes differ from the given (default: current) version. */
@@ -484,46 +472,4 @@ export function diffVersions(root: string, va: string, vb: string): DatasetDiff 
     readManifest(root, va).files,
     readManifest(root, vb).files,
   );
-}
-
-// ------------------------------------------------------------------ publish / rollback
-
-export type PublishPlan = { version: string; from: string | null; diff: DatasetDiff | null; refused: string[]; done: boolean };
-
-/** Moves the pointer to `version` (with `yes`), after the integrity, validation and compatibility gates. */
-export function publish(root: string, version: string, opts: { yes?: boolean; by?: string } = {}): PublishPlan {
-  const run = (): PublishPlan => {
-    if (!VERSION_RE.test(version) || !fs.existsSync(path.join(versionDir(root, version), "manifest.json"))) throw new Error(`unknown dataset version ${version}`);
-    const pointer = readPointer(root);
-    const refused: string[] = [...verifyVersion(root, version)];
-    const m = readManifest(root, version);
-    if (!m.validation.passed) refused.push(`validation failed: ${m.validation.checks.filter((c) => !c.pass).map((c) => c.name).join(", ")}`);
-    const diff = pointer ? diffVersions(root, pointer.current, version) : null;
-    if (diff?.lostIds.length) refused.push(`${diff.lostIds.length} id(s) of ${pointer!.current} would stop resolving (e.g. ${diff.lostIds.slice(0, 3).join(", ")})`);
-    if (diff?.aliases.removed.length) refused.push(`alias(es) removed: ${diff.aliases.removed.slice(0, 3).join(", ")}`);
-    if (pointer?.current === version) refused.push(`${version} is already current`);
-    const plan: PublishPlan = { version, from: pointer?.current ?? null, diff, refused, done: false };
-    if (refused.length || !opts.yes) return plan;
-    writePointer(root, { current: version, previous: pointer?.current ?? null, publishedAt: new Date().toISOString(), publishedBy: opts.by ?? "ingest-cli" });
-    syncSrcData(root, version);
-    return { ...plan, done: true };
-  };
-  return opts.yes ? withLock(root, "ingest publish", run) : run();
-}
-
-/** Points current back at `previous` (or `to`) and regenerates src/data. Deletes nothing. */
-export function rollback(root: string, opts: { to?: string; by?: string } = {}): { from: string; to: string } {
-  return withLock(root, "ingest rollback", () => {
-    const pointer = readPointer(root);
-    if (!pointer) throw new Error("no datasets/current.json; run `ingest init` first");
-    const target = opts.to ?? pointer.previous;
-    if (!target) throw new Error("no previous version to roll back to");
-    if (!listVersions(root).includes(target)) throw new Error(`unknown dataset version ${target}`);
-    const bad = verifyVersion(root, target);
-    if (bad.length) throw new Error(bad.join("; "));
-    if (target === pointer.current) throw new Error(`${target} is already current`);
-    writePointer(root, { current: target, previous: pointer.current, publishedAt: new Date().toISOString(), publishedBy: opts.by ?? "ingest-cli" });
-    syncSrcData(root, target);
-    return { from: pointer.current, to: target };
-  });
 }
