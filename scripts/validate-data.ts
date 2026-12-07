@@ -18,8 +18,10 @@ import rawSources from "../src/data/catalog-sources.json";
 import rawPromos from "../src/data/future-promos.json";
 import rawHistorical from "../src/data/historical.json";
 import rawAliases from "../src/data/id-aliases.json";
+import { catalogAssetFindings, existsExactCase as existsIn, type AssetFinding } from "../src/lib/catalog/assetPolicy";
 import { canonicalBrand, identityKeyOf } from "../src/lib/catalog/identity";
 import { createIdResolver, validateAliases } from "../src/lib/catalog/resolve";
+import { isUserFacingCatalog } from "../src/lib/catalogRetention";
 import { isIsoDate, ljubljanaDay } from "../src/lib/offerPhase";
 import { catalogDataSchema, futurePromoDataSchema, historicalDataSchema } from "../src/lib/schemas";
 
@@ -50,8 +52,15 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PUBLIC = path.join(ROOT, "public");
 const errors: string[] = [];
 const warnings: string[] = [];
+const notes: string[] = [];
 const err = (m: string) => errors.push(m);
 const warn = (m: string) => warnings.push(m);
+/** Catalog asset files: missing ones are errors for user-facing catalogs, one summary note per other catalog. */
+function reportAssets(label: string, findings: AssetFinding[]) {
+  for (const f of findings) if (f.level === "error") err(f.message);
+  const n = findings.filter((f) => f.level === "note");
+  if (n.length) notes.push(`${label}: ${n.length} asset file(s) missing, not user-facing (e.g. ${n[0].message.replace(`${label}: `, "")})`);
+}
 
 const parsed = catalogDataSchema.safeParse(raw);
 if (!parsed.success) {
@@ -86,14 +95,7 @@ if (!catalogs.some((c) => c.validFrom <= REFERENCE_DATE && REFERENCE_DATE <= c.v
 // ------------------------------------------------------------- asset helpers
 /** Exists with exact case on every path segment (Vercel is case-sensitive). */
 function existsExactCase(publicPath: string): boolean {
-  const parts = publicPath.replace(/^\//, "").split("/");
-  let dir = PUBLIC;
-  for (const part of parts) {
-    if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) return false;
-    if (!fs.readdirSync(dir).includes(part)) return false;
-    dir = path.join(dir, part);
-  }
-  return true;
+  return existsIn(PUBLIC, publicPath);
 }
 
 /** Minimal WebP header parser (VP8 lossy, VP8L lossless, VP8X extended). */
@@ -114,9 +116,9 @@ function webpSize(file: string): { width: number; height: number } | null {
   return null;
 }
 
-function checkImage(label: string, img: { src: string; width: number; height: number }) {
+function checkImage(label: string, img: { src: string; width: number; height: number }, requireFile = true) {
   if (!existsExactCase(img.src)) {
-    err(`${label}: missing asset (exact case) ${img.src}`);
+    if (requireFile) err(`${label}: missing asset (exact case) ${img.src}`);
     return;
   }
   if (!img.src.endsWith(".webp")) {
@@ -133,9 +135,10 @@ function checkImage(label: string, img: { src: string; width: number; height: nu
 const catalogById = new Map(catalogs.map((c) => [c.id, c]));
 const pageKeys = new Set<string>();
 for (const c of catalogs) {
-  if (!existsExactCase(c.pdfUrl)) err(`catalog ${c.id}: pdfUrl missing: ${c.pdfUrl}`);
+  // Asset files are required only for a catalog the retention policy shows to users (src/lib/catalogRetention.ts).
+  reportAssets(`catalog ${c.id}`, catalogAssetFindings(c, { publicDir: PUBLIC, userFacing: isUserFacingCatalog(c.id), label: `catalog ${c.id}` }));
   if (!c.pdfUrl.startsWith(`/catalog/${c.id}/`)) warn(`catalog ${c.id}: pdfUrl outside /catalog/${c.id}/ (${c.pdfUrl})`);
-  checkImage(`catalog ${c.id} cover`, c.cover);
+  checkImage(`catalog ${c.id} cover`, c.cover, false);
   if (c.pages.length !== c.pageCount) err(`catalog ${c.id}: ${c.pages.length} page entries but pageCount=${c.pageCount}`);
   if (c.validFrom > c.validTo) err(`catalog ${c.id}: validFrom ${c.validFrom} after validTo ${c.validTo}`);
   if (!fs.existsSync(path.join(ROOT, c.sourceFile))) warn(`catalog ${c.id}: source file ${c.sourceFile} not found in repo root`);
@@ -157,8 +160,8 @@ for (const c of catalogs) {
     pageKeys.add(`${c.id}:${p.pdfPageIndex}`);
     if (p.pdfPageNumber !== p.pdfPageIndex + 1) err(`catalog ${c.id} page ${p.pdfPageIndex}: pdfPageNumber must be index+1`);
     if (p.pdfPageIndex >= c.pageCount) err(`catalog ${c.id} page ${p.pdfPageIndex}: index beyond pageCount`);
-    checkImage(`${c.id} page ${p.pdfPageNumber} image`, p.image);
-    checkImage(`${c.id} page ${p.pdfPageNumber} thumb`, p.thumb);
+    checkImage(`${c.id} page ${p.pdfPageNumber} image`, p.image, false);
+    checkImage(`${c.id} page ${p.pdfPageNumber} thumb`, p.thumb, false);
   }
 }
 
@@ -172,7 +175,11 @@ if (!histParsed.success) {
   const earliestCurrent = catalogs.map((c) => c.validFrom).sort()[0];
   for (const c of h.catalogs) {
     if (catalogById.has(c.id)) err(`historical catalog ${c.id}: id also used by a current catalog`);
-    if (!existsExactCase(c.pdfUrl)) err(`historical catalog ${c.id}: pdfUrl missing: ${c.pdfUrl}`);
+    // Historical catalogs are never user-facing unless the retention policy says so: their PDF / page files may be gone.
+    reportAssets(
+      `historical catalog ${c.id}`,
+      catalogAssetFindings(c, { publicDir: PUBLIC, userFacing: isUserFacingCatalog(c.id), label: `historical catalog ${c.id}` }),
+    );
     if (c.homeOrder !== null) err(`historical catalog ${c.id}: must not be on Home`);
   }
   for (const p of h.products) {
@@ -428,6 +435,7 @@ function report(): never {
     if (coverageLines.length) console.log("Pokritost:\n" + coverageLines.join("\n"));
     for (const l of promoLines) console.log(l);
   }
+  for (const n of notes) console.log(`NOTE  ${n}`);
   for (const w of warnings) console.warn(`WARN  ${w}`);
   for (const e of errors) console.error(`ERROR ${e}`);
   console.log(errors.length ? `\n${errors.length} error(s)` : "\nOK – no errors");
