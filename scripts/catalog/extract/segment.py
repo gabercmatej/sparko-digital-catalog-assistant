@@ -77,7 +77,9 @@ _BADGE_LINE = re.compile(
     r"^\s*(CENEJE|CENEJ[EŠ]I?|PONUDBA VELJA.*|DO \d{1,2}\.\s*\d{1,2}\..*|OD \d{1,2}\.\s*\d{1,2}\..*|"
     r"V (INTER)?SPAR(IH|U)?.*|V HIPERMARKETIH.*|\d+\s*TOČ(K|KE|KA|K\.)|ZBIRAJ.*TOČ.*|NOVO|AKCIJA|"
     r"SUPER CENA|TOP CENA|NAJBOLJŠ[AI] CEN[AE]|GRATIS|\d+\s*\+\s*\d+|S SPAR PLUS KARTICO|"
-    r"REDNA CENA.*|PC\s*\d.*|PRIHRANEK.*|PRIHRANITE.*)\s*$", re.I)
+    r"REDNA CENA.*|PC\s*\d.*|PRIHRANEK.*|PRIHRANITE.*|ZNIŽAN[AEIO]?( CEN[AE])?|FAVORITI?|ROČNO|IZDELANO)\s*$", re.I)
+# running copy, not a name: bullet items and full sentences
+_PROSE_LINE = re.compile(r"^\s*[•·▪\-–*]\s|^(?=(?:\S+\s+){6,}\S).*[.!?]\s*$")
 _BADGE_RED = {"#ed1c24", "#ed1d24", "#e30613", "#e2001a"}
 
 
@@ -107,7 +109,7 @@ def name_blocks(facts, used_span_ids):
         b = line["bbox"]
         if b[1] > H * 0.95 or len(text) > 120 or _DIGITS_ONLY.match(text):
             continue
-        if _BADGE_LINE.match(text) or vis[0]["color"] in _BADGE_RED:
+        if _BADGE_LINE.match(text) or _PROSE_LINE.match(text) or vis[0]["color"] in _BADGE_RED:
             continue
         cands.append({"line": line["id"], "bbox": list(b), "text": text, "size": size,
                       "bold": _is_bold(line, span_by_id), "color": vis[0]["color"],
@@ -214,7 +216,17 @@ def segment(facts, tokens):
         anchors.append(a)
 
     # --- satellites ---------------------------------------------------------
-    sats = [t for t in tokens if t["type"] in SAT_TYPES]
+    span_line = {s["id"]: s["line"] for s in facts["spans"]}
+
+    def _fine_print(t):
+        # a label word inside a long running-text line (legal footer, terms) is not a
+        # badge label: "... uporaba SPAR plus kartice ..." must not grow a price core
+        lines = {span_line[i] for i in t["spanIds"] if i in span_line}
+        return any(len(clean_text("".join(facts["spans"][j]["text"] for j in facts["lines"][li]["spanIds"])))
+                   > 45 for li in lines)
+
+    sats = [t for t in tokens if t["type"] in SAT_TYPES
+            and not (t["type"] in ("LOYALTY", "REGULAR", "PC") and _fine_print(t))]
     leftovers = []
     for t in sats:
         limit = PERCENT_LIMIT if t["type"] == "PERCENT" else LABEL_LIMIT
