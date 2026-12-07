@@ -9,14 +9,16 @@
  * Validity rules (never relaxed):
  *  - `asOf` is an explicit ISO date (YYYY-MM-DD, Europe/Ljubljana) supplied by the caller. It is never clamped to a
  *    catalog window and there is no fallback to "today" or to another date.
- *  - An offer's window is its own printed validity (offer.validity.from/to); when one side is missing, the printed
- *    page rule of its placement page, then the catalog's general validity, fills that side.
+ *  - An offer's window is resolved by `resolveWindow` (CONTRACTS §1, src/lib/offerPhase.ts): its own complete printed
+ *    validity, else the printed page rule of its first placement page (reading order), else the catalog's general
+ *    validity. Never guessed, never extended.
  *  - status: asOf < from → "upcoming"; asOf > to → "expired"; otherwise "current" (both ends inclusive, so the
  *    valid_to day itself is still current and the next day is not).
  *  - Historical catalogs (historical.json) are never listed or searched; their offers are expired by date anyway.
  */
 import raw from "@/data/catalog.json";
 import historicalRaw from "@/data/historical.json";
+import { printedStatus, resolveWindow } from "@/lib/offerPhase";
 import type { Catalog, CatalogData, HistoricalData, Offer, Placement, Product, Retailer } from "@/lib/types";
 
 export type MaybePromise<T> = T | Promise<T>;
@@ -100,12 +102,10 @@ function assertAsOf(asOf: string): void {
   if (!isIsoDate(asOf)) throw new RangeError(`asOf must be an ISO date (YYYY-MM-DD), got ${JSON.stringify(asOf)}`);
 }
 
-/** Status of a window on asOf; ends inclusive. Pure string comparison of ISO dates. */
+/** Status of a window on asOf; ends inclusive. Thin wrapper over the shared `printedStatus` (CONTRACTS §1). */
 export function windowStatus(window: OfferWindow, asOf: string): OfferStatus {
   assertAsOf(asOf);
-  if (asOf < window.from) return "upcoming";
-  if (asOf > window.to) return "expired";
-  return "current";
+  return printedStatus(window, asOf);
 }
 
 // ---------------------------------------------------------------- identity dedupe
@@ -196,18 +196,19 @@ export class JsonCatalogRepository implements CatalogRepository {
     }
   }
 
-  /** Offer window: offer dates, else the placement page rule, else the catalog's general validity. */
+  /** Offer window (CONTRACTS §1 `resolveWindow`): offer dates, else the first placement's page rule, else the catalog. */
   private computeWindow(o: Offer): OfferWindow | null {
     const catalog = this.catalogById.get(o.catalogId);
-    let from = o.validity.from;
-    let to = o.validity.to;
-    if ((!from || !to) && catalog) {
-      const pages = new Set((this.placementsByOffer.get(o.id) ?? []).map((pl) => pl.pdfPageNumber));
-      const rule = catalog.pageRules.find((r) => r.pdfPages.some((n) => pages.has(n)));
-      from = from ?? rule?.from ?? catalog.validFrom;
-      to = to ?? rule?.to ?? catalog.validTo;
-    }
-    return from && to ? { from, to } : null;
+    const first = [...(this.placementsByOffer.get(o.id) ?? [])].sort(
+      (a, b) => a.pdfPageIndex - b.pdfPageIndex || a.bbox.y - b.bbox.y || a.bbox.x - b.bbox.x || a.id.localeCompare(b.id),
+    )[0];
+    const w = resolveWindow({
+      offer: { from: o.validity.from, to: o.validity.to },
+      pdfPage: first?.pdfPageNumber ?? null,
+      pageRules: catalog?.pageRules ?? null,
+      catalog: catalog ? { validFrom: catalog.validFrom, validTo: catalog.validTo } : null,
+    });
+    return w ? { from: w.from, to: w.to } : null;
   }
 
   offerWindow(offerId: string): OfferWindow | null {

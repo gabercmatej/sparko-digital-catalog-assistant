@@ -17,6 +17,9 @@ import raw from "../src/data/catalog.json";
 import rawSources from "../src/data/catalog-sources.json";
 import rawPromos from "../src/data/future-promos.json";
 import rawHistorical from "../src/data/historical.json";
+import rawAliases from "../src/data/id-aliases.json";
+import { canonicalBrand, identityKeyOf } from "../src/lib/catalog/identity";
+import { createIdResolver, validateAliases } from "../src/lib/catalog/resolve";
 import { catalogDataSchema, futurePromoDataSchema, historicalDataSchema } from "../src/lib/schemas";
 
 type Sources = {
@@ -352,6 +355,29 @@ if (!promoParsed.success) {
     } else if (p.discountPercent !== null) err(`future promo ${p.id}: discountPercent without regular price`);
   }
   promoLines.push(`Prihodnje akcije (DEMO MOCK, simulirano): ${fp.promos.length}, obdobje ${fp.period.from} – ${fp.period.to}`);
+}
+
+// ------------------------------------------------------------- identity + id aliases (CONTRACTS §2)
+{
+  const hist = histParsed.success ? histParsed.data : { products: [], offers: [] };
+  const allProducts = [...products, ...hist.products];
+  for (const p of allProducts) {
+    const want = identityKeyOf({ brand: p.brand ?? null, name: p.name, descriptor: p.descriptor ?? null, packSize: p.packSize });
+    if (p.identityKey !== want) err(`product ${p.id}: identityKey ${p.identityKey} != ${want} (run npx tsx scripts/catalog/normalize-identity.ts)`);
+    if (/-p\d+(-|$)/.test(p.identityKey)) err(`product ${p.id}: identityKey carries a page suffix`);
+    if (p.brand !== canonicalBrand(p.brand)) err(`product ${p.id}: brand ${JSON.stringify(p.brand)} is not canonical`);
+  }
+  const allProductIds = new Set(allProducts.map((p) => p.id));
+  const allOffers = [...offers, ...hist.offers];
+  const allOfferIds = new Set(allOffers.map((o) => o.id));
+  for (const id of allOfferIds) if (allProductIds.has(id)) err(`offer id ${id} collides with a product id`);
+  const aliases = (rawAliases as { aliases: Record<string, string> }).aliases;
+  for (const a of validateAliases(aliases, allProductIds, allOfferIds)) err(`id alias ${a.alias}: ${a.problem}`);
+  const resolver = createIdResolver({ productIds: allProductIds, offers: allOffers, aliases });
+  const unresolved = [...allProductIds, ...allOfferIds].filter((id) => resolver.resolveProductId(id) === null);
+  if (unresolved.length) err(`${unresolved.length} published id(s) do not resolve: ${unresolved.slice(0, 5).join(", ")}`);
+  const groups = new Set(allProducts.map((p) => p.identityKey)).size;
+  console.log(`Identiteta: ${allProducts.length} izdelkov, ${groups} identityKey, ${Object.keys(aliases).length} aliasov, nerazrešenih id: ${unresolved.length}`);
 }
 
 function fmt(c: number) {
