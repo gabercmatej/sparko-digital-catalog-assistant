@@ -214,7 +214,7 @@ describe("R7-5g »koliko bo skupaj« on an open list states the list's new total
   it("the model priced only the milk: the engine adds milk 1,19 € + eggs 4,99 € = 6,18 €", async () => {
     const out = await turn(listState(SVEZE), "Eno sveže mleko 3,5 % m. m. (1 l) stane 1,19 €.");
     expect(out).toContain("1,19 €");
-    expect(out).toMatch(/Skupaj za ves seznam \(po cenah iz arhivskega kataloga\): .*1,19 € \+ .*4,99 € = 6,18 €\./);
+    expect(out).toMatch(/Skupaj za ves seznam \(po cenah iz arhivskega kataloga\): .*1,19 €(?: \(s SPAR plus kartico\))? \+ .*4,99 €(?: \(s SPAR plus kartico\))? = 6,18 €\./);
   });
 
   it("the milk line was trajno: the sveže milk replaces it (6,18 €, not 7,17 €)", async () => {

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { LedgerFact, ToolContext } from "@/lib/assistant/v2/contracts";
+import type { LedgerFact, ToolContext, ToolDefinition } from "@/lib/assistant/v2/contracts";
 import type { CatalogRepository, OfferView } from "@/lib/catalog/repository";
 import { basketTotals, linePrice, productContent, type PricedLine } from "@/lib/pricing";
 import type { Product } from "@/lib/types";
@@ -45,6 +45,10 @@ const inputSchema = s.object({
   servings: s.int("Number of servings / people to split the total across, 1-100; 0 = no split."),
 });
 
+/** What the user said about the SPAR plus card: "yes" / "no" / "not_selected" (never assume either way). */
+export type UserCard = "yes" | "no" | "not_selected";
+export const userCardOf = (spPlus: boolean | null | undefined): UserCard => (spPlus === true ? "yes" : spPlus === false ? "no" : "not_selected");
+
 export type BasketLine = {
   product_id: string;
   name: string;
@@ -57,6 +61,8 @@ export type BasketLine = {
   regular_line_cents: number | null;
   basis: "printed" | "computed";
   valid_to: string;
+  /** The line's price applies with the SPAR plus card (a condition of the offer, not a claim about the user). */
+  spar_plus_required: boolean;
   /** Archive mode: the offer is from the latest expired catalogs (a past price; never say it is valid now). */
   archived?: true;
   /** Present when the line was asked by weight (grams > 0). */
@@ -88,7 +94,7 @@ export type BasketWeight =
 /** add_to_existing: what was merged. applied false = no session basket was available (only the new lines priced). */
 export type BasketExisting = { applied: boolean; existing_line_count: number; added_line_count: number; reason: "no_existing_basket" | null };
 export type BasketRequirement =
-  | { kind: "spar_plus"; offer_id: string; product_id: string; spar_plus_missing: boolean }
+  | { kind: "spar_plus"; offer_id: string; product_id: string; spar_plus_missing: boolean; user_card: UserCard }
   | { kind: "coupon"; offer_id: string; product_id: string }
   | { kind: "condition"; offer_id: string; product_id: string; note: string }
   | { kind: "restriction"; offer_id: string; product_id: string; note: string };
@@ -261,6 +267,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
       regular_line_cents: lp.regularLineCents,
       basis: lp.basis,
       valid_to: v.window.to,
+      spar_plus_required: v.offer.conditions.spPlusRequired === true,
       ...archiveMark(v),
       ...(weight ? { weight } : {}),
       ...(existing ? { origin: m.origin } : {}),
@@ -288,7 +295,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     facts.push({ kind: "date", ref: v.offer.id, iso: v.window.to, label: "valid_to" });
     const c = v.offer.conditions;
     const ids = { offer_id: v.offer.id, product_id: product.id };
-    if (c.spPlusRequired) requires.push({ kind: "spar_plus", ...ids, spar_plus_missing: ctx.spPlus === false });
+    if (c.spPlusRequired) requires.push({ kind: "spar_plus", ...ids, spar_plus_missing: userCardOf(ctx.spPlus) === "no", user_card: userCardOf(ctx.spPlus) });
     if (c.couponRequired) requires.push({ kind: "coupon", ...ids });
     if (c.note) requires.push({ kind: "condition", ...ids, note: c.note });
     if (v.offer.availability.restricted) requires.push({ kind: "restriction", ...ids, note: v.offer.availability.note ?? v.catalog.availability ?? "restricted" });
@@ -387,3 +394,20 @@ export const priceBasketSpec = {
 };
 
 export const createPriceBasket = (repo?: CatalogRepository) => defineTool(priceBasketSpec, repo);
+
+/**
+ * The session's budget goes into every price_basket call that names none, so each re-pricing of the list carries
+ * budget.remaining_cents / over_by_cents (the model never subtracts). An explicit budget_cents of the call wins.
+ */
+export function withSessionBudget(tool: ToolDefinition, getBudget: () => number | null | undefined): ToolDefinition {
+  if (tool.name !== "price_basket") return tool;
+  return {
+    ...tool,
+    run: (value: unknown, ctx: ToolContext) => {
+      const budget = getBudget();
+      const v = value && typeof value === "object" ? (value as Record<string, unknown>) : null;
+      if (!budget || !v || (typeof v.budget_cents === "number" && v.budget_cents > 0)) return tool.run(value, ctx);
+      return tool.run({ ...v, budget_cents: budget }, ctx);
+    },
+  };
+}

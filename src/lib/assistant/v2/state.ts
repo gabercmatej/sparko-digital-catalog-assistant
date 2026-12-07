@@ -93,7 +93,11 @@ export type BasketFollowUp = {
   includeBasket: boolean;
   /** List line (n) the message refines ("mleko" on the list → "vzamem sveže mleko"): left out, the new choice replaces it. */
   replaceLine?: number;
+  /** A change to one line of the open list: remove it, or set (not add) its pack count. Applied to the state by applyFollowUp. */
+  edit?: BasketEdit;
 };
+
+export type BasketEdit = { kind: "remove"; n: number } | { kind: "set"; n: number; packs: number };
 
 export type FollowUp = {
   kinds: FollowUpKind[];
@@ -414,6 +418,54 @@ export function listBasketLines(items: string[], shown: readonly { productId: st
   return lines.length ? lines : null;
 }
 
+type BasketLines = NonNullable<SessionState["basket"]>["lines"];
+
+// Generic grammar of changing the open list: remove verbs, and "ne 2, ampak 3" / "raje 3" / "naj bodo 3" / "samo 1".
+const BASKET_REMOVE = /\b(odstrani\w*|izbrisi\w*|zbrisi\w*|brez|crtaj\w*|pozabi\w*|vrzi\s+ven|ne\s+rabim|ne\s+potrebujem|ne\s+zelim|ne\s+hocem|ne\s+bom\s+(?:kupil\w*|vzel\w*)|nocem)\b/;
+const BASKET_SET = /\b(ampak|raje|naj\s+bod\w*|samo|popravi\w*|spremeni\w*|namesto)\b/;
+const SAVED_LIST = /\b(moj\w*\s+katalog\w*|shranjen\w*)\b/;
+const EDIT_FILLER = /^(ne|ampak|raje|naj|bodo|bo|samo|popravi\w*|spremeni\w*|namesto|nocem|ne\w*|vrzi|ven|pozabi\w*|crtaj\w*|na)$/;
+
+/** The list line a message points at: a named product / item word, an ordinal, else the line changed last. */
+function editTarget(text: string, f: string, lines: BasketLines, state: SessionState): BasketLines[number] | undefined {
+  const words = contentWords(text).filter((w) => !EDIT_FILLER.test(w) && !/^\d+$/.test(w));
+  if (words.length) {
+    const hits = lines.filter((l) => {
+      const name = getProduct(l.productId)?.name ?? "";
+      return words.every((w) => nameMatches(name, [w]) || (!!l.item && nameMatches(l.item, [w])));
+    });
+    if (hits.length === 1) return hits[0];
+    if (hits.length > 1) return hits.find((l) => l.n === state.basket?.lastN || l.productId === state.referents.focusProductId);
+    return undefined;
+  }
+  for (const [re, n] of ORDINALS) {
+    if (!re.test(f)) continue;
+    return n === -1 ? lines[lines.length - 1] : lines[n - 1];
+  }
+  const last = lines.find((l) => l.n === state.basket?.lastN) ?? lines.find((l) => l.productId === state.referents.focusProductId);
+  return last ?? (lines.length === 1 ? lines[0] : undefined);
+}
+
+/**
+ * "Odstrani mleko", "brez kruha", "tega ne rabim", "zbriši drugo" / "ne 2, ampak 3", "raje 3", "samo 1": a change to a
+ * line of the open list. Disambiguated structurally: it is a list edit only when a list exists and the message
+ * points at one of its lines (not when it speaks of the saved-products catalog); the line is set, never added to.
+ */
+function readBasketEdit(text: string, f: string, state: SessionState): BasketFollowUp | undefined {
+  const lines = (state.basket?.lines ?? []).filter((l) => l.status === "to_buy");
+  if (!lines.length || SAVED_LIST.test(f)) return undefined;
+  if (BASKET_REMOVE.test(f)) {
+    const target = editTarget(text, f, lines, state);
+    return target ? { includeBasket: true, edit: { kind: "remove", n: target.n } } : undefined;
+  }
+  if (!BASKET_SET.test(f) || ADD_Q.test(f) || TOTAL_Q.test(f)) return undefined;
+  const after = /\bampak\b(.*)$/.exec(f);
+  const n = packCount(after ? after[1] : f);
+  if (n === null) return undefined;
+  const target = editTarget(text, f, lines, state);
+  return target ? { includeBasket: true, edit: { kind: "set", n: target.n, packs: n } } : undefined;
+}
+
 function readBasketFollowUp(text: string, f: string, state: SessionState, focus: Referent | undefined): BasketFollowUp | undefined {
   const total = TOTAL_Q.test(f);
   const n = packCount(f);
@@ -468,6 +520,32 @@ function readBasketFollowUp(text: string, f: string, state: SessionState, focus:
   }
   if (!out.addQuery && !out.items && !out.referent && !out.includeBasket) return undefined;
   return out;
+}
+
+/**
+ * The open list after a pricing: the priced lines (to_buy) keep their number, the user's word (`item`) and product /
+ * pack identity from the previous list; lines the user removed or has at home stay with their status. Lines new or
+ * changed vs. the previous list set `lastN`.
+ */
+export function mergeBasket(prev: SessionState["basket"], priced: readonly { productId: string; packs: number }[], totalCents?: number, budgetCents?: number): NonNullable<SessionState["basket"]> {
+  const old = prev?.lines ?? [];
+  let next = old.reduce((m, l) => Math.max(m, l.n), 0);
+  let lastN = prev?.lastN;
+  const lines: BasketLines = [];
+  for (const p of priced) {
+    const o = old.find((l) => l.productId === p.productId);
+    if (o) {
+      lines.push({ ...o, packs: p.packs, status: "to_buy" });
+      if (o.packs !== p.packs || o.status !== "to_buy") lastN = o.n;
+    } else {
+      lines.push({ n: ++next, productId: p.productId, packs: p.packs, status: "to_buy" });
+      lastN = next;
+    }
+  }
+  for (const o of old) if (o.status !== "to_buy" && !lines.some((l) => l.productId === o.productId)) lines.push({ ...o });
+  lines.sort((a, b) => a.n - b.n);
+  const budget = budgetCents ?? prev?.budgetCents;
+  return { lines, ...(lastN !== undefined && lines.some((l) => l.n === lastN) ? { lastN } : {}), ...(budget ? { budgetCents: budget } : {}), ...(totalCents !== undefined ? { totalCents } : {}) };
 }
 
 /** Deterministic reading of a follow-up message against the current state. */
@@ -606,7 +684,9 @@ export function interpretFollowUp(text: string, state: SessionState): FollowUp {
   }
 
   // Quantity / total ("koliko stanejo 4 takšni?", "in 1 zobno pasto, koliko je skupaj?", "dodaj 2 toaletna papirja").
-  const basket = readBasketFollowUp(text, f, state, out.focus);
+  const edit = readBasketEdit(text, f, state);
+  const basket = edit ?? readBasketFollowUp(text, f, state, out.focus);
+  if (edit) delete out.constraints.excludeTerms; // "brez kruha" on a list line removes the line, it is no dietary exclusion
   if (basket) {
     out.kinds.push("basket");
     out.basket = basket;
@@ -650,7 +730,21 @@ export function applyFollowUp(state: SessionState, fu: FollowUp): SessionState {
     delete referents.seen;
   }
   if (fu.liftBudget) delete kept.budgetCents;
+  // A list follow-up keeps the session budget even when the topic words moved on (it lives on the list too).
+  else if (fu.basket && kept.budgetCents === undefined && fu.constraints.budgetCents === undefined && state.basket?.budgetCents) kept.budgetCents = state.basket.budgetCents;
   const next: SessionState = { ...state, constraints: { ...kept, ...fu.constraints }, referents };
+  if (state.basket) {
+    next.basket = { ...state.basket, lines: state.basket.lines.map((l) => ({ ...l })) };
+    if (fu.liftBudget) delete next.basket.budgetCents;
+    const edit = fu.basket?.edit;
+    const line = edit ? next.basket.lines.find((l) => l.n === edit.n) : undefined;
+    if (edit && line) {
+      if (edit.kind === "remove") line.status = "removed";
+      else line.packs = edit.packs;
+      next.basket.lastN = line.n;
+      delete next.basket.totalCents; // stale until the list is priced again
+    }
+  }
   if (fu.focus) next.referents.focusProductId = fu.focus.productId;
   if (fu.more) next.referents.lastOffset = fu.more.offset;
   return next;
@@ -861,6 +955,12 @@ export function renderStateForPrompt(state: SessionState, shownDetails?: Record<
   if (cons.length) lines.push(`Omejitve: ${cons.join("; ")}`);
   if (state.basket?.lines.length) {
     lines.push(`Seznam: ${state.basket.lines.map((l) => `${l.n}) ${getProduct(l.productId)?.name ?? l.productId} ×${l.packs} [${l.status}]`).join("; ")}`);
+    const b = state.basket;
+    const budget = c.budgetCents ?? b.budgetCents;
+    if (b.totalCents !== undefined) {
+      const diff = budget ? (b.totalCents <= budget ? `, ostane ${formatPrice(budget - b.totalCents)} od proračuna ${formatPrice(budget)}` : `, ${formatPrice(b.totalCents - budget)} nad proračunom ${formatPrice(budget)}`) : "";
+      lines.push(`Skupaj za seznam (zadnji izračun price_basket za postavke [to_buy]): ${formatPrice(b.totalCents)}${diff}. Po vsaki spremembi seznama znova pokliči price_basket; zneskov ne računaj sam.`);
+    }
   }
   if (state.summary) lines.push(`Povzetek: ${state.summary}`);
   return lines.join("\n");

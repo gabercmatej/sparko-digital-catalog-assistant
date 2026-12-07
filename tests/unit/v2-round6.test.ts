@@ -110,7 +110,7 @@ describe("round 6 / 3: basket totals list every line", () => {
     const t = await chat()("2x mleko in 1 jogurt, koliko je skupaj?");
     expect(t.tools).toContain("price_basket");
     const lines = t.text.split("\n");
-    expect(lines.filter((x) => /^- \d+x .+ \(\d+,\d{2} €\) = \d+,\d{2} €$/.test(x))).toHaveLength(2);
+    expect(lines.filter((x) => /^- \d+x .+ \(\d+,\d{2} €\) = \d+,\d{2} €(?: \(s SPAR plus kartico\))?$/.test(x))).toHaveLength(2);
     expect(lines[lines.length - 1]).toMatch(/^Skupaj: \d+,\d{2} €\.$/);
     expect(t.text).toContain("2x Sveže mleko");
   });

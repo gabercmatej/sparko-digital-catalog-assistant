@@ -95,7 +95,15 @@ export type SessionState = {
   referents: { shown: Referent[]; focusProductId?: string; lastQuery?: string; lastOffset?: number; seen?: string[] };
   /** Written by the engine from price_basket lines (quantity / total follow-ups). */
   /** `item` = the user's own word for a line of a list they composed ("mleko"), so "vzamem sveže mleko" refines it. */
-  basket: { lines: { n: number; productId: string; packs: number; status: "to_buy" | "have_at_home" | "removed"; item?: string }[] } | null;
+  basket: {
+    lines: { n: number; productId: string; packs: number; status: "to_buy" | "have_at_home" | "removed"; item?: string }[];
+    /** The session budget the list was last priced against (survives a topic change; cleared by "cena ni pomembna"). */
+    budgetCents?: number;
+    /** price_basket's total of the to_buy lines at the last pricing (never computed by the model). */
+    totalCents?: number;
+    /** Line (n) added or changed last: "tega ne rabim" / "raje 3" refer to it when no product is named. */
+    lastN?: number;
+  } | null;
   summary: string;
 };
 
