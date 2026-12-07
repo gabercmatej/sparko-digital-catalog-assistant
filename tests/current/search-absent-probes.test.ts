@@ -21,7 +21,7 @@ async function run(query: string): Promise<{ data: SearchData; rows: SearchResul
   const out = await search.run(parsed.value, ctx);
   if (!out.ok) throw new Error(`search failed: ${query}: ${JSON.stringify(out)}`);
   const data = out.data as SearchData;
-  return { data, rows: [...data.results, ...(data.over_budget?.results ?? [])] };
+  return { data, rows: [...data.results, ...(data.over_budget ?? [])] };
 }
 
 /** Wilson score interval, 95 %. */
