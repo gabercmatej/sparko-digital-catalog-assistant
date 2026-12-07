@@ -1,0 +1,1167 @@
+{
+ "catalogId": "despar-koper-1926",
+ "checkedOn": "2026-12-07",
+ "pages": {
+  "1": {
+   "theme": "Dolce vita za vsak dan",
+   "offersOnPage": 4,
+   "notes": "Naslovnica; ponudba velja samo v trgovini DESPAR Koper."
+  },
+  "2": {
+   "theme": "Ponudba, cene in okusi kot v Italiji",
+   "offersOnPage": 4,
+   "notes": "Natur Premium -25 % brez cene izdelka izločen."
+  },
+  "3": {
+   "theme": "Italijanske dobrote, sir, narezki in ribe",
+   "offersOnPage": 10,
+   "notes": null
+  },
+  "4": {
+   "theme": "Con gusto, z užitkom",
+   "offersOnPage": 4,
+   "notes": "Opomba na dnu o 18. 11. je predloga; ni uporabljena za veljavnost."
+  }
+ },
+ "offers": [
+  {
+   "key": "olive-taggiasche-denocciolate",
+   "page": 1,
+   "anchor": "OLIVE TAGGIASCHE",
+   "name": "Olive Taggiasche brez koščic",
+   "brand": "DESPAR Premium",
+   "line": null,
+   "descriptor": "brez koščic, v ekstra deviškem oljčnem olju",
+   "pack": "180 g",
+   "qty": [
+    180,
+    "g"
+   ],
+   "categories": [
+    "omake",
+    "prigrizki",
+    "prilogi"
+   ],
+   "aliases": [
+    "olive",
+    "olivi",
+    "taggiasche",
+    "olive brez koščic",
+    "oljčno olje",
+    "despar premium"
+   ],
+   "price": 399,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 499,
+   "discount": 20,
+   "pc": "PC 4,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "OLIVE TAGGIASCHE brez koščic, v ekstra deviškem oljčnem olju, 180 g 4,99 PC 4,99 -20% 3,99 S SPAR PLUS KARTICO",
+   "box": [
+    0.04,
+    0.45,
+    0.5,
+    0.725
+   ],
+   "image": {
+    "xrefs": [
+     1628
+    ]
+   },
+   "isNew": false,
+   "textCheck": true,
+   "notes": null
+  },
+  {
+   "key": "borbone-kava-v-zrnu-p01",
+   "page": 1,
+   "anchor": "KAVA V ZRNU",
+   "name": "Kava v zrnu Borbone",
+   "brand": "Borbone",
+   "line": null,
+   "descriptor": "100 % Arabica",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "kava",
+    "pijace"
+   ],
+   "aliases": [
+    "kava",
+    "kave",
+    "kava v zrnu",
+    "zrnata kava",
+    "borbone",
+    "arabica",
+    "espresso"
+   ],
+   "price": 1519,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 1899,
+   "discount": 20,
+   "pc": "PC 18,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "KAVA V ZRNU BORBONE 100 % Arabica, 1 kg 18,99 PC 18,99 -20% 15,19 S SPAR PLUS KARTICO",
+   "box": [
+    0.55,
+    0.42,
+    0.92,
+    0.725
+   ],
+   "image": {
+    "xrefs": [
+     1627
+    ]
+   },
+   "isNew": false,
+   "textCheck": true,
+   "notes": null
+  },
+  {
+   "key": "mesna-lazanja",
+   "page": 1,
+   "anchor": "MESNA LAZANJA",
+   "name": "Mesna lazanja",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "testenine",
+    "kosilo"
+   ],
+   "aliases": [
+    "lazanja",
+    "lazanje",
+    "mesna lazanja",
+    "pripravljena jed",
+    "gotova jed"
+   ],
+   "price": 599,
+   "priceUnit": "kos",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "MESNA LAZANJA 1 kos 5,99",
+   "box": [
+    0.04,
+    0.77,
+    0.42,
+    0.955
+   ],
+   "image": {
+    "xrefs": [
+     1625
+    ]
+   },
+   "isNew": false,
+   "textCheck": true,
+   "notes": null
+  },
+  {
+   "key": "delizia-desert-p01",
+   "page": 1,
+   "anchor": "DESERT",
+   "name": "Desert Delizia",
+   "brand": "Delizia",
+   "line": null,
+   "descriptor": "z okusom limone, pistacije ali tiramisuja",
+   "pack": "100 g",
+   "qty": [
+    100,
+    "g"
+   ],
+   "categories": [
+    "slascice",
+    "sladko"
+   ],
+   "aliases": [
+    "desert",
+    "deserti",
+    "delizia",
+    "tiramisu",
+    "pistacija",
+    "limona",
+    "sladica"
+   ],
+   "price": 299,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 359,
+   "discount": 16,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "DESERT z okusom limone, pistacije ali tiramisuja, Delizia, 100 g 3,59 -16% 2,99 S SPAR PLUS KARTICO",
+   "box": [
+    0.57,
+    0.74,
+    0.95,
+    0.955
+   ],
+   "image": {
+    "xrefs": [
+     1626
+    ]
+   },
+   "isNew": false,
+   "textCheck": true,
+   "notes": null
+  },
+  {
+   "key": "zelenjavna-enolonscnica-bio-logico",
+   "page": 2,
+   "anchor": "ENOLON",
+   "name": "Zelenjavna enolončnica",
+   "brand": "Bio Logico",
+   "line": null,
+   "descriptor": null,
+   "pack": "350 g",
+   "qty": [
+    350,
+    "g"
+   ],
+   "categories": [
+    "osnovna-zivila",
+    "kosilo"
+   ],
+   "aliases": [
+    "enolončnica",
+    "enolončnice",
+    "zelenjavna enolončnica",
+    "minestrone",
+    "bio logico",
+    "juha",
+    "bio"
+   ],
+   "price": 299,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ZELENJAVNA ENOLONČNICA 350 g 2,99",
+   "box": [
+    0.04,
+    0.44,
+    0.31,
+    0.73
+   ],
+   "image": {
+    "xrefs": [
+     44
+    ]
+   },
+   "isNew": false,
+   "textCheck": true,
+   "notes": null
+  },
+  {
+   "key": "riz-originario",
+   "page": 2,
+   "anchor": "RIŽ ORIGINARIO",
+   "name": "Riž Originario",
+   "brand": "DESPAR",
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "osnovna-zivila",
+    "prilogi"
+   ],
+   "aliases": [
+    "riž",
+    "riža",
+    "rižu",
+    "originario",
+    "despar",
+    "dolgozrnati riž"
+   ],
+   "price": 159,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 229,
+   "discount": 30,
+   "pc": "PC 2,29",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "RIŽ ORIGINARIO 1 kg 2,29 PC 2,29 -30% 1,59 S SPAR PLUS KARTICO",
+   "box": [
+    0.38,
+    0.4,
+    0.62,
+    0.71
+   ],
+   "image": {
+    "xrefs": [
+     47
+    ]
+   },
+   "isNew": false,
+   "textCheck": true,
+   "notes": null
+  },
+  {
+   "key": "enjoy-piscancja-tortilja",
+   "page": 2,
+   "anchor": "TORTILJA",
+   "name": "Piščančja tortilja",
+   "brand": "SPAR enjoy",
+   "line": null,
+   "descriptor": null,
+   "pack": "300 g",
+   "qty": [
+    300,
+    "g"
+   ],
+   "categories": [
+    "perutnina",
+    "kosilo",
+    "malica"
+   ],
+   "aliases": [
+    "tortilja",
+    "tortilje",
+    "piščanec",
+    "piščančja tortilja",
+    "enjoy",
+    "spar enjoy",
+    "pripravljena jed"
+   ],
+   "price": 599,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "PIŠČANČJA TORTILJA 300 g 5,99",
+   "box": [
+    0.68,
+    0.44,
+    0.97,
+    0.73
+   ],
+   "image": {
+    "xrefs": [
+     48
+    ]
+   },
+   "isNew": false,
+   "textCheck": true,
+   "notes": null
+  },
+  {
+   "key": "paradiznikova-omaka-datterino",
+   "page": 3,
+   "anchor": "OMAKA",
+   "name": "Paradižnikova omaka iz datterino paradižnikov",
+   "brand": "DESPAR Premium",
+   "line": null,
+   "descriptor": "iz datterino paradižnikov",
+   "pack": "330 g",
+   "qty": [
+    330,
+    "g"
+   ],
+   "categories": [
+    "omake",
+    "osnovna-zivila"
+   ],
+   "aliases": [
+    "paradižnikova omaka",
+    "omaka",
+    "omake",
+    "paradižnik",
+    "datterino",
+    "salsa pronta",
+    "despar premium"
+   ],
+   "price": 119,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 149,
+   "discount": 20,
+   "pc": "PC 1,49",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "PARADIŽNIKOVA OMAKA iz datterino paradižnikov, 330 g 1,49 PC 1,49 -20% 1,19 S SPAR PLUS KARTICO",
+   "box": [
+    0.52,
+    0.03,
+    0.9,
+    0.3
+   ],
+   "image": {
+    "xrefs": [
+     267
+    ]
+   },
+   "isNew": false,
+   "textCheck": true,
+   "notes": "V besedilnem sloju strani je skrit predlogni element (FILETI LOSOSA, -00%, 0,00), ki ni viden na strani; ni upoštevan."
+  },
+  {
+   "key": "sir-feta",
+   "page": 3,
+   "anchor": "SIR FETA",
+   "name": "Sir feta",
+   "brand": "DESPAR",
+   "line": null,
+   "descriptor": null,
+   "pack": "200 g",
+   "qty": [
+    200,
+    "g"
+   ],
+   "categories": [
+    "sir",
+    "mlecni-izdelki"
+   ],
+   "aliases": [
+    "feta",
+    "sir feta",
+    "feta sir",
+    "fete",
+    "grški sir",
+    "despar"
+   ],
+   "price": 389,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SIR FETA 200 g 3,89",
+   "box": [
+    0.04,
+    0.33,
+    0.32,
+    0.53
+   ],
+   "image": {
+    "xrefs": [
+     269
+    ]
+   },
+   "isNew": false,
+   "textCheck": true,
+   "notes": null
+  },
+  {
+   "key": "mozzarella-bufala",
+   "page": 3,
+   "anchor": "MOZZARELLA",
+   "name": "Mozzarella bufala",
+   "brand": "DESPAR Premium",
+   "line": null,
+   "descriptor": null,
+   "pack": "200 g",
+   "qty": [
+    200,
+    "g"
+   ],
+   "categories": [
+    "sir",
+    "mlecni-izdelki"
+   ],
+   "aliases": [
+    "mozzarella",
+    "mozzarelle",
+    "bufala",
+    "mozzarella di bufala",
+    "sir",
+    "despar premium"
+   ],
+   "price": 319,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "MOZZARELLA BUFALA 200 g 3,19",
+   "box": [
+    0.37,
+    0.33,
+    0.64,
+    0.53
+   ],
+   "image": {
+    "xrefs": [
+     285
+    ]
+   },
+   "isNew": false,
+   "textCheck": true,
+   "notes": null
+  },
+  {
+   "key": "sir-montasio",
+   "page": 3,
+   "anchor": "SIR MONTASIO",
+   "name": "Sir montasio",
+   "brand": "DESPAR",
+   "line": null,
+   "descriptor": "postrežno",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "sir",
+    "mlecni-izdelki"
+   ],
+   "aliases": [
+    "montasio",
+    "sir montasio",
+    "sira",
+    "italijanski sir",
+    "trdi sir",
+    "despar"
+   ],
+   "price": 1649,
+   "priceUnit": "kg",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SIR MONTASIO postrežno, 1 kg 16,49",
+   "box": [
+    0.66,
+    0.31,
+    0.96,
+    0.53
+   ],
+   "image": {
+    "xrefs": [
+     284
+    ]
+   },
+   "isNew": false,
+   "textCheck": true,
+   "notes": null
+  },
+  {
+   "key": "speck-kaisergut",
+   "page": 3,
+   "anchor": "SPECK KAISERGUT",
+   "name": "Speck Kaisergut",
+   "brand": null,
+   "line": null,
+   "descriptor": "postrežno",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "mesni-izdelki",
+    "meso"
+   ],
+   "aliases": [
+    "speck",
+    "špek",
+    "speka",
+    "kaisergut",
+    "pršut",
+    "suhomesnati izdelek"
+   ],
+   "price": 1689,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 1990,
+   "discount": 15,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SPECK KAISERGUT postrežno, 1 kg 19,90 -15% 16,89 S SPAR PLUS KARTICO",
+   "box": [
+    0.03,
+    0.54,
+    0.32,
+    0.76
+   ],
+   "image": {
+    "xrefs": [
+     281
+    ]
+   },
+   "isNew": false,
+   "textCheck": true,
+   "notes": null
+  },
+  {
+   "key": "tris-narezkov-coupage",
+   "page": 3,
+   "anchor": "COUPAGE",
+   "name": "Tris narezkov Coupage",
+   "brand": "Pisinium",
+   "line": null,
+   "descriptor": "budola, žlomprt in slanina",
+   "pack": "210 g",
+   "qty": [
+    210,
+    "g"
+   ],
+   "categories": [
+    "mesni-izdelki",
+    "malica"
+   ],
+   "aliases": [
+    "narezek",
+    "narezki",
+    "tris narezkov",
+    "coupage",
+    "pisinium",
+    "budola",
+    "žlomprt",
+    "slanina"
+   ],
+   "price": 649,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 789,
+   "discount": 17,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "TRIS NAREZKOV COUPAGE budola, žlomprt in slanina, Pisinium, 210 g 7,89 -17% 6,49 S SPAR PLUS KARTICO",
+   "box": [
+    0.37,
+    0.55,
+    0.64,
+    0.76
+   ],
+   "image": {
+    "xrefs": [
+     264
+    ]
+   },
+   "isNew": false,
+   "textCheck": true,
+   "notes": null
+  },
+  {
+   "key": "narezek-bresaola-s-parmezanom",
+   "page": 3,
+   "anchor": "BRESAOLA",
+   "name": "Narezek bresaola s parmezanom",
+   "brand": "DESPAR",
+   "line": null,
+   "descriptor": "s parmezanom",
+   "pack": "120 g",
+   "qty": [
+    120,
+    "g"
+   ],
+   "categories": [
+    "mesni-izdelki",
+    "malica"
+   ],
+   "aliases": [
+    "bresaola",
+    "narezek",
+    "narezki",
+    "parmezan",
+    "bresaola s parmezanom",
+    "despar",
+    "suho meso"
+   ],
+   "price": 589,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 699,
+   "discount": 15,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "NAREZEK BRESAOLA s parmezanom, 120 g 6,99 -15% 5,89 S SPAR PLUS KARTICO",
+   "box": [
+    0.66,
+    0.54,
+    0.96,
+    0.76
+   ],
+   "image": {
+    "xrefs": [
+     280,
+     265
+    ]
+   },
+   "isNew": false,
+   "textCheck": true,
+   "notes": null
+  },
+  {
+   "key": "kozice-black-tiger",
+   "page": 3,
+   "anchor": "BLACK TIGER",
+   "name": "Kozice Black Tiger",
+   "brand": null,
+   "line": null,
+   "descriptor": "sveže, pakirano",
+   "pack": "250 g",
+   "qty": [
+    250,
+    "g"
+   ],
+   "categories": [
+    "ribe",
+    "kosilo",
+    "vecerja"
+   ],
+   "aliases": [
+    "kozice",
+    "kozic",
+    "black tiger",
+    "škampi",
+    "morski sadeži",
+    "sveže kozice"
+   ],
+   "price": 359,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 489,
+   "discount": 26,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "KOZICE BLACK TIGER sveže, pakirano, 250 g 4,89 -26% 3,59 S SPAR PLUS KARTICO",
+   "box": [
+    0.04,
+    0.75,
+    0.32,
+    0.97
+   ],
+   "image": {
+    "xrefs": [
+     268,
+     263
+    ]
+   },
+   "isNew": false,
+   "textCheck": true,
+   "notes": null
+  },
+  {
+   "key": "trska-file",
+   "page": 3,
+   "anchor": "TRSKA FILE",
+   "name": "Trska file",
+   "brand": null,
+   "line": null,
+   "descriptor": "sveže, postrežno",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "ribe",
+    "kosilo",
+    "vecerja"
+   ],
+   "aliases": [
+    "trska",
+    "trske",
+    "file",
+    "fileji",
+    "ribji file",
+    "sveža riba",
+    "ribe"
+   ],
+   "price": 2399,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 2999,
+   "discount": 20,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "TRSKA FILE sveže, postrežno, 1 kg 29,99 -20% 23,99 S SPAR PLUS KARTICO",
+   "box": [
+    0.37,
+    0.76,
+    0.66,
+    0.97
+   ],
+   "image": {
+    "xrefs": [
+     266
+    ]
+   },
+   "isNew": false,
+   "textCheck": true,
+   "notes": null
+  },
+  {
+   "key": "ocisccen-pagar",
+   "page": 3,
+   "anchor": "PAGAR",
+   "name": "Očiščen pagar",
+   "brand": null,
+   "line": null,
+   "descriptor": "velikost 400 g-600 g, sveže, postrežno",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "ribe",
+    "kosilo",
+    "vecerja"
+   ],
+   "aliases": [
+    "pagar",
+    "pagra",
+    "očiščen pagar",
+    "riba",
+    "sveža riba",
+    "ribe",
+    "orada"
+   ],
+   "price": 1899,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 2499,
+   "discount": 24,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "OČIŠČEN PAGAR velikost 400 g-600 g, sveže, postrežno, 1 kg 24,99 -24% 18,99 S SPAR PLUS KARTICO",
+   "box": [
+    0.68,
+    0.76,
+    0.96,
+    0.97
+   ],
+   "image": {
+    "xrefs": [
+     283
+    ]
+   },
+   "isNew": false,
+   "textCheck": true,
+   "notes": null
+  },
+  {
+   "key": "cips-patatine",
+   "page": 4,
+   "anchor": "IPS",
+   "name": "Čips Patatine",
+   "brand": "DESPAR",
+   "line": null,
+   "descriptor": "z okusom paradižnika, z rdečim poprom in limeto ali paprika",
+   "pack": "150 g",
+   "qty": [
+    150,
+    "g"
+   ],
+   "categories": [
+    "grickalke",
+    "prigrizki"
+   ],
+   "aliases": [
+    "čips",
+    "čipsa",
+    "patatine",
+    "krompirjev čips",
+    "grickalice",
+    "paradižnik",
+    "paprika",
+    "despar"
+   ],
+   "price": 105,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 145,
+   "discount": 27,
+   "pc": "PC 1,45",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ČIPS z okusom paradižnika, z rdečim poprom in limeto ali paprika, 150 g 1,45 PC 1,45 -27% 1,05 S SPAR PLUS KARTICO",
+   "box": [
+    0.04,
+    0.1,
+    0.96,
+    0.52
+   ],
+   "image": {
+    "xrefs": [
+     521,
+     522,
+     520
+    ]
+   },
+   "isNew": false,
+   "textCheck": true,
+   "notes": null
+  },
+  {
+   "key": "rukola-100g",
+   "page": 4,
+   "anchor": "RUKOLA",
+   "name": "Rukola",
+   "brand": "SPAR",
+   "line": null,
+   "descriptor": "pakirano",
+   "pack": "100 g",
+   "qty": [
+    100,
+    "g"
+   ],
+   "categories": [
+    "zelenjava",
+    "prilogi"
+   ],
+   "aliases": [
+    "rukola",
+    "rukole",
+    "rukolo",
+    "solata",
+    "zelenjava",
+    "spar"
+   ],
+   "price": 89,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 129,
+   "discount": 31,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "RUKOLA pakirano, 100 g 1,29 -31% 0,89 S SPAR PLUS KARTICO",
+   "box": [
+    0.35,
+    0.54,
+    0.62,
+    0.83
+   ],
+   "image": {
+    "xrefs": [
+     508
+    ]
+   },
+   "isNew": false,
+   "textCheck": true,
+   "notes": null
+  },
+  {
+   "key": "bucke",
+   "page": 4,
+   "anchor": "KE",
+   "name": "Bučke",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "zelenjava",
+    "prilogi"
+   ],
+   "aliases": [
+    "bučke",
+    "bučka",
+    "bučk",
+    "zelenjava",
+    "sveže bučke"
+   ],
+   "price": 169,
+   "priceUnit": "kg",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "BUČKE 1 kg 1,69",
+   "box": [
+    0.63,
+    0.56,
+    0.96,
+    0.83
+   ],
+   "image": {
+    "xrefs": [
+     507
+    ]
+   },
+   "isNew": false,
+   "textCheck": true,
+   "notes": null
+  },
+  {
+   "key": "mesana-solata-tris",
+   "page": 4,
+   "anchor": "SOLATA TRIS",
+   "name": "Mešana solata Tris",
+   "brand": null,
+   "line": "S-BUDGET",
+   "descriptor": "pakirano",
+   "pack": "180 g",
+   "qty": [
+    180,
+    "g"
+   ],
+   "categories": [
+    "zelenjava",
+    "prilogi"
+   ],
+   "aliases": [
+    "solata",
+    "solate",
+    "mešana solata",
+    "tris",
+    "s-budget",
+    "pakirana solata"
+   ],
+   "price": 129,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "MEŠANA SOLATA TRIS pakirano, 180 g 1,29",
+   "box": [
+    0.04,
+    0.63,
+    0.32,
+    0.95
+   ],
+   "image": {
+    "xrefs": [
+     509
+    ]
+   },
+   "isNew": false,
+   "textCheck": true,
+   "notes": null
+  }
+ ],
+ "excluded": [
+  {
+   "page": 2,
+   "text": "IZDELKI NATUR PREMIUM pakirano, Perutnina Ptuj -25 % s SPAR plus kartico",
+   "reason": "Popust za skupino izdelkov brez natisnjene cene posameznega izdelka."
+  }
+ ]
+}
