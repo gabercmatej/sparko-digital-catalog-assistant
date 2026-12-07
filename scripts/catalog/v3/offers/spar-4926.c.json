@@ -1,0 +1,4744 @@
+{
+ "catalogId": "spar-4926",
+ "checkedOn": "2026-12-07",
+ "pages": {
+  "21": {
+   "theme": "Pivo in slani prigrizki",
+   "notes": null,
+   "offersOnPage": 13
+  },
+  "22": {
+   "theme": "Dišave po točkah zvestobe",
+   "notes": "Dišave: cena ob 10 točkah zvestobe; spodaj izdelki z dodatno točko zvestobe",
+   "offersOnPage": 8
+  },
+  "23": {
+   "theme": "Dišave po točkah zvestobe",
+   "notes": null,
+   "offersOnPage": 16
+  },
+  "24": {
+   "theme": "Izbrana ponudba: vina in hrana za hišne ljubljenčke",
+   "notes": "Naslov strani DO TORKA 8. 12. se ujema s splošnim pravilom (do 8. 12.). Katalog vin na naslovnici slike ni ponudba.",
+   "offersOnPage": 12
+  },
+  "25": {
+   "theme": "Za nego kože: Neutrogena",
+   "notes": "Naslov strani DO TORKA 8. 12. se ujema s splošnim pravilom. Slike izdelkov so del ozadja, zato so pri ponudbah uporabljeni izrezi (crop).",
+   "offersOnPage": 6
+  },
+  "26": {
+   "theme": "Nega in razvajanje",
+   "notes": "Naslov DO TORKA 8. 12. se ujema s splošnim pravilom. Dove in Axe imajo natisnjen samo popust brez cene izdelka.",
+   "offersOnPage": 16
+  },
+  "27": {
+   "theme": "Čisto in urejeno: plenice, pralna in čistilna sredstva",
+   "notes": "Naslov DO TORKA 8. 12. se ujema s splošnim pravilom. Johnson's, Zewa in Durex imajo natisnjen samo popust.",
+   "offersOnPage": 14
+  },
+  "28": {
+   "theme": "Nega in razvajanje: nega las, kože, zobne paste",
+   "notes": "Naslov DO TORKA 8. 12. se ujema s splošnim pravilom. Slike so izrezi (crop).",
+   "offersOnPage": 10
+  },
+  "29": {
+   "theme": "Čisto in urejeno: pralna in pomivalna sredstva",
+   "notes": "Naslov DO TORKA 8. 12. se ujema s splošnim pravilom. Samo Dash ima natisnjeno ceno, ostalo so odstotni popusti ali 1+1.",
+   "offersOnPage": 6
+  },
+  "30": {
+   "theme": "Nekaj dobrega se kuha: posoda, pribor, filtri",
+   "notes": "Pravilo strani do 15. 12. velja samodejno. Razpoložljivost: samo v Intersparih oziroma v Intersparih in hipermarketih Spar. Slike so izrezi.",
+   "offersOnPage": 9
+  }
+ },
+ "offers": [
+  {
+   "key": "union-svetlo-pivo-6x05l-p21",
+   "page": 21,
+   "anchor": "SVETLO PIVO",
+   "name": "Svetlo pivo Union v pločevinkah",
+   "brand": "Union",
+   "line": null,
+   "descriptor": "pločevinke, 4,9 % alk.",
+   "pack": "6 x 0,5 l",
+   "qty": [
+    3,
+    "l"
+   ],
+   "categories": [
+    "pivo",
+    "alkoholne-pijace"
+   ],
+   "aliases": [
+    "pivo",
+    "svetlo pivo",
+    "union",
+    "pivo union",
+    "pločevinke",
+    "pivo v pločevinkah"
+   ],
+   "price": 649,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 789,
+   "discount": 17,
+   "pc": "PC 7,89",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "MEGA CENA",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "MEGA CENA SVETLO PIVO pločevinke, 4,9 % alk., Union, 6 x 0,5 l CENEJE 17% redna cena 7,89 PC 7,89 s SPAR plus kartico 6,49",
+   "box": [
+    0.351,
+    0.0,
+    1.0,
+    0.279
+   ],
+   "image": {
+    "xrefs": [
+     3230
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "union-ipa-premium-05l-p21",
+   "page": 21,
+   "anchor": "PIVO IPA PREMIUM",
+   "name": "Pivo IPA Premium",
+   "brand": "Union",
+   "line": null,
+   "descriptor": "svetlo, 4,8 % alk., pločevinka",
+   "pack": "0,5 l",
+   "qty": [
+    0.5,
+    "l"
+   ],
+   "categories": [
+    "pivo",
+    "alkoholne-pijace"
+   ],
+   "aliases": [
+    "pivo",
+    "ipa",
+    "pivo ipa",
+    "union",
+    "svetlo pivo",
+    "pločevinka"
+   ],
+   "price": 129,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 156,
+   "discount": 17,
+   "pc": "PC 1,19",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "PIVO IPA PREMIUM svetlo, 4,8 % alk., pločevinka, Union, 0,5 l CENEJE 17% redna cena 1,56 PC 1,19 s SPAR plus kartico 1,29",
+   "box": [
+    0.0,
+    0.286,
+    0.341,
+    0.493
+   ],
+   "image": {
+    "xrefs": [
+     3209
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "ludgers-brezalkoholno-pivo-6x025l-p21",
+   "page": 21,
+   "anchor": "BREZALKOHOLNO",
+   "name": "Brezalkoholno pivo panache",
+   "brand": "Ludger's",
+   "line": null,
+   "descriptor": "panache, 0 % alkohola",
+   "pack": "6 x 0,25 l",
+   "qty": [
+    1.5,
+    "l"
+   ],
+   "categories": [
+    "pivo",
+    "pijace"
+   ],
+   "aliases": [
+    "brezalkoholno pivo",
+    "panache",
+    "pivo",
+    "ludger's",
+    "ludgers",
+    "brezalkoholno"
+   ],
+   "price": 199,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 249,
+   "discount": 20,
+   "pc": "PC 2,49",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "BREZALKOHOLNO PIVO panache, Ludger´s, 6 x 0,25 l 0 % alkohola CENEJE 20% redna cena 2,49 PC 2,49 s SPAR plus kartico 1,99",
+   "box": [
+    0.351,
+    0.286,
+    0.659,
+    0.493
+   ],
+   "image": {
+    "xrefs": [
+     3239
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "union-radler-bezeg-05l-p21",
+   "page": 21,
+   "anchor": "RADLER BEZEG",
+   "name": "Radler Bezeg",
+   "brand": "Union",
+   "line": null,
+   "descriptor": "0,0 % alk., pločevinka",
+   "pack": "0,5 l",
+   "qty": [
+    0.5,
+    "l"
+   ],
+   "categories": [
+    "pivo",
+    "pijace"
+   ],
+   "aliases": [
+    "radler",
+    "bezeg",
+    "brezalkoholni radler",
+    "union",
+    "pivo",
+    "brezalkoholno"
+   ],
+   "price": 86,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 116,
+   "discount": 25,
+   "pc": "PC 1,16",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "RADLER BEZEG 0,0 % alk., Union, pločevinka, 0,5 l 0 % alkohola CENEJE 25% redna cena 1,16 PC 1,16 s SPAR plus kartico 0,86",
+   "box": [
+    0.669,
+    0.286,
+    1.0,
+    0.493
+   ],
+   "image": {
+    "xrefs": [
+     3236
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "johan-freitag-gin-koktajl-p21",
+   "page": 21,
+   "anchor": "ALKOHOLNA PIJAČA",
+   "name": "Alkoholna pijača Johan Freitag",
+   "brand": "A. Le Coq",
+   "line": null,
+   "descriptor": "več okusov",
+   "pack": "več okusov",
+   "qty": null,
+   "categories": [
+    "alkoholne-pijace"
+   ],
+   "aliases": [
+    "gin",
+    "gin tonic",
+    "alkoholna pijača",
+    "johan freitag",
+    "koktajl",
+    "a. le coq",
+    "pijača"
+   ],
+   "price": 159,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 199,
+   "discount": 20,
+   "pc": "PC 1,69",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ALKOHOLNA PIJAČA JOHAN FREITAG več okusov, A.Le Coq CENEJE 20% redna cena 1,99 PC 1,69 s SPAR plus kartico 1,59",
+   "box": [
+    0.0,
+    0.52,
+    0.215,
+    0.745
+   ],
+   "image": {
+    "xrefs": [
+     3208,
+     3259
+    ]
+   },
+   "isNew": false,
+   "notes": "Pakiranje ni natisnjeno (pack = več okusov)"
+  },
+  {
+   "key": "ozujsko-pivo-4x05l-p21",
+   "page": 21,
+   "anchor": "OŽUJSKO PIVO",
+   "name": "Ožujsko pivo",
+   "brand": "Ožujsko",
+   "line": null,
+   "descriptor": "5 % alk., pločevinka",
+   "pack": "4 x 0,5 l",
+   "qty": [
+    2,
+    "l"
+   ],
+   "categories": [
+    "pivo",
+    "alkoholne-pijace"
+   ],
+   "aliases": [
+    "pivo",
+    "ožujsko",
+    "ozujsko",
+    "svetlo pivo",
+    "pločevinke"
+   ],
+   "price": 419,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 499,
+   "discount": 16,
+   "pc": "PC 4,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "OŽUJSKO PIVO 5 % alk., pločevinka, 4 x 0,5 l CENEJE 16% redna cena 4,99 PC 4,99 s SPAR plus kartico 4,19",
+   "box": [
+    0.225,
+    0.52,
+    0.41,
+    0.745
+   ],
+   "image": {
+    "xrefs": [
+     3258
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "corona-extra-pivo-033l-p21",
+   "page": 21,
+   "anchor": "PIVO CORONA EXTRA",
+   "name": "Pivo Corona Extra",
+   "brand": "Corona",
+   "line": null,
+   "descriptor": "4,5 % alk., steklenica",
+   "pack": "0,33 l",
+   "qty": [
+    0.33,
+    "l"
+   ],
+   "categories": [
+    "pivo",
+    "alkoholne-pijace"
+   ],
+   "aliases": [
+    "pivo",
+    "corona",
+    "corona extra",
+    "steklenica",
+    "svetlo pivo"
+   ],
+   "price": 159,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 199,
+   "discount": 20,
+   "pc": "PC 1,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "PIVO CORONA EXTRA 4,5 % alk., steklenica, 0,33 l CENEJE 20% redna cena 1,99 PC 1,99 s SPAR plus kartico 1,59",
+   "box": [
+    0.42,
+    0.52,
+    0.605,
+    0.745
+   ],
+   "image": {
+    "xrefs": [
+     3257
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "staropramen-pivo-4x05l-p21",
+   "page": 21,
+   "anchor": "PIVO STAROPRAMEN",
+   "name": "Pivo Staropramen",
+   "brand": "Staropramen",
+   "line": null,
+   "descriptor": "5 % alk., pločevinke",
+   "pack": "4 x 0,5 l",
+   "qty": [
+    2,
+    "l"
+   ],
+   "categories": [
+    "pivo",
+    "alkoholne-pijace"
+   ],
+   "aliases": [
+    "pivo",
+    "staropramen",
+    "svetlo pivo",
+    "pločevinke",
+    "pivo v pločevinkah"
+   ],
+   "price": 419,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 496,
+   "discount": 15,
+   "pc": "PC 4,96",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "PIVO STAROPRAMEN 5 % alk., pločevinke, 4 x 0,5 l CENEJE 15% redna cena 4,96 PC 4,96 s SPAR plus kartico 4,19",
+   "box": [
+    0.612,
+    0.52,
+    0.8,
+    0.745
+   ],
+   "image": {
+    "xrefs": [
+     3256
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "pom-bar-ketchup-100g-p21",
+   "page": 21,
+   "anchor": "POM BÄR",
+   "name": "Prigrizek Pom-Bär ketchup",
+   "brand": "Pom-Bär",
+   "line": null,
+   "descriptor": "ketchup",
+   "pack": "100 g",
+   "qty": [
+    100,
+    "g"
+   ],
+   "categories": [
+    "grickalke",
+    "prigrizki"
+   ],
+   "aliases": [
+    "pom bär",
+    "pom-bär",
+    "prigrizek",
+    "ketchup",
+    "grickalice",
+    "čips",
+    "snack"
+   ],
+   "price": 209,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 299,
+   "discount": 30,
+   "pc": "PC 2,39",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "PRIGRIZEK POM BÄR Ketchup, 100 g CENEJE 30% redna cena 2,99 PC 2,39 s SPAR plus kartico 2,09",
+   "box": [
+    0.001,
+    0.746,
+    0.341,
+    0.968
+   ],
+   "image": {
+    "xrefs": [
+     3210
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "clipsy-prigrizek-30g-p21",
+   "page": 21,
+   "anchor": "CLIPSY",
+   "name": "Prigrizek Clipsy",
+   "brand": "Clipsy",
+   "line": null,
+   "descriptor": "piščančje krače ali hot dog",
+   "pack": "30 g",
+   "qty": [
+    30,
+    "g"
+   ],
+   "categories": [
+    "grickalke",
+    "prigrizki"
+   ],
+   "aliases": [
+    "clipsy",
+    "prigrizek",
+    "piščančje krače",
+    "hot dog",
+    "grickalice",
+    "snack"
+   ],
+   "price": 79,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 99,
+   "discount": 20,
+   "pc": "PC 0,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "PRIGRIZEK CLIPSY piščančje krače ali hot dog, 30 g CENEJE 20% redna cena 0,99 PC 0,99 s SPAR plus kartico 0,79",
+   "box": [
+    0.351,
+    0.746,
+    0.659,
+    0.968
+   ],
+   "image": {
+    "xrefs": [
+     3243,
+     3232
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "lays-cips-130g-p21",
+   "page": 21,
+   "anchor": "ČIPS",
+   "name": "Čips Lay's",
+   "brand": "Lay's",
+   "line": null,
+   "descriptor": "slani, pekoča paprika ali smetana in čebula",
+   "pack": "130 g",
+   "qty": [
+    130,
+    "g"
+   ],
+   "categories": [
+    "grickalke",
+    "prigrizki"
+   ],
+   "aliases": [
+    "čips",
+    "lay's",
+    "lays",
+    "slani čips",
+    "pekoča paprika",
+    "smetana in čebula",
+    "grickalice"
+   ],
+   "price": 179,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 249,
+   "discount": 28,
+   "pc": "PC 2,49",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ČIPS slani, pekoča paprika ali smetana in čebula, Lay´s, 130 g CENEJE 28% redna cena 2,49 PC 2,49 s SPAR plus kartico 1,79",
+   "box": [
+    0.668,
+    0.746,
+    1.0,
+    0.968
+   ],
+   "image": {
+    "xrefs": [
+     3250,
+     3249,
+     3248
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "dg-light-blue-25ml-p22",
+   "page": 22,
+   "anchor": "Light",
+   "name": "Toaletna voda Dolce & Gabbana Light Blue",
+   "brand": "Dolce & Gabbana",
+   "line": null,
+   "descriptor": "za ženske",
+   "pack": "25 ml",
+   "qty": [
+    25,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "drugo"
+   ],
+   "aliases": [
+    "toaletna voda",
+    "parfum",
+    "toaletna voda",
+    "dišava",
+    "dišave",
+    "dolce & gabbana",
+    "light",
+    "blue"
+   ],
+   "price": 2999,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 6100,
+   "discount": 51,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Dolce & Gabbana Light Blue 10 točk 29,99 € Redna cena 61,00 € PRIHRANITE 51 % Toaletna voda za ženske 25 ml",
+   "box": [
+    0.63,
+    0.03,
+    0.96,
+    0.195
+   ],
+   "image": {
+    "xrefs": [
+     16351
+    ]
+   },
+   "isNew": false,
+   "notes": "Cena ob 10 točkah zvestobe (Diši po točkah zvestobe)"
+  },
+  {
+   "key": "ck-eternity-flame-zenske-50ml-p22",
+   "page": 22,
+   "anchor": "Eternity",
+   "name": "Parfumska voda Calvin Klein Eternity Flame",
+   "brand": "Calvin Klein",
+   "line": null,
+   "descriptor": "za ženske",
+   "pack": "50 ml",
+   "qty": [
+    50,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "drugo"
+   ],
+   "aliases": [
+    "parfumska voda",
+    "parfum",
+    "parfumska voda",
+    "dišava",
+    "dišave",
+    "calvin klein",
+    "eternity",
+    "flame"
+   ],
+   "price": 1999,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 3990,
+   "discount": 50,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Calvin Klein Eternity Flame 10 točk 19,99 € Redna cena 39,90 € PRIHRANITE 50 % Parfumska voda za ženske 50 ml",
+   "box": [
+    0.63,
+    0.2,
+    0.96,
+    0.37
+   ],
+   "image": {
+    "xrefs": [
+     16350
+    ]
+   },
+   "isNew": false,
+   "notes": "Cena ob 10 točkah zvestobe (Diši po točkah zvestobe)"
+  },
+  {
+   "key": "karl-lagerfeld-for-her-85ml-p22",
+   "page": 22,
+   "anchor": "For",
+   "name": "Parfumska voda Karl Lagerfeld For Her",
+   "brand": "Karl Lagerfeld",
+   "line": null,
+   "descriptor": "za ženske",
+   "pack": "85 ml",
+   "qty": [
+    85,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "drugo"
+   ],
+   "aliases": [
+    "parfumska voda",
+    "parfum",
+    "parfumska voda",
+    "dišava",
+    "dišave",
+    "karl lagerfeld",
+    "for",
+    "her"
+   ],
+   "price": 2999,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 7500,
+   "discount": 60,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Karl Lagerfeld For Her 10 točk 29,99 € Redna cena 75,00 € PRIHRANITE 60 % Parfumska voda za ženske 85 ml",
+   "box": [
+    0.63,
+    0.375,
+    0.96,
+    0.545
+   ],
+   "image": {
+    "xrefs": [
+     16353
+    ]
+   },
+   "isNew": false,
+   "notes": "Cena ob 10 točkah zvestobe (Diši po točkah zvestobe)"
+  },
+  {
+   "key": "guess-seductive-blue-50ml-p22",
+   "page": 22,
+   "anchor": "Seductive",
+   "name": "Toaletna voda Guess Seductive Blue",
+   "brand": "Guess",
+   "line": null,
+   "descriptor": "za ženske",
+   "pack": "50 ml",
+   "qty": [
+    50,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "drugo"
+   ],
+   "aliases": [
+    "toaletna voda",
+    "parfum",
+    "toaletna voda",
+    "dišava",
+    "dišave",
+    "guess",
+    "seductive",
+    "blue"
+   ],
+   "price": 1990,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 3990,
+   "discount": 50,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Guess Seductive Blue 10 točk 19,90 € Redna cena 39,90 € PRIHRANITE 50 % Toaletna voda za ženske 50 ml",
+   "box": [
+    0.63,
+    0.55,
+    0.96,
+    0.72
+   ],
+   "image": {
+    "xrefs": [
+     16352
+    ]
+   },
+   "isNew": false,
+   "notes": "Cena ob 10 točkah zvestobe (Diši po točkah zvestobe)"
+  },
+  {
+   "key": "cafemio-kavni-napitek-250ml-p22",
+   "page": 22,
+   "anchor": "CAFEMIO",
+   "name": "Kavni napitek Cafemio",
+   "brand": "Rauch",
+   "line": null,
+   "descriptor": "vanilija-lešnik, cappuccino, macchiato ali espresso macchiato",
+   "pack": "250 ml",
+   "qty": [
+    250,
+    "ml"
+   ],
+   "categories": [
+    "pijace",
+    "kava"
+   ],
+   "aliases": [
+    "kavni napitek",
+    "cafemio",
+    "cafe mio",
+    "rauch",
+    "ledena kava",
+    "cappuccino",
+    "macchiato"
+   ],
+   "price": 179,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 225,
+   "discount": 20,
+   "pc": "PC 2,25",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "KAVNI NAPITEK CAFEMIO Rauch, vanilija-lešnik, cappuccino, macchiato ali espresso macchiato, 250 ml CENEJE 20% redna cena 2,25 PC 2,25 s SPAR plus kartico 1,79",
+   "box": [
+    0.0,
+    0.745,
+    0.255,
+    0.97
+   ],
+   "image": {
+    "xrefs": [
+     16349,
+     16348,
+     16347,
+     16346
+    ]
+   },
+   "isNew": false,
+   "notes": "Dodatna točka zvestobe ob nakupu 2.-8. 12. 2026"
+  },
+  {
+   "key": "manner-napolitanke-400g-p22",
+   "page": 22,
+   "anchor": "NAPOLITANKE",
+   "name": "Napolitanke z lešnikovim polnilom Manner",
+   "brand": "Manner",
+   "line": null,
+   "descriptor": null,
+   "pack": "400 g",
+   "qty": [
+    400,
+    "g"
+   ],
+   "categories": [
+    "sladko",
+    "slascice"
+   ],
+   "aliases": [
+    "napolitanke",
+    "manner",
+    "lešnikove napolitanke",
+    "vafli",
+    "piškoti",
+    "sladkarije"
+   ],
+   "price": 269,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 359,
+   "discount": 25,
+   "pc": "PC 3,59",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "NAPOLITANKE z lešnikovim polnilom, Manner, 400 g CENEJE 25% redna cena 3,59 PC 3,59 s SPAR plus kartico 2,69",
+   "box": [
+    0.26,
+    0.745,
+    0.5,
+    0.97
+   ],
+   "image": {
+    "xrefs": [
+     16328
+    ]
+   },
+   "isNew": false,
+   "notes": "Dodatna točka zvestobe ob nakupu 2.-8. 12. 2026"
+  },
+  {
+   "key": "krepko-kefir-750g-p22",
+   "page": 22,
+   "anchor": "KEFIR KREPKO",
+   "name": "Kefir Krepko",
+   "brand": "Mlekarna Krepko",
+   "line": null,
+   "descriptor": "1,5 % m. m. ali 3,2 % m. m.",
+   "pack": "750 g",
+   "qty": [
+    750,
+    "g"
+   ],
+   "categories": [
+    "mlecni-izdelki",
+    "jogurti"
+   ],
+   "aliases": [
+    "kefir",
+    "krepko",
+    "mlekarna krepko",
+    "kefirja",
+    "mleko",
+    "kisle mlečne"
+   ],
+   "price": 219,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 279,
+   "discount": 21,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "KEFIR KREPKO 1,5 % m. m. ali 3,2 % m. m., Mlekarna Krepko, 750 g CENEJE 21% redna cena 2,79 s SPAR plus kartico 2,19",
+   "box": [
+    0.505,
+    0.745,
+    0.745,
+    0.97
+   ],
+   "image": {
+    "xrefs": [
+     16345,
+     16344
+    ]
+   },
+   "isNew": false,
+   "notes": "Dodatna točka zvestobe ob nakupu 2.-8. 12. 2026"
+  },
+  {
+   "key": "somat-excellence-tablete-p22",
+   "page": 22,
+   "anchor": "SOMAT",
+   "name": "Somat Excellence za strojno pomivanje posode",
+   "brand": "Somat",
+   "line": null,
+   "descriptor": "tablete 60/1 ali 54/1 ali gel, dve vrsti",
+   "pack": "2 x 684 ml",
+   "qty": null,
+   "categories": [
+    "cistila",
+    "gospodinjstvo"
+   ],
+   "aliases": [
+    "somat",
+    "tablete",
+    "pomivanje posode",
+    "pomivalni stroj",
+    "excellence",
+    "gel",
+    "tablete za pomivalni stroj"
+   ],
+   "price": 1599,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 3099,
+   "discount": 48,
+   "pc": "PC 15,49",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SOMAT ZA STROJNO POMIVANJE POSODE tablete Excellence, 60/1 ali 54/1 ali gel, dve vrsti, Excellence 2 x 684 ml CENEJE 48% redna cena 30,99 PC 15,49 s SPAR plus kartico 15,99",
+   "box": [
+    0.75,
+    0.745,
+    1.0,
+    0.97
+   ],
+   "image": {
+    "xrefs": [
+     16354,
+     16327
+    ]
+   },
+   "isNew": false,
+   "notes": "Dodatna točka zvestobe ob nakupu 2.-8. 12. 2026; pack natisnjen: tablete Excellence 60/1 ali 54/1 ali gel 2 x 684 ml"
+  },
+  {
+   "key": "lattafa-eclaire-100ml-p23",
+   "page": 23,
+   "anchor": "Eclaire",
+   "name": "Parfumska voda Lattafa Eclaire",
+   "brand": "Lattafa",
+   "line": null,
+   "descriptor": "za ženske",
+   "pack": "100 ml",
+   "qty": [
+    100,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "drugo"
+   ],
+   "aliases": [
+    "parfumska voda",
+    "parfum",
+    "parfumska voda",
+    "dišava",
+    "dišave",
+    "lattafa",
+    "eclaire"
+   ],
+   "price": 2899,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 6600,
+   "discount": 56,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Lattafa Eclaire 10 točk 28,99 € Redna cena 66,00 € PRIHRANITE 56 % Parfumska voda za ženske 100 ml",
+   "box": [
+    0.01,
+    0.03,
+    0.315,
+    0.195
+   ],
+   "image": {
+    "xrefs": [
+     16456
+    ]
+   },
+   "isNew": false,
+   "notes": "Cena ob 10 točkah zvestobe (Diši po točkah zvestobe)"
+  },
+  {
+   "key": "lattafa-fakhar-100ml-p23",
+   "page": 23,
+   "anchor": "Fakhar",
+   "name": "Parfumska voda Lattafa Fakhar Lattafa",
+   "brand": "Lattafa",
+   "line": null,
+   "descriptor": "za ženske",
+   "pack": "100 ml",
+   "qty": [
+    100,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "drugo"
+   ],
+   "aliases": [
+    "parfumska voda",
+    "parfum",
+    "parfumska voda",
+    "dišava",
+    "dišave",
+    "lattafa",
+    "fakhar",
+    "lattafa"
+   ],
+   "price": 2449,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 4900,
+   "discount": 50,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Lattafa Fakhar Lattafa 10 točk 24,49 € Redna cena 49,00 € PRIHRANITE 50 % Parfumska voda za ženske 100 ml",
+   "box": [
+    0.325,
+    0.03,
+    0.615,
+    0.195
+   ],
+   "image": {
+    "xrefs": [
+     16458
+    ]
+   },
+   "isNew": false,
+   "notes": "Cena ob 10 točkah zvestobe (Diši po točkah zvestobe)"
+  },
+  {
+   "key": "lattafa-yara-candy-100ml-p23",
+   "page": 23,
+   "anchor": "Yara",
+   "name": "Parfumska voda Lattafa Yara Candy",
+   "brand": "Lattafa",
+   "line": null,
+   "descriptor": "za ženske",
+   "pack": "100 ml",
+   "qty": [
+    100,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "drugo"
+   ],
+   "aliases": [
+    "parfumska voda",
+    "parfum",
+    "parfumska voda",
+    "dišava",
+    "dišave",
+    "lattafa",
+    "yara",
+    "candy"
+   ],
+   "price": 2239,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 4490,
+   "discount": 50,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Lattafa Yara Candy 10 točk 22,39 € Redna cena 44,90 € PRIHRANITE 50 % Parfumska voda za ženske 100 ml",
+   "box": [
+    0.63,
+    0.03,
+    0.95,
+    0.195
+   ],
+   "image": {
+    "xrefs": [
+     16457
+    ]
+   },
+   "isNew": false,
+   "notes": "Cena ob 10 točkah zvestobe (Diši po točkah zvestobe)"
+  },
+  {
+   "key": "lacoste-pour-femme-90ml-p23",
+   "page": 23,
+   "anchor": "Pour",
+   "name": "Parfumska voda Lacoste Pour Femme",
+   "brand": "Lacoste",
+   "line": null,
+   "descriptor": "za ženske",
+   "pack": "90 ml",
+   "qty": [
+    90,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "drugo"
+   ],
+   "aliases": [
+    "parfumska voda",
+    "parfum",
+    "parfumska voda",
+    "dišava",
+    "dišave",
+    "lacoste",
+    "pour",
+    "femme"
+   ],
+   "price": 4399,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 9199,
+   "discount": 52,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Lacoste Pour Femme 10 točk 43,99 € Redna cena 91,99 € PRIHRANITE 52 % Parfumska voda za ženske 90 ml",
+   "box": [
+    0.01,
+    0.2,
+    0.315,
+    0.37
+   ],
+   "image": {
+    "xrefs": [
+     16453
+    ]
+   },
+   "isNew": false,
+   "notes": "Cena ob 10 točkah zvestobe (Diši po točkah zvestobe)"
+  },
+  {
+   "key": "hugo-boss-ma-vie-75ml-p23",
+   "page": 23,
+   "anchor": "Ma",
+   "name": "Parfumska voda Hugo Boss Ma Vie",
+   "brand": "Hugo Boss",
+   "line": null,
+   "descriptor": "za ženske",
+   "pack": "75 ml",
+   "qty": [
+    75,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "drugo"
+   ],
+   "aliases": [
+    "parfumska voda",
+    "parfum",
+    "parfumska voda",
+    "dišava",
+    "dišave",
+    "hugo boss",
+    "ma",
+    "vie"
+   ],
+   "price": 4469,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 14900,
+   "discount": 70,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Hugo Boss Ma Vie 10 točk 44,69 € Redna cena 149,00 € PRIHRANITE 70 % Parfumska voda za ženske 75 ml",
+   "box": [
+    0.325,
+    0.2,
+    0.615,
+    0.37
+   ],
+   "image": {
+    "xrefs": [
+     16454
+    ]
+   },
+   "isNew": false,
+   "notes": "Cena ob 10 točkah zvestobe (Diši po točkah zvestobe)"
+  },
+  {
+   "key": "lattafa-yara-100ml-p23",
+   "page": 23,
+   "anchor": "Yara",
+   "name": "Parfumska voda Lattafa Yara",
+   "brand": "Lattafa",
+   "line": null,
+   "descriptor": "za ženske",
+   "pack": "100 ml",
+   "qty": [
+    100,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "drugo"
+   ],
+   "aliases": [
+    "parfumska voda",
+    "parfum",
+    "parfumska voda",
+    "dišava",
+    "dišave",
+    "lattafa",
+    "yara"
+   ],
+   "price": 2239,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 4490,
+   "discount": 50,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Lattafa Yara 10 točk 22,39 € Redna cena 44,90 € PRIHRANITE 50 % Parfumska voda za ženske 100 ml",
+   "box": [
+    0.63,
+    0.2,
+    0.95,
+    0.37
+   ],
+   "image": {
+    "xrefs": [
+     16455
+    ]
+   },
+   "isNew": false,
+   "notes": "Cena ob 10 točkah zvestobe (Diši po točkah zvestobe)"
+  },
+  {
+   "key": "cavalli-just-cavalli-him-30ml-p23",
+   "page": 23,
+   "anchor": "Just",
+   "name": "Toaletna voda Roberto Cavalli Just Cavalli for Him",
+   "brand": "Roberto Cavalli",
+   "line": null,
+   "descriptor": "za moške",
+   "pack": "30 ml",
+   "qty": [
+    30,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "drugo"
+   ],
+   "aliases": [
+    "toaletna voda",
+    "parfum",
+    "toaletna voda",
+    "dišava",
+    "dišave",
+    "roberto cavalli",
+    "just",
+    "cavalli"
+   ],
+   "price": 1990,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 3990,
+   "discount": 50,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Roberto Cavalli Just Cavalli for Him 10 točk 19,90 € Redna cena 39,90 € PRIHRANITE 50 % Toaletna voda za moške 30 ml",
+   "box": [
+    0.01,
+    0.375,
+    0.315,
+    0.545
+   ],
+   "image": {
+    "xrefs": [
+     16436
+    ]
+   },
+   "isNew": false,
+   "notes": "Cena ob 10 točkah zvestobe (Diši po točkah zvestobe)"
+  },
+  {
+   "key": "ck-eternity-flame-moski-100ml-p23",
+   "page": 23,
+   "anchor": "Eternity",
+   "name": "Toaletna voda Calvin Klein Eternity Flame",
+   "brand": "Calvin Klein",
+   "line": null,
+   "descriptor": "za moške",
+   "pack": "100 ml",
+   "qty": [
+    100,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "drugo"
+   ],
+   "aliases": [
+    "toaletna voda",
+    "parfum",
+    "toaletna voda",
+    "dišava",
+    "dišave",
+    "calvin klein",
+    "eternity",
+    "flame"
+   ],
+   "price": 3699,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 10000,
+   "discount": 63,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Calvin Klein Eternity Flame 10 točk 36,99 € Redna cena 100,00 € PRIHRANITE 63 % Toaletna voda za moške 100 ml",
+   "box": [
+    0.325,
+    0.375,
+    0.615,
+    0.545
+   ],
+   "image": {
+    "xrefs": [
+     16415
+    ]
+   },
+   "isNew": false,
+   "notes": "Cena ob 10 točkah zvestobe (Diši po točkah zvestobe)"
+  },
+  {
+   "key": "hugo-boss-in-motion-100ml-p23",
+   "page": 23,
+   "anchor": "In",
+   "name": "Toaletna voda Hugo Boss In Motion",
+   "brand": "Hugo Boss",
+   "line": null,
+   "descriptor": "za moške",
+   "pack": "100 ml",
+   "qty": [
+    100,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "drugo"
+   ],
+   "aliases": [
+    "toaletna voda",
+    "parfum",
+    "toaletna voda",
+    "dišava",
+    "dišave",
+    "hugo boss",
+    "in",
+    "motion"
+   ],
+   "price": 3869,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 12900,
+   "discount": 70,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Hugo Boss In Motion 10 točk 38,69 € Redna cena 129,00 € PRIHRANITE 70 % Toaletna voda za moške 100 ml",
+   "box": [
+    0.63,
+    0.375,
+    0.95,
+    0.545
+   ],
+   "image": {
+    "xrefs": [
+     16448
+    ]
+   },
+   "isNew": false,
+   "notes": "Cena ob 10 točkah zvestobe (Diši po točkah zvestobe)"
+  },
+  {
+   "key": "lattafa-khamrah-100ml-p23",
+   "page": 23,
+   "anchor": "Khamrah",
+   "name": "Parfumska voda Lattafa Khamrah",
+   "brand": "Lattafa",
+   "line": null,
+   "descriptor": "za ženske in moške",
+   "pack": "100 ml",
+   "qty": [
+    100,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "drugo"
+   ],
+   "aliases": [
+    "parfumska voda",
+    "parfum",
+    "parfumska voda",
+    "dišava",
+    "dišave",
+    "lattafa",
+    "khamrah"
+   ],
+   "price": 2769,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 5550,
+   "discount": 50,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Lattafa Khamrah 10 točk 27,69 € Redna cena 55,50 € PRIHRANITE 50 % Parfumska voda za ženske in moške 100 ml",
+   "box": [
+    0.01,
+    0.55,
+    0.315,
+    0.72
+   ],
+   "image": {
+    "xrefs": [
+     16449
+    ]
+   },
+   "isNew": false,
+   "notes": "Cena ob 10 točkah zvestobe (Diši po točkah zvestobe)"
+  },
+  {
+   "key": "lattafa-asad-100ml-p23",
+   "page": 23,
+   "anchor": "Asad",
+   "name": "Parfumska voda Lattafa Asad",
+   "brand": "Lattafa",
+   "line": null,
+   "descriptor": "za moške",
+   "pack": "100 ml",
+   "qty": [
+    100,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "drugo"
+   ],
+   "aliases": [
+    "parfumska voda",
+    "parfum",
+    "parfumska voda",
+    "dišava",
+    "dišave",
+    "lattafa",
+    "asad"
+   ],
+   "price": 2239,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 4490,
+   "discount": 50,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Lattafa Asad 10 točk 22,39 € Redna cena 44,90 € PRIHRANITE 50 % Parfumska voda za moške 100 ml",
+   "box": [
+    0.325,
+    0.55,
+    0.615,
+    0.72
+   ],
+   "image": {
+    "xrefs": [
+     16413
+    ]
+   },
+   "isNew": false,
+   "notes": "Cena ob 10 točkah zvestobe (Diši po točkah zvestobe)"
+  },
+  {
+   "key": "armaf-club-de-nuit-intense-105ml-p23",
+   "page": 23,
+   "anchor": "Club",
+   "name": "Toaletna voda Armaf Club de Nuit Intense",
+   "brand": "Armaf",
+   "line": null,
+   "descriptor": "za moške",
+   "pack": "105 ml",
+   "qty": [
+    105,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "drugo"
+   ],
+   "aliases": [
+    "toaletna voda",
+    "parfum",
+    "toaletna voda",
+    "dišava",
+    "dišave",
+    "armaf",
+    "club",
+    "de"
+   ],
+   "price": 3190,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 6590,
+   "discount": 52,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Armaf Club de Nuit Intense 10 točk 31,90 € Redna cena 65,90 € PRIHRANITE 52 % Toaletna voda za moške 105 ml",
+   "box": [
+    0.63,
+    0.55,
+    0.95,
+    0.72
+   ],
+   "image": {
+    "xrefs": [
+     16414
+    ]
+   },
+   "isNew": false,
+   "notes": "Cena ob 10 točkah zvestobe (Diši po točkah zvestobe)"
+  },
+  {
+   "key": "langelica-gel-za-prhanje-500ml-p23",
+   "page": 23,
+   "anchor": "L´ANGELICA",
+   "name": "Gel za prhanje L´Angelica",
+   "brand": "L´Angelica",
+   "line": null,
+   "descriptor": "več vrst",
+   "pack": "500 ml",
+   "qty": [
+    500,
+    "ml"
+   ],
+   "categories": [
+    "higiena",
+    "nega"
+   ],
+   "aliases": [
+    "gel za prhanje",
+    "l'angelica",
+    "langelica",
+    "gel",
+    "prhanje",
+    "tuš gel",
+    "kopanje"
+   ],
+   "price": 269,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 359,
+   "discount": 25,
+   "pc": "PC 2,69",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "GEL ZA PRHANJE L´ANGELICA več vrst, 500 ml CENEJE 25% redna cena 3,59 PC 2,69 s SPAR plus kartico 2,69",
+   "box": [
+    0.0,
+    0.745,
+    0.255,
+    0.97
+   ],
+   "image": {
+    "xrefs": [
+     16446,
+     16442,
+     16444
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "palmolive-tekoce-milo-p23",
+   "page": 23,
+   "anchor": "PALMOLIVE",
+   "name": "Tekoče milo Palmolive",
+   "brand": "Palmolive",
+   "line": null,
+   "descriptor": "več vrst, 300 ml ali 500 ml",
+   "pack": "300 ml ali 500 ml",
+   "qty": null,
+   "categories": [
+    "higiena",
+    "nega"
+   ],
+   "aliases": [
+    "tekoče milo",
+    "palmolive",
+    "milo",
+    "milo za roke",
+    "tekoča mila",
+    "razkuževanje rok"
+   ],
+   "price": 219,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 319,
+   "discount": 31,
+   "pc": "PC 3,19",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "TEKOČE MILO PALMOLIVE več vrst, 300 ml ali 500 ml CENEJE 31% redna cena 3,19 PC 3,19 s SPAR plus kartico 2,19",
+   "box": [
+    0.26,
+    0.745,
+    0.5,
+    0.97
+   ],
+   "image": {
+    "xrefs": [
+     16439,
+     16438,
+     16437
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "nescafe-dolce-gusto-kavne-kapsule-p23",
+   "page": 23,
+   "anchor": "NESCAFÉ",
+   "name": "Kavne kapsule Nescafé Dolce Gusto",
+   "brand": "Nestlé",
+   "line": null,
+   "descriptor": "več vrst in različne gramature, kompatibilne za Dolce Gusto",
+   "pack": "več vrst",
+   "qty": null,
+   "categories": [
+    "kava",
+    "pijace"
+   ],
+   "aliases": [
+    "kavne kapsule",
+    "kapsule",
+    "nescafé",
+    "nescafe",
+    "dolce gusto",
+    "kava",
+    "kapsule za kavo"
+   ],
+   "price": 449,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 659,
+   "discount": 31,
+   "pc": "PC 4,49",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "KAVNE KAPSULE NESCAFÉ Nestlé, več vrst in različne gramature, kompatibilne za Dolce Gusto. Ne velja za Magnum in SPAR XXL pakiranja. CENEJE 31% redna cena 6,59 PC 4,49 s SPAR plus kartico 4,49",
+   "box": [
+    0.505,
+    0.745,
+    0.745,
+    0.97
+   ],
+   "image": {
+    "xrefs": [
+     16459,
+     16435,
+     16445,
+     16443,
+     16447
+    ]
+   },
+   "isNew": false,
+   "notes": "Ne velja za Magnum in SPAR XXL pakiranja"
+  },
+  {
+   "key": "vino-tga-za-jug-075l-p24",
+   "page": 24,
+   "anchor": "VINO T´GA ZA JUG",
+   "name": "Vino T´ga za jug polsuho",
+   "brand": "Tikveš",
+   "line": null,
+   "descriptor": "polsuho",
+   "pack": "0,75 l",
+   "qty": [
+    0.75,
+    "l"
+   ],
+   "categories": [
+    "vino",
+    "alkoholne-pijace"
+   ],
+   "aliases": [
+    "vino",
+    "t'ga za jug",
+    "polsuho vino",
+    "rdeče vino",
+    "tikveš",
+    "makedonsko vino"
+   ],
+   "price": 535,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 598,
+   "discount": 10,
+   "pc": "PC 5,98",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "VINO T´GA ZA JUG Tikveš, 0,75 l Polsuho CENEJE 10% redna cena 5,98 PC 5,98 s SPAR plus kartico 5,35",
+   "box": [
+    0.357,
+    0.06,
+    0.637,
+    0.275
+   ],
+   "image": {
+    "xrefs": [
+     3533
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "vino-refosk-vinakoper-1l-p24",
+   "page": 24,
+   "anchor": "VINO REFOŠK",
+   "name": "Vino Refošk suho",
+   "brand": "Vinakoper",
+   "line": null,
+   "descriptor": "suho",
+   "pack": "1 l",
+   "qty": [
+    1,
+    "l"
+   ],
+   "categories": [
+    "vino",
+    "alkoholne-pijace"
+   ],
+   "aliases": [
+    "vino",
+    "refošk",
+    "suho vino",
+    "rdeče vino",
+    "vinakoper",
+    "slovensko vino"
+   ],
+   "price": 359,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 459,
+   "discount": 21,
+   "pc": "PC 3,59",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "MEGA CENA",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "MEGA CENA VINO REFOŠK Vinakoper, 1 l Suho CENEJE 21% redna cena 4,59 PC 3,59 s SPAR plus kartico 3,59",
+   "box": [
+    0.637,
+    0.06,
+    1.0,
+    0.275
+   ],
+   "image": {
+    "xrefs": [
+     3534
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "vino-sivi-pinot-tilia-075l-p24",
+   "page": 24,
+   "anchor": "VINO SIVI PINOT",
+   "name": "Vino sivi pinot suho",
+   "brand": "Tilia",
+   "line": null,
+   "descriptor": "suho",
+   "pack": "0,75 l",
+   "qty": [
+    0.75,
+    "l"
+   ],
+   "categories": [
+    "vino",
+    "alkoholne-pijace"
+   ],
+   "aliases": [
+    "vino",
+    "sivi pinot",
+    "belo vino",
+    "suho vino",
+    "tilia",
+    "slovensko vino"
+   ],
+   "price": 1159,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 1298,
+   "discount": 10,
+   "pc": "PC 12,98",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "VINO SIVI PINOT Tilia, 0,75 l Suho CENEJE 10% redna cena 12,98 PC 12,98 s SPAR plus kartico 11,59",
+   "box": [
+    0.0,
+    0.285,
+    0.236,
+    0.49
+   ],
+   "image": {
+    "xrefs": [
+     3538
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "vino-teran-colja-075l-p24",
+   "page": 24,
+   "anchor": "VINO TERAN",
+   "name": "Vino teran suho",
+   "brand": "Colja",
+   "line": null,
+   "descriptor": "suho",
+   "pack": "0,75 l",
+   "qty": [
+    0.75,
+    "l"
+   ],
+   "categories": [
+    "vino",
+    "alkoholne-pijace"
+   ],
+   "aliases": [
+    "vino",
+    "teran",
+    "rdeče vino",
+    "suho vino",
+    "colja",
+    "kraški teran"
+   ],
+   "price": 989,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 1099,
+   "discount": 10,
+   "pc": "PC 10,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "VINO TERAN Colja, 0,75 l Suho CENEJE 10% redna cena 10,99 PC 10,99 s SPAR plus kartico 9,89",
+   "box": [
+    0.236,
+    0.285,
+    0.475,
+    0.49
+   ],
+   "image": {
+    "xrefs": [
+     3536
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "vino-rumeni-muskat-verduc-quercus-p24",
+   "page": 24,
+   "anchor": "VINO RUMENI MUŠKAT-VERDUC",
+   "name": "Vino rumeni muškat-verduc sladko",
+   "brand": "Quercus",
+   "line": null,
+   "descriptor": "sladko",
+   "pack": "0,75 l",
+   "qty": [
+    0.75,
+    "l"
+   ],
+   "categories": [
+    "vino",
+    "alkoholne-pijace"
+   ],
+   "aliases": [
+    "vino",
+    "rumeni muškat",
+    "muškat verduc",
+    "sladko vino",
+    "belo vino",
+    "quercus"
+   ],
+   "price": 549,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 649,
+   "discount": 15,
+   "pc": "PC 5,52",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "VINO RUMENI MUŠKAT-VERDUC Quercus, 0,75 l Sladko CENEJE 15% redna cena 6,49 PC 5,52 s SPAR plus kartico 5,49",
+   "box": [
+    0.475,
+    0.285,
+    0.72,
+    0.49
+   ],
+   "image": {
+    "xrefs": [
+     3537
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "vino-rumeni-muskat-pullus-075l-p24",
+   "page": 24,
+   "anchor": "VINO RUMENI MUŠKAT",
+   "name": "Vino rumeni muškat polsladko",
+   "brand": "Pullus",
+   "line": null,
+   "descriptor": "polsladko",
+   "pack": "0,75 l",
+   "qty": [
+    0.75,
+    "l"
+   ],
+   "categories": [
+    "vino",
+    "alkoholne-pijace"
+   ],
+   "aliases": [
+    "vino",
+    "rumeni muškat",
+    "polsladko vino",
+    "belo vino",
+    "pullus",
+    "ptujska klet"
+   ],
+   "price": 599,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 748,
+   "discount": 19,
+   "pc": "PC 7,48",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "VINO RUMENI MUŠKAT Pullus, 0,75 l Polsladko CENEJE 19% redna cena 7,48 PC 7,48 s SPAR plus kartico 5,99",
+   "box": [
+    0.72,
+    0.285,
+    1.0,
+    0.49
+   ],
+   "image": {
+    "xrefs": [
+     3535
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "whiskas-temptations-60g-p24",
+   "page": 24,
+   "anchor": "PRIBOLJŠEK ZA MAČKE",
+   "name": "Priboljšek za mačke Temptations",
+   "brand": "Whiskas",
+   "line": null,
+   "descriptor": "piščanec in sir ali losos",
+   "pack": "60 g",
+   "qty": [
+    60,
+    "g"
+   ],
+   "categories": [
+    "hisni-ljubljencki"
+   ],
+   "aliases": [
+    "priboljšek za mačke",
+    "mačji priboljšek",
+    "temptations",
+    "whiskas",
+    "hrana za mačke",
+    "piščanec in sir",
+    "losos"
+   ],
+   "price": 169,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 229,
+   "discount": 26,
+   "pc": "PC 2,29",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "PRIBOLJŠEK ZA MAČKE piščanec in sir ali losos, Whiskas Temptations, 60 g CENEJE 26% redna cena 2,29 PC 2,29 s SPAR plus kartico 1,69",
+   "box": [
+    0.351,
+    0.565,
+    0.659,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     3539,
+     3573
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "felix-party-mix-40-60g-p24",
+   "page": 24,
+   "anchor": "PRIBOLJŠEK ZA MAČKE",
+   "name": "Priboljšek za mačke Felix Party Mix",
+   "brand": "Felix",
+   "line": null,
+   "descriptor": "več vrst",
+   "pack": "od 40 g do 60 g",
+   "qty": null,
+   "categories": [
+    "hisni-ljubljencki"
+   ],
+   "aliases": [
+    "priboljšek za mačke",
+    "mačji priboljšek",
+    "felix",
+    "party mix",
+    "hrana za mačke",
+    "več vrst"
+   ],
+   "price": 169,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 219,
+   "discount": 22,
+   "pc": "PC 2,19",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "PRIBOLJŠEK ZA MAČKE več vrst, Felix, od 40 g do 60 g CENEJE 22% redna cena 2,19 PC 2,19 s SPAR plus kartico 1,69",
+   "box": [
+    0.351,
+    0.746,
+    0.659,
+    0.968
+   ],
+   "image": {
+    "xrefs": [
+     3546,
+     3547,
+     3545,
+     3543,
+     3542,
+     3491
+    ]
+   },
+   "isNew": false,
+   "notes": "Pakiranje natisnjeno kot razpon od 40 g do 60 g"
+  },
+  {
+   "key": "scotty-briketi-za-pse-10kg-p24",
+   "page": 24,
+   "anchor": "BRIKETI ZA PSE",
+   "name": "Briketi za pse Scotty jagnjetina in riž",
+   "brand": "Scotty",
+   "line": null,
+   "descriptor": "jagnjetina, riž",
+   "pack": "10 kg",
+   "qty": [
+    10,
+    "kg"
+   ],
+   "categories": [
+    "hisni-ljubljencki"
+   ],
+   "aliases": [
+    "briketi za pse",
+    "suha hrana za pse",
+    "hrana za pse",
+    "scotty",
+    "jagnjetina in riž",
+    "psi"
+   ],
+   "price": 919,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 1149,
+   "discount": 20,
+   "pc": "PC 11,49",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "BRIKETI ZA PSE jagnjetina, riž, 10 kg Scotty CENEJE 20% redna cena 11,49 PC 11,49 s SPAR plus kartico 9,19",
+   "box": [
+    0.668,
+    0.746,
+    1.0,
+    0.968
+   ],
+   "image": {
+    "xrefs": [
+     3541
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "neutrogena-balzam-losjon-telo-p25",
+   "page": 25,
+   "anchor": "BALZAM ALI LOSJON ZA TELO",
+   "name": "Balzam ali losjon za telo Neutrogena",
+   "brand": "Neutrogena",
+   "line": null,
+   "descriptor": "več vrst",
+   "pack": "300 ml ali 400 ml",
+   "qty": null,
+   "categories": [
+    "nega"
+   ],
+   "aliases": [
+    "losjon za telo",
+    "balzam za telo",
+    "neutrogena",
+    "nega kože",
+    "krema za telo",
+    "deep moisture"
+   ],
+   "price": 599,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 859,
+   "discount": 30,
+   "pc": "PC 8,59",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "BALZAM ALI LOSJON ZA TELO NEUTROGENA več vrst, 300 ml ali 400 ml CENEJE 30% redna cena 8,59 PC 8,59 s SPAR plus kartico 5,99",
+   "box": [
+    0.02,
+    0.37,
+    0.5,
+    0.62
+   ],
+   "image": {
+    "crop": [
+     0.15,
+     0.37,
+     0.47,
+     0.58
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "neutrogena-krema-za-noge-p25",
+   "page": 25,
+   "anchor": "KREMA ZA NOGE",
+   "name": "Krema za noge Neutrogena",
+   "brand": "Neutrogena",
+   "line": null,
+   "descriptor": "več vrst",
+   "pack": "50 ml ali 100 ml",
+   "qty": null,
+   "categories": [
+    "nega"
+   ],
+   "aliases": [
+    "krema za noge",
+    "nega nog",
+    "neutrogena",
+    "krema",
+    "suha koža",
+    "pete"
+   ],
+   "price": 429,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 629,
+   "discount": 31,
+   "pc": "PC 6,29",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "KREMA ZA NOGE NEUTROGENA več vrst, 50 ml ali 100 ml CENEJE 31% redna cena 6,29 PC 6,29 s SPAR plus kartico 4,29",
+   "box": [
+    0.52,
+    0.46,
+    0.97,
+    0.57
+   ],
+   "image": {
+    "crop": [
+     0.52,
+     0.46,
+     0.72,
+     0.6
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "neutrogena-krema-za-roke-visibly-renew-75ml-p25",
+   "page": 25,
+   "anchor": "KREMA ZA ROKE",
+   "name": "Krema za roke Neutrogena Visibly Renew",
+   "brand": "Neutrogena",
+   "line": "Visibly Renew",
+   "descriptor": "anti aging, SPF20",
+   "pack": "75 ml",
+   "qty": [
+    75,
+    "ml"
+   ],
+   "categories": [
+    "nega"
+   ],
+   "aliases": [
+    "krema za roke",
+    "nega rok",
+    "neutrogena",
+    "visibly renew",
+    "anti aging",
+    "spf20"
+   ],
+   "price": 449,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 649,
+   "discount": 30,
+   "pc": "PC 6,49",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "KREMA ZA ROKE NEUTROGENA Visibly Renew, anti aging, SPF20, 75 ml CENEJE 30% redna cena 6,49 PC 6,49 s SPAR plus kartico 4,49",
+   "box": [
+    0.06,
+    0.65,
+    0.34,
+    0.85
+   ],
+   "image": {
+    "crop": [
+     0.24,
+     0.65,
+     0.35,
+     0.79
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "neutrogena-krema-za-roke-suha-koza-75ml-p25",
+   "page": 25,
+   "anchor": "KREMA ZA ROKE",
+   "name": "Krema za roke Neutrogena za zelo suho kožo",
+   "brand": "Neutrogena",
+   "line": null,
+   "descriptor": "za zelo suho kožo, odišavljena ali neodišavljena",
+   "pack": "75 ml",
+   "qty": [
+    75,
+    "ml"
+   ],
+   "categories": [
+    "nega"
+   ],
+   "aliases": [
+    "krema za roke",
+    "nega rok",
+    "neutrogena",
+    "zelo suha koža",
+    "odišavljena",
+    "neodišavljena"
+   ],
+   "price": 339,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 509,
+   "discount": 33,
+   "pc": "PC 5,09",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "KREMA ZA ROKE NEUTROGENA za zelo suho kožo, odišavljena ali neodišavljena, 75 ml CENEJE 33% redna cena 5,09 PC 5,09 s SPAR plus kartico 3,39",
+   "box": [
+    0.34,
+    0.66,
+    0.64,
+    0.91
+   ],
+   "image": {
+    "crop": [
+     0.37,
+     0.66,
+     0.57,
+     0.81
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "neutrogena-balzam-za-ustnice-spf4-p25",
+   "page": 25,
+   "anchor": "BALZAM ZA USTNICE",
+   "name": "Balzam za ustnice Neutrogena SPF4",
+   "brand": "Neutrogena",
+   "line": null,
+   "descriptor": "SPF4",
+   "pack": "4,8 g",
+   "qty": [
+    4.8,
+    "g"
+   ],
+   "categories": [
+    "nega"
+   ],
+   "aliases": [
+    "balzam za ustnice",
+    "nega ustnic",
+    "neutrogena",
+    "spf4",
+    "ustnice",
+    "zaščita ustnic"
+   ],
+   "price": 225,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 349,
+   "discount": 35,
+   "pc": "PC 3,49",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "BALZAM ZA USTNICE NEUTROGENA SPF4 4,8g CENEJE 35% redna cena 3,49 PC 3,49 s SPAR plus kartico 2,25",
+   "box": [
+    0.53,
+    0.64,
+    0.97,
+    0.78
+   ],
+   "image": {
+    "crop": [
+     0.59,
+     0.64,
+     0.72,
+     0.77
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "nivea-q10-krema-za-obraz-p26",
+   "page": 26,
+   "anchor": "KREMA ZA OBRAZ",
+   "name": "Krema za obraz Nivea Q10 proti gubam",
+   "brand": "Nivea",
+   "line": "Q10",
+   "descriptor": "proti gubam, več vrst",
+   "pack": "več vrst",
+   "qty": null,
+   "categories": [
+    "nega"
+   ],
+   "aliases": [
+    "krema za obraz",
+    "nivea",
+    "q10",
+    "proti gubam",
+    "nega obraza",
+    "dnevna krema"
+   ],
+   "price": 1049,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 1399,
+   "discount": 25,
+   "pc": "PC 9,09",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "MEGA CENA",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "MEGA CENA KREMA ZA OBRAZ NIVEA Q10 proti gubam, več vrst CENEJE 25% redna cena 13,99 PC 9,09 s SPAR plus kartico 10,49",
+   "box": [
+    0.0,
+    0.056,
+    0.333,
+    0.278
+   ],
+   "image": {
+    "xrefs": [
+     4070,
+     4071
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "gliss-sampon-ali-balzam-p26",
+   "page": 26,
+   "anchor": "ŠAMPON ALI BALZAM ZA LASE GLISS",
+   "name": "Šampon ali balzam za lase Gliss",
+   "brand": "Gliss",
+   "line": null,
+   "descriptor": "več vrst",
+   "pack": "250 ml ali 200 ml",
+   "qty": null,
+   "categories": [
+    "nega"
+   ],
+   "aliases": [
+    "šampon za lase",
+    "balzam za lase",
+    "gliss",
+    "schwarzkopf",
+    "nega las",
+    "regenerator"
+   ],
+   "price": 295,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 459,
+   "discount": 35,
+   "pc": "PC 2,75",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ŠAMPON ALI BALZAM ZA LASE GLISS več vrst, 250 ml ali 200 ml CENEJE 35% redna cena 4,59 PC 2,75 s SPAR plus kartico 2,95",
+   "box": [
+    0.34,
+    0.056,
+    0.65,
+    0.278
+   ],
+   "image": {
+    "xrefs": [
+     4072,
+     4078
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "head-shoulders-sampon-800ml-p26",
+   "page": 26,
+   "anchor": "ŠAMPON ZA LASE HEAD & SHOULDERS",
+   "name": "Šampon za lase Head & Shoulders",
+   "brand": "Head & Shoulders",
+   "line": null,
+   "descriptor": "več vrst",
+   "pack": "800 ml",
+   "qty": [
+    800,
+    "ml"
+   ],
+   "categories": [
+    "nega"
+   ],
+   "aliases": [
+    "šampon za lase",
+    "head & shoulders",
+    "head and shoulders",
+    "proti prhljaju",
+    "šampon",
+    "nega las"
+   ],
+   "price": 799,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 1099,
+   "discount": 27,
+   "pc": "PC 8,24",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ŠAMPON ZA LASE HEAD & SHOULDERS več vrst, 800 ml CENEJE 27% redna cena 10,99 PC 8,24 s SPAR plus kartico 7,99",
+   "box": [
+    0.66,
+    0.056,
+    1.0,
+    0.278
+   ],
+   "image": {
+    "xrefs": [
+     4054,
+     4052
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "palette-deluxe-barva-za-lase-p26",
+   "page": 26,
+   "anchor": "BARVA ZA LASE PALETTE DELUXE",
+   "name": "Barva za lase Palette Deluxe",
+   "brand": "Palette",
+   "line": "Deluxe",
+   "descriptor": "več odtenkov",
+   "pack": "več odtenkov",
+   "qty": null,
+   "categories": [
+    "nega"
+   ],
+   "aliases": [
+    "barva za lase",
+    "palette",
+    "deluxe",
+    "barvanje las",
+    "schwarzkopf",
+    "odtenki"
+   ],
+   "price": 499,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 689,
+   "discount": 27,
+   "pc": "PC 4,82",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "BARVA ZA LASE PALETTE DELUXE več odtenkov CENEJE 27% redna cena 6,89 PC 4,82 s SPAR plus kartico 4,99",
+   "box": [
+    0.34,
+    0.285,
+    0.65,
+    0.508
+   ],
+   "image": {
+    "xrefs": [
+     4032,
+     4063
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "corega-tablete-krema-p26",
+   "page": 26,
+   "anchor": "COREGA",
+   "name": "Corega tablete Bio formula ali pričvrstilna krema",
+   "brand": "Corega",
+   "line": null,
+   "descriptor": "tablete Bio formula 30/1 ali pričvrstilna krema extra močno, mint ali nevtral, 40 g",
+   "pack": "40 g",
+   "qty": null,
+   "categories": [
+    "nega",
+    "higiena"
+   ],
+   "aliases": [
+    "corega",
+    "zobna proteza",
+    "tablete za zobno protezo",
+    "pričvrstilna krema",
+    "krema za zobno protezo",
+    "čiščenje proteze"
+   ],
+   "price": 519,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 699,
+   "discount": 25,
+   "pc": "PC 4,89",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "COREGA tablete Bio formula 30/1 ali pričvrstilna krema extra močno, mint ali nevtral, 40 g CENEJE 25% redna cena 6,99 PC 4,89 s SPAR plus kartico 5,19",
+   "box": [
+    0.66,
+    0.285,
+    1.0,
+    0.508
+   ],
+   "image": {
+    "xrefs": [
+     4031,
+     4030
+    ]
+   },
+   "isNew": false,
+   "notes": "Tablete 30/1 ali krema 40 g po isti ceni"
+  },
+  {
+   "key": "colgate-pasta-advanced-white-75ml-p26",
+   "page": 26,
+   "anchor": "ZOBNA PASTA COLGATE",
+   "name": "Zobna pasta Colgate Advanced White",
+   "brand": "Colgate",
+   "line": "Advanced White",
+   "descriptor": "Advanced White ali White Charcoal",
+   "pack": "75 ml",
+   "qty": [
+    75,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "higiena"
+   ],
+   "aliases": [
+    "zobna pasta",
+    "colgate",
+    "advanced white",
+    "white charcoal",
+    "beljenje zob",
+    "zobna krema"
+   ],
+   "price": 289,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 399,
+   "discount": 27,
+   "pc": "PC: 3,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ZOBNA PASTA COLGATE Advaced White ali Advanved White Charcoal, 75 ml CENEJE 27% redna cena 3,99 PC: 3,99 s SPAR plus kartico 2,89",
+   "box": [
+    0.0,
+    0.515,
+    0.195,
+    0.745
+   ],
+   "image": {
+    "xrefs": [
+     4058,
+     4059
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "colgate-pasta-max-white-total-p26",
+   "page": 26,
+   "anchor": "ZOBNA PASTA COLGATE",
+   "name": "Zobna pasta Colgate Max White ali Total",
+   "brand": "Colgate",
+   "line": null,
+   "descriptor": "Max White ali Total, več vrst",
+   "pack": "75 ml ali 100 ml",
+   "qty": null,
+   "categories": [
+    "nega",
+    "higiena"
+   ],
+   "aliases": [
+    "zobna pasta",
+    "colgate",
+    "max white",
+    "total",
+    "zobna krema",
+    "beljenje zob"
+   ],
+   "price": 315,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 489,
+   "discount": 35,
+   "pc": "PC: 3,39",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ZOBNA PASTA COLGATE Max White ali Total, več vrst, 75 ml ali 100 ml CENEJE 35% redna cena 4,89 PC: 3,39 s SPAR plus kartico 3,15",
+   "box": [
+    0.2,
+    0.515,
+    0.385,
+    0.745
+   ],
+   "image": {
+    "xrefs": [
+     4076,
+     4077
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "colgate-pasta-max-white-ultra-50ml-p26",
+   "page": 26,
+   "anchor": "ZOBNA PASTA COLGATE",
+   "name": "Zobna pasta Colgate Max White Ultra",
+   "brand": "Colgate",
+   "line": null,
+   "descriptor": "Ultra Active Foam ali Freshness Pearls",
+   "pack": "50 ml",
+   "qty": [
+    50,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "higiena"
+   ],
+   "aliases": [
+    "zobna pasta",
+    "colgate",
+    "max white ultra",
+    "active foam",
+    "freshness pearls",
+    "beljenje zob"
+   ],
+   "price": 499,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 739,
+   "discount": 32,
+   "pc": "PC: 7,39",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ZOBNA PASTA COLGATE Max White Ultra Active Foam ali Freshness Pearls, 50 ml CENEJE 32% redna cena 7,39 PC: 7,39 s SPAR plus kartico 4,99",
+   "box": [
+    0.41,
+    0.515,
+    0.58,
+    0.745
+   ],
+   "image": {
+    "xrefs": [
+     4061,
+     4057
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "colgate-zobna-scetka-ultra-soft-2kos-p26",
+   "page": 26,
+   "anchor": "ZOBNA ŠČETKA COLGATE",
+   "name": "Zobna ščetka Colgate Ultra Soft",
+   "brand": "Colgate",
+   "line": null,
+   "descriptor": "Ultra Soft",
+   "pack": "2/1",
+   "qty": [
+    2,
+    "kos"
+   ],
+   "categories": [
+    "nega",
+    "higiena"
+   ],
+   "aliases": [
+    "zobna ščetka",
+    "colgate",
+    "ultra soft",
+    "ščetka za zobe",
+    "mehka ščetka",
+    "dvojno pakiranje"
+   ],
+   "price": 599,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 799,
+   "discount": 25,
+   "pc": "PC: 5,89",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ZOBNA ŠČETKA COLGATE Ultra Soft, 2/1 CENEJE 25% redna cena 7,99 PC: 5,89 s SPAR plus kartico 5,99",
+   "box": [
+    0.61,
+    0.515,
+    0.775,
+    0.745
+   ],
+   "image": {
+    "xrefs": [
+     4060
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "colgate-ustna-voda-plax-500ml-p26",
+   "page": 26,
+   "anchor": "USTNA VODA COLGATE",
+   "name": "Ustna voda Colgate Plax Fresh&Protect",
+   "brand": "Colgate",
+   "line": "Plax",
+   "descriptor": "Cool Mint ali Soft Mint",
+   "pack": "500 ml",
+   "qty": [
+    500,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "higiena"
+   ],
+   "aliases": [
+    "ustna voda",
+    "colgate",
+    "plax",
+    "fresh protect",
+    "cool mint",
+    "soft mint"
+   ],
+   "price": 399,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 499,
+   "discount": 20,
+   "pc": "PC: 4,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "USTNA VODA COLGATE Plax Fresh&Protect, Cool Mint ali Soft Mint, 500 ml CENEJE 20% redna cena 4,99 PC: 4,99 s SPAR plus kartico 3,99",
+   "box": [
+    0.8,
+    0.515,
+    1.0,
+    0.745
+   ],
+   "image": {
+    "xrefs": [
+     4075,
+     4053
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "pampers-plenice-premium-active-baby-p27",
+   "page": 27,
+   "anchor": "PAMPERS PREMIUM CARE",
+   "name": "Plenice Pampers Premium Care in Active Baby",
+   "brand": "Pampers",
+   "line": null,
+   "descriptor": "plenice in hlačne plenice, več velikosti",
+   "pack": "več velikosti",
+   "qty": null,
+   "categories": [
+    "otroci",
+    "higiena"
+   ],
+   "aliases": [
+    "plenice",
+    "pampers",
+    "premium care",
+    "active baby",
+    "hlačne plenice",
+    "otroške plenice",
+    "otroci"
+   ],
+   "price": 1469,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 2099,
+   "discount": 30,
+   "pc": "PC 13,64",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "PAMPERS PREMIUM CARE plenice 32/1, 38/1, 44/1, 52/1, 60/1, hlačne plenice 27/1, 31/1, 34/1, 38/1 ali 48/1 ACTIVE BABY plenice 44/1, 48/1, 54/1, 62/1 ali 70/1 CENEJE 30% redna cena 20,99 PC 13,64 s SPAR plus kartico 14,69",
+   "box": [
+    0.35,
+    0.056,
+    0.66,
+    0.278
+   ],
+   "image": {
+    "xrefs": [
+     4381,
+     4356,
+     4336
+    ]
+   },
+   "isNew": false,
+   "notes": "Več velikosti in dve liniji (Premium Care, Active Baby) po isti ceni"
+  },
+  {
+   "key": "carefree-scitniki-perila-p27",
+   "page": 27,
+   "anchor": "ŠČITNIKI PERILA CAREFREE",
+   "name": "Ščitniki perila Carefree",
+   "brand": "Carefree",
+   "line": null,
+   "descriptor": "več vrst",
+   "pack": "48/1 ali 56/1",
+   "qty": null,
+   "categories": [
+    "higiena"
+   ],
+   "aliases": [
+    "ščitniki perila",
+    "carefree",
+    "vložki",
+    "ženska higiena",
+    "dnevni vložki",
+    "higienski vložki"
+   ],
+   "price": 229,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 389,
+   "discount": 41,
+   "pc": "PC 3,89",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "MEGA CENA",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "MEGA CENA ŠČITNIKI PERILA CAREFREE več vrst, 48/1 ali 56/1 CENEJE 41% redna cena 3,89 PC 3,89 s SPAR plus kartico 2,29",
+   "box": [
+    0.67,
+    0.056,
+    1.0,
+    0.278
+   ],
+   "image": {
+    "xrefs": [
+     4340,
+     4335
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "lenor-mehcalec-perlice-p27",
+   "page": 27,
+   "anchor": "MEHČALEC LENOR",
+   "name": "Mehčalec Lenor in dišavne perlice",
+   "brand": "Lenor",
+   "line": null,
+   "descriptor": "več vrst, mehčalec ali dišavne perlice",
+   "pack": "700 ml, 1,239 l ali 1,491 l; perlice 195 g",
+   "qty": null,
+   "categories": [
+    "cistila",
+    "gospodinjstvo"
+   ],
+   "aliases": [
+    "mehčalec",
+    "lenor",
+    "dišavne perlice",
+    "pranje perila",
+    "perilo",
+    "mehčalec za perilo"
+   ],
+   "price": 499,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 899,
+   "discount": 44,
+   "pc": "PC 4,94",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "MEHČALEC LENOR več vrst, 700 ml, 1,239 l ali 1,491 l ali dišavne perlice več vrst, 195 g, 16 pranj CENEJE 44% redna cena 8,99 PC 4,94 s SPAR plus kartico 4,99",
+   "box": [
+    0.35,
+    0.285,
+    0.66,
+    0.508
+   ],
+   "image": {
+    "xrefs": [
+     4355,
+     4354,
+     4339
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "persil-pranje-perila-p27",
+   "page": 27,
+   "anchor": "PERSIL ZA PRANJE PERILA",
+   "name": "Persil gel ali prašek za pranje perila",
+   "brand": "Persil",
+   "line": null,
+   "descriptor": "gel 3,6 l (80 pranj), 3,96 l (88 pranj) ali prašek 4,50 l",
+   "pack": "gel 3,6 l, 3,96 l; prašek 4,50 l",
+   "qty": null,
+   "categories": [
+    "cistila",
+    "gospodinjstvo"
+   ],
+   "aliases": [
+    "persil",
+    "pralni prašek",
+    "gel za pranje",
+    "pranje perila",
+    "detergent",
+    "perilo"
+   ],
+   "price": 2279,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 3799,
+   "discount": 40,
+   "pc": "PC 20,89",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "PERSIL ZA PRANJE PERILA gel, več vrst, 3,6 l, 80 pranj, 3,96 l, 88 pranj ali prašek 4,50 l CENEJE 40% redna cena 37,99 PC 20,89 s SPAR plus kartico 22,79",
+   "box": [
+    0.67,
+    0.285,
+    1.0,
+    0.508
+   ],
+   "image": {
+    "xrefs": [
+     4338,
+     4323,
+     4385
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "bref-wc-obesanke-p27",
+   "page": 27,
+   "anchor": "OBEŠANKE WC BREF",
+   "name": "Obešanke WC Bref",
+   "brand": "Bref",
+   "line": null,
+   "descriptor": "color aktiv, welness harmony, welness vitality ali Power active",
+   "pack": "2 x 50 g ali 3 x 50 g",
+   "qty": null,
+   "categories": [
+    "cistila",
+    "gospodinjstvo"
+   ],
+   "aliases": [
+    "wc obešanka",
+    "bref",
+    "wc osvežilec",
+    "wc",
+    "čistilo za wc",
+    "power aktiv"
+   ],
+   "price": 419,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 699,
+   "discount": 40,
+   "pc": "PC 4,19",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "OBEŠANKE WC BREF color aktiv, več vrst, welness harmony, welness vitality, 2 x 50 g ali Power active, več vrst, 3 x 50 g CENEJE 40% redna cena 6,99 PC 4,19 s SPAR plus kartico 4,19",
+   "box": [
+    0.0,
+    0.515,
+    0.34,
+    0.745
+   ],
+   "image": {
+    "xrefs": [
+     4353,
+     4371
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "mr-muscle-cistilo-za-odtoke-1l-p27",
+   "page": 27,
+   "anchor": "ČISTILO ZA ODTOKE MR. MUSCLE",
+   "name": "Čistilo za odtoke Mr. Muscle gel vodovodar",
+   "brand": "Mr. Muscle",
+   "line": null,
+   "descriptor": "gel vodovodar, za odmaševanje",
+   "pack": "1 l",
+   "qty": [
+    1,
+    "l"
+   ],
+   "categories": [
+    "cistila",
+    "gospodinjstvo"
+   ],
+   "aliases": [
+    "čistilo za odtoke",
+    "mr muscle",
+    "gel vodovodar",
+    "odmaševanje",
+    "odtok",
+    "mašilo"
+   ],
+   "price": 529,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 699,
+   "discount": 24,
+   "pc": "PC 6,39",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ČISTILO ZA ODTOKE MR. MUSCLE gel vodovodar, za odmaševanje, 1 l CENEJE 24% redna cena 6,99 PC 6,39 s SPAR plus kartico 5,29",
+   "box": [
+    0.35,
+    0.515,
+    0.66,
+    0.745
+   ],
+   "image": {
+    "xrefs": [
+     4359
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "pril-detergent-pomivanje-12l-p27",
+   "page": 27,
+   "anchor": "DETERGENT PRIL",
+   "name": "Detergent Pril za ročno pomivanje posode",
+   "brand": "Pril",
+   "line": null,
+   "descriptor": "za ročno pomivanje posode, več vrst",
+   "pack": "1,2 l",
+   "qty": [
+    1.2,
+    "l"
+   ],
+   "categories": [
+    "cistila",
+    "kuhinja"
+   ],
+   "aliases": [
+    "pril",
+    "detergent za posodo",
+    "ročno pomivanje",
+    "pomivanje posode",
+    "pralno sredstvo za posodo",
+    "balsam"
+   ],
+   "price": 499,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 649,
+   "discount": 23,
+   "pc": "PC 4,54",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "DETERGENT PRIL za ročno pomivanje posode, več vrst, 1,2 l CENEJE 23% redna cena 6,49 PC 4,54 s SPAR plus kartico 4,99",
+   "box": [
+    0.67,
+    0.515,
+    1.0,
+    0.745
+   ],
+   "image": {
+    "xrefs": [
+     4368
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "finish-tekocina-za-sijaj-800ml-p27",
+   "page": 27,
+   "anchor": "TEKOČINA ZA SIJAJ FINISH",
+   "name": "Tekočina za sijaj Finish",
+   "brand": "Finish",
+   "line": null,
+   "descriptor": "dve vrsti",
+   "pack": "800 ml",
+   "qty": [
+    800,
+    "ml"
+   ],
+   "categories": [
+    "cistila",
+    "kuhinja"
+   ],
+   "aliases": [
+    "finish",
+    "tekočina za sijaj",
+    "pomivalni stroj",
+    "sijaj",
+    "pomivanje",
+    "sredstvo za pomivalni stroj"
+   ],
+   "price": 599,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 899,
+   "discount": 33,
+   "pc": "PC 5,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "ZNIŽANI FAVORITI",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ZNIŽANI FAVORITI TEKOČINA ZA SIJAJ FINISH dve vrsti, 800 ml CENEJE 33% redna cena 8,99 PC 5,99 s SPAR plus kartico 5,99",
+   "box": [
+    0.0,
+    0.745,
+    0.195,
+    0.97
+   ],
+   "image": {
+    "xrefs": [
+     4345
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "woolite-detergent-36l-p27",
+   "page": 27,
+   "anchor": "SPECIALNI DETERGENT WOOLITE",
+   "name": "Specialni detergent Woolite color ali black",
+   "brand": "Woolite",
+   "line": null,
+   "descriptor": "color ali black",
+   "pack": "3,6 l",
+   "qty": [
+    3.6,
+    "l"
+   ],
+   "categories": [
+    "cistila",
+    "gospodinjstvo"
+   ],
+   "aliases": [
+    "woolite",
+    "specialni detergent",
+    "pranje perila",
+    "color",
+    "black",
+    "tekoči detergent"
+   ],
+   "price": 1199,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 1819,
+   "discount": 34,
+   "pc": "PC 10,89",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SPECIALNI DETERGENT WOOLITE color ali black, 3,6 l CENEJE 34% redna cena 18,19 PC 10,89 s SPAR plus kartico 11,99",
+   "box": [
+    0.205,
+    0.745,
+    0.405,
+    0.97
+   ],
+   "image": {
+    "xrefs": [
+     4344,
+     4343
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "vanish-oxi-action-p27",
+   "page": 27,
+   "anchor": "VANISH OXI ACTION",
+   "name": "Odstranjevalec madežev Vanish Oxi Action",
+   "brand": "Vanish",
+   "line": "Oxi Action",
+   "descriptor": "odstranjevalec madežev, beli 470 g ali dve vrsti 1 l",
+   "pack": "470 g ali 1 l",
+   "qty": null,
+   "categories": [
+    "cistila",
+    "gospodinjstvo"
+   ],
+   "aliases": [
+    "vanish",
+    "odstranjevalec madežev",
+    "oxi action",
+    "madeži",
+    "pranje perila",
+    "beli"
+   ],
+   "price": 629,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 839,
+   "discount": 25,
+   "pc": "PC 6,29",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "VANISH OXI ACTION odstranjevalec madežev, beli, 470 g ali dve vrsti, 1 l CENEJE 25% redna cena 8,39 PC 6,29 s SPAR plus kartico 6,29",
+   "box": [
+    0.415,
+    0.745,
+    0.605,
+    0.97
+   ],
+   "image": {
+    "xrefs": [
+     4347,
+     4346
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "airwick-fm-osvezilec-refill-250ml-p27",
+   "page": 27,
+   "anchor": "OSVEŽILEC AIRWICK FM",
+   "name": "Osvežilec Airwick FM refill",
+   "brand": "Airwick",
+   "line": null,
+   "descriptor": "refill, več vrst",
+   "pack": "250 ml",
+   "qty": [
+    250,
+    "ml"
+   ],
+   "categories": [
+    "dom",
+    "gospodinjstvo"
+   ],
+   "aliases": [
+    "airwick",
+    "osvežilec zraka",
+    "refill",
+    "polnilo",
+    "dišava za dom",
+    "osvežilec"
+   ],
+   "price": 545,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 729,
+   "discount": 25,
+   "pc": "PC 4,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "OSVEŽILEC AIRWICK FM refill, več vrst, 250 ml CENEJE 25% redna cena 7,29 PC 4,99 s SPAR plus kartico 5,45",
+   "box": [
+    0.61,
+    0.745,
+    0.8,
+    0.97
+   ],
+   "image": {
+    "xrefs": [
+     4342,
+     4383,
+     4370
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "4kidsandus-sampon-balzam-za-lase-250ml-p28",
+   "page": 28,
+   "anchor": "ŠAMPON ALI BALZAM ZA LASE 4KIDSANDUS",
+   "name": "Šampon ali balzam za lase 4kidsandus",
+   "brand": "4kidsandus",
+   "line": null,
+   "descriptor": "za krepitev las",
+   "pack": "250 ml",
+   "qty": [
+    250,
+    "ml"
+   ],
+   "categories": [
+    "nega"
+   ],
+   "aliases": [
+    "šampon",
+    "balzam za lase",
+    "4kidsandus",
+    "krepitev las",
+    "nega las",
+    "lasje"
+   ],
+   "price": 1189,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 1399,
+   "discount": 15,
+   "pc": "PC 13,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ŠAMPON ALI BALZAM ZA LASE 4KIDSANDUS za krepitev las, 250 ml CENEJE 15% redna cena 13,99 PC 13,99 s SPAR plus kartico 11,89",
+   "box": [
+    0.0,
+    0.056,
+    0.34,
+    0.28
+   ],
+   "image": {
+    "crop": [
+     0.0,
+     0.06,
+     0.34,
+     0.27
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "cera-di-cupra-krema-za-obraz-50ml-p28",
+   "page": 28,
+   "anchor": "KREMA ZA OBRAZ CERA DI CUPRA",
+   "name": "Krema za obraz Cera di Cupra Rosa ali Bianca",
+   "brand": "Cera di Cupra",
+   "line": null,
+   "descriptor": "Rosa ali Bianca, za suho ali normalno kožo",
+   "pack": "50 ml",
+   "qty": [
+    50,
+    "ml"
+   ],
+   "categories": [
+    "nega"
+   ],
+   "aliases": [
+    "krema za obraz",
+    "cera di cupra",
+    "rosa",
+    "bianca",
+    "nega obraza",
+    "suha koža"
+   ],
+   "price": 639,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 799,
+   "discount": 20,
+   "pc": "PC 6,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "ZNIŽANI FAVORITI",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ZNIŽANI FAVORITI KREMA ZA OBRAZ CERA DI CUPRA Rosa ali Bianca, za suho ali normalno kožo, 50 ml CENEJE 20% redna cena 7,99 PC 6,99 s SPAR plus kartico 6,39",
+   "box": [
+    0.35,
+    0.056,
+    1.0,
+    0.28
+   ],
+   "image": {
+    "crop": [
+     0.35,
+     0.06,
+     1.0,
+     0.27
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "medihelp-pomirjevalno-mazilo-75ml-p28",
+   "page": 28,
+   "anchor": "POMIRJEVALNO MAZILO",
+   "name": "Pomirjevalno mazilo Medihelp s pantenolom",
+   "brand": "Medihelp",
+   "line": null,
+   "descriptor": "s pantenolom (7%)",
+   "pack": "75 ml",
+   "qty": [
+    75,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "higiena"
+   ],
+   "aliases": [
+    "mazilo",
+    "pantenol",
+    "medihelp",
+    "pomirjevalno mazilo",
+    "razpokana koža",
+    "suha koža"
+   ],
+   "price": 199,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "POMIRJEVALNO MAZILO s pantenolom (7%), 75 ml 1,99",
+   "box": [
+    0.0,
+    0.285,
+    0.34,
+    0.505
+   ],
+   "image": {
+    "crop": [
+     0.0,
+     0.285,
+     0.34,
+     0.505
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "beauty-kiss-gel-za-prhanje-300ml-p28",
+   "page": 28,
+   "anchor": "GEL ZA PRHANJE",
+   "name": "Gel za prhanje Beauty Kiss",
+   "brand": "Beauty Kiss",
+   "line": null,
+   "descriptor": "več vrst",
+   "pack": "300 ml",
+   "qty": [
+    300,
+    "ml"
+   ],
+   "categories": [
+    "higiena",
+    "nega"
+   ],
+   "aliases": [
+    "gel za prhanje",
+    "beauty kiss",
+    "prhanje",
+    "tuš gel",
+    "higiena",
+    "kopanje"
+   ],
+   "price": 119,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "GEL ZA PRHANJE BEAUTY KISS več vrst, 300 ml 1,19",
+   "box": [
+    0.35,
+    0.285,
+    0.665,
+    0.505
+   ],
+   "image": {
+    "crop": [
+     0.35,
+     0.285,
+     0.665,
+     0.505
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "biobaza-losjon-za-telo-250ml-p28",
+   "page": 28,
+   "anchor": "LOSJON ZA TELO BIOBAZA",
+   "name": "Losjon za telo Biobaza",
+   "brand": "Biobaza",
+   "line": null,
+   "descriptor": "Silky Comfort, Flower Romance ali Lavender Lemon",
+   "pack": "250 ml",
+   "qty": [
+    250,
+    "ml"
+   ],
+   "categories": [
+    "nega"
+   ],
+   "aliases": [
+    "losjon za telo",
+    "biobaza",
+    "silky comfort",
+    "flower romance",
+    "lavender lemon",
+    "nega telesa"
+   ],
+   "price": 299,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 399,
+   "discount": 25,
+   "pc": "PC 3,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "LOSJON ZA TELO BIOBAZA Silky Comfort, Flower Romance ali Lavender Lemon, 250 ml CENEJE 25% redna cena 3,99 PC 3,99 s SPAR plus kartico 2,99",
+   "box": [
+    0.67,
+    0.285,
+    1.0,
+    0.505
+   ],
+   "image": {
+    "crop": [
+     0.67,
+     0.285,
+     1.0,
+     0.505
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "beauty-kiss-tekoce-milo-300ml-p28",
+   "page": 28,
+   "anchor": "TEKOČE MILO",
+   "name": "Tekoče milo Beauty Kiss Mleko & Med ali Sensitive",
+   "brand": "Beauty Kiss",
+   "line": null,
+   "descriptor": "Mleko & Med ali Sensitive",
+   "pack": "300 ml",
+   "qty": [
+    300,
+    "ml"
+   ],
+   "categories": [
+    "higiena"
+   ],
+   "aliases": [
+    "tekoče milo",
+    "beauty kiss",
+    "mleko in med",
+    "sensitive",
+    "milo",
+    "umivanje rok"
+   ],
+   "price": 94,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "TEKOČE MILO BEAUTY KISS Mleko & Med ali Sensitive, 300 ml 0,94",
+   "box": [
+    0.0,
+    0.515,
+    0.34,
+    0.745
+   ],
+   "image": {
+    "crop": [
+     0.0,
+     0.515,
+     0.34,
+     0.745
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "borotalco-gel-za-prhanje-500ml-p28",
+   "page": 28,
+   "anchor": "GEL ZA PRHANJE BOROTALCO",
+   "name": "Gel za prhanje Borotalco",
+   "brand": "Borotalco",
+   "line": null,
+   "descriptor": "več vrst",
+   "pack": "500 ml",
+   "qty": [
+    500,
+    "ml"
+   ],
+   "categories": [
+    "higiena",
+    "nega"
+   ],
+   "aliases": [
+    "gel za prhanje",
+    "borotalco",
+    "prhanje",
+    "tuš gel",
+    "buon giorno",
+    "buona notte"
+   ],
+   "price": 399,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 499,
+   "discount": 20,
+   "pc": "PC 4,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "GEL ZA PRHANJE BOROTALCO več vrst, 500 ml CENEJE 20% redna cena 4,99 PC 4,99 s SPAR plus kartico 3,99",
+   "box": [
+    0.35,
+    0.515,
+    0.665,
+    0.745
+   ],
+   "image": {
+    "crop": [
+     0.35,
+     0.515,
+     0.665,
+     0.745
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "langelica-zobna-pasta-75ml-p28",
+   "page": 28,
+   "anchor": "ZOBNA PASTA L´ANGELICA",
+   "name": "Zobna pasta L'Angelica",
+   "brand": "L'Angelica",
+   "line": null,
+   "descriptor": "več vrst",
+   "pack": "75 ml",
+   "qty": [
+    75,
+    "ml"
+   ],
+   "categories": [
+    "higiena"
+   ],
+   "aliases": [
+    "zobna pasta",
+    "angelica",
+    "zobna higiena",
+    "zobi",
+    "zeliščna zobna pasta",
+    "ustna higiena"
+   ],
+   "price": 249,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 339,
+   "discount": 26,
+   "pc": "PC 2,49",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ZOBNA PASTA L´ANGELICA več vrst, 75 ml CENEJE 26% redna cena 3,39 PC 2,49 s SPAR plus kartico 2,49",
+   "box": [
+    0.67,
+    0.515,
+    1.0,
+    0.745
+   ],
+   "image": {
+    "crop": [
+     0.67,
+     0.515,
+     1.0,
+     0.745
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "parodontax-zobna-pasta-75ml-p28",
+   "page": 28,
+   "anchor": "ZOBNA PASTA PARODONTAX",
+   "name": "Zobna pasta Parodontax",
+   "brand": "Parodontax",
+   "line": null,
+   "descriptor": "Classic, Herbal Fresh, Ultra Clean, Fluoride ali extra Fresh",
+   "pack": "75 ml",
+   "qty": [
+    75,
+    "ml"
+   ],
+   "categories": [
+    "higiena"
+   ],
+   "aliases": [
+    "zobna pasta",
+    "parodontax",
+    "zobna higiena",
+    "dlesni",
+    "zobi",
+    "ustna higiena"
+   ],
+   "price": 355,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 599,
+   "discount": 40,
+   "pc": "PC 3,89",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ZOBNA PASTA PARODONTAX Classic, Herbal Fresh, Ultra Clean, Fluoride ali extra Fresh, 75 ml CENEJE 40% redna cena 5,99 PC 3,89 s SPAR plus kartico 3,55",
+   "box": [
+    0.0,
+    0.745,
+    0.66,
+    0.97
+   ],
+   "image": {
+    "crop": [
+     0.0,
+     0.745,
+     0.66,
+     0.97
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "himalaya-zobna-pasta-p28",
+   "page": 28,
+   "anchor": "ZOBNA PASTA HIMALAYA",
+   "name": "Zobna pasta Himalaya",
+   "brand": "Himalaya",
+   "line": null,
+   "descriptor": "več vrst",
+   "pack": "100 ml ali 75 ml",
+   "qty": null,
+   "categories": [
+    "higiena"
+   ],
+   "aliases": [
+    "zobna pasta",
+    "himalaya",
+    "zobna higiena",
+    "zobi",
+    "zeliščna zobna pasta",
+    "ustna higiena"
+   ],
+   "price": 299,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 449,
+   "discount": 33,
+   "pc": "PC 4,49",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ZOBNA PASTA HIMALAYA več vrst, 100 ml ali 75 ml CENEJE 33% redna cena 4,49 PC 4,49 s SPAR plus kartico 2,99",
+   "box": [
+    0.67,
+    0.745,
+    1.0,
+    0.97
+   ],
+   "image": {
+    "crop": [
+     0.67,
+     0.745,
+     1.0,
+     0.97
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "dash-pranje-perila-p29",
+   "page": 29,
+   "anchor": "DASH ZA PRANJE PERILA",
+   "name": "Dash za pranje perila",
+   "brand": "Dash",
+   "line": null,
+   "descriptor": "kapsule 44/1, gel lavanda 2,7 l (60 pranj) ali prašek regular 3,3 kg (66 pranj)",
+   "pack": "kapsule 44/1, gel lavanda 2,7 l ali prašek 3,3 kg",
+   "qty": null,
+   "categories": [
+    "cistila",
+    "gospodinjstvo"
+   ],
+   "aliases": [
+    "dash",
+    "pranje perila",
+    "kapsule za pranje",
+    "gel za pranje",
+    "pralni prašek",
+    "detergent"
+   ],
+   "price": 1829,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 3049,
+   "discount": 40,
+   "pc": "PC 30,49",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "DASH ZA PRANJE PERILA kapsule, dve vrsti, 44/1 ali gel lavanda 2,7 l, 60 pranj ali prašek regular 3,3 kg, 66 pranj CENEJE 40% redna cena 30,49 PC 30,49 s SPAR plus kartico 18,29",
+   "box": [
+    0.67,
+    0.515,
+    1.0,
+    0.745
+   ],
+   "image": {
+    "crop": [
+     0.67,
+     0.515,
+     1.0,
+     0.745
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "ekonom-lonec-6l-p30",
+   "page": 30,
+   "anchor": "EKONOM LONEC 6 L",
+   "name": "Ekonom lonec 6 l",
+   "brand": null,
+   "line": null,
+   "descriptor": "iz nerjavečega jekla, ročaji odporni na vročino",
+   "pack": "6 l",
+   "qty": null,
+   "categories": [
+    "kuhinja",
+    "gospodinjstvo"
+   ],
+   "aliases": [
+    "ekonom lonec",
+    "lonec na pritisk",
+    "pritiskalnik",
+    "nerjaveče jeklo",
+    "kuhinja",
+    "kuhanje"
+   ],
+   "price": 4990,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 9990,
+   "discount": 50,
+   "pc": "PC 69,93",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "EKONOM LONEC 6 L iz nerjavečega jekla, ročaji odporni na vročino CENEJE 50% redna cena 99,90 PC 69,93 s SPAR plus kartico 49,90",
+   "box": [
+    0.665,
+    0.06,
+    1.0,
+    0.285
+   ],
+   "image": {
+    "crop": [
+     0.665,
+     0.06,
+     1.0,
+     0.285
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "milano-8-delni-set-posode-p30",
+   "page": 30,
+   "anchor": "8-DELNI SET POSODE MILANO",
+   "name": "8-delni set posode Milano",
+   "brand": "Cheffino",
+   "line": null,
+   "descriptor": "iz nerjavečega jekla, kombinacija visoki sijaj/mat",
+   "pack": "8-delni set",
+   "qty": null,
+   "categories": [
+    "kuhinja",
+    "gospodinjstvo"
+   ],
+   "aliases": [
+    "set posode",
+    "lonci",
+    "milano",
+    "cheffino",
+    "nerjaveče jeklo",
+    "kuhinja"
+   ],
+   "price": 5990,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 11990,
+   "discount": 50,
+   "pc": "PC 119,90",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "MEGA CENA",
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "MEGA CENA 8-DELNI SET POSODE MILANO iz nerjavečega jekla, kombinacija visoki sijaj/mat CENEJE 50% redna cena 119,90 PC 119,90 s SPAR plus kartico 59,90",
+   "box": [
+    0.0,
+    0.335,
+    0.65,
+    0.51
+   ],
+   "image": {
+    "crop": [
+     0.0,
+     0.335,
+     0.65,
+     0.51
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "termo-menazna-posoda-3-delna-p30",
+   "page": 30,
+   "anchor": "3-DELNA TERMO MENAŽNA POSODA",
+   "name": "3-delna termo menažna posoda",
+   "brand": null,
+   "line": null,
+   "descriptor": "iz nerjavečega jekla, z dvojno steno",
+   "pack": "3-delna",
+   "qty": null,
+   "categories": [
+    "kuhinja",
+    "gospodinjstvo"
+   ],
+   "aliases": [
+    "menažna posoda",
+    "termo posoda",
+    "menaža",
+    "nerjaveče jeklo",
+    "posoda za hrano",
+    "malica"
+   ],
+   "price": 1990,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 3990,
+   "discount": 50,
+   "pc": "PC 27,93",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "3-DELNA TERMO MENAŽNA POSODA iz nerjavečega jekla, z dvojno steno za ohranjanje toplote CENEJE 50% redna cena 39,90 PC 27,93 s SPAR plus kartico 19,90",
+   "box": [
+    0.665,
+    0.285,
+    1.0,
+    0.51
+   ],
+   "image": {
+    "crop": [
+     0.665,
+     0.285,
+     1.0,
+     0.51
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "jedilni-pribor-30-delni-p30",
+   "page": 30,
+   "anchor": "30-DELNI JEDILNI PRIBOR",
+   "name": "30-delni jedilni pribor",
+   "brand": null,
+   "line": null,
+   "descriptor": "iz nerjavečega jekla",
+   "pack": "30-delni",
+   "qty": null,
+   "categories": [
+    "kuhinja",
+    "gospodinjstvo"
+   ],
+   "aliases": [
+    "jedilni pribor",
+    "žlice",
+    "vilice",
+    "noži",
+    "pribor",
+    "nerjaveče jeklo"
+   ],
+   "price": 1999,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 4490,
+   "discount": 55,
+   "pc": "PC 44,90",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "30-DELNI JEDILNI PRIBOR iz nerjavečega jekla CENEJE 55% redna cena 44,90 PC 44,90 s SPAR plus kartico 19,99",
+   "box": [
+    0.665,
+    0.515,
+    1.0,
+    0.745
+   ],
+   "image": {
+    "crop": [
+     0.665,
+     0.515,
+     1.0,
+     0.745
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "brita-maxtra-pro-pure-6-delni-p30",
+   "page": 30,
+   "anchor": "6-DELNI FILTRI MAXTRA-PRO PURE PERFORMANCE",
+   "name": "6-delni filtri Brita Maxtra Pro Pure Performance",
+   "brand": "Brita",
+   "line": "Maxtra Pro",
+   "descriptor": "Pure Performance",
+   "pack": "6-delni",
+   "qty": null,
+   "categories": [
+    "kuhinja",
+    "gospodinjstvo"
+   ],
+   "aliases": [
+    "brita",
+    "filtri za vodo",
+    "maxtra pro",
+    "pure performance",
+    "filter za vrč",
+    "voda"
+   ],
+   "price": 3290,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 5490,
+   "discount": 40,
+   "pc": "PC 54,90",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "6-DELNI FILTRI MAXTRA-PRO PURE PERFORMANCE zagotavlja okusno sveže filtrirano vodo za hladne in tople napitke CENEJE 40% redna cena 54,90 PC 54,90 s SPAR plus kartico 32,90",
+   "box": [
+    0.0,
+    0.745,
+    0.34,
+    0.97
+   ],
+   "image": {
+    "crop": [
+     0.0,
+     0.745,
+     0.34,
+     0.97
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "brita-maxtra-pro-limescale-6-delni-p30",
+   "page": 30,
+   "anchor": "6-DELNI FILTRI MAXTRA PRO LIMESCALE EXPERT",
+   "name": "6-delni filtri Brita Maxtra Pro Limescale Expert",
+   "brand": "Brita",
+   "line": "Maxtra Pro",
+   "descriptor": "Limescale Expert",
+   "pack": "6-delni",
+   "qty": null,
+   "categories": [
+    "kuhinja",
+    "gospodinjstvo"
+   ],
+   "aliases": [
+    "brita",
+    "filtri za vodo",
+    "maxtra pro",
+    "limescale expert",
+    "filter za vrč",
+    "vodni kamen"
+   ],
+   "price": 3590,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 5990,
+   "discount": 40,
+   "pc": "PC 59,90",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "6-DELNI FILTRI MAXTRA PRO LIMESCALE EXPERT CENEJE 40% redna cena 59,90 PC 59,90 s SPAR plus kartico 35,90",
+   "box": [
+    0.345,
+    0.745,
+    0.665,
+    0.97
+   ],
+   "image": {
+    "crop": [
+     0.345,
+     0.745,
+     0.665,
+     0.97
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "brita-vrc-style-p30",
+   "page": 30,
+   "anchor": "VRČ ZA FILTRIRANJE VODE STYLE",
+   "name": "Vrč za filtriranje vode Brita Style",
+   "brand": "Brita",
+   "line": "Style",
+   "descriptor": "s pametnim LED indikatorjem",
+   "pack": "vrč",
+   "qty": null,
+   "categories": [
+    "kuhinja",
+    "gospodinjstvo"
+   ],
+   "aliases": [
+    "brita",
+    "vrč za vodo",
+    "filtriranje vode",
+    "style",
+    "vrč za filtriranje",
+    "led indikator"
+   ],
+   "price": 2590,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 5990,
+   "discount": 56,
+   "pc": "PC 59,90",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "VRČ ZA FILTRIRANJE VODE STYLE za sveže filtrirano vodo, preprosto polnjenje in pametni LED indikator CENEJE 56% redna cena 59,90 PC 59,90 s SPAR plus kartico 25,90",
+   "box": [
+    0.665,
+    0.745,
+    1.0,
+    0.97
+   ],
+   "image": {
+    "crop": [
+     0.665,
+     0.745,
+     1.0,
+     0.97
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  }
+ ],
+ "excluded": [
+  {
+   "page": 21,
+   "text": "PIVO KOZEL temno, svetlo ali brezalkoholno, 4 x 0,5 l; 10 % CENEJE s SPAR plus kartico",
+   "reason": "Natisnjen samo popust (10 %), cena izdelka ni natisnjena"
+  },
+  {
+   "page": 21,
+   "text": "COCKTAILI A. LE COQ različni okusi, 0,33 l; 21 % CENEJE s SPAR plus kartico",
+   "reason": "Natisnjen samo popust (21 %), cena izdelka ni natisnjena"
+  },
+  {
+   "page": 23,
+   "text": "100 % SOK FRUCTAL Superior / NEKTAR FRUCTAL Superior, 1 l; 30 % CENEJE s SPAR plus kartico",
+   "reason": "Natisnjen samo popust (30 %), cena izdelka ni natisnjena"
+  },
+  {
+   "page": 24,
+   "text": "HRANA ZA MAČKE več vrst, Whiskas, 4 x 85 g; 40 % CENEJE s SPAR plus kartico",
+   "reason": "Natisnjen samo popust (40 %), cena izdelka ni natisnjena"
+  },
+  {
+   "page": 24,
+   "text": "PRIBOLJŠEK ZA PSE Dentastix Medium, Markies, Biscrok, Pedigree; 20 % CENEJE s SPAR plus kartico",
+   "reason": "Natisnjen samo popust (20 %), cena izdelka ni natisnjena"
+  },
+  {
+   "page": 24,
+   "text": "BRIKETI ZA MAČKE več vrst, Felix, 800 g ali 1,4 kg; 25 % CENEJE s SPAR plus kartico",
+   "reason": "Natisnjen samo popust (25 %), cena izdelka ni natisnjena"
+  },
+  {
+   "page": 25,
+   "text": "DARILNI SET NEUTROGENA več vrst; 35 % CENEJE s SPAR plus kartico",
+   "reason": "Natisnjen samo popust (35 %), cena izdelka ni natisnjena"
+  },
+  {
+   "page": 26,
+   "text": "TOALETNO MILO DOVE več vrst; 35 % CENEJE s SPAR plus kartico",
+   "reason": "Natisnjen samo popust (35 %), cena izdelka ni natisnjena"
+  },
+  {
+   "page": 26,
+   "text": "MLEKO, LOSJON ALI KREMA ZA TELO DOVE več vrst; 35 % CENEJE s SPAR plus kartico",
+   "reason": "Natisnjen samo popust (35 %), cena izdelka ni natisnjena"
+  },
+  {
+   "page": 26,
+   "text": "DEZODORANT DOVE več vrst; 35 % CENEJE s SPAR plus kartico",
+   "reason": "Natisnjen samo popust (35 %), cena izdelka ni natisnjena"
+  },
+  {
+   "page": 26,
+   "text": "GEL ZA PRHANJE DOVE več vrst; 30 % CENEJE s SPAR plus kartico",
+   "reason": "Natisnjen samo popust (30 %), cena izdelka ni natisnjena"
+  },
+  {
+   "page": 26,
+   "text": "DARILNI SET DOVE več vrst; 30 % CENEJE s SPAR plus kartico",
+   "reason": "Natisnjen samo popust (30 %), cena izdelka ni natisnjena"
+  },
+  {
+   "page": 26,
+   "text": "MEGA CENA GEL ZA PRHANJE AXE več vrst, 400 ml; 35 % CENEJE s SPAR plus kartico",
+   "reason": "Natisnjen samo popust (35 %), cena izdelka ni natisnjena"
+  },
+  {
+   "page": 27,
+   "text": "IZDELKI JOHNSON'S BABY; 30 % CENEJE s SPAR plus kartico",
+   "reason": "Natisnjen samo popust (30 %), cena izdelka ni natisnjena"
+  },
+  {
+   "page": 27,
+   "text": "TOALETNI PAPIR, KUHINJSKE BRISAČE IN PAPIRNATI ROBČKI ZEWA; 35 % CENEJE s SPAR plus kartico",
+   "reason": "Natisnjen samo popust (35 %), cena izdelka ni natisnjena"
+  },
+  {
+   "page": 27,
+   "text": "DUREX KONDOMI IN LUBRIKANTI; 20 % CENEJE s SPAR plus kartico",
+   "reason": "Natisnjen samo popust (20 %), cena izdelka ni natisnjena"
+  },
+  {
+   "page": 29,
+   "text": "VSI IZDELKI ARIEL 40 % CENEJE s SPAR plus kartico; popust ne velja za SPAR XXL",
+   "reason": "Razpon popusta za cel brand, brez natisnjene cene izdelka"
+  },
+  {
+   "page": 29,
+   "text": "DIŠAVNE PERLICE LENOR več vrst, 495 g, 41 pranj; 1+1 GRATIS",
+   "reason": "Akcija 1+1 gratis, cena izdelka ni natisnjena"
+  },
+  {
+   "page": 29,
+   "text": "JAR ZA ROČNO POMIVANJE POSODE 25 % CENEJE",
+   "reason": "Natisnjen samo odstotni popust, brez cene"
+  },
+  {
+   "page": 29,
+   "text": "KAPSULE JAR ZA STROJNO POMIVANJE POSODE 45 % CENEJE",
+   "reason": "Natisnjen samo odstotni popust, brez cene"
+  },
+  {
+   "page": 29,
+   "text": "HIGIENSKI VLOŽKI IN ŠČITNIKI PERILA ALWAYS 15 % CENEJE",
+   "reason": "Natisnjen samo odstotni popust, brez cene"
+  },
+  {
+   "page": 30,
+   "text": "EMAJLIRANA POSODA JERCA 50 % CENEJE s SPAR plus kartico (V INTERSPARIH IN HIPERMARKETIH SPAR); lonček redna cena 9,99",
+   "reason": "Natisnjen samo odstotni popust, akcijska cena ni natisnjena"
+  },
+  {
+   "page": 30,
+   "text": "KUPON ZA 10 % POPUST NA CELOTEN NAKUP (nakup nad 30 EUR)",
+   "reason": "Kupon brez cene izdelka"
+  }
+ ]
+}

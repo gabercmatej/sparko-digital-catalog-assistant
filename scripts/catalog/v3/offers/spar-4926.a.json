@@ -1,0 +1,5163 @@
+{
+ "catalogId": "spar-4926",
+ "checkedOn": "2026-12-07",
+ "pages": {
+  "1": {
+   "theme": "Naslovnica, Miklavževe nakupe",
+   "offersOnPage": 11,
+   "notes": null
+  },
+  "2": {
+   "theme": "Sočna izbira na tržnici, Sparova cvetličarna",
+   "offersOnPage": 8,
+   "notes": "Aktivnost Anina zvezdica brez cen izdelkov."
+  },
+  "3": {
+   "theme": "Sadje, zelenjava, suho sadje in oreščki",
+   "offersOnPage": 11,
+   "notes": null
+  },
+  "4": {
+   "theme": "Izbira mesa in mesnin",
+   "offersOnPage": 14,
+   "notes": null
+  },
+  "5": {
+   "theme": "Narezki in mesnine",
+   "offersOnPage": 10,
+   "notes": null
+  },
+  "6": {
+   "theme": "Ribe in morski sadeži",
+   "offersOnPage": 10,
+   "notes": null
+  },
+  "7": {
+   "theme": "Gurmansko",
+   "offersOnPage": 6,
+   "notes": "Zgornja polovica strani je vinski članek brez cen."
+  },
+  "8": {
+   "theme": "Sveže iz pekarne in za na pot",
+   "offersOnPage": 14,
+   "notes": null
+  },
+  "9": {
+   "theme": "Mlečno, vroča čokolada",
+   "offersOnPage": 6,
+   "notes": null
+  },
+  "10": {
+   "theme": "Za poln hladilnik dobrot",
+   "offersOnPage": 14,
+   "notes": null
+  }
+ },
+ "offers": [
+  {
+   "key": "suhe-fige-200g-p01",
+   "page": 1,
+   "anchor": "SUHE FIGE",
+   "name": "Suhe fige",
+   "brand": null,
+   "line": null,
+   "descriptor": "Odlično",
+   "pack": "200 g",
+   "qty": [
+    200,
+    "g"
+   ],
+   "categories": [
+    "sadje",
+    "prigrizki"
+   ],
+   "aliases": [
+    "suhe fige",
+    "fige",
+    "suha figa",
+    "suhih fig",
+    "odlično"
+   ],
+   "price": 237,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 339,
+   "discount": 30,
+   "pc": "PC 3,39",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SUHE FIGE Odlično, 200 g CENEJE 30% redna cena 3,39 PC 3,39 s SPAR plus kartico 2,37",
+   "box": [
+    0.6,
+    0.085,
+    0.77,
+    0.3
+   ],
+   "image": {
+    "xrefs": [
+     14042
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "zito-parkelj-100g-p01",
+   "page": 1,
+   "anchor": "PARKELJ",
+   "name": "Parkelj",
+   "brand": "Žito",
+   "line": null,
+   "descriptor": null,
+   "pack": "100 g",
+   "qty": [
+    100,
+    "g"
+   ],
+   "categories": [
+    "pekovsko",
+    "kruh"
+   ],
+   "aliases": [
+    "parkelj",
+    "parklji",
+    "pecivo",
+    "žito",
+    "zajček",
+    "kruhek"
+   ],
+   "price": 99,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Žito PARKELJ 100 g 0,99",
+   "box": [
+    0.385,
+    0.145,
+    0.475,
+    0.245
+   ],
+   "image": {
+    "crop": [
+     0.49,
+     0.115,
+     0.6,
+     0.265
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "pomarance-1kg-p01",
+   "page": 1,
+   "anchor": "POMARANČE",
+   "name": "Pomaranče",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "sadje"
+   ],
+   "aliases": [
+    "pomaranče",
+    "pomaranča",
+    "pomaranč",
+    "pomarančo",
+    "citrusi",
+    "sadje"
+   ],
+   "price": 89,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 169,
+   "discount": 47,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "POMARANČE 1 kg CENEJE 47% redna cena 1,69 s SPAR plus kartico 0,89",
+   "box": [
+    0.385,
+    0.305,
+    0.555,
+    0.397
+   ],
+   "image": {
+    "crop": [
+     0.55,
+     0.247,
+     0.69,
+     0.353
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "dobble-connect-power-up-p01",
+   "page": 1,
+   "anchor": "DRUŽABNA IGRA",
+   "name": "Družabna igra Dobble Connect Power Up",
+   "brand": "Asmodee",
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "drugo",
+    "otroci"
+   ],
+   "aliases": [
+    "družabna igra",
+    "dobble",
+    "igra",
+    "igrača",
+    "dobble connect",
+    "družabne igre"
+   ],
+   "price": 1999,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": {
+    "from": "2026-12-02",
+    "to": "2026-12-15",
+    "evidence": "PDF str. 1: »PONUDBA VELJA DO 15. 12. 2026.«"
+   },
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "DRUŽABNA IGRA DOBBLE CONNECT POWER UP V INTERSPARIH IN HIPERMARKETIH SPAR 19,99 PONUDBA VELJA DO 15. 12. 2026. NOVA IZDAJA",
+   "box": [
+    0.64,
+    0.37,
+    0.98,
+    0.52
+   ],
+   "image": {
+    "crop": [
+     0.643,
+     0.366,
+     0.83,
+     0.505
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "svinjska-rebra-eu-p01",
+   "page": 1,
+   "anchor": "SVINJSKA",
+   "name": "Svinjska rebra EU",
+   "brand": null,
+   "line": null,
+   "descriptor": "postrežno",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "meso"
+   ],
+   "aliases": [
+    "svinjska rebra",
+    "rebra",
+    "svinjino",
+    "svinjsko meso",
+    "svinjskih reber",
+    "postrežno"
+   ],
+   "price": 399,
+   "priceUnit": "kg",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SVINJSKA REBRA EU postrežno, 1 kg super cena 3,99",
+   "box": [
+    0.0,
+    0.516,
+    0.49,
+    0.655
+   ],
+   "image": {
+    "xrefs": [
+     14021
+    ]
+   },
+   "isNew": false,
+   "notes": "Na postrežno svinjino z oznako porekla EU ni možno uveljavljati kuponov."
+  },
+  {
+   "key": "craft-kruh-mlinotest-400g-p01",
+   "page": 1,
+   "anchor": "CRAFT KRUH",
+   "name": "Craft kruh",
+   "brand": "Mlinotest",
+   "line": null,
+   "descriptor": null,
+   "pack": "400 g",
+   "qty": [
+    400,
+    "g"
+   ],
+   "categories": [
+    "kruh",
+    "pekovsko"
+   ],
+   "aliases": [
+    "kruh",
+    "craft kruh",
+    "mlinotest",
+    "kruha",
+    "hlebec"
+   ],
+   "price": 119,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 195,
+   "discount": 38,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "CRAFT KRUH Mlinotest, 400 g CENEJE 38% redna cena 1,95 s SPAR plus kartico 1,19",
+   "box": [
+    0.0,
+    0.66,
+    0.49,
+    0.8
+   ],
+   "image": {
+    "xrefs": [
+     14038
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "barcaffe-classic-100g-p01",
+   "page": 1,
+   "anchor": "BARCAFFÉ CLASSIC",
+   "name": "Mleta pražena kava Classic",
+   "brand": "Barcaffé",
+   "line": null,
+   "descriptor": null,
+   "pack": "100 g",
+   "qty": [
+    100,
+    "g"
+   ],
+   "categories": [
+    "kava"
+   ],
+   "aliases": [
+    "kava",
+    "mleta kava",
+    "barcaffe",
+    "barcaffé",
+    "kave",
+    "classic",
+    "pražena kava"
+   ],
+   "price": 189,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 239,
+   "discount": 20,
+   "pc": "PC 1,89",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "KAVA BARCAFFÉ CLASSIC mleta pražena kava, 100 g CENEJE 20% redna cena 2,39 PC 1,89 s SPAR plus kartico 1,89",
+   "box": [
+    0.497,
+    0.516,
+    0.745,
+    0.8
+   ],
+   "image": {
+    "xrefs": [
+     14072
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "kislo-zelje-spar-500g-p02",
+   "page": 2,
+   "anchor": "KISLO ZELJE",
+   "name": "Kislo zelje",
+   "brand": "SPAR",
+   "line": null,
+   "descriptor": null,
+   "pack": "500 g",
+   "qty": [
+    500,
+    "g"
+   ],
+   "categories": [
+    "zelenjava",
+    "prilogi"
+   ],
+   "aliases": [
+    "kislo zelje",
+    "zelje",
+    "kislega zelja",
+    "kislim zeljem",
+    "spar"
+   ],
+   "price": 119,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 149,
+   "discount": 20,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SPAR KISLO ZELJE 500 g Brez konzervansov. CENEJE 20% redna cena 1,49 s SPAR plus kartico 1,19",
+   "box": [
+    0.659,
+    0.056,
+    1.0,
+    0.279
+   ],
+   "image": {
+    "xrefs": [
+     38
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "kisla-repa-pozar-1kg-p02",
+   "page": 2,
+   "anchor": "KISLA REPA",
+   "name": "Slovenska kisla repa",
+   "brand": "kmetija Požar",
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "zelenjava",
+    "prilogi"
+   ],
+   "aliases": [
+    "kisla repa",
+    "repa",
+    "kisle repe",
+    "kislo repo",
+    "požar",
+    "kmetija požar"
+   ],
+   "price": 199,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 299,
+   "discount": 33,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SLOVENSKA KISLA REPA kmetija Požar, 1 kg CENEJE 33% redna cena 2,99 s SPAR plus kartico 1,99",
+   "box": [
+    0.659,
+    0.286,
+    1.0,
+    0.509
+   ],
+   "image": {
+    "xrefs": [
+     75
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "jabolka-gala-1kg-p02",
+   "page": 2,
+   "anchor": "JABOLKA GALA",
+   "name": "Slovenska jabolka Gala",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "sadje"
+   ],
+   "aliases": [
+    "jabolka",
+    "jabolko",
+    "gala",
+    "jabolk",
+    "slovenska jabolka"
+   ],
+   "price": 149,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 199,
+   "discount": 25,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SLOVENSKA JABOLKA GALA 1 kg CENEJE 25% redna cena 1,99 s SPAR plus kartico 1,49",
+   "box": [
+    0.0,
+    0.516,
+    0.332,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     60
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "bio-limone-500g-p02",
+   "page": 2,
+   "anchor": "BIO LIMONE",
+   "name": "Bio limone",
+   "brand": "Natur pur",
+   "line": null,
+   "descriptor": null,
+   "pack": "500 g",
+   "qty": [
+    500,
+    "g"
+   ],
+   "categories": [
+    "sadje"
+   ],
+   "aliases": [
+    "limone",
+    "limona",
+    "bio limone",
+    "limon",
+    "citrusi",
+    "natur pur"
+   ],
+   "price": 149,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 199,
+   "discount": 25,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "BIO LIMONE 500 g CENEJE 25% redna cena 1,99 s SPAR plus kartico 1,49",
+   "box": [
+    0.341,
+    0.516,
+    0.649,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     39
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "borovnice-budget-300g-p02",
+   "page": 2,
+   "anchor": "BOROVNICE",
+   "name": "Borovnice",
+   "brand": null,
+   "line": "S-BUDGET",
+   "descriptor": "pakirano",
+   "pack": "300 g",
+   "qty": [
+    300,
+    "g"
+   ],
+   "categories": [
+    "sadje"
+   ],
+   "aliases": [
+    "borovnice",
+    "borovnica",
+    "borovnic",
+    "gozdni sadeži",
+    "s-budget"
+   ],
+   "price": 399,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "BOROVNICE pakirano, 300 g 3,99",
+   "box": [
+    0.659,
+    0.516,
+    1.0,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     61
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "bozicna-zvezda-p12-p02",
+   "page": 2,
+   "anchor": "BOŽIČNA ZVEZDA",
+   "name": "Božična zvezda",
+   "brand": null,
+   "line": null,
+   "descriptor": "v lončku premera 12 cm",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "dom"
+   ],
+   "aliases": [
+    "božična zvezda",
+    "cvetlica",
+    "lončnica",
+    "božične zvezde",
+    "rože",
+    "cvetje"
+   ],
+   "price": 229,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "BOŽIČNA ZVEZDA v lončku premera 12 cm V INTERSPARIH IN HIPERMARKETIH SPAR 2,29",
+   "box": [
+    0.02,
+    0.79,
+    0.335,
+    0.975
+   ],
+   "image": {
+    "xrefs": [
+     65
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "amarilis-vejica-p02",
+   "page": 2,
+   "anchor": "AMARILISA",
+   "name": "Vejica amarilisa",
+   "brand": null,
+   "line": null,
+   "descriptor": "z zelenjem",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "dom"
+   ],
+   "aliases": [
+    "amarilis",
+    "vejica amarilisa",
+    "cvetlica",
+    "cvet",
+    "rože",
+    "cvetje"
+   ],
+   "price": 499,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "VEJICA AMARILISA z zelenjem V INTERSPARIH IN HIPERMARKETIH SPAR 4,99",
+   "box": [
+    0.345,
+    0.82,
+    0.65,
+    0.975
+   ],
+   "image": {
+    "xrefs": [
+     62
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "vrtnica-lonc-105cm-p02",
+   "page": 2,
+   "anchor": "VRTNICA",
+   "name": "Vrtnica",
+   "brand": null,
+   "line": null,
+   "descriptor": "v lončku premera 10,5 cm, bele ali rdeče barve",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "dom"
+   ],
+   "aliases": [
+    "vrtnica",
+    "vrtnice",
+    "roža",
+    "cvetlica",
+    "lončnica",
+    "cvetje"
+   ],
+   "price": 399,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "VRTNICA v lončku premera 10,5 cm bele ali rdeče barve V INTERSPARIH IN HIPERMARKETIH SPAR 3,99",
+   "box": [
+    0.655,
+    0.8,
+    0.985,
+    0.975
+   ],
+   "image": {
+    "xrefs": [
+     64,
+     63
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "krompir-za-kuhanje-pecenje-25kg-p03",
+   "page": 3,
+   "anchor": "KROMPIR",
+   "name": "Slovenski krompir",
+   "brand": null,
+   "line": null,
+   "descriptor": "za kuhanje ali pečenje, pakirano",
+   "pack": "2,5 kg",
+   "qty": [
+    2.5,
+    "kg"
+   ],
+   "categories": [
+    "zelenjava",
+    "prilogi"
+   ],
+   "aliases": [
+    "krompir",
+    "krompirja",
+    "krompirju",
+    "slovenski krompir",
+    "za kuhanje",
+    "za pečenje"
+   ],
+   "price": 169,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 249,
+   "discount": 32,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SLOVENSKI KROMPIR za kuhanje ali pečenje, pakirano, 2,5 kg CENEJE 32% redna cena 2,49 s SPAR plus kartico 1,69",
+   "box": [
+    0.0,
+    0.056,
+    0.341,
+    0.279
+   ],
+   "image": {
+    "xrefs": [
+     263,
+     240
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "paprika-redeca-dolga-500g-p03",
+   "page": 3,
+   "anchor": "RDEČA DOLGA",
+   "name": "Paprika rdeča dolga",
+   "brand": "SPAR",
+   "line": null,
+   "descriptor": "pakirano",
+   "pack": "500 g",
+   "qty": [
+    500,
+    "g"
+   ],
+   "categories": [
+    "zelenjava"
+   ],
+   "aliases": [
+    "paprika",
+    "paprike",
+    "rdeča paprika",
+    "dolga paprika",
+    "papriko",
+    "spar"
+   ],
+   "price": 199,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 279,
+   "discount": 28,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SPAR PAPRIKA RDEČA DOLGA pakirano, 500 g CENEJE 28% redna cena 2,79 s SPAR plus kartico 1,99",
+   "box": [
+    0.0,
+    0.286,
+    0.341,
+    0.509
+   ],
+   "image": {
+    "xrefs": [
+     239
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "klementine-1kg-p03",
+   "page": 3,
+   "anchor": "KLEMENTINE",
+   "name": "Klementine",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "sadje"
+   ],
+   "aliases": [
+    "klementine",
+    "klementina",
+    "mandarine",
+    "citrusi",
+    "sadje"
+   ],
+   "price": 119,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 199,
+   "discount": 40,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "KLEMENTINE 1 kg CENEJE 40% redna cena 1,99 s SPAR plus kartico 1,19",
+   "box": [
+    0.35,
+    0.056,
+    1.0,
+    0.509
+   ],
+   "image": {
+    "xrefs": [
+     272
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "kaki-persimon-1kg-p03",
+   "page": 3,
+   "anchor": "KAKI PERSIMON",
+   "name": "Kaki persimon",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "sadje"
+   ],
+   "aliases": [
+    "kaki",
+    "persimon",
+    "kakiji",
+    "kaki persimon",
+    "sadje"
+   ],
+   "price": 199,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 299,
+   "discount": 33,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "KAKI PERSIMON 1 kg CENEJE 33% redna cena 2,99 s SPAR plus kartico 1,99",
+   "box": [
+    0.0,
+    0.516,
+    0.341,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     278
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "klementine-darilno-15kg-p03",
+   "page": 3,
+   "anchor": "KLEMENTINE",
+   "name": "Klementine darilno pakiranje",
+   "brand": "SPAR",
+   "line": null,
+   "descriptor": "darilno pakiranje",
+   "pack": "1,5 kg",
+   "qty": [
+    1.5,
+    "kg"
+   ],
+   "categories": [
+    "sadje"
+   ],
+   "aliases": [
+    "klementine",
+    "klementina",
+    "mandarine",
+    "darilno pakiranje",
+    "citrusi",
+    "spar"
+   ],
+   "price": 299,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 399,
+   "discount": 25,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SPAR KLEMENTINE darilno pakiranje, 1,5 kg CENEJE 25% redna cena 3,99 s SPAR plus kartico 2,99",
+   "box": [
+    0.341,
+    0.516,
+    0.659,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     262
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "sampinjoni-250g-p03",
+   "page": 3,
+   "anchor": "ŠAMPINJONI",
+   "name": "Slovenski šampinjoni",
+   "brand": "SPAR",
+   "line": null,
+   "descriptor": "pakirano",
+   "pack": "250 g",
+   "qty": [
+    250,
+    "g"
+   ],
+   "categories": [
+    "zelenjava"
+   ],
+   "aliases": [
+    "šampinjoni",
+    "šampinjon",
+    "gobe",
+    "šampinjone",
+    "slovenski šampinjoni",
+    "spar"
+   ],
+   "price": 139,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 179,
+   "discount": 22,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SPAR SLOVENSKI ŠAMPINJONI pakirano, 250 g CENEJE 22% redna cena 1,79 s SPAR plus kartico 1,39",
+   "box": [
+    0.668,
+    0.516,
+    1.0,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     264
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "suhe-slive-brez-koscic-250g-p03",
+   "page": 3,
+   "anchor": "SUHE SLIVE",
+   "name": "Suhe slive brez koščic",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "250 g",
+   "qty": [
+    250,
+    "g"
+   ],
+   "categories": [
+    "sadje",
+    "prigrizki"
+   ],
+   "aliases": [
+    "suhe slive",
+    "slive",
+    "suhih sliv",
+    "suha sliva",
+    "brez koščic",
+    "suho sadje"
+   ],
+   "price": 259,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 358,
+   "discount": 27,
+   "pc": "PC 2,85",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SUHE SLIVE BREZ KOŠČIC 250 g CENEJE 27% redna cena 3,58 PC 2,85 s SPAR plus kartico 2,59",
+   "box": [
+    0.025,
+    0.785,
+    0.215,
+    0.985
+   ],
+   "image": {
+    "xrefs": [
+     270
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "mesanica-mango-colada-150g-p03",
+   "page": 3,
+   "anchor": "MANGO-COLADA",
+   "name": "Mešanica Mango-Colada",
+   "brand": null,
+   "line": null,
+   "descriptor": "tropsko sadje",
+   "pack": "150 g",
+   "qty": [
+    150,
+    "g"
+   ],
+   "categories": [
+    "sadje",
+    "prigrizki"
+   ],
+   "aliases": [
+    "mešanica",
+    "mango colada",
+    "mango",
+    "tropsko sadje",
+    "suho sadje",
+    "oreščki"
+   ],
+   "price": 229,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 329,
+   "discount": 30,
+   "pc": "PC 3,29",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "MEŠANICA MANGO-COLADA tropsko sadje, 150 g CENEJE 30% redna cena 3,29 PC 3,29 s SPAR plus kartico 2,29",
+   "box": [
+    0.22,
+    0.785,
+    0.41,
+    0.985
+   ],
+   "image": {
+    "xrefs": [
+     269
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "rozine-sultana-500g-p03",
+   "page": 3,
+   "anchor": "ROZINE SULTANA",
+   "name": "Rozine sultana",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "500 g",
+   "qty": [
+    500,
+    "g"
+   ],
+   "categories": [
+    "sadje",
+    "prigrizki"
+   ],
+   "aliases": [
+    "rozine",
+    "rozin",
+    "sultana",
+    "sultanke",
+    "suho sadje",
+    "suhe rozine"
+   ],
+   "price": 335,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 479,
+   "discount": 30,
+   "pc": "PC 4,79",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ROZINE SULTANA 500 g CENEJE 30% redna cena 4,79 PC 4,79 s SPAR plus kartico 3,35",
+   "box": [
+    0.415,
+    0.785,
+    0.605,
+    0.985
+   ],
+   "image": {
+    "xrefs": [
+     268
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "indijski-oreski-150g-p03",
+   "page": 3,
+   "anchor": "INDIJSKI OREŠČKI",
+   "name": "Indijski oreščki",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "150 g",
+   "qty": [
+    150,
+    "g"
+   ],
+   "categories": [
+    "prigrizki",
+    "sladko"
+   ],
+   "aliases": [
+    "indijski oreščki",
+    "oreščki",
+    "indijski oreški",
+    "kašu",
+    "oreščke",
+    "suho sadje"
+   ],
+   "price": 249,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 349,
+   "discount": 28,
+   "pc": "PC 2,79",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "INDIJSKI OREŠČKI 150 g CENEJE 28% redna cena 3,49 PC 2,79 s SPAR plus kartico 2,49",
+   "box": [
+    0.61,
+    0.785,
+    0.8,
+    0.985
+   ],
+   "image": {
+    "xrefs": [
+     267
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "mesanica-arasidov-oreskov-bucnih-semen-125g-p03",
+   "page": 3,
+   "anchor": "MEŠANICA",
+   "name": "Mešanica arašidov, oreškov in bučnih semen",
+   "brand": null,
+   "line": null,
+   "descriptor": "arašidi, oreščki in bučna semena",
+   "pack": "125 g",
+   "qty": [
+    125,
+    "g"
+   ],
+   "categories": [
+    "prigrizki"
+   ],
+   "aliases": [
+    "mešanica",
+    "oreščki",
+    "arašidi",
+    "bučna semena",
+    "oreščkov",
+    "semena",
+    "grickalice"
+   ],
+   "price": 179,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 248,
+   "discount": 27,
+   "pc": "PC 2,09",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "MEŠANICA arašidov, oreškov in bučnih semen, 125 g CENEJE 27% redna cena 2,48 PC 2,09 s SPAR plus kartico 1,79",
+   "box": [
+    0.805,
+    0.785,
+    0.995,
+    0.985
+   ],
+   "image": {
+    "xrefs": [
+     241
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "govedje-podplecje-vrat-ik-p04",
+   "page": 4,
+   "anchor": "PODPLEČJE",
+   "name": "Mlado slovensko goveje podpleče ali vrat IK",
+   "brand": null,
+   "line": null,
+   "descriptor": "brez kosti, postrežno",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "meso"
+   ],
+   "aliases": [
+    "govedina",
+    "goveje meso",
+    "goveje podpleče",
+    "podpleče",
+    "vrat",
+    "goveji vrat",
+    "goveje"
+   ],
+   "price": 1399,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 1599,
+   "discount": 12,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "MLADO SLOVENSKO GOVEJE PODPLEČJE ALI VRAT IK brez kosti, postrežno, 1 kg CENEJE 12% redna cena 15,99 s SPAR plus kartico 13,99",
+   "box": [
+    0.0,
+    0.056,
+    0.332,
+    0.279
+   ],
+   "image": {
+    "xrefs": [
+     460
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "piscancje-krace-stegna-ik-p04",
+   "page": 4,
+   "anchor": "PIŠČANČJE KRAČE",
+   "name": "Slovenske piščančje krače ali stegna IK",
+   "brand": null,
+   "line": null,
+   "descriptor": "postrežno",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "perutnina",
+    "meso"
+   ],
+   "aliases": [
+    "piščanec",
+    "piščančje krače",
+    "krače",
+    "stegna",
+    "piščančja stegna",
+    "perutnina"
+   ],
+   "price": 449,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 959,
+   "discount": 53,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SLOVENSKE PIŠČANČJE KRAČE ALI STEGNA IK postrežno, 1 kg CENEJE 53% redna cena 9,59 s SPAR plus kartico 4,49",
+   "box": [
+    0.341,
+    0.056,
+    0.649,
+    0.279
+   ],
+   "image": {
+    "xrefs": [
+     459
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "mladi-goveji-bocnik-eu-p04",
+   "page": 4,
+   "anchor": "BOČNIK",
+   "name": "Mladi goveji bočnik EU",
+   "brand": null,
+   "line": null,
+   "descriptor": "s kostjo, postrežno",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "meso"
+   ],
+   "aliases": [
+    "govedina",
+    "goveji bočnik",
+    "bočnik",
+    "goveje meso",
+    "goveje",
+    "s kostjo"
+   ],
+   "price": 1199,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 1599,
+   "discount": 25,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "MLADI GOVEJI BOČNIK EU s kostjo, postrežno, 1 kg CENEJE 25% redna cena 15,99 s SPAR plus kartico 11,99",
+   "box": [
+    0.659,
+    0.056,
+    1.0,
+    0.279
+   ],
+   "image": {
+    "xrefs": [
+     463
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "stefani-pecenka-meso-kamnik-600g-p04",
+   "page": 4,
+   "anchor": "ŠTEFANI",
+   "name": "Štefani pečenka",
+   "brand": "Meso Kamnik",
+   "line": null,
+   "descriptor": "pakirano",
+   "pack": "600 g",
+   "qty": [
+    600,
+    "g"
+   ],
+   "categories": [
+    "meso",
+    "mesni-izdelki"
+   ],
+   "aliases": [
+    "štefani pečenka",
+    "pečenka",
+    "štefani",
+    "mleto meso",
+    "meso kamnik",
+    "kamnik"
+   ],
+   "price": 579,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 829,
+   "discount": 30,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ŠTEFANI PEČENKA pakirano, Meso Kamnik, 600 g CENEJE 30% redna cena 8,29 s SPAR plus kartico 5,79",
+   "box": [
+    0.0,
+    0.286,
+    0.332,
+    0.508
+   ],
+   "image": {
+    "xrefs": [
+     457
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "piscancji-polpeti-pivka-400g-p04",
+   "page": 4,
+   "anchor": "POLPETI",
+   "name": "Piščančji polpeti IK",
+   "brand": "Pivka",
+   "line": null,
+   "descriptor": "pakirano",
+   "pack": "400 g",
+   "qty": [
+    400,
+    "g"
+   ],
+   "categories": [
+    "perutnina",
+    "meso"
+   ],
+   "aliases": [
+    "polpeti",
+    "piščančji polpeti",
+    "piščanec",
+    "pivka",
+    "perutnina",
+    "polpet"
+   ],
+   "price": 399,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 519,
+   "discount": 23,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "PIŠČANČJI POLPETI IK pakirano, Pivka, 400 g CENEJE 23% redna cena 5,19 s SPAR plus kartico 3,99",
+   "box": [
+    0.341,
+    0.286,
+    0.649,
+    0.508
+   ],
+   "image": {
+    "xrefs": [
+     454
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "teleci-zrezki-budget-350g-p04",
+   "page": 4,
+   "anchor": "TELEČJI ZREZKI",
+   "name": "Telečji zrezki",
+   "brand": null,
+   "line": "S-BUDGET",
+   "descriptor": "pakirano",
+   "pack": "350 g",
+   "qty": [
+    350,
+    "g"
+   ],
+   "categories": [
+    "meso"
+   ],
+   "aliases": [
+    "telečji zrezki",
+    "telečje meso",
+    "zrezki",
+    "teletina",
+    "telečji",
+    "s-budget"
+   ],
+   "price": 699,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "S-BUDGET TELEČJI ZREZKI pakirano, 350 g 6,99",
+   "box": [
+    0.659,
+    0.286,
+    1.0,
+    0.508
+   ],
+   "image": {
+    "xrefs": [
+     458
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "piscancji-curry-ik-natur-premium-500g-p04",
+   "page": 4,
+   "anchor": "CURRY",
+   "name": "Piščančji curry IK",
+   "brand": "Natur Premium",
+   "line": null,
+   "descriptor": "pakirano, Perutnina Ptuj",
+   "pack": "500 g",
+   "qty": [
+    500,
+    "g"
+   ],
+   "categories": [
+    "perutnina",
+    "meso"
+   ],
+   "aliases": [
+    "piščančji curry",
+    "curry",
+    "piščanec",
+    "natur premium",
+    "perutnina ptuj",
+    "perutnina"
+   ],
+   "price": 499,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 679,
+   "discount": 26,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "PIŠČANČJI CURRY IK Natur Premium, pakirano, Perutnina Ptuj, 500 g CENEJE 26% redna cena 6,79 s SPAR plus kartico 4,99",
+   "box": [
+    0.0,
+    0.516,
+    0.332,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     456
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "piscancji-file-zrezki-ik-natur-premium-500g-p04",
+   "page": 4,
+   "anchor": "FILE",
+   "name": "Piščančji file zrezki IK",
+   "brand": "Natur Premium",
+   "line": null,
+   "descriptor": "pakirano, Perutnina Ptuj",
+   "pack": "500 g",
+   "qty": [
+    500,
+    "g"
+   ],
+   "categories": [
+    "perutnina",
+    "meso"
+   ],
+   "aliases": [
+    "piščančji file",
+    "file",
+    "zrezki",
+    "piščanec",
+    "natur premium",
+    "perutnina ptuj"
+   ],
+   "price": 529,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 709,
+   "discount": 25,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "PIŠČANČJI FILE ZREZKI IK Natur Premium, pakirano, Perutnina Ptuj, 500 g CENEJE 25% redna cena 7,09 s SPAR plus kartico 5,29",
+   "box": [
+    0.341,
+    0.516,
+    0.649,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     453
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "mleto-mesano-meso-ave-1kg-p04",
+   "page": 4,
+   "anchor": "MLETO",
+   "name": "Mleto mešano meso",
+   "brand": "Ave",
+   "line": null,
+   "descriptor": "pakirano",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "meso"
+   ],
+   "aliases": [
+    "mleto meso",
+    "mleto mešano meso",
+    "mleto",
+    "ave",
+    "mešano meso",
+    "mlete"
+   ],
+   "price": 799,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 1099,
+   "discount": 27,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "MLETO MEŠANO MESO pakirano, Ave, 1 kg CENEJE 27% redna cena 10,99 s SPAR plus kartico 7,99",
+   "box": [
+    0.659,
+    0.516,
+    1.0,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     455
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "stajerske-krvavice-ave-p04",
+   "page": 4,
+   "anchor": "KRVAVICE",
+   "name": "Štajerske krvavice",
+   "brand": null,
+   "line": null,
+   "descriptor": "postrežno",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "mesni-izdelki"
+   ],
+   "aliases": [
+    "krvavice",
+    "krvavica",
+    "štajerske krvavice",
+    "ave",
+    "klobase",
+    "krvavic"
+   ],
+   "price": 699,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 999,
+   "discount": 30,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ŠTAJERSKE KRVAVICE postrežno, 1 kg CENEJE 30% redna cena 9,99 s SPAR plus kartico 6,99",
+   "box": [
+    0.0,
+    0.76,
+    0.2,
+    0.985
+   ],
+   "image": {
+    "xrefs": [
+     431
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "hrenovke-v-naravnem-ovoju-ave-p04",
+   "page": 4,
+   "anchor": "HRENOVKE",
+   "name": "Hrenovke v naravnem ovoju",
+   "brand": "Ave",
+   "line": null,
+   "descriptor": "v naravnem ovoju, postrežno",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "mesni-izdelki"
+   ],
+   "aliases": [
+    "hrenovke",
+    "hrenovka",
+    "hrenovk",
+    "v naravnem ovoju",
+    "ave",
+    "klobase"
+   ],
+   "price": 789,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 1579,
+   "discount": 50,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "HRENOVKE v naravnem ovoju, postrežno, 1 kg CENEJE 50% redna cena za kg 15,79 s SPAR plus kartico 7,89 cena za 100 g 0,79",
+   "box": [
+    0.2,
+    0.76,
+    0.395,
+    0.985
+   ],
+   "image": {
+    "xrefs": [
+     468
+    ]
+   },
+   "isNew": false,
+   "notes": "Natisnjena tudi cena za 100 g 0,79."
+  },
+  {
+   "key": "klobasa-radost-ave-p04",
+   "page": 4,
+   "anchor": "RADOST",
+   "name": "Klobasa Radost",
+   "brand": null,
+   "line": null,
+   "descriptor": "postrežno",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "mesni-izdelki"
+   ],
+   "aliases": [
+    "klobasa",
+    "klobasa radost",
+    "radost",
+    "klobase",
+    "ave",
+    "klobas"
+   ],
+   "price": 599,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 1209,
+   "discount": 50,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "KLOBASA RADOST postrežno, 1 kg CENEJE 50% redna cena za kg 12,09 s SPAR plus kartico 5,99 cena za 100 g 0,60",
+   "box": [
+    0.4,
+    0.76,
+    0.59,
+    0.985
+   ],
+   "image": {
+    "xrefs": [
+     467
+    ]
+   },
+   "isNew": false,
+   "notes": "Natisnjena tudi cena za 100 g 0,60."
+  },
+  {
+   "key": "grajska-salama-ave-p04",
+   "page": 4,
+   "anchor": "SALAMA",
+   "name": "Grajska salama",
+   "brand": null,
+   "line": null,
+   "descriptor": "postrežno",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "mesni-izdelki"
+   ],
+   "aliases": [
+    "salama",
+    "grajska salama",
+    "salame",
+    "ave",
+    "narezki",
+    "suha salama"
+   ],
+   "price": 1799,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 2499,
+   "discount": 28,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "GRAJSKA SALAMA postrežno, 1 kg CENEJE 28% redna cena za kg 24,99 s SPAR plus kartico 17,99 cena za 100 g 1,80",
+   "box": [
+    0.595,
+    0.76,
+    0.795,
+    0.985
+   ],
+   "image": {
+    "xrefs": [
+     466
+    ]
+   },
+   "isNew": false,
+   "notes": "Natisnjena tudi cena za 100 g 1,80."
+  },
+  {
+   "key": "leskovacki-cevapcici-ave-480g-p04",
+   "page": 4,
+   "anchor": "ČEVAPČIČI",
+   "name": "Leskovački čevapčiči",
+   "brand": null,
+   "line": null,
+   "descriptor": "pakirano",
+   "pack": "480 g",
+   "qty": [
+    480,
+    "g"
+   ],
+   "categories": [
+    "meso",
+    "mesni-izdelki"
+   ],
+   "aliases": [
+    "čevapčiči",
+    "čevapi",
+    "leskovački čevapčiči",
+    "ave",
+    "roštilj",
+    "mleto meso"
+   ],
+   "price": 599,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 799,
+   "discount": 25,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "LESKOVAČKI ČEVAPČIČI pakirano, 480 g CENEJE 25% redna cena 7,99 s SPAR plus kartico 5,99",
+   "box": [
+    0.8,
+    0.76,
+    1.0,
+    0.985
+   ],
+   "image": {
+    "xrefs": [
+     432
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "mortadela-z-olivami-despar-p05",
+   "page": 5,
+   "anchor": "MORTADELA",
+   "name": "Mortadela z olivami",
+   "brand": "Despar",
+   "line": null,
+   "descriptor": "z olivami, postrežno",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "mesni-izdelki"
+   ],
+   "aliases": [
+    "mortadela",
+    "mortadela z olivami",
+    "oljke",
+    "narezek",
+    "despar",
+    "narezki",
+    "salama"
+   ],
+   "price": 999,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 1499,
+   "discount": 33,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "DESPAR MORTADELA z olivami, postrežno, 1 kg CENEJE 33% redna cena za kg 14,99 s SPAR plus kartico 9,99 cena za 100 g 1,00",
+   "box": [
+    0.0,
+    0.056,
+    0.332,
+    0.279
+   ],
+   "image": {
+    "xrefs": [
+     709
+    ]
+   },
+   "isNew": false,
+   "notes": "Natisnjena tudi cena za 100 g 1,00."
+  },
+  {
+   "key": "kuhan-prsut-extra-kras-p05",
+   "page": 5,
+   "anchor": "PRŠUT EXTRA",
+   "name": "Kuhan pršut extra",
+   "brand": "Kras",
+   "line": null,
+   "descriptor": "postrežno",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "mesni-izdelki"
+   ],
+   "aliases": [
+    "kuhan pršut",
+    "pršut",
+    "pršut extra",
+    "kras",
+    "narezek",
+    "šunka",
+    "kuhani pršut"
+   ],
+   "price": 1449,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 2299,
+   "discount": 36,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "KUHAN PRŠUT EXTRA postrežno, Kras, 1 kg CENEJE 36% redna cena za kg 22,99 s SPAR plus kartico 14,49 cena za 100 g 1,45",
+   "box": [
+    0.341,
+    0.056,
+    0.649,
+    0.279
+   ],
+   "image": {
+    "xrefs": [
+     710
+    ]
+   },
+   "isNew": false,
+   "notes": "Natisnjena tudi cena za 100 g 1,45."
+  },
+  {
+   "key": "ght-salama-meso-kamnik-p05",
+   "page": 5,
+   "anchor": "GHT SALAMA",
+   "name": "GHT salama",
+   "brand": "Meso Kamnik",
+   "line": null,
+   "descriptor": "postrežno",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "mesni-izdelki"
+   ],
+   "aliases": [
+    "ght salama",
+    "salama",
+    "salame",
+    "meso kamnik",
+    "kamnik",
+    "narezek",
+    "anton"
+   ],
+   "price": 999,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 1499,
+   "discount": 31,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "GHT SALAMA postrežno, Meso Kamnik, 1 kg CENEJE 31% redna cena za kg 14,99 s SPAR plus kartico 9,99 cena za 100 g 1,00",
+   "box": [
+    0.659,
+    0.056,
+    1.0,
+    0.279
+   ],
+   "image": {
+    "xrefs": [
+     711
+    ]
+   },
+   "isNew": false,
+   "notes": "Natisnjena tudi cena za 100 g 1,00."
+  },
+  {
+   "key": "ogrska-salama-lucana-salumi-p05",
+   "page": 5,
+   "anchor": "OGRSKA SALAMA",
+   "name": "Ogrska salama",
+   "brand": "Lucana salumi",
+   "line": null,
+   "descriptor": "postrežno",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "mesni-izdelki"
+   ],
+   "aliases": [
+    "ogrska salama",
+    "salama",
+    "salame",
+    "lucana salumi",
+    "lucana",
+    "narezek",
+    "ogrska"
+   ],
+   "price": 1499,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 1999,
+   "discount": 25,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "OGRSKA SALAMA postrežno, Lucana salumi, 1 kg CENEJE 25% redna cena 19,99 s SPAR plus kartico 14,99",
+   "box": [
+    0.0,
+    0.286,
+    0.332,
+    0.508
+   ],
+   "image": {
+    "xrefs": [
+     690
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "piscancje-prsi-narezek-spar-100g-p05",
+   "page": 5,
+   "anchor": "PIŠČANČJE PRSI",
+   "name": "Piščančje prsi narezek",
+   "brand": "SPAR",
+   "line": null,
+   "descriptor": "narezek",
+   "pack": "100 g",
+   "qty": [
+    100,
+    "g"
+   ],
+   "categories": [
+    "mesni-izdelki",
+    "perutnina"
+   ],
+   "aliases": [
+    "piščančje prsi",
+    "prsi",
+    "narezek",
+    "piščanec",
+    "spar",
+    "pršut",
+    "perutnina"
+   ],
+   "price": 125,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 149,
+   "discount": 16,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SPAR PIŠČANČJE PRSI narezek, 100 g CENEJE 16% redna cena 1,49 s SPAR plus kartico 1,25",
+   "box": [
+    0.341,
+    0.286,
+    0.649,
+    0.508
+   ],
+   "image": {
+    "xrefs": [
+     707
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "tirolska-salama-meso-kamnik-400g-p05",
+   "page": 5,
+   "anchor": "TIROLSKA",
+   "name": "Tirolska salama",
+   "brand": "Meso Kamnik",
+   "line": null,
+   "descriptor": null,
+   "pack": "400 g",
+   "qty": [
+    400,
+    "g"
+   ],
+   "categories": [
+    "mesni-izdelki"
+   ],
+   "aliases": [
+    "tirolska salama",
+    "tirolska",
+    "salama",
+    "salame",
+    "meso kamnik",
+    "anton",
+    "kamnik"
+   ],
+   "price": 299,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 499,
+   "discount": 40,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "TIROLSKA SALAMA Meso Kamnik, 400 g CENEJE 40% redna cena 4,99 s SPAR plus kartico 2,99",
+   "box": [
+    0.659,
+    0.286,
+    1.0,
+    0.508
+   ],
+   "image": {
+    "xrefs": [
+     708
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "kraski-prsut-narezek-kras-250g-p05",
+   "page": 5,
+   "anchor": "KRAŠKI PRŠUT",
+   "name": "Kraški pršut narezek",
+   "brand": "Kras",
+   "line": null,
+   "descriptor": "narezek",
+   "pack": "250 g",
+   "qty": [
+    250,
+    "g"
+   ],
+   "categories": [
+    "mesni-izdelki"
+   ],
+   "aliases": [
+    "kraški pršut",
+    "pršut",
+    "narezek",
+    "kras",
+    "suhi pršut",
+    "kraški"
+   ],
+   "price": 699,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 1399,
+   "discount": 50,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "KRAŠKI PRŠUT narezek, Kras, 250 g CENEJE 50% redna cena 13,99 s SPAR plus kartico 6,99",
+   "box": [
+    0.0,
+    0.516,
+    0.332,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     712
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "piscancje-hrenovke-hot-dog-ave-1kg-p05",
+   "page": 5,
+   "anchor": "HRENOVKE",
+   "name": "Piščančje hrenovke hot dog",
+   "brand": "Ave",
+   "line": null,
+   "descriptor": "hot dog, pakirano, brez ovoja",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "mesni-izdelki",
+    "perutnina"
+   ],
+   "aliases": [
+    "hrenovke",
+    "piščančje hrenovke",
+    "hot dog",
+    "hotdog",
+    "ave",
+    "brez ovoja",
+    "klobase"
+   ],
+   "price": 499,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 629,
+   "discount": 20,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "PIŠČANČJE HRENOVKE hot dog, pakirano, brez ovoja, Ave, 1 kg CENEJE 20% redna cena 6,29 s SPAR plus kartico 4,99",
+   "box": [
+    0.341,
+    0.516,
+    0.649,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     706
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "sarenka-ocisceena-p06",
+   "page": 6,
+   "anchor": "ŠARENKA",
+   "name": "Šarenka očiščena",
+   "brand": null,
+   "line": null,
+   "descriptor": "sveže, postrežno",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "ribe"
+   ],
+   "aliases": [
+    "šarenka",
+    "postrv",
+    "šarenka očiščena",
+    "riba",
+    "sveža riba",
+    "ribe"
+   ],
+   "price": 799,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 1199,
+   "discount": 33,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ŠARENKA OČIŠČENA sveže, postrežno, 1 kg CENEJE 33% redna cena 11,99 s SPAR plus kartico 7,99",
+   "box": [
+    0.03,
+    0.1,
+    0.53,
+    0.285
+   ],
+   "image": {
+    "xrefs": [
+     1063
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "ocisceena-orada-300-500g-p06",
+   "page": 6,
+   "anchor": "ORADA",
+   "name": "Očiščena orada",
+   "brand": null,
+   "line": null,
+   "descriptor": "velikost od 300 g do 500 g, sveže, postrežno",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "ribe"
+   ],
+   "aliases": [
+    "orada",
+    "očiščena orada",
+    "riba",
+    "sveža riba",
+    "ribe",
+    "dorada"
+   ],
+   "price": 1299,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 1599,
+   "discount": 18,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "OČIŠČENA ORADA velikost od 300 g do 500 g, sveže, postrežno, 1 kg CENEJE 18% redna cena 15,99 s SPAR plus kartico 12,99",
+   "box": [
+    0.52,
+    0.08,
+    0.99,
+    0.285
+   ],
+   "image": {
+    "xrefs": [
+     1041
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "losos-v-marinadi-p06",
+   "page": 6,
+   "anchor": "LOSOS",
+   "name": "Losos v marinadi",
+   "brand": null,
+   "line": null,
+   "descriptor": "sveže, lastna priprava",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "ribe"
+   ],
+   "aliases": [
+    "losos",
+    "losos v marinadi",
+    "marinirani losos",
+    "riba",
+    "sveža riba",
+    "ribe"
+   ],
+   "price": 1799,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 2599,
+   "discount": 30,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "LOSOS V MARINADI sveže, lastna priprava, 1 kg CENEJE 30% redna cena za kg 25,99 s SPAR plus kartico 17,99 cena za 100 g 1,80",
+   "box": [
+    0.04,
+    0.3,
+    0.48,
+    0.495
+   ],
+   "image": {
+    "xrefs": [
+     1065
+    ]
+   },
+   "isNew": false,
+   "notes": "Natisnjena tudi cena za 100 g 1,80."
+  },
+  {
+   "key": "oslic-file-coolhouse-p06",
+   "page": 6,
+   "anchor": "OSLIČ",
+   "name": "Oslič file",
+   "brand": "Coolhouse",
+   "line": null,
+   "descriptor": "brez kože, zamrznjeno, postrežno",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "ribe",
+    "zamrznjeno"
+   ],
+   "aliases": [
+    "oslič",
+    "oslič file",
+    "file",
+    "zamrznjen oslič",
+    "coolhouse",
+    "ribji file",
+    "ribe"
+   ],
+   "price": 799,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 1099,
+   "discount": 27,
+   "pc": "PC 7,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "OSLIČ FILE brez kože, zamrznjeno, postrežno, Coolhouse, 1 kg CENEJE 27% redna cena 10,99 PC 7,99 s SPAR plus kartico 7,99",
+   "box": [
+    0.53,
+    0.3,
+    0.99,
+    0.51
+   ],
+   "image": {
+    "xrefs": [
+     1040
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "lovke-orjaskega-lignja-coolhouse-p06",
+   "page": 6,
+   "anchor": "LOVKE",
+   "name": "Lovke orjaškega lignja",
+   "brand": "Coolhouse",
+   "line": null,
+   "descriptor": "kuhane, rezane, zamrznjeno, postrežno",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "ribe",
+    "zamrznjeno"
+   ],
+   "aliases": [
+    "lovke",
+    "lignji",
+    "lovke lignja",
+    "orjaški lignji",
+    "lignji lovke",
+    "coolhouse",
+    "ribe"
+   ],
+   "price": 1359,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 1599,
+   "discount": 15,
+   "pc": "PC 13,59",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "LOVKE ORJAŠKEGA LIGNJA kuhane, rezane, zamrznjeno, postrežno, Coolhouse, 1 kg CENEJE 15% redna cena 15,99 PC 13,59 s SPAR plus kartico 13,59",
+   "box": [
+    0.01,
+    0.515,
+    0.35,
+    0.745
+   ],
+   "image": {
+    "xrefs": [
+     1084
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "sardela-brez-glave-coolhouse-p06",
+   "page": 6,
+   "anchor": "SARDELA",
+   "name": "Sardela brez glave",
+   "brand": "Coolhouse",
+   "line": null,
+   "descriptor": "brez glave, zamrznjeno, postrežno",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "ribe",
+    "zamrznjeno"
+   ],
+   "aliases": [
+    "sardela",
+    "sardele",
+    "sardela brez glave",
+    "sardine",
+    "coolhouse",
+    "ribe"
+   ],
+   "price": 569,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 679,
+   "discount": 16,
+   "pc": "PC 6,79",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SARDELA brez glave, zamrznjeno, postrežno, Coolhouse, 1 kg CENEJE 16% redna cena 6,79 PC 6,79 s SPAR plus kartico 5,69",
+   "box": [
+    0.37,
+    0.52,
+    0.67,
+    0.745
+   ],
+   "image": {
+    "xrefs": [
+     1082
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "kozice-repi-10-20-coolhouse-p06",
+   "page": 6,
+   "anchor": "KOZICE",
+   "name": "Kozice repi 10/20",
+   "brand": "Coolhouse",
+   "line": null,
+   "descriptor": "10/20, zamrznjeno, postrežno",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "ribe",
+    "zamrznjeno"
+   ],
+   "aliases": [
+    "kozice",
+    "kozice repi",
+    "repi kozic",
+    "škampi",
+    "morski sadeži",
+    "coolhouse",
+    "ribe"
+   ],
+   "price": 1599,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 1899,
+   "discount": 15,
+   "pc": "PC 18,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "KOZICE REPI 10/20 zamrznjeno, postrežno, Coolhouse, 1 kg CENEJE 15% redna cena 18,99 PC 18,99 s SPAR plus kartico 15,99",
+   "box": [
+    0.66,
+    0.51,
+    1.0,
+    0.745
+   ],
+   "image": {
+    "xrefs": [
+     1085
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "ekstra-devisko-oljcno-olje-monini-750ml-p06",
+   "page": 6,
+   "anchor": "OLJČNO OLJE",
+   "name": "Ekstra deviško oljčno olje Classico ali Delicato",
+   "brand": "Monini",
+   "line": null,
+   "descriptor": "Classico ali Delicato",
+   "pack": "750 ml",
+   "qty": [
+    750,
+    "ml"
+   ],
+   "categories": [
+    "osnovna-zivila"
+   ],
+   "aliases": [
+    "oljčno olje",
+    "olivno olje",
+    "ekstra deviško",
+    "monini",
+    "olje",
+    "classico",
+    "delicato"
+   ],
+   "price": 699,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 1199,
+   "discount": 41,
+   "pc": "PC 8,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "MEGA CENA",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "EKSTRA DEVIŠKO OLJČNO OLJE MONINI Classico ali Delicato, 750 ml MEGA CENA CENEJE 41% redna cena 11,99 PC 8,99 s SPAR plus kartico 6,99",
+   "box": [
+    0.03,
+    0.76,
+    0.35,
+    0.975
+   ],
+   "image": {
+    "xrefs": [
+     1042,
+     1077
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "soncnicno-olje-spar-1l-p06",
+   "page": 6,
+   "anchor": "SONČNIČNO",
+   "name": "Sončnično olje",
+   "brand": "SPAR",
+   "line": null,
+   "descriptor": "plastenka",
+   "pack": "1 l",
+   "qty": [
+    1,
+    "l"
+   ],
+   "categories": [
+    "osnovna-zivila"
+   ],
+   "aliases": [
+    "sončnično olje",
+    "olje",
+    "jedilno olje",
+    "spar",
+    "sončnice",
+    "olja"
+   ],
+   "price": 149,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 229,
+   "discount": 34,
+   "pc": "PC 1,59",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SPAR SONČNIČNO OLJE plastenka, 1 l CENEJE 34% redna cena 2,29 PC 1,59 s SPAR plus kartico 1,49",
+   "box": [
+    0.36,
+    0.76,
+    0.65,
+    0.975
+   ],
+   "image": {
+    "xrefs": [
+     1072
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "bio-dimljen-losos-naturpur-100g-p06",
+   "page": 6,
+   "anchor": "BIO DIMLJEN LOSOS",
+   "name": "Bio dimljen losos",
+   "brand": "Naturpur",
+   "line": null,
+   "descriptor": "bio, dimljen",
+   "pack": "100 g",
+   "qty": [
+    100,
+    "g"
+   ],
+   "categories": [
+    "ribe"
+   ],
+   "aliases": [
+    "dimljen losos",
+    "losos",
+    "bio losos",
+    "bio",
+    "naturpur",
+    "natur pur",
+    "dimljeni losos"
+   ],
+   "price": 379,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "BIO DIMLJEN LOSOS 100 g 3,79",
+   "box": [
+    0.67,
+    0.76,
+    0.98,
+    0.975
+   ],
+   "image": {
+    "xrefs": [
+     1083
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "ribja-pasteta-jadranske-kozice-spar-premium-165g-p07",
+   "page": 7,
+   "anchor": "RIBJA PAŠTETA",
+   "name": "Ribja pašteta iz jadranskih kozic",
+   "brand": "SPAR Premium",
+   "line": null,
+   "descriptor": "iz jadranskih kozic",
+   "pack": "165 g",
+   "qty": [
+    165,
+    "g"
+   ],
+   "categories": [
+    "namazi",
+    "ribe"
+   ],
+   "aliases": [
+    "ribja pašteta",
+    "pašteta",
+    "kozice",
+    "jadranske kozice",
+    "spar premium",
+    "namaz",
+    "premium"
+   ],
+   "price": 359,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SPAR PREMIUM RIBJA PAŠTETA iz jadranskih kozic, 165 g 3,59",
+   "box": [
+    0.0,
+    0.516,
+    0.332,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     16058
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "omaka-pesto-bazilika-despar-premium-190g-p07",
+   "page": 7,
+   "anchor": "OMAKA PESTO",
+   "name": "Omaka pesto z baziliko",
+   "brand": "Despar Premium",
+   "line": null,
+   "descriptor": "bazilika",
+   "pack": "190 g",
+   "qty": [
+    190,
+    "g"
+   ],
+   "categories": [
+    "omake"
+   ],
+   "aliases": [
+    "pesto",
+    "omaka pesto",
+    "bazilika",
+    "pesto bazilika",
+    "despar premium",
+    "omaka",
+    "genovese"
+   ],
+   "price": 229,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 289,
+   "discount": 20,
+   "pc": "PC 2,89",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "DESPAR PREMIUM OMAKA PESTO bazilika, 190 g CENEJE 20% redna cena 2,89 PC 2,89 s SPAR plus kartico 2,29",
+   "box": [
+    0.341,
+    0.516,
+    0.649,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     16059
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "marmelada-limona-mandarina-despar-premium-350g-p07",
+   "page": 7,
+   "anchor": "MARMELADA",
+   "name": "Marmelada limona ali mandarina",
+   "brand": "Despar Premium",
+   "line": null,
+   "descriptor": "limona ali mandarina",
+   "pack": "350 g",
+   "qty": [
+    350,
+    "g"
+   ],
+   "categories": [
+    "namazi",
+    "sladko"
+   ],
+   "aliases": [
+    "marmelada",
+    "marmelade",
+    "džem",
+    "limona",
+    "mandarina",
+    "despar premium",
+    "namaz"
+   ],
+   "price": 239,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 299,
+   "discount": 20,
+   "pc": "PC 2,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "DESPAR PREMIUM MARMELADA limona ali mandarina, 350 g CENEJE 20% redna cena 2,99 PC 2,99 s SPAR plus kartico 2,39",
+   "box": [
+    0.659,
+    0.516,
+    1.0,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     16057,
+     16056
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "tartufata-black-zigante-80g-p07",
+   "page": 7,
+   "anchor": "TARTUFATA",
+   "name": "Tartufata Black",
+   "brand": "Zigante tartufi",
+   "line": null,
+   "descriptor": "s šampinjoni, olivami, črnimi poletnimi tartufi",
+   "pack": "80 g",
+   "qty": [
+    80,
+    "g"
+   ],
+   "categories": [
+    "namazi",
+    "omake"
+   ],
+   "aliases": [
+    "tartufata",
+    "tartufi",
+    "tartufata black",
+    "črni tartufi",
+    "zigante",
+    "namaz",
+    "šampinjoni"
+   ],
+   "price": 449,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 599,
+   "discount": 25,
+   "pc": "PC 5,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "TARTUFATA BLACK s šampinjoni, olivami, črnimi poletnimi tartufi, Zigante tartufi, 80 g CENEJE 25% redna cena 5,99 PC 5,99 s SPAR plus kartico 4,49",
+   "box": [
+    0.0,
+    0.745,
+    0.332,
+    0.97
+   ],
+   "image": {
+    "xrefs": [
+     16055
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "tolminski-zelodec-spar-premium-80g-p07",
+   "page": 7,
+   "anchor": "TOLMINSKI ŽELODEC",
+   "name": "Tolminski želodec narezek",
+   "brand": "SPAR Premium",
+   "line": null,
+   "descriptor": "narezek",
+   "pack": "80 g",
+   "qty": [
+    80,
+    "g"
+   ],
+   "categories": [
+    "mesni-izdelki"
+   ],
+   "aliases": [
+    "tolminski želodec",
+    "želodec",
+    "narezek",
+    "salama",
+    "spar premium",
+    "tolminsko",
+    "suho meso"
+   ],
+   "price": 429,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SPAR PREMIUM TOLMINSKI ŽELODEC narezek, 80 g 4,29",
+   "box": [
+    0.341,
+    0.745,
+    0.649,
+    0.97
+   ],
+   "image": {
+    "xrefs": [
+     16054
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "goveje-suseno-stegno-kras-spar-premium-80g-p07",
+   "page": 7,
+   "anchor": "GOVEJE SUŠENO STEGNO",
+   "name": "Goveje sušeno stegno narezek",
+   "brand": "Kras",
+   "line": null,
+   "descriptor": "narezek",
+   "pack": "80 g",
+   "qty": [
+    80,
+    "g"
+   ],
+   "categories": [
+    "mesni-izdelki"
+   ],
+   "aliases": [
+    "goveje sušeno stegno",
+    "sušeno meso",
+    "stegno",
+    "narezek",
+    "kras",
+    "spar premium",
+    "bresaola"
+   ],
+   "price": 449,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SPAR PREMIUM GOVEJE SUŠENO STEGNO narezek, Kras, 80 g 4,49",
+   "box": [
+    0.659,
+    0.745,
+    1.0,
+    0.97
+   ],
+   "image": {
+    "xrefs": [
+     16053
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "kajzerice-spar-325g-p08",
+   "page": 8,
+   "anchor": "KAJZERICE",
+   "name": "Kajzerice",
+   "brand": "SPAR",
+   "line": null,
+   "descriptor": "pakirano, 5 kosov",
+   "pack": "325 g",
+   "qty": [
+    325,
+    "g"
+   ],
+   "categories": [
+    "pekovsko",
+    "kruh"
+   ],
+   "aliases": [
+    "kajzerice",
+    "kajzerica",
+    "žemlje",
+    "pecivo",
+    "spar",
+    "5 kosov",
+    "peciva"
+   ],
+   "price": 144,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 179,
+   "discount": 19,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SPAR KAJZERICE pakirano, 325 g, 5 kosov CENEJE 19% redna cena 1,79 s SPAR plus kartico 1,44",
+   "box": [
+    0.07,
+    0.07,
+    0.5,
+    0.19
+   ],
+   "image": {
+    "crop": [
+     0.24,
+     0.075,
+     0.36,
+     0.2
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "proteinski-kruh-zito-350g-p08",
+   "page": 8,
+   "anchor": "PROTEINSKI KRUH",
+   "name": "Proteinski kruh",
+   "brand": "Žito",
+   "line": null,
+   "descriptor": null,
+   "pack": "350 g",
+   "qty": [
+    350,
+    "g"
+   ],
+   "categories": [
+    "kruh",
+    "pekovsko"
+   ],
+   "aliases": [
+    "proteinski kruh",
+    "kruh",
+    "žito",
+    "proteinski",
+    "kruhi",
+    "polnozrnati kruh"
+   ],
+   "price": 149,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 199,
+   "discount": 25,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ŽITO PROTEINSKI KRUH 350 g CENEJE 25% redna cena 1,99 s SPAR plus kartico 1,49",
+   "box": [
+    0.55,
+    0.056,
+    1.0,
+    0.19
+   ],
+   "image": {
+    "crop": [
+     0.72,
+     0.09,
+     0.97,
+     0.235
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "francoska-strucka-s-cesnovim-maslom-185g-p08",
+   "page": 8,
+   "anchor": "FRANCOSKA ŠTRUČKA",
+   "name": "Francoska štručka s česnovim maslom",
+   "brand": null,
+   "line": null,
+   "descriptor": "s česnovim maslom",
+   "pack": "185 g",
+   "qty": [
+    185,
+    "g"
+   ],
+   "categories": [
+    "pekovsko",
+    "kruh"
+   ],
+   "aliases": [
+    "francoska štručka",
+    "štručka",
+    "česnovo maslo",
+    "česen",
+    "bageta",
+    "pecivo",
+    "kruh"
+   ],
+   "price": 69,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 99,
+   "discount": 30,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "FRANCOSKA ŠTRUČKA s česnovim maslom, 185 g CENEJE 30% redna cena 0,99 s SPAR plus kartico 0,69",
+   "box": [
+    0.0,
+    0.19,
+    0.36,
+    0.345
+   ],
+   "image": {
+    "crop": [
+     0.02,
+     0.205,
+     0.33,
+     0.295
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "beli-hlebec-don-don-500g-p08",
+   "page": 8,
+   "anchor": "BELI HLEBEC",
+   "name": "Beli hlebec",
+   "brand": "Don Don",
+   "line": null,
+   "descriptor": null,
+   "pack": "500 g",
+   "qty": [
+    500,
+    "g"
+   ],
+   "categories": [
+    "kruh",
+    "pekovsko"
+   ],
+   "aliases": [
+    "beli hlebec",
+    "hlebec",
+    "kruh",
+    "beli kruh",
+    "don don",
+    "hlebci"
+   ],
+   "price": 99,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 149,
+   "discount": 33,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "BELI HLEBEC Don Don, 500 g CENEJE 33% redna cena 1,49 s SPAR plus kartico 0,99",
+   "box": [
+    0.38,
+    0.19,
+    0.72,
+    0.4
+   ],
+   "image": {
+    "crop": [
+     0.4,
+     0.185,
+     0.67,
+     0.318
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "cokoladna-torta-slascice-spar-900g-p08",
+   "page": 8,
+   "anchor": "ČOKOLADNA TORTA",
+   "name": "Čokoladna torta",
+   "brand": "SPAR",
+   "line": "Slaščice",
+   "descriptor": null,
+   "pack": "900 g",
+   "qty": [
+    900,
+    "g"
+   ],
+   "categories": [
+    "slascice",
+    "sladko"
+   ],
+   "aliases": [
+    "čokoladna torta",
+    "torta",
+    "torte",
+    "čokolada",
+    "slaščice",
+    "spar",
+    "sladica"
+   ],
+   "price": 1039,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 1299,
+   "discount": 20,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SLAŠČICE SPAR ČOKOLADNA TORTA 900 g CENEJE 20% redna cena 12,99 s SPAR plus kartico 10,39",
+   "box": [
+    0.0,
+    0.34,
+    0.38,
+    0.51
+   ],
+   "image": {
+    "crop": [
+     0.16,
+     0.35,
+     0.37,
+     0.455
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "kruh-droznik-zito-400g-p08",
+   "page": 8,
+   "anchor": "KRUH DROŽNIK",
+   "name": "Kruh Drožnik",
+   "brand": "Žito",
+   "line": null,
+   "descriptor": null,
+   "pack": "400 g",
+   "qty": [
+    400,
+    "g"
+   ],
+   "categories": [
+    "kruh",
+    "pekovsko"
+   ],
+   "aliases": [
+    "kruh drožnik",
+    "drožnik",
+    "kruh",
+    "žito",
+    "kruhi",
+    "hlebec"
+   ],
+   "price": 99,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 139,
+   "discount": 28,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ŽITO KRUH DROŽNIK 400 g CENEJE 28% redna cena 1,39 s SPAR plus kartico 0,99",
+   "box": [
+    0.57,
+    0.34,
+    1.0,
+    0.51
+   ],
+   "image": {
+    "crop": [
+     0.58,
+     0.335,
+     0.88,
+     0.455
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "rustikalna-pogacica-50g-p08",
+   "page": 8,
+   "anchor": "RUSTIKALNA POGAČICA",
+   "name": "Rustikalna pogačica",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "50 g",
+   "qty": [
+    50,
+    "g"
+   ],
+   "categories": [
+    "pekovsko"
+   ],
+   "aliases": [
+    "rustikalna pogačica",
+    "pogačica",
+    "pogačice",
+    "pecivo",
+    "peciva",
+    "pogača"
+   ],
+   "price": 19,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 24,
+   "discount": 20,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "RUSTIKALNA POGAČICA 50 g CENEJE 20% redna cena 0,24 s SPAR plus kartico 0,19",
+   "box": [
+    0.0,
+    0.54,
+    0.2,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     1308
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "kruh-s-semeni-brez-kvasa-400g-p08",
+   "page": 8,
+   "anchor": "KRUH S SEMENI",
+   "name": "Kruh s semeni brez kvasa",
+   "brand": null,
+   "line": null,
+   "descriptor": "brez kvasa",
+   "pack": "400 g",
+   "qty": [
+    400,
+    "g"
+   ],
+   "categories": [
+    "kruh",
+    "pekovsko"
+   ],
+   "aliases": [
+    "kruh s semeni",
+    "kruh",
+    "brez kvasa",
+    "semena",
+    "kruhi",
+    "polnozrnati kruh"
+   ],
+   "price": 189,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 239,
+   "discount": 20,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "KRUH S SEMENI brez kvasa, 400 g CENEJE 20% redna cena 2,39 s SPAR plus kartico 1,89",
+   "box": [
+    0.2,
+    0.54,
+    0.4,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     1309
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "pecivo-z-bucnimi-semeni-80g-p08",
+   "page": 8,
+   "anchor": "PECIVO",
+   "name": "Pecivo z bučnimi semeni",
+   "brand": null,
+   "line": null,
+   "descriptor": "z bučnimi semeni",
+   "pack": "80 g",
+   "qty": [
+    80,
+    "g"
+   ],
+   "categories": [
+    "pekovsko"
+   ],
+   "aliases": [
+    "pecivo",
+    "peciva",
+    "bučna semena",
+    "bučnice",
+    "pecivo z bučnimi semeni",
+    "žemlja"
+   ],
+   "price": 39,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 49,
+   "discount": 20,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "PECIVO z bučnimi semeni, 80 g CENEJE 20% redna cena 0,49 s SPAR plus kartico 0,39",
+   "box": [
+    0.4,
+    0.54,
+    0.6,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     1310
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "klasicni-toast-500g-p08",
+   "page": 8,
+   "anchor": "KLASIČNI TOAST",
+   "name": "Klasični toast",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "500 g",
+   "qty": [
+    500,
+    "g"
+   ],
+   "categories": [
+    "kruh",
+    "pekovsko"
+   ],
+   "aliases": [
+    "toast",
+    "klasični toast",
+    "toast kruh",
+    "kruh",
+    "opečenec",
+    "toasti"
+   ],
+   "price": 159,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 199,
+   "discount": 20,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "KLASIČNI TOAST 500 g CENEJE 20% redna cena 1,99 s SPAR plus kartico 1,59",
+   "box": [
+    0.6,
+    0.54,
+    0.8,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     1288
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "krof-cokolada-vanilija-lesnik-75g-p08",
+   "page": 8,
+   "anchor": "KROF",
+   "name": "Krof čokolada vanilija ali čokolada lešnik",
+   "brand": null,
+   "line": null,
+   "descriptor": "čokolada vanilija ali čokolada lešnik",
+   "pack": "75 g",
+   "qty": [
+    75,
+    "g"
+   ],
+   "categories": [
+    "pekovsko",
+    "slascice"
+   ],
+   "aliases": [
+    "krof",
+    "krofi",
+    "čokoladni krof",
+    "vanilija",
+    "lešnik",
+    "pecivo",
+    "sladko"
+   ],
+   "price": 79,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 99,
+   "discount": 20,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "KROF čokolada vanilija ali čokolada lešnik, 75 g CENEJE 20% redna cena 0,99 s SPAR plus kartico 0,79",
+   "box": [
+    0.8,
+    0.54,
+    1.0,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     1313
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "prazen-krompir-spar-to-go-1kg-p08",
+   "page": 8,
+   "anchor": "PRAŽEN KROMPIR",
+   "name": "Pražen krompir",
+   "brand": "SPAR",
+   "line": "to Go",
+   "descriptor": null,
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "zelenjava",
+    "kosilo"
+   ],
+   "aliases": [
+    "pražen krompir",
+    "krompir",
+    "priloga",
+    "to go",
+    "spar to go",
+    "krompirček"
+   ],
+   "price": 699,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SPAR to Go PRAŽEN KROMPIR 1 kg 6,99",
+   "box": [
+    0.0,
+    0.745,
+    0.332,
+    0.97
+   ],
+   "image": {
+    "xrefs": [
+     1311
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "pecena-piscancja-bedra-spar-to-go-1kg-p08",
+   "page": 8,
+   "anchor": "PEČENA PIŠČANČJA BEDRA",
+   "name": "Pečena piščančja bedra",
+   "brand": "SPAR",
+   "line": "to Go",
+   "descriptor": null,
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "perutnina",
+    "meso",
+    "kosilo"
+   ],
+   "aliases": [
+    "piščančja bedra",
+    "pečena bedra",
+    "bedra",
+    "piščanec",
+    "to go",
+    "spar to go",
+    "pečen piščanec"
+   ],
+   "price": 899,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 1199,
+   "discount": 25,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SPAR to Go PEČENA PIŠČANČJA BEDRA 1 kg CENEJE 25% redna cena 11,99 s SPAR plus kartico 8,99",
+   "box": [
+    0.341,
+    0.745,
+    0.649,
+    0.97
+   ],
+   "image": {
+    "xrefs": [
+     1312
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "smoothie-breskev-jagoda-s-budget-250g-p08",
+   "page": 8,
+   "anchor": "SMOOTHIE",
+   "name": "100 % smoothie breskev ali jagoda",
+   "brand": null,
+   "line": "S-BUDGET",
+   "descriptor": "breskev ali jagoda",
+   "pack": "250 g",
+   "qty": [
+    250,
+    "g"
+   ],
+   "categories": [
+    "sokovi",
+    "pijace"
+   ],
+   "aliases": [
+    "smoothie",
+    "smoothi",
+    "breskev",
+    "jagoda",
+    "sok",
+    "s-budget",
+    "100 % sadni"
+   ],
+   "price": 99,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "S-BUDGET SMOOTHIE breskev ali jagoda, 250 g NOVO 0,99",
+   "box": [
+    0.659,
+    0.745,
+    1.0,
+    0.97
+   ],
+   "image": {
+    "xrefs": [
+     1289,
+     1287
+    ]
+   },
+   "isNew": true,
+   "notes": null
+  },
+  {
+   "key": "sir-mascarpone-zanetti-250g-p09",
+   "page": 9,
+   "anchor": "SIR MASCARPONE",
+   "name": "Sir mascarpone",
+   "brand": "Zanetti",
+   "line": null,
+   "descriptor": null,
+   "pack": "250 g",
+   "qty": [
+    250,
+    "g"
+   ],
+   "categories": [
+    "sir",
+    "mlecni-izdelki"
+   ],
+   "aliases": [
+    "mascarpone",
+    "sir mascarpone",
+    "zanetti",
+    "sir",
+    "mascarpone sir",
+    "tiramisu"
+   ],
+   "price": 269,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 329,
+   "discount": 18,
+   "pc": "PC 3,29",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SIR MASCARPONE Zanetti, 250 g CENEJE 18% redna cena 3,29 PC 3,29 s SPAR plus kartico 2,69",
+   "box": [
+    0.0,
+    0.516,
+    0.332,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     16099
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "sladkorne-mini-penice-100g-p09",
+   "page": 9,
+   "anchor": "SLADKORNE MINI PENICE",
+   "name": "Sladkorne mini penice",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "100 g",
+   "qty": [
+    100,
+    "g"
+   ],
+   "categories": [
+    "slascice",
+    "sladkarije"
+   ],
+   "aliases": [
+    "mini penice",
+    "penice",
+    "sladkorne penice",
+    "marshmallow",
+    "sladkarije",
+    "penica"
+   ],
+   "price": 139,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SLADKORNE MINI PENICE 100 g 1,39",
+   "box": [
+    0.341,
+    0.516,
+    0.649,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     16085
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "cokoladni-napitek-spar-350g-p09",
+   "page": 9,
+   "anchor": "ČOKOLADNI NAPITEK",
+   "name": "Čokoladni napitek z zmanjšano vsebnostjo sladkorja",
+   "brand": "SPAR",
+   "line": null,
+   "descriptor": "z zmanjšano vsebnostjo sladkorja",
+   "pack": "350 g",
+   "qty": [
+    350,
+    "g"
+   ],
+   "categories": [
+    "pijace",
+    "sladko"
+   ],
+   "aliases": [
+    "čokoladni napitek",
+    "kakav",
+    "kakav v prahu",
+    "napitek",
+    "spar",
+    "trink kakao",
+    "zmanjšan sladkor"
+   ],
+   "price": 449,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ČOKOLADNI NAPITEK z zmanjšano vsebnostjo sladkorja, 350 g 4,49 Zmanjšana vsebnost sladkorja - vsebuje 30 % manj sladkorja kot običajni čokoladni napitek.",
+   "box": [
+    0.659,
+    0.516,
+    1.0,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     16086
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "smetana-v-spreju-spar-250ml-p09",
+   "page": 9,
+   "anchor": "SMETANA",
+   "name": "Smetana v spreju",
+   "brand": "SPAR",
+   "line": null,
+   "descriptor": null,
+   "pack": "250 ml",
+   "qty": [
+    250,
+    "ml"
+   ],
+   "categories": [
+    "mlecni-izdelki"
+   ],
+   "aliases": [
+    "smetana",
+    "smetana v spreju",
+    "stepena smetana",
+    "šlag",
+    "spar",
+    "sprej"
+   ],
+   "price": 169,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 189,
+   "discount": 10,
+   "pc": "PC 1,89",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SMETANA v spreju, 250 ml CENEJE 10% redna cena 1,89 PC 1,89 s SPAR plus kartico 1,69",
+   "box": [
+    0.0,
+    0.746,
+    0.332,
+    0.97
+   ],
+   "image": {
+    "xrefs": [
+     16102
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "alpsko-mleko-barista-1l-p09",
+   "page": 9,
+   "anchor": "ALPSKO MLEKO",
+   "name": "Alpsko mleko barista",
+   "brand": "Ljubljanske mlekarne",
+   "line": null,
+   "descriptor": null,
+   "pack": "1 l",
+   "qty": [
+    1,
+    "l"
+   ],
+   "categories": [
+    "mlecni-izdelki",
+    "pijace"
+   ],
+   "aliases": [
+    "alpsko mleko",
+    "mleko",
+    "barista",
+    "ljubljanske mlekarne",
+    "mleko za kavo",
+    "mleka"
+   ],
+   "price": 139,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 199,
+   "discount": 30,
+   "pc": "PC 1,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ALPSKO MLEKO barista, Ljubljanske mlekarne, 1 l CENEJE 30% redna cena 1,99 PC 1,99 s SPAR plus kartico 1,39",
+   "box": [
+    0.341,
+    0.746,
+    0.649,
+    0.97
+   ],
+   "image": {
+    "xrefs": [
+     16087
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "cokoladni-preliv-spar-250g-p09",
+   "page": 9,
+   "anchor": "ČOKOLADNI PRELIV",
+   "name": "Čokoladni preliv kakavov desertni",
+   "brand": "SPAR",
+   "line": null,
+   "descriptor": "kakavov desertni",
+   "pack": "250 g",
+   "qty": [
+    250,
+    "g"
+   ],
+   "categories": [
+    "sladko",
+    "namazi"
+   ],
+   "aliases": [
+    "čokoladni preliv",
+    "preliv",
+    "kakavov preliv",
+    "desertni preliv",
+    "čokolada",
+    "spar"
+   ],
+   "price": 149,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 199,
+   "discount": 25,
+   "pc": "PC 1,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ČOKOLADNI PRELIV kakavov desertni, 250 g CENEJE 25% redna cena 1,99 PC 1,99 s SPAR plus kartico 1,49",
+   "box": [
+    0.659,
+    0.746,
+    1.0,
+    0.97
+   ],
+   "image": {
+    "xrefs": [
+     16088
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "margarina-pro-activ-225g-p10",
+   "page": 10,
+   "anchor": "MARGARINA PRO ACTIV",
+   "name": "Margarina Pro Activ original",
+   "brand": "Pro Activ",
+   "line": null,
+   "descriptor": "original",
+   "pack": "225 g",
+   "qty": [
+    225,
+    "g"
+   ],
+   "categories": [
+    "namazi",
+    "mlecni-izdelki"
+   ],
+   "aliases": [
+    "margarina",
+    "pro activ",
+    "proactiv",
+    "margarina pro activ",
+    "original",
+    "maslo",
+    "namaz"
+   ],
+   "price": 285,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 409,
+   "discount": 30,
+   "pc": "PC 4,09",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "MEGA CENA",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "MARGARINA PRO ACTIV original, 225 g MEGA CENA CENEJE 30% redna cena 4,09 PC 4,09 s SPAR plus kartico 2,85",
+   "box": [
+    0,
+    0.056,
+    0.332,
+    0.279
+   ],
+   "image": {
+    "xrefs": [
+     1549
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "maslo-spar-250g-p10",
+   "page": 10,
+   "anchor": "MASLO",
+   "name": "Maslo",
+   "brand": "SPAR",
+   "line": null,
+   "descriptor": "Ljubljanske mlekarne",
+   "pack": "250 g",
+   "qty": [
+    250,
+    "g"
+   ],
+   "categories": [
+    "mlecni-izdelki",
+    "namazi"
+   ],
+   "aliases": [
+    "maslo",
+    "surovo maslo",
+    "ljubljanske mlekarne",
+    "spar",
+    "maslo 250 g",
+    "masla"
+   ],
+   "price": 209,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 233,
+   "discount": 10,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "MASLO Ljubljanske mlekarne, 250 g CENEJE 10% redna cena 2,33 s SPAR plus kartico 2,09",
+   "box": [
+    0.343,
+    0.056,
+    0.649,
+    0.279
+   ],
+   "image": {
+    "xrefs": [
+     1560
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "mileram-zelene-doline-400g-p10",
+   "page": 10,
+   "anchor": "MILERAM",
+   "name": "Mileram",
+   "brand": "Zelene doline",
+   "line": null,
+   "descriptor": null,
+   "pack": "400 g",
+   "qty": [
+    400,
+    "g"
+   ],
+   "categories": [
+    "mlecni-izdelki"
+   ],
+   "aliases": [
+    "mileram",
+    "zelene doline",
+    "smetana",
+    "kisla smetana",
+    "mlečni izdelek",
+    "mileram 400 g"
+   ],
+   "price": 129,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 179,
+   "discount": 27,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "MILERAM Zelene doline, 400 g CENEJE 27% redna cena 1,79 s SPAR plus kartico 1,29",
+   "box": [
+    0.659,
+    0.056,
+    1.0,
+    0.279
+   ],
+   "image": {
+    "xrefs": [
+     1559
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "navadni-jogurt-mu-1kg-p10",
+   "page": 10,
+   "anchor": "NAVADNI JOGURT MU",
+   "name": "Navadni jogurt Mu 1,3 % ali 3,2 % m. m.",
+   "brand": "Mu",
+   "line": null,
+   "descriptor": "1,3 % ali 3,2 % m. m., PET",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "jogurti",
+    "mlecni-izdelki"
+   ],
+   "aliases": [
+    "jogurt",
+    "navadni jogurt",
+    "mu",
+    "ljubljanske mlekarne",
+    "tekoči jogurt",
+    "jogurti"
+   ],
+   "price": 139,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 195,
+   "discount": 28,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "NAVADNI JOGURT MU 1,3 % m. m. ali 3,2 % m. m., Ljubljanske mlekarne, PET, 1 kg CENEJE 28% redna cena 1,95 s SPAR plus kartico 1,39",
+   "box": [
+    0,
+    0.287,
+    0.332,
+    0.508
+   ],
+   "image": {
+    "xrefs": [
+     1554,
+     1548
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "sadni-jogurt-lca-500g-p10",
+   "page": 10,
+   "anchor": "SADNI JOGURT LCA",
+   "name": "Sadni jogurt LCA več okusov",
+   "brand": "Zelene Doline",
+   "line": "LCA",
+   "descriptor": "več okusov, 1,1 % m. m.",
+   "pack": "500 g",
+   "qty": [
+    500,
+    "g"
+   ],
+   "categories": [
+    "jogurti",
+    "mlecni-izdelki"
+   ],
+   "aliases": [
+    "sadni jogurt",
+    "jogurt",
+    "lca",
+    "zelene doline",
+    "tekoči jogurt",
+    "sadni jogurti"
+   ],
+   "price": 99,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 159,
+   "discount": 37,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SADNI JOGURT LCA več okusov, 1,1 % m. m., Zelene Doline, 500 g CENEJE 37% redna cena 1,59 s SPAR plus kartico 0,99",
+   "box": [
+    0.343,
+    0.287,
+    0.649,
+    0.508
+   ],
+   "image": {
+    "xrefs": [
+     1539,
+     1538,
+     1537
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "skyr-mu-2x140g-p10",
+   "page": 10,
+   "anchor": "SKYR MU",
+   "name": "Skyr Mu več okusov",
+   "brand": "Mu",
+   "line": null,
+   "descriptor": "več okusov",
+   "pack": "2 x 140 g",
+   "qty": [
+    280,
+    "g"
+   ],
+   "categories": [
+    "jogurti",
+    "mlecni-izdelki"
+   ],
+   "aliases": [
+    "skyr",
+    "mu skyr",
+    "jogurt",
+    "ljubljanske mlekarne",
+    "skyr jogurt",
+    "beljakovinski"
+   ],
+   "price": 129,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 199,
+   "discount": 35,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SKYR MU več okusov, Ljubljanske mlekarne, 2 x 140 g CENEJE 35% redna cena 1,99 s SPAR plus kartico 1,29",
+   "box": [
+    0.659,
+    0.287,
+    1.0,
+    0.508
+   ],
+   "image": {
+    "xrefs": [
+     1551,
+     1512,
+     1547
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "puding-vindija-125g-p10",
+   "page": 10,
+   "anchor": "PUDING VINDIJA",
+   "name": "Puding Vindija več okusov",
+   "brand": "Vindija",
+   "line": null,
+   "descriptor": "več okusov",
+   "pack": "125 g",
+   "qty": [
+    125,
+    "g"
+   ],
+   "categories": [
+    "mlecni-izdelki",
+    "sladko"
+   ],
+   "aliases": [
+    "puding",
+    "vindija",
+    "puding vindija",
+    "vanilija",
+    "čokolada",
+    "mlečni puding",
+    "pudingi"
+   ],
+   "price": 39,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 49,
+   "discount": 20,
+   "pc": "PC 0,34",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "PUDING VINDIJA več okusov, 125 g CENEJE 20% redna cena 0,49 PC 0,34 s SPAR plus kartico 0,39",
+   "box": [
+    0,
+    0.516,
+    0.332,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     1511,
+     1510
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "jogurt-oki-doki-150g-p10",
+   "page": 10,
+   "anchor": "JOGURT OKI DOKI",
+   "name": "Jogurt Oki Doki več okusov",
+   "brand": "Zelene Doline",
+   "line": "Oki Doki",
+   "descriptor": "več okusov",
+   "pack": "150 g",
+   "qty": [
+    150,
+    "g"
+   ],
+   "categories": [
+    "jogurti",
+    "mlecni-izdelki"
+   ],
+   "aliases": [
+    "jogurt",
+    "oki doki",
+    "zelene doline",
+    "jogurt s kosmiči",
+    "otroški jogurt",
+    "jogurti"
+   ],
+   "price": 119,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 159,
+   "discount": 25,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "OB NAKUPU 2 KOSOV ALI VEČ",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "JOGURT OKI DOKI več okusov, Zelene Doline, 150 g VEČ JE CENEJE OB NAKUPU 2 KOSOV ALI VEČ CENEJE 25% redna cena 1,59 s SPAR plus kartico 1,19",
+   "box": [
+    0.659,
+    0.516,
+    1.0,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     1553,
+     1552,
+     1544
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "smetana-za-stepanje-pomurske-500ml-p10",
+   "page": 10,
+   "anchor": "SMETANA ZA STEPANJE",
+   "name": "Smetana za stepanje 33 % m. m.",
+   "brand": "Pomurske mlekarne",
+   "line": null,
+   "descriptor": null,
+   "pack": "500 ml",
+   "qty": [
+    500,
+    "ml"
+   ],
+   "categories": [
+    "mlecni-izdelki"
+   ],
+   "aliases": [
+    "smetana za stepanje",
+    "smetana",
+    "stepanje",
+    "pomurske mlekarne",
+    "sladka smetana",
+    "smetane"
+   ],
+   "price": 309,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 484,
+   "discount": 36,
+   "pc": "PC 4,84",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SMETANA ZA STEPANJE 33 % m. m., 500 ml CENEJE 36% redna cena 4,84 PC 4,84 s SPAR plus kartico 3,09",
+   "box": [
+    0,
+    0.746,
+    0.2,
+    0.97
+   ],
+   "image": {
+    "xrefs": [
+     1545
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "trajno-pomursko-mleko-1l-p10",
+   "page": 10,
+   "anchor": "TRAJNO POMURSKO MLEKO",
+   "name": "Trajno pomursko mleko 3,5 % m. m.",
+   "brand": "Pomurske mlekarne",
+   "line": null,
+   "descriptor": null,
+   "pack": "1 l",
+   "qty": [
+    1,
+    "l"
+   ],
+   "categories": [
+    "mlecni-izdelki",
+    "pijace"
+   ],
+   "aliases": [
+    "mleko",
+    "trajno mleko",
+    "pomursko mleko",
+    "pomurske mlekarne",
+    "mleka",
+    "3,5 % mleko"
+   ],
+   "price": 99,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 165,
+   "discount": 40,
+   "pc": "PC 0,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "TRAJNO POMURSKO MLEKO 3,5 % m. m., 1 l CENEJE 40% redna cena 1,65 PC 0,99 s SPAR plus kartico 0,99",
+   "box": [
+    0.2,
+    0.746,
+    0.395,
+    0.97
+   ],
+   "image": {
+    "xrefs": [
+     1542
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "domaca-prekmurska-skuta-1kg-p10",
+   "page": 10,
+   "anchor": "DOMAČA PREKMURSKA SKUTA",
+   "name": "Domača prekmurska skuta",
+   "brand": "Pomurske mlekarne",
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "mlecni-izdelki"
+   ],
+   "aliases": [
+    "skuta",
+    "prekmurska skuta",
+    "domača skuta",
+    "pomurske mlekarne",
+    "skute",
+    "sirna skuta"
+   ],
+   "price": 549,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 849,
+   "discount": 35,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "DOMAČA PREKMURSKA SKUTA 1 kg CENEJE 35% redna cena 8,49 s SPAR plus kartico 5,49",
+   "box": [
+    0.395,
+    0.746,
+    0.59,
+    0.97
+   ],
+   "image": {
+    "xrefs": [
+     1540
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "sir-livada-postrezno-1kg-p10",
+   "page": 10,
+   "anchor": "SIR LIVADA",
+   "name": "Sir Livada postrežno",
+   "brand": "Pomurske mlekarne",
+   "line": null,
+   "descriptor": "postrežno",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "sir",
+    "mlecni-izdelki"
+   ],
+   "aliases": [
+    "sir livada",
+    "livada",
+    "sir",
+    "postrežni sir",
+    "pomurske mlekarne",
+    "sira"
+   ],
+   "price": 899,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 1579,
+   "discount": 43,
+   "pc": "PC 8,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SIR LIVADA postrežno, 1 kg CENEJE 43% redna cena 15,79 PC 8,99 s SPAR plus kartico 8,99",
+   "box": [
+    0.59,
+    0.746,
+    0.79,
+    0.97
+   ],
+   "image": {
+    "xrefs": [
+     1536
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "sir-ementalec-300g-p10",
+   "page": 10,
+   "anchor": "SIR EMENTALEC",
+   "name": "Sir ementalec",
+   "brand": "Pomurske mlekarne",
+   "line": null,
+   "descriptor": null,
+   "pack": "300 g",
+   "qty": [
+    300,
+    "g"
+   ],
+   "categories": [
+    "sir",
+    "mlecni-izdelki"
+   ],
+   "aliases": [
+    "ementalec",
+    "sir ementalec",
+    "sir",
+    "pomurske mlekarne",
+    "ementaler",
+    "sira"
+   ],
+   "price": 579,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 829,
+   "discount": 30,
+   "pc": "PC 8,29",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SIR EMENTALEC 300 g CENEJE 30% redna cena 8,29 PC 8,29 s SPAR plus kartico 5,79",
+   "box": [
+    0.79,
+    0.746,
+    1.0,
+    0.97
+   ],
+   "image": {
+    "xrefs": [
+     1541
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  }
+ ],
+ "excluded": [
+  {
+   "page": 1,
+   "text": "MALE ČOKOLADNE TABLICE MILKA 87,5 g – 100 g 1+1 GRATIS s SPAR plus kartico",
+   "reason": "brez navedene cene izdelka (samo 1+1 gratis)"
+  },
+  {
+   "page": 1,
+   "text": "IZDELKI FINISH 45% CENEJE s SPAR plus kartico",
+   "reason": "popust na skupino izdelkov brez cene"
+  },
+  {
+   "page": 1,
+   "text": "ČOKOLADNE TABLICE KINDER od 50 do 300 g 30% CENEJE",
+   "reason": "popust na skupino brez cene"
+  },
+  {
+   "page": 1,
+   "text": "IZDELKI CHIO več vrst 30% CENEJE",
+   "reason": "popust na skupino brez cene"
+  },
+  {
+   "page": 5,
+   "text": "VSI IZDELKI PICKIES 25 % CENEJE s SPAR plus kartico (kupi 2 izdelka in prejmi darilo)",
+   "reason": "popust na skupino izdelkov brez cene"
+  },
+  {
+   "page": 5,
+   "text": "VSI IZDELKI POLI 25 % CENEJE s SPAR plus kartico",
+   "reason": "popust na skupino izdelkov brez cene"
+  },
+  {
+   "page": 10,
+   "text": "VSE HLAJENE MLEČNE REZINE KINDER 30% CENEJE s SPAR plus kartico",
+   "reason": "popust na vse vrste brez natisnjene cene izdelka (range discount)"
+  }
+ ]
+}

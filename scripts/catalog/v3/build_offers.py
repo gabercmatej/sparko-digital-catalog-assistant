@@ -111,7 +111,7 @@ def check_spec(cid: str, spec: dict, page_count: int) -> list[str]:
     v = spec.get("validity")
     if v is not None:
         for f in ("from", "to"):
-            if v.get(f) and not re.fullmatch(r"2026-\d\d-\d\d", v[f]):
+            if v.get(f) and not re.fullmatch(r"20\d\d-\d\d-\d\d", v[f]):
                 errs.append(f"{k}: bad validity.{f}")
         if not v.get("evidence"):
             errs.append(f"{k}: validity override needs printed evidence")

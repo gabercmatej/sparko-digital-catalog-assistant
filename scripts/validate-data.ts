@@ -1,5 +1,5 @@
 /**
- * Validates src/data/catalog.json (version 3: the six catalogs of the V3.1 indexing), its audit trail
+ * Validates src/data/catalog.json (version 3: the four user-facing S6 catalogs; retired V3.1 catalogs live in historical.json), its audit trail
  * src/data/catalog-sources.json, src/data/historical.json (earlier catalogs, never current) and
  * src/data/future-promos.json (DEMO MOCK): schema, referential integrity, per-catalog page/placement geometry,
  * asset paths (exact case) + real WebP dimensions, price/discount consistency (no regular price or percentage
@@ -27,7 +27,7 @@ type Sources = {
 };
 const sources = rawSources as unknown as Sources;
 /** Reference date of the release ("today" for the current / expired checks). */
-const REFERENCE_DATE = "2026-10-28";
+const REFERENCE_DATE = "2026-12-07";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PUBLIC = path.join(ROOT, "public");
@@ -58,8 +58,8 @@ const productIds = unique("product", products.map((p) => p.id));
 unique("offer", offers.map((o) => o.id));
 unique("placement", placements.map((p) => p.id));
 unique("recipe", recipes.map((r) => r.id));
-if (catalogs.length !== 6) err(`expected the 6 catalogs of V3.1, found ${catalogs.length}`);
-if (catalogs[0]?.id !== "spar-4426") warn("first catalog (Home order) is expected to be SPAR 44/26");
+if (catalogs.length !== 4) err(`expected the 4 user-facing S6 catalogs, found ${catalogs.length}`);
+if (catalogs[0]?.id !== "spar-4926") warn("first catalog (Home order) is expected to be SPAR 49/26");
 unique("catalog homeOrder", catalogs.map((c) => String(c.homeOrder)));
 
 // ------------------------------------------------------------- asset helpers
@@ -159,8 +159,13 @@ if (!histParsed.success) {
     if (!existsExactCase(p.image.src)) err(`historical product ${p.id}: missing packshot ${p.image.src}`);
     histImages.add(p.image.src);
   }
-  for (const o of h.offers)
-    if (!o.validity.to || o.validity.to >= earliestCurrent) err(`historical offer ${o.id}: must end before the current catalogs (${o.validity.to})`);
+  // S6 retention: printed validity is never edited, so a long-running historical offer (e.g. 44/26 Rosmarino,
+  // printed to 30. 11.) may overlap the earliest current catalog (48/26 from 25. 11.). That is a warning, not an error;
+  // a historical offer without a printed end is still an error.
+  for (const o of h.offers) {
+    if (!o.validity.to) err(`historical offer ${o.id}: missing printed end date`);
+    else if (o.validity.to >= earliestCurrent) warn(`historical offer ${o.id}: printed end ${o.validity.to} overlaps the current catalogs (from ${earliestCurrent})`);
+  }
   console.log(`Zgodovinski podatki (samo shranjeni izdelki): ${h.catalogs.map((c) => c.title).join(", ")} – ${h.products.length} izdelkov`);
 }
 

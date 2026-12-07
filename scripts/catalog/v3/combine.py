@@ -1,16 +1,18 @@
-"""Merge the six partial catalog builds (.tmp/v3/build/<catalogId>.json, see build_offers.py) into the app data (V3.1).
+"""Merge the partial catalog builds (.tmp/v3/build/<catalogId>.json, see build_offers.py) into the app data.
 
   python scripts/catalog/v3/combine.py            (after build_offers.py <catalogId> for every catalog)
 
+S6 retention policy: catalogs with a Home order in leaflets.json (the four December 2026 catalogs) are user-facing;
+the retired V3.1 catalogs (HISTORICAL_LEAFLETS, homeOrder null) are moved with all their records into historical.json.
+
 Writes (atomically):
-  src/data/catalog.json          version 3, what the app imports: the six catalogs (Home order, page rules, printed
-                                 page labels, themes), products, offers, placements and recipes. Lean: long audit texts
-                                 are not shipped to the browser.
-  src/data/catalog-sources.json  the audit trail per record: packshot provenance, the printed source quote, validity
-                                 evidence, verification method / notes, excluded offers and per-page coverage
-                                 (read by scripts/validate-data.ts and the tests, never by the app).
-  docs/INDEXING-REPORT.md        coverage report per catalog / page.
-The earlier product-data catalogs (SPAR 41/26, INTERSPAR 14/26) live in src/data/historical.json and are never current.
+  src/data/catalog.json            version 3, what the app imports: the user-facing catalogs (Home order, page rules,
+                                   printed page labels, themes), products, offers, placements and recipes.
+  src/data/catalog-sources.json    audit trail of catalog.json (packshot provenance, printed source quote, validity
+                                   evidence, verification notes, excluded offers, per-page coverage); never read by the app.
+  src/data/historical.json         retired V3.1 catalogs + the older V2 data already in the file (homeOrder null, never current).
+  src/data/historical-sources.json audit trail of the retired V3.1 catalogs.
+  docs/INDEXING-REPORT.md          coverage report of the user-facing catalogs.
 """
 from __future__ import annotations
 
@@ -24,7 +26,7 @@ from common import CATALOGS, PAGE_RULES, PRINTED_LABELS, ROOT, TMP
 sys.stdout.reconfigure(encoding="utf-8")
 LEAFLETS = ROOT / "scripts" / "catalog" / "v3" / "leaflets.json"
 RECIPES = ROOT / "scripts" / "catalog" / "v3" / "recipes.json"
-REFERENCE_DATE = "2026-10-28"  # "as of" date of the coverage report
+REFERENCE_DATE = "2026-12-07"  # "as of" date of the coverage report
 
 
 def write_atomic(path, data, indent=None):
@@ -48,23 +50,11 @@ def page_rule_groups(cid):
     return out
 
 
-def main():
-    leaflets = {l["id"]: l for l in json.loads(LEAFLETS.read_text(encoding="utf-8"))["leaflets"]}
-    builds = {}
-    for cid in CATALOGS:
-        f = TMP / "build" / f"{cid}.json"
-        if not f.exists():
-            if "--allow-missing" not in sys.argv:  # development only: catalogs without a build get no offers
-                raise SystemExit(f"missing build for {cid}: run build_offers.py {cid}")
-            print(f"  !! {cid}: no build, combined without offers (--allow-missing)")
-            builds[cid] = {"pages": {}, "products": [], "offers": [], "placements": [], "excluded": []}
-            continue
-        builds[cid] = json.loads(f.read_text(encoding="utf-8"))
-    order = sorted(CATALOGS, key=lambda c: leaflets[c]["homeOrder"])
-
+def assemble(cids, leaflets, builds):
+    """Catalog / product / offer / placement records + audit trail for the given catalogs (in the given order)."""
     catalogs, products, offers, placements = [], [], [], []
     sources = {"products": {}, "offers": {}, "excluded": {}, "pages": {}}
-    for cid in order:
+    for pos, cid in enumerate(cids, start=1):
         lf, b = leaflets[cid], builds[cid]
         pages = []
         for p in lf["pages"]:
@@ -89,7 +79,7 @@ def main():
             sources["offers"][o["id"]] = {"sourceQuote": o["sourceQuote"], "validityEvidence": o["validity"]["evidence"],
                                           "verificationMethod": o["verification"]["method"], "verificationNotes": o["verification"]["notes"]}
             img = {k: p["image"][k] for k in ("src", "width", "height")}
-            products.append({**p, "image": img, "_sort": (lf["homeOrder"], pl["pdfPageIndex"], round(pl["bbox"]["y"], 2), pl["bbox"]["x"])})
+            products.append({**p, "image": img, "_sort": (pos, pl["pdfPageIndex"], round(pl["bbox"]["y"], 2), pl["bbox"]["x"])})
             offers.append({**{k: v for k, v in o.items() if k not in ("sourceQuote",)},
                            "validity": {k: o["validity"][k] for k in ("status", "from", "to")},
                            "verification": {"status": o["verification"]["status"], "checkedOn": o["verification"]["checkedOn"]}})
@@ -100,6 +90,27 @@ def main():
         del p["_sort"]
     ids = [p["id"] for p in products]
     assert len(ids) == len(set(ids)), "duplicate product ids"
+    return catalogs, products, offers, placements, sources
+
+
+def main():
+    leaflets = {l["id"]: l for l in json.loads(LEAFLETS.read_text(encoding="utf-8"))["leaflets"]}
+    builds = {}
+    for cid in CATALOGS:
+        f = TMP / "build" / f"{cid}.json"
+        if not f.exists():
+            if "--allow-missing" not in sys.argv:  # development only: catalogs without a build get no offers
+                raise SystemExit(f"missing build for {cid}: run build_offers.py {cid}")
+            print(f"  !! {cid}: no build, combined without offers (--allow-missing)")
+            builds[cid] = {"pages": {}, "products": [], "offers": [], "placements": [], "excluded": []}
+            continue
+        builds[cid] = json.loads(f.read_text(encoding="utf-8"))
+    # S6 retention policy: only the catalogs with a Home order are user-facing (catalog.json); the others (V3.1) go to
+    # historical.json with homeOrder null, so their ids keep resolving (saved items, old chats, eval fixtures).
+    current = sorted((c for c in CATALOGS if leaflets[c]["homeOrder"] is not None), key=lambda c: leaflets[c]["homeOrder"])
+    past = [c for c in leaflets if leaflets[c]["homeOrder"] is None and c in CATALOGS]
+
+    catalogs, products, offers, placements, sources = assemble(current, leaflets, builds)
 
     recipes = []
     if RECIPES.exists():
@@ -114,12 +125,38 @@ def main():
     data = {"version": 3, "catalogs": catalogs, "products": products, "offers": offers, "placements": placements, "recipes": recipes}
     write_atomic(ROOT / "src" / "data" / "catalog.json", data)
     write_atomic(ROOT / "src" / "data" / "catalog-sources.json", sources, indent=1)
+    write_historical(past, leaflets, builds)
     report(catalogs, products, offers, placements, sources)
     import future_promos  # DEMO MOCK next-week promos on the new data (never written into catalog.json)
     future_promos.main()
     size = (ROOT / "src" / "data" / "catalog.json").stat().st_size
     print(f"catalog.json: {len(catalogs)} catalogs, {len(products)} products, {len(offers)} offers, {len(placements)} placements, "
           f"{len(recipes)} recipes, {size / 1024:.0f} KB")
+
+
+HISTORICAL = ROOT / "src" / "data" / "historical.json"
+
+
+def write_historical(past, leaflets, builds):
+    """historical.json = the retired V3.1 catalogs (rebuilt from their builds) + the older V2 entries already in the file."""
+    h = json.loads(HISTORICAL.read_text(encoding="utf-8"))
+    past_set = set(past)
+    keep = lambda recs: [r for r in recs if r["catalogId"] not in past_set]  # noqa: E731
+    v2_products = {o["productId"] for o in keep(h["offers"])}
+    cats, prods, offs, pls, srcs = assemble(past, leaflets, builds)
+    out = {
+        "version": 1,
+        "note": "Pretekli katalogi (V3.1: SPAR 44/26, INTERSPAR 15/26, SPAR Online 44/26, DESPAR Koper 16/26, MEGA SPAR 08/26, "
+                "SPAR 43/26; V2: SPAR 41/26, INTERSPAR 14/26). Niso prikazani uporabnikom; samo za razreševanje shranjenih "
+                "izdelkov, starih pogovorov in regresijskih testov. Nikoli niso aktualni.",
+        "catalogs": cats + [c for c in h["catalogs"] if c["id"] not in past_set],
+        "products": prods + [p for p in h["products"] if p["id"] in v2_products],
+        "offers": offs + keep(h["offers"]),
+        "placements": pls + keep(h["placements"]),
+    }
+    write_atomic(HISTORICAL, out, indent=None)
+    write_atomic(ROOT / "src" / "data" / "historical-sources.json", srcs, indent=1)
+    print(f"historical.json: {len(out['catalogs'])} catalogs, {len(out['products'])} products, {len(out['offers'])} offers")
 
 
 def is_current(o, day=REFERENCE_DATE):
@@ -132,11 +169,11 @@ def report(catalogs, products, offers, placements, sources):
         by_cat[o["catalogId"]].append(o)
     pl_by_offer = {pl["offerId"]: pl for pl in placements}
     prod = {p["id"]: p for p in products}
-    lines = ["# SPARko V3.1 — indexing report", "",
+    lines = ["# SPARko S6 — indexing report", "",
              f"Generated by `scripts/catalog/v3/combine.py`. »Current« = valid on {REFERENCE_DATE} (Europe/Ljubljana) by the offer's own dates.",
              "Every offer was checked visually on the rendered page and cross-checked against the PDF text layer (price, regular price, "
              "printed percentage, PC and the name anchor must be printed inside the offer box) unless noted.", "",
-             "| Catalog | Pages | Printed offers | Indexed (verified) | Excluded | Packshots | Highlight boxes | Validity exceptions | Current on 28. 10. |",
+             f"| Catalog | Pages | Printed offers | Indexed (verified) | Excluded | Packshots | Highlight boxes | Validity exceptions | Current on {REFERENCE_DATE} |",
              "|---|---|---|---|---|---|---|---|---|"]
     tot = Counter()
     for c in catalogs:

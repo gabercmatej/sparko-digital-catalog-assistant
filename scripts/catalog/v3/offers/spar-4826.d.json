@@ -1,0 +1,1769 @@
+{
+ "catalogId": "spar-4826",
+ "checkedOn": "2026-12-07",
+ "pages": {
+  "33": {
+   "theme": "Čisto in urejeno",
+   "offersOnPage": 11,
+   "notes": ""
+  },
+  "34": {
+   "theme": "Simboli sreče (LEGO)",
+   "offersOnPage": 6,
+   "notes": ""
+  },
+  "35": {
+   "theme": "Filmski in risani junaki (LEGO)",
+   "offersOnPage": 5,
+   "notes": ""
+  },
+  "36": {
+   "theme": "Izdelki z oznako Strokovnjaki priporočajo (uredniška stran)",
+   "offersOnPage": 0,
+   "notes": ""
+  },
+  "37": {
+   "theme": "Za naše ljubljenčke",
+   "offersOnPage": 6,
+   "notes": ""
+  },
+  "38": {
+   "theme": "SPAR online (storitev)",
+   "offersOnPage": 0,
+   "notes": ""
+  },
+  "39": {
+   "theme": "Izbrani izdelki za dom in prosti čas (dostava)",
+   "offersOnPage": 0,
+   "notes": ""
+  },
+  "40": {
+   "theme": "Izdelki za dom in prosti čas (spletne informacije)",
+   "offersOnPage": 0,
+   "notes": ""
+  },
+  "41": {
+   "theme": "Spletna ponudba za Črni petek",
+   "offersOnPage": 8,
+   "notes": ""
+  },
+  "42": {
+   "theme": "Praznični začetek tedna",
+   "offersOnPage": 14,
+   "notes": ""
+  }
+ },
+ "offers": [
+  {
+   "key": "frosch-detergent-posoda-500ml-p33",
+   "page": 33,
+   "anchor": "DETERGENT",
+   "name": "Detergent za ročno pomivanje posode Frosch",
+   "brand": "Frosch",
+   "line": null,
+   "descriptor": "aloe vera, limona ali granatno jabolko",
+   "pack": "500 ml",
+   "qty": [
+    500,
+    "ml"
+   ],
+   "categories": [
+    "cistila",
+    "gospodinjstvo"
+   ],
+   "aliases": [
+    "detergent",
+    "pomivalno sredstvo",
+    "pomivanje posode",
+    "frosch",
+    "detergenta za pomivanje"
+   ],
+   "price": 129,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 199,
+   "discount": 35,
+   "pc": "PC 1,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "DETERGENT za ročno pomivanje posode, Frosch, aloe vera, limona ali granatno jabolko, 500 ml CENEJE 35% redna cena 1,99 PC 1,99 s SPAR plus kartico 1,29",
+   "box": [
+    0.344,
+    0.06,
+    0.656,
+    0.253
+   ],
+   "image": {
+    "xrefs": [
+     6019,
+     6018
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "serena-cistilo-steklokeramika-250ml-p33",
+   "page": 33,
+   "anchor": "SERENA",
+   "name": "Čistilo Serena za steklokeramične in indukcijske kuhalne plošče",
+   "brand": "Serena",
+   "line": null,
+   "descriptor": "",
+   "pack": "250 ml",
+   "qty": [
+    250,
+    "ml"
+   ],
+   "categories": [
+    "cistila",
+    "kuhinja"
+   ],
+   "aliases": [
+    "čistilo",
+    "čistilo za kuhalne plošče",
+    "steklokeramične plošče",
+    "indukcijske plošče",
+    "serena"
+   ],
+   "price": 299,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 399,
+   "discount": 25,
+   "pc": "PC 3,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ČISTILO SERENA za steklokeramične in indukcijske kuhalne plošče, 250 ml CENEJE 25% redna cena 3,99 PC 3,99 s SPAR plus kartico 2,99",
+   "box": [
+    0.0,
+    0.26,
+    0.335,
+    0.491
+   ],
+   "image": {
+    "xrefs": [
+     5970
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "orphea-diseci-listici-12-p33",
+   "page": 33,
+   "anchor": "ORPHEA",
+   "name": "Dišeči lističi Orphea",
+   "brand": "Orphea",
+   "line": null,
+   "descriptor": "več vrst",
+   "pack": "12 kos",
+   "qty": [
+    12,
+    "kos"
+   ],
+   "categories": [
+    "dom"
+   ],
+   "aliases": [
+    "dišeči lističi",
+    "orphea",
+    "osvežilec za omare",
+    "dišave za dom",
+    "lističi"
+   ],
+   "price": 265,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 379,
+   "discount": 30,
+   "pc": "PC 3,79",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "DIŠEČI LISTIČI ORPHEA 12/1, več vrst CENEJE 30% redna cena 3,79 PC 3,79 s SPAR plus kartico 2,65",
+   "box": [
+    0.344,
+    0.26,
+    0.656,
+    0.491
+   ],
+   "image": {
+    "xrefs": [
+     5996,
+     5991,
+     5994
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "becutan-otroska-krema-100ml-p33",
+   "page": 33,
+   "anchor": "BECUTAN",
+   "name": "Otroška krema Becutan v lončku",
+   "brand": "Becutan",
+   "line": null,
+   "descriptor": "",
+   "pack": "100 ml",
+   "qty": [
+    100,
+    "ml"
+   ],
+   "categories": [
+    "otroci",
+    "nega"
+   ],
+   "aliases": [
+    "otroška krema",
+    "krema za otroke",
+    "becutan",
+    "krema za rit",
+    "krema v lončku"
+   ],
+   "price": 335,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 449,
+   "discount": 25,
+   "pc": "PC 4,49",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "OTROŠKA KREMA BECUTAN v lončku, 100 ml CENEJE 25% redna cena 4,49 PC 4,49 s SPAR plus kartico 3,35",
+   "box": [
+    0.0,
+    0.498,
+    0.335,
+    0.73
+   ],
+   "image": {
+    "xrefs": [
+     5969
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "silan-mehcalec-p33",
+   "page": 33,
+   "anchor": "SILAN",
+   "name": "Mehčalec Silan",
+   "brand": "Silan",
+   "line": null,
+   "descriptor": "več vrst, 540 ml, 1,012 l, 1,1 l ali 1,408 l",
+   "pack": "več vrst",
+   "qty": null,
+   "categories": [
+    "cistila",
+    "gospodinjstvo"
+   ],
+   "aliases": [
+    "mehčalec",
+    "mehčalca",
+    "silan",
+    "mehčalec za perilo",
+    "pranje perila"
+   ],
+   "price": 359,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 599,
+   "discount": 40,
+   "pc": "PC 3,59",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "MEHČALEC SILAN več vrst, 540 ml, 1,012 l, 1,1 l ali 1,408 l CENEJE 40% redna cena 5,99 PC 3,59 s SPAR plus kartico 3,59",
+   "box": [
+    0.0,
+    0.737,
+    0.335,
+    0.968
+   ],
+   "image": {
+    "xrefs": [
+     5968,
+     6029,
+     6028
+    ]
+   },
+   "isNew": false,
+   "notes": "Natisnjena je PC 3,59, enaka akcijski ceni; velikosti pakiranj so različne."
+  },
+  {
+   "key": "jar-kapsule-pomivalni-stroj-p33",
+   "page": 33,
+   "anchor": "JAR",
+   "name": "Kapsule Jar za strojno pomivanje posode",
+   "brand": "Jar",
+   "line": null,
+   "descriptor": "Platinum, 96/1, Platinum Plus 88/1 ali Miracles 74/1",
+   "pack": "več vrst",
+   "qty": null,
+   "categories": [
+    "cistila",
+    "gospodinjstvo"
+   ],
+   "aliases": [
+    "kapsule",
+    "kapsule za pomivalni stroj",
+    "jar",
+    "tablete za strojno pomivanje",
+    "pomivalni stroj"
+   ],
+   "price": 2419,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 4399,
+   "discount": 45,
+   "pc": "PC 21,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "KAPSULE JAR za strojno pomivanje posode, Platinum, 96/1 Platinum Plus, 88/1 ali Miracles, 74/1 CENEJE 45% redna cena 43,99 PC 21,99 s SPAR plus kartico 24,19",
+   "box": [
+    0.344,
+    0.737,
+    0.656,
+    0.968
+   ],
+   "image": {
+    "xrefs": [
+     6006,
+     6002,
+     6004
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "lego-40813-srecna-macka-p34",
+   "page": 34,
+   "anchor": "SREČNA MAČKA",
+   "name": "LEGO 40813 Srečna mačka",
+   "brand": "LEGO",
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci"
+   ],
+   "aliases": [
+    "lego",
+    "lego set",
+    "kocke",
+    "sestavljanka",
+    "igrača",
+    "srečna mačka",
+    "mačka"
+   ],
+   "price": 2399,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 3199,
+   "discount": 25,
+   "pc": "PC 31,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "LEGO 40813 SREČNA MAČKA SAMO V INTERSPARIH CENEJE 25% redna cena 31,99 PC 31,99 s SPAR plus kartico 23,99",
+   "box": [
+    0.035,
+    0.37,
+    0.365,
+    0.49
+   ],
+   "image": {
+    "xrefs": [
+     4320
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "lego-80118-ognjemet-za-sreco-p34",
+   "page": 34,
+   "anchor": "OGNJEMET ZA SREČO",
+   "name": "LEGO 80118 Ognjemet za srečo",
+   "brand": "LEGO",
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci"
+   ],
+   "aliases": [
+    "lego",
+    "lego set",
+    "kocke",
+    "sestavljanka",
+    "igrača",
+    "ognjemet za srečo",
+    "ognjemet"
+   ],
+   "price": 6799,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 8499,
+   "discount": 20,
+   "pc": "PC 84,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "LEGO 80118 OGNJEMET ZA SREČO SAMO V INTERSPARIH CENEJE 20% redna cena 84,99 PC 84,99 s SPAR plus kartico 67,99",
+   "box": [
+    0.355,
+    0.37,
+    0.6,
+    0.49
+   ],
+   "image": {
+    "xrefs": [
+     4319
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "lego-80120-krap-skace-cez-zmajska-vrata-p34",
+   "page": 34,
+   "anchor": "KRAP SKAČE",
+   "name": "LEGO 80120 Krap skače čez zmajska vrata",
+   "brand": "LEGO",
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci"
+   ],
+   "aliases": [
+    "lego",
+    "lego set",
+    "kocke",
+    "sestavljanka",
+    "igrača",
+    "krap",
+    "zmajska vrata"
+   ],
+   "price": 3999,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 5299,
+   "discount": 24,
+   "pc": "PC 52,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "LEGO 80120 KRAP SKAČE ČEZ ZMAJSKA VRATA SAMO V INTERSPARIH CENEJE 24% redna cena 52,99 PC 52,99 s SPAR plus kartico 39,99",
+   "box": [
+    0.63,
+    0.37,
+    0.97,
+    0.49
+   ],
+   "image": {
+    "xrefs": [
+     4321
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "lego-11381-jaguar-e-type-p34",
+   "page": 34,
+   "anchor": "JAGUAR",
+   "name": "LEGO 11381 Jaguar E-Type",
+   "brand": "LEGO",
+   "line": null,
+   "descriptor": "Icons",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci"
+   ],
+   "aliases": [
+    "lego",
+    "lego set",
+    "kocke",
+    "sestavljanka",
+    "igrača",
+    "jaguar",
+    "e-type",
+    "icons"
+   ],
+   "price": 11599,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 14499,
+   "discount": 20,
+   "pc": "PC 144,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "LEGO 11381 JAGUAR E-TYPE SAMO V INTERSPARIH CENEJE 20% redna cena 144,99 PC 144,99 s SPAR plus kartico 115,99",
+   "box": [
+    0.45,
+    0.52,
+    0.62,
+    0.745
+   ],
+   "image": {
+    "xrefs": [
+     4298
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "lego-11376-ford-model-t-p34",
+   "page": 34,
+   "anchor": "FORD MODEL T",
+   "name": "LEGO 11376 Ford Model T",
+   "brand": "LEGO",
+   "line": null,
+   "descriptor": "Icons",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci"
+   ],
+   "aliases": [
+    "lego",
+    "lego set",
+    "kocke",
+    "sestavljanka",
+    "igrača",
+    "ford",
+    "model t",
+    "icons"
+   ],
+   "price": 11599,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 13499,
+   "discount": 14,
+   "pc": "PC 134,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "LEGO 11376 FORD MODEL T SAMO V INTERSPARIH CENEJE 14% redna cena 134,99 PC 134,99 s SPAR plus kartico 115,99",
+   "box": [
+    0.45,
+    0.75,
+    0.62,
+    0.975
+   ],
+   "image": {
+    "xrefs": [
+     4323
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "lego-11380-cestno-kolo-p34",
+   "page": 34,
+   "anchor": "CESTNO KOLO",
+   "name": "LEGO 11380 Cestno kolo",
+   "brand": "LEGO",
+   "line": null,
+   "descriptor": "Icons",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci"
+   ],
+   "aliases": [
+    "lego",
+    "lego set",
+    "kocke",
+    "sestavljanka",
+    "igrača",
+    "cestno kolo",
+    "kolo",
+    "icons"
+   ],
+   "price": 9999,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 12499,
+   "discount": 20,
+   "pc": "PC 124,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "LEGO 11380 CESTNO KOLO SAMO V INTERSPARIH CENEJE 20% redna cena 124,99 PC 124,99 s SPAR plus kartico 99,99",
+   "box": [
+    0.8,
+    0.745,
+    0.965,
+    0.975
+   ],
+   "image": {
+    "xrefs": [
+     4322
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "lego-21361-gremlini-gizmo-p35",
+   "page": 35,
+   "anchor": "GREMLINI GIZMO",
+   "name": "LEGO 21361 Gremlini Gizmo",
+   "brand": "LEGO",
+   "line": null,
+   "descriptor": "Ideas",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci"
+   ],
+   "aliases": [
+    "lego",
+    "lego set",
+    "kocke",
+    "sestavljanka",
+    "igrača",
+    "gremlini",
+    "gizmo",
+    "ideas"
+   ],
+   "price": 8399,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 10499,
+   "discount": 20,
+   "pc": "PC 104,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "LEGO 21361 GREMLINI GIZMO SAMO V INTERSPARIH CENEJE 20% redna cena 104,99 PC 104,99 s SPAR plus kartico 83,99",
+   "box": [
+    0.33,
+    0.23,
+    0.5,
+    0.515
+   ],
+   "image": {
+    "xrefs": [
+     4485
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "lego-21370-et-p35",
+   "page": 35,
+   "anchor": "E.T.",
+   "name": "LEGO 21370 E.T.",
+   "brand": "LEGO",
+   "line": null,
+   "descriptor": "Ideas",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci"
+   ],
+   "aliases": [
+    "lego",
+    "lego set",
+    "kocke",
+    "sestavljanka",
+    "igrača",
+    "et",
+    "e.t.",
+    "ideas"
+   ],
+   "price": 10999,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 13599,
+   "discount": 19,
+   "pc": "PC 135,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "LEGO 21370 E.T. SAMO V INTERSPARIH CENEJE 19% redna cena 135,99 PC 135,99 s SPAR plus kartico 109,99",
+   "box": [
+    0.8,
+    0.23,
+    0.98,
+    0.515
+   ],
+   "image": {
+    "xrefs": [
+     4484
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "lego-21368-snoopyjeva-pasja-uta-p35",
+   "page": 35,
+   "anchor": "SNOOPYJEVA",
+   "name": "LEGO 21368 Snoopyjeva pasja uta",
+   "brand": "LEGO",
+   "line": null,
+   "descriptor": "Ideas",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci"
+   ],
+   "aliases": [
+    "lego",
+    "lego set",
+    "kocke",
+    "sestavljanka",
+    "igrača",
+    "snoopy",
+    "pasja uta",
+    "peanuts",
+    "ideas"
+   ],
+   "price": 6799,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 8499,
+   "discount": 20,
+   "pc": "PC 84,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "LEGO 21368 SNOOPYJEVA PASJA UTA SAMO V INTERSPARIH CENEJE 20% redna cena 84,99 PC 84,99 s SPAR plus kartico 67,99",
+   "box": [
+    0.04,
+    0.58,
+    0.98,
+    0.745
+   ],
+   "image": {
+    "xrefs": [
+     4507
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "lego-10344-bambus-za-streco-p35",
+   "page": 35,
+   "anchor": "BAMBUS ZA SREČO",
+   "name": "LEGO 10344 Bambus za srečo",
+   "brand": "LEGO",
+   "line": null,
+   "descriptor": "Botanicals",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci"
+   ],
+   "aliases": [
+    "lego",
+    "lego set",
+    "kocke",
+    "sestavljanka",
+    "igrača",
+    "bambus",
+    "bambus za srečo",
+    "botanicals"
+   ],
+   "price": 2399,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 3199,
+   "discount": 25,
+   "pc": "PC 31,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "LEGO 10344 BAMBUS ZA SREČO SAMO V INTERSPARIH CENEJE 25% redna cena 31,99 PC 31,99 s SPAR plus kartico 23,99",
+   "box": [
+    0.17,
+    0.76,
+    0.36,
+    0.985
+   ],
+   "image": {
+    "xrefs": [
+     4511
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "lego-31218-pokrajina-japonske-cesnje-p35",
+   "page": 35,
+   "anchor": "POKRAJINA",
+   "name": "LEGO 31218 Pokrajina s cvetočimi japonskimi češnjami",
+   "brand": "LEGO",
+   "line": null,
+   "descriptor": "Art",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci"
+   ],
+   "aliases": [
+    "lego",
+    "lego set",
+    "kocke",
+    "sestavljanka",
+    "igrača",
+    "pokrajina",
+    "japonske češnje",
+    "art",
+    "češnjev cvet"
+   ],
+   "price": 9999,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 12499,
+   "discount": 20,
+   "pc": "PC 124,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "LEGO 31218 POKRAJINA S CVETOČIMI JAPONSKIMI ČEŠNJAMI SAMO V INTERSPARIH CENEJE 20% redna cena 124,99 PC 124,99 s SPAR plus kartico 99,99",
+   "box": [
+    0.65,
+    0.8,
+    0.99,
+    0.976
+   ],
+   "image": {
+    "xrefs": [
+     4512
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "molly-priboljsek-blazinice-150g-p37",
+   "page": 37,
+   "anchor": "PRIBOLJŠEK",
+   "name": "Priboljšek za mačke Molly polnjene blazinice XXL",
+   "brand": "Molly",
+   "line": null,
+   "descriptor": "z govedino, raco in sirom",
+   "pack": "150 g",
+   "qty": [
+    150,
+    "g"
+   ],
+   "categories": [
+    "hisni-ljubljencki"
+   ],
+   "aliases": [
+    "priboljšek za mačke",
+    "mačji priboljšek",
+    "blazinice",
+    "molly",
+    "priboljški za mačke"
+   ],
+   "price": 119,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "PRIBOLJŠEK ZA MAČKE polnjene blazinice, z govedino, raco in sirom, XXL, 150 g 1,19",
+   "box": [
+    0.0,
+    0.498,
+    0.335,
+    0.73
+   ],
+   "image": {
+    "xrefs": [
+     6502
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "molly-poslastica-macke-70g-p37",
+   "page": 37,
+   "anchor": "POSLASTICA",
+   "name": "Poslastica za mačke Molly",
+   "brand": "Molly",
+   "line": null,
+   "descriptor": "s piščancem in sirom ali z lososom",
+   "pack": "70 g",
+   "qty": [
+    70,
+    "g"
+   ],
+   "categories": [
+    "hisni-ljubljencki"
+   ],
+   "aliases": [
+    "poslastica za mačke",
+    "mačja poslastica",
+    "priboljšek za mačke",
+    "molly",
+    "poslastice za mačke"
+   ],
+   "price": 55,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 69,
+   "discount": 20,
+   "pc": "PC 0,55",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "POSLASTICA ZA MAČKE s piščancem in sirom ali z lososom, 70 g CENEJE 20% redna cena 0,69 PC 0,55 s SPAR plus kartico 0,55",
+   "box": [
+    0.344,
+    0.498,
+    0.656,
+    0.73
+   ],
+   "image": {
+    "xrefs": [
+     6501,
+     6500
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "molly-priboljsek-macja-trava-70g-p37",
+   "page": 37,
+   "anchor": "PRIBOLJŠEK",
+   "name": "Priboljšek za mačke Molly z mačjo travo",
+   "brand": "Molly",
+   "line": null,
+   "descriptor": "z mačjo travo",
+   "pack": "70 g",
+   "qty": [
+    70,
+    "g"
+   ],
+   "categories": [
+    "hisni-ljubljencki"
+   ],
+   "aliases": [
+    "priboljšek za mačke",
+    "mačja trava",
+    "mačji priboljšek",
+    "molly",
+    "priboljški za mačke"
+   ],
+   "price": 59,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 79,
+   "discount": 25,
+   "pc": "PC 0,59",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "PRIBOLJŠEK ZA MAČKE z mačjo travo, 70 g CENEJE 25% redna cena 0,79 PC 0,59 s SPAR plus kartico 0,59",
+   "box": [
+    0.665,
+    0.498,
+    1.0,
+    0.73
+   ],
+   "image": {
+    "xrefs": [
+     6499
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "molly-priboljsek-palcke-50g-p37",
+   "page": 37,
+   "anchor": "PRIBOLJŠEK",
+   "name": "Priboljšek za mačke Molly palčke",
+   "brand": "Molly",
+   "line": null,
+   "descriptor": "več vrst",
+   "pack": "50 g",
+   "qty": [
+    50,
+    "g"
+   ],
+   "categories": [
+    "hisni-ljubljencki"
+   ],
+   "aliases": [
+    "priboljšek za mačke",
+    "palčke za mačke",
+    "mačji priboljšek",
+    "molly",
+    "priboljški za mačke"
+   ],
+   "price": 119,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "PRIBOLJŠEK ZA MAČKE palčke, več vrst, 50 g 1,19",
+   "box": [
+    0.0,
+    0.737,
+    0.335,
+    0.968
+   ],
+   "image": {
+    "xrefs": [
+     6498,
+     6497,
+     6496
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "vitakraft-brusilec-krempljev-50cm-p37",
+   "page": 37,
+   "anchor": "BRUSILEC",
+   "name": "Brusilec krempljev z žogico Vitakraft",
+   "brand": "Vitakraft",
+   "line": null,
+   "descriptor": "z žogico, 50 cm",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "hisni-ljubljencki"
+   ],
+   "aliases": [
+    "brusilec krempljev",
+    "praskalnik",
+    "praskalnik za mačke",
+    "vitakraft",
+    "mačji praskalnik"
+   ],
+   "price": 1199,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 1499,
+   "discount": 20,
+   "pc": "PC 14,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "BRUSILEC KREMPLJEV z žogico, Vitakraft, 50 cm CENEJE 20% redna cena 14,99 PC 14,99 s SPAR plus kartico 11,99",
+   "box": [
+    0.344,
+    0.737,
+    0.656,
+    0.968
+   ],
+   "image": {
+    "xrefs": [
+     6495
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "vitakraft-miska-9cm-2-kosa-p37",
+   "page": 37,
+   "anchor": "MIŠKA",
+   "name": "Igrača miška Vitakraft",
+   "brand": "Vitakraft",
+   "line": null,
+   "descriptor": "9 cm, 2 kosa",
+   "pack": "2 kosa",
+   "qty": [
+    2,
+    "kos"
+   ],
+   "categories": [
+    "hisni-ljubljencki"
+   ],
+   "aliases": [
+    "miška",
+    "igrača za mačke",
+    "miška za mačke",
+    "vitakraft",
+    "mačja igrača"
+   ],
+   "price": 399,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 499,
+   "discount": 20,
+   "pc": "PC 4,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "MIŠKA 9 cm, Vitakraft, 2 kosa CENEJE 20% redna cena 4,99 PC 4,99 s SPAR plus kartico 3,99",
+   "box": [
+    0.665,
+    0.737,
+    1.0,
+    0.968
+   ],
+   "image": {
+    "xrefs": [
+     6494
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "gorenje-opekac-kruha-t700xg-p41",
+   "page": 41,
+   "anchor": "OPEKAČ KRUHA",
+   "name": "Opekač kruha Gorenje T700XG",
+   "brand": "Gorenje",
+   "line": null,
+   "descriptor": "",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "kuhinja",
+    "gospodinjstvo"
+   ],
+   "aliases": [
+    "opekač kruha",
+    "opekač",
+    "toaster",
+    "gorenje",
+    "opekača"
+   ],
+   "price": 1995,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 3990,
+   "discount": 50,
+   "pc": "PC 39,90",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "Spletna ponudba za ČRNI PETEK, do torka 1. 12.",
+   "printed": "OPEKAČ KRUHA GORENJE T700XG CENEJE 50% redna cena 39,90 PC 39,90 s SPAR plus kartico 19,95",
+   "box": [
+    0.03,
+    0.56,
+    0.34,
+    0.77
+   ],
+   "image": {
+    "xrefs": [
+     15799
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "krups-kavni-aparat-kp123810-dolce-gusto-p41",
+   "page": 41,
+   "anchor": "KAVNI APARAT",
+   "name": "Kavni aparat Krups KP123810 Dolce Gusto",
+   "brand": "Krups",
+   "line": null,
+   "descriptor": "Dolce Gusto",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "kuhinja",
+    "gospodinjstvo"
+   ],
+   "aliases": [
+    "kavni aparat",
+    "aparat za kavo",
+    "kavni aparat dolce gusto",
+    "dolce gusto",
+    "krups",
+    "kapsule"
+   ],
+   "price": 5690,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 9900,
+   "discount": 42,
+   "pc": "PC 99,-",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "Spletna ponudba za ČRNI PETEK, do torka 1. 12.",
+   "printed": "KAVNI APARAT KRUPS KP123810 DOLCE GUSTO CENEJE 42% redna cena 99,- PC 99,- s SPAR plus kartico 56,90",
+   "box": [
+    0.35,
+    0.56,
+    0.66,
+    0.77
+   ],
+   "image": {
+    "xrefs": [
+     15817
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "simpex-dvojni-zracni-cvrtnik-36637-emerio-p41",
+   "page": 41,
+   "anchor": "DVOJNI ZRAČNI",
+   "name": "Dvojni zračni cvrtnik Simpex 36637 Emerio",
+   "brand": "Simpex",
+   "line": null,
+   "descriptor": "Emerio",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "kuhinja",
+    "gospodinjstvo"
+   ],
+   "aliases": [
+    "zračni cvrtnik",
+    "dvojni cvrtnik",
+    "cvrtnik",
+    "cvrtnik na vroč zrak",
+    "simpex",
+    "emerio"
+   ],
+   "price": 9900,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 16900,
+   "discount": 41,
+   "pc": "PC 169,-",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "Spletna ponudba za ČRNI PETEK, do torka 1. 12.",
+   "printed": "DVOJNI ZRAČNI CVRTNIK SIMPEX 36637 EMERIO CENEJE 41% redna cena 169,- PC 169,- s SPAR plus kartico 99,-",
+   "box": [
+    0.66,
+    0.56,
+    0.97,
+    0.77
+   ],
+   "image": {
+    "xrefs": [
+     15797
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "philips-lumea-ipl-bri977-00-p41",
+   "page": 41,
+   "anchor": "IPL",
+   "name": "IPL odstranjevalec dlačic Philips Lumea BRI977/00",
+   "brand": "Philips",
+   "line": null,
+   "descriptor": "Lumea",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "nega"
+   ],
+   "aliases": [
+    "ipl",
+    "odstranjevalec dlačic",
+    "odstranjevanje dlak",
+    "philips",
+    "lumea",
+    "epilator"
+   ],
+   "price": 39900,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 63900,
+   "discount": 37,
+   "pc": "PC 639,-",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "Spletna ponudba za ČRNI PETEK, do torka 1. 12.",
+   "printed": "IPL ODSTRANJEVALEC DLAČIC PHILIPS LUMEA BRI977/00 CENEJE 37% redna cena 639,- PC 639,- s SPAR plus kartico 399,-",
+   "box": [
+    0.03,
+    0.77,
+    0.34,
+    0.97
+   ],
+   "image": {
+    "xrefs": [
+     15773
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "philips-lumea-ipl-bri973-00-p41",
+   "page": 41,
+   "anchor": "IPL",
+   "name": "IPL odstranjevalec dlačic Philips Lumea BRI973/00",
+   "brand": "Philips",
+   "line": null,
+   "descriptor": "Lumea",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "nega"
+   ],
+   "aliases": [
+    "ipl",
+    "odstranjevalec dlačic",
+    "odstranjevanje dlak",
+    "philips",
+    "lumea",
+    "epilator"
+   ],
+   "price": 37900,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 56900,
+   "discount": 33,
+   "pc": "PC 569,-",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "Spletna ponudba za ČRNI PETEK, do torka 1. 12.",
+   "printed": "IPL ODSTRANJEVALEC DLAČIC PHILIPS LUMEA BRI973/00 CENEJE 33% redna cena 569,- PC 569,- s SPAR plus kartico 379,-",
+   "box": [
+    0.35,
+    0.77,
+    0.66,
+    0.97
+   ],
+   "image": {
+    "xrefs": [
+     15807
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "curaprox-hydrosonic-pro-zobna-scetka-p41",
+   "page": 41,
+   "anchor": "SONIČNA",
+   "name": "Sonična zobna ščetka Curaprox Hydrosonic Pro",
+   "brand": "Curaprox",
+   "line": null,
+   "descriptor": "",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "higiena",
+    "nega"
+   ],
+   "aliases": [
+    "zobna ščetka",
+    "sonična zobna ščetka",
+    "električna zobna ščetka",
+    "curaprox",
+    "hydrosonic"
+   ],
+   "price": 19920,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 24900,
+   "discount": 20,
+   "pc": "PC 249,-",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "Spletna ponudba za ČRNI PETEK, do torka 1. 12.",
+   "printed": "SONIČNA ZOBNA ŠČETKA CURAPROX HYDROSONIC PRO CENEJE 20% redna cena 249,- PC 249,- s SPAR plus kartico 199,20",
+   "box": [
+    0.66,
+    0.77,
+    0.97,
+    0.97
+   ],
+   "image": {
+    "xrefs": [
+     15796
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "klementine-1kg-p42",
+   "page": 42,
+   "anchor": "KLEMENTINE",
+   "name": "Klementine",
+   "brand": "",
+   "line": null,
+   "descriptor": "",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "sadje"
+   ],
+   "aliases": [
+    "klementine",
+    "klementina",
+    "mandarine",
+    "citrusi",
+    "sadje"
+   ],
+   "price": 119,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 199,
+   "discount": 40,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": {
+    "from": "2026-11-30",
+    "to": "2026-12-01",
+    "evidence": "str. 42: »PRAZNIČNI ZAČETEK TEDNA, PONEDELJEK 30. NOVEMBER IN TOREK 1. DECEMBER« 2026"
+   },
+   "availability": null,
+   "printed": "KLEMENTINE 1 kg CENEJE 40% redna cena 1,99 s SPAR plus kartico 1,19",
+   "box": [
+    0.02,
+    0.61,
+    0.18,
+    0.7
+   ],
+   "image": {
+    "crop": [
+     0.03,
+     0.52,
+     0.18,
+     0.605
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "solata-kristalka-gentile-1kg-p42",
+   "page": 42,
+   "anchor": "KRISTALKA",
+   "name": "Solata kristalka Gentile",
+   "brand": "Gentile",
+   "line": null,
+   "descriptor": "",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "zelenjava"
+   ],
+   "aliases": [
+    "solata",
+    "kristalka",
+    "solata kristalka",
+    "kristalka solata",
+    "zelenjava",
+    "gentile"
+   ],
+   "price": 179,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 249,
+   "discount": 28,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": {
+    "from": "2026-11-30",
+    "to": "2026-12-01",
+    "evidence": "str. 42: »PRAZNIČNI ZAČETEK TEDNA, PONEDELJEK 30. NOVEMBER IN TOREK 1. DECEMBER« 2026"
+   },
+   "availability": null,
+   "printed": "SOLATA KRISTALKA GENTILE 1 kg CENEJE 28% redna cena 2,49 s SPAR plus kartico 1,79",
+   "box": [
+    0.25,
+    0.61,
+    0.42,
+    0.7
+   ],
+   "image": {
+    "crop": [
+     0.26,
+     0.52,
+     0.44,
+     0.605
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  }
+ ],
+ "excluded": [
+  {
+   "page": 33,
+   "text": "IZDELKI SANYTOL 25% CENEJE s SPAR plus kartico",
+   "reason": "Popust na celotno blagovno znamko/skupino izdelkov brez cene za posamezen izdelek"
+  },
+  {
+   "page": 33,
+   "text": "IZDELKI CIF ALI DOMESTOS 40% CENEJE s SPAR plus kartico",
+   "reason": "Popust na celotno blagovno znamko/skupino izdelkov brez cene za posamezen izdelek"
+  },
+  {
+   "page": 33,
+   "text": "IZDELKI CHILLY 25% CENEJE s SPAR plus kartico",
+   "reason": "Popust na celotno blagovno znamko/skupino izdelkov brez cene za posamezen izdelek"
+  },
+  {
+   "page": 33,
+   "text": "IZDELKI ODORI 20% CENEJE s SPAR plus kartico",
+   "reason": "Popust na celotno blagovno znamko/skupino izdelkov brez cene za posamezen izdelek"
+  },
+  {
+   "page": 33,
+   "text": "IZDELKI DIPLO 35% CENEJE s SPAR plus kartico",
+   "reason": "Popust na celotno blagovno znamko/skupino izdelkov brez cene za posamezen izdelek"
+  },
+  {
+   "page": 41,
+   "text": "SNOW MONKEY 25% CENEJE s SPAR plus kartico (NAKUPUJTE)",
+   "reason": "Popust na celotno blagovno znamko/skupino izdelkov brez cene za posamezen izdelek"
+  },
+  {
+   "page": 41,
+   "text": "LEGO 25% CENEJE s SPAR plus kartico (NAKUPUJTE)",
+   "reason": "Popust na celotno blagovno znamko/skupino izdelkov brez cene za posamezen izdelek"
+  },
+  {
+   "page": 42,
+   "text": "Vse vrste kave 25% CENEJE",
+   "reason": "Popust na skupino izdelkov brez cene za posamezen izdelek"
+  },
+  {
+   "page": 42,
+   "text": "Papirna galanterija Violeta 40% CENEJE",
+   "reason": "Popust na skupino izdelkov brez cene za posamezen izdelek"
+  },
+  {
+   "page": 42,
+   "text": "Božična dekoracija 30% CENEJE",
+   "reason": "Popust na skupino izdelkov brez cene za posamezen izdelek"
+  },
+  {
+   "page": 42,
+   "text": "Igrače 30% CENEJE",
+   "reason": "Popust na skupino izdelkov brez cene za posamezen izdelek"
+  },
+  {
+   "page": 42,
+   "text": "Maslo Pomurske mlekarne 35% CENEJE",
+   "reason": "Popust na skupino izdelkov brez cene za posamezen izdelek"
+  },
+  {
+   "page": 42,
+   "text": "Spodnje perilo in pižame 40% CENEJE",
+   "reason": "Popust na skupino izdelkov brez cene za posamezen izdelek"
+  },
+  {
+   "page": 42,
+   "text": "Kupon 25% popust 23.-26. 11.",
+   "reason": "Kupon brez cene izdelka"
+  },
+  {
+   "page": 42,
+   "text": "Vikend kupon 10% popust pri nakupu nad 30 EUR",
+   "reason": "Kupon brez cene izdelka"
+  },
+  {
+   "page": 42,
+   "text": "Kupon 30% popust na nehrano, ponedeljek 30. 11.",
+   "reason": "Kupon brez cene izdelka"
+  },
+  {
+   "page": 42,
+   "text": "Kupon 25% popust 1.-3. 12.",
+   "reason": "Kupon brez cene izdelka"
+  },
+  {
+   "page": 42,
+   "text": "DAN ZA UPOKOJENCE 10% popust",
+   "reason": "Popust za upokojence brez cene izdelka"
+  },
+  {
+   "page": 42,
+   "text": "DAN ZA UPOKOJENCE 10% popust (drugi)",
+   "reason": "Popust za upokojence brez cene izdelka"
+  }
+ ]
+}

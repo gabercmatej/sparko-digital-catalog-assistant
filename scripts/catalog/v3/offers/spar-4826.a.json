@@ -1,0 +1,4921 @@
+{
+ "catalogId": "spar-4826",
+ "checkedOn": "2026-12-07",
+ "pages": {
+  "1": {
+   "theme": "Naslovnica: Miklavževi nakupi",
+   "notes": null,
+   "offersOnPage": 12
+  },
+  "2": {
+   "theme": "Miklavževi nakupi",
+   "notes": null,
+   "offersOnPage": 10
+  },
+  "3": {
+   "theme": "Točke zvestobe še hitreje",
+   "notes": "Dodatne točke zvestobe za spodnje izdelke 25. 11.–1. 12. 2026; v ponudbi tudi cene.",
+   "offersOnPage": 7
+  },
+  "4": {
+   "theme": "LEGO: Sestavite si praznike",
+   "notes": "Naslovna stran LEGO promocije; pasica »DO 40 % CENEJE« brez cene izdelka ni ponudba.",
+   "offersOnPage": 4
+  },
+  "5": {
+   "theme": "LEGO: izdelki s točkami zvestobe",
+   "notes": null,
+   "offersOnPage": 10
+  },
+  "6": {
+   "theme": "Dišave po točkah zvestobe in orient; dodatne točke zvestobe",
+   "notes": "Dišave: 10 točk zvestobe, zbiranje 11. 11. 2026–5. 1. 2027. »DO 70 % CENEJE« je razponski popust brez cene.",
+   "offersOnPage": 9
+  },
+  "7": {
+   "theme": "Dišave po točkah zvestobe (12 parfumov); gospodinjski izdelki s SPAR plus kartico",
+   "notes": "Dišave: 10 točk zvestobe, zbiranje 11. 11. 2026–5. 1. 2027 (tiskano na str. 6).",
+   "offersOnPage": 17
+  },
+  "8": {
+   "theme": "MasterChef: Zmagovalni krožnik",
+   "notes": "Redakcijska stran z eno ponudbo; izdelek velja samo do konca novembra v Intersparu (tiskano).",
+   "offersOnPage": 1
+  },
+  "9": {
+   "theme": "SPAR Premium: vrhunsko vsak dan",
+   "notes": "Glava »DO TORKA 1. 12.« se ujema s splošno veljavnostjo. Cene brez SPAR plus kartice.",
+   "offersOnPage": 7
+  },
+  "10": {
+   "theme": "Sveža izbira: sadje, zelenjava, Sparova cvetličarna",
+   "notes": "Glava »SVEŽA IZBIRA«; veljavnost po splošnem pravilu. Cvetličarna: omejitev na Interspare in hipermarkete SPAR.",
+   "offersOnPage": 9
+  },
+  "11": {
+   "theme": "Sveža izbira, Philips mešalnik, Okusi Mehike",
+   "notes": "Glava »DO TORKA 1. 12.« se ujema s splošno veljavnostjo. Bio banane brez SPAR plus pogoja.",
+   "offersOnPage": 10
+  }
+ },
+ "offers": [
+  {
+   "key": "pokovka-s-tartufi-70g-p01",
+   "page": 1,
+   "anchor": "POKOVKA",
+   "name": "Pokovka s tartufi",
+   "brand": "SPAR Premium",
+   "line": null,
+   "descriptor": null,
+   "pack": "70 g",
+   "qty": [
+    70,
+    "g"
+   ],
+   "categories": [
+    "grickalke",
+    "prigrizki"
+   ],
+   "aliases": [
+    "pokovka",
+    "pokovke",
+    "popcorn",
+    "tartufi",
+    "tartufi pokovka",
+    "spar premium"
+   ],
+   "price": 249,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SPAR PREMIUM POKOVKA S TARTUFI 70 g 2,49",
+   "box": [
+    0.57,
+    0.055,
+    0.8,
+    0.16
+   ],
+   "image": {
+    "crop": [
+     0.7,
+     0.17,
+     0.86,
+     0.28
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "milka-cokoladni-miklavz-90g-p01",
+   "page": 1,
+   "anchor": "MIKLAVŽ",
+   "name": "Čokoladni Miklavž",
+   "brand": "Milka",
+   "line": null,
+   "descriptor": null,
+   "pack": "90 g",
+   "qty": [
+    90,
+    "g"
+   ],
+   "categories": [
+    "sladkarije",
+    "sladko"
+   ],
+   "aliases": [
+    "miklavž",
+    "čokoladni miklavž",
+    "miklavža",
+    "čokolada",
+    "milka",
+    "čokoladni"
+   ],
+   "price": 279,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 349,
+   "discount": 20,
+   "pc": "PC 3,49",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ČOKOLADNI MIKLAVŽ Milka, 90 g CENEJE 20% redna cena 3,49 PC 3,49 s SPAR plus kartico 2,79",
+   "box": [
+    0.81,
+    0.048,
+    0.985,
+    0.15
+   ],
+   "image": {
+    "crop": [
+     0.83,
+     0.13,
+     0.915,
+     0.29
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "milka-velike-tablice-p01",
+   "page": 1,
+   "anchor": "VELIKE TABLICE",
+   "name": "Velike tablice čokolade Milka",
+   "brand": "Milka",
+   "line": null,
+   "descriptor": "več vrst, od 250 do 300 g",
+   "pack": "250–300 g",
+   "qty": null,
+   "categories": [
+    "sladkarije",
+    "sladko"
+   ],
+   "aliases": [
+    "milka",
+    "čokolada",
+    "tablica",
+    "tablice",
+    "čokolade",
+    "velike tablice",
+    "čokoladne tablice"
+   ],
+   "price": 274,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 549,
+   "discount": 50,
+   "pc": "PC 3,79",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "VELIKE TABLICE MILKA več vrst, od 250 do 300 g CENEJE 50% redna cena 5,49 PC 3,79 s SPAR plus kartico 2,74",
+   "box": [
+    0.335,
+    0.268,
+    0.505,
+    0.39
+   ],
+   "image": {
+    "crop": [
+     0.318,
+     0.368,
+     0.575,
+     0.51
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "hauswirth-cokoladni-parkelj-100g-p01",
+   "page": 1,
+   "anchor": "PARKELJ",
+   "name": "Čokoladni parkelj",
+   "brand": "Hauswirth",
+   "line": null,
+   "descriptor": null,
+   "pack": "100 g",
+   "qty": [
+    100,
+    "g"
+   ],
+   "categories": [
+    "sladkarije",
+    "sladko"
+   ],
+   "aliases": [
+    "parkelj",
+    "čokoladni parkelj",
+    "hauswirth",
+    "čokolada",
+    "parklji",
+    "parkelja"
+   ],
+   "price": 179,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 229,
+   "discount": 21,
+   "pc": "PC 2,19",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ČOKOLADNI PARKELJ Hauswirth, 100 g CENEJE 21% redna cena 2,29 PC 2,19 s SPAR plus kartico 1,79",
+   "box": [
+    0.81,
+    0.298,
+    0.985,
+    0.4
+   ],
+   "image": {
+    "crop": [
+     0.905,
+     0.13,
+     0.99,
+     0.29
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "plisasti-medved-100cm-p01",
+   "page": 1,
+   "anchor": "PLIŠASTI MEDVED",
+   "name": "Plišasti medved",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "višina 100 cm",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "dom"
+   ],
+   "aliases": [
+    "medved",
+    "plišasti medved",
+    "plišasta igrača",
+    "igrača",
+    "medvedek",
+    "pliš"
+   ],
+   "price": 1999,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": {
+    "from": "2026-11-25",
+    "to": "2026-12-08",
+    "evidence": "PDF str. 1: »PONUDBA VELJA DO 8. 12. 2026.«"
+   },
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "PLIŠASTI MEDVED • višina 100 cm V INTERSPARIH IN HIPERMARKETIH SPAR 19,99 PONUDBA VELJA DO 8. 12. 2026.",
+   "box": [
+    0.8,
+    0.405,
+    0.985,
+    0.54
+   ],
+   "image": {
+    "crop": [
+     0.57,
+     0.27,
+     0.8,
+     0.52
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "slovenski-piscancji-file-ik-p01",
+   "page": 1,
+   "anchor": "PIŠČANČJI FILE",
+   "name": "Slovenski piščančji file IK",
+   "brand": null,
+   "line": null,
+   "descriptor": "postrežno",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "perutnina",
+    "meso",
+    "kosilo"
+   ],
+   "aliases": [
+    "piščanec",
+    "piščančji file",
+    "piščančje",
+    "file",
+    "piščančji",
+    "piščančje meso",
+    "perutnina"
+   ],
+   "price": 799,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 1179,
+   "discount": 32,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SLOVENSKI PIŠČANČJI FILE IK postrežno, 1 kg CENEJE 32% redna cena 11,79 s SPAR plus kartico 7,99",
+   "box": [
+    0.0,
+    0.516,
+    0.49,
+    0.655
+   ],
+   "image": {
+    "xrefs": [
+     15025
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "matjazev-hlebec-p01",
+   "page": 1,
+   "anchor": "MATJAŽEV HLEBEC",
+   "name": "Matjažev hlebec",
+   "brand": "Pekarna SPAR",
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "kruh",
+    "pekovsko"
+   ],
+   "aliases": [
+    "kruh",
+    "hlebec",
+    "matjažev hlebec",
+    "matjaž",
+    "pekarna",
+    "kruha"
+   ],
+   "price": 279,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 399,
+   "discount": 30,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "cena na kg",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "pekarna SPAR MATJAŽEV HLEBEC 1 kg; cena na kg CENEJE 30% redna cena 3,99 s SPAR plus kartico 2,79",
+   "box": [
+    0.0,
+    0.66,
+    0.49,
+    0.8
+   ],
+   "image": {
+    "xrefs": [
+     15015
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "srebrna-radgonska-penina-p01",
+   "page": 1,
+   "anchor": "RADGONSKA PENINA",
+   "name": "Srebrna radgonska penina",
+   "brand": "Radgonske gorice",
+   "line": null,
+   "descriptor": "več vrst",
+   "pack": "0,75 l",
+   "qty": [
+    750,
+    "ml"
+   ],
+   "categories": [
+    "vino",
+    "alkoholne-pijace"
+   ],
+   "aliases": [
+    "penina",
+    "radgonska penina",
+    "srebrna",
+    "radgonske gorice",
+    "šampanjec",
+    "peneče vino",
+    "vino"
+   ],
+   "price": 599,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 999,
+   "discount": 40,
+   "pc": "PC 9,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SREBRNA RADGONSKA PENINA več vrst, Radgonske Gorice, 0,75 l CENEJE 40% redna cena 9,99 PC 9,99 s SPAR plus kartico 5,99",
+   "box": [
+    0.497,
+    0.516,
+    0.745,
+    0.8
+   ],
+   "image": {
+    "xrefs": [
+     15024,
+     15023,
+     15022,
+     14985
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "bozicna-zvezda-12cm-p01",
+   "page": 1,
+   "anchor": "BOŽIČNA ZVEZDA",
+   "name": "Božična zvezda",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "v lončku premera 12 cm",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "dom",
+    "vrt"
+   ],
+   "aliases": [
+    "božična zvezda",
+    "cvet",
+    "rože",
+    "božično cvetje",
+    "cvetlica",
+    "lonček"
+   ],
+   "price": 229,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": {
+    "from": "2026-11-25",
+    "to": "2026-12-08",
+    "evidence": "PDF str. 1: »PONUDBA VELJA DO 8. 12. 2026.«"
+   },
+   "availability": null,
+   "printed": "PONUDBA VELJA DO 8. 12. 2026. BOŽIČNA ZVEZDA • v lončku premera 12 cm 2,29",
+   "box": [
+    0.752,
+    0.516,
+    1.0,
+    0.8
+   ],
+   "image": {
+    "xrefs": [
+     14984
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "merci-bonboniera-400g-p01",
+   "page": 1,
+   "anchor": "MERCI",
+   "name": "Bonboniera Merci rdeča",
+   "brand": "Storck",
+   "line": null,
+   "descriptor": "rdeča",
+   "pack": "400 g",
+   "qty": [
+    400,
+    "g"
+   ],
+   "categories": [
+    "sladkarije",
+    "sladko"
+   ],
+   "aliases": [
+    "merci",
+    "bonboniera",
+    "bonbonjera",
+    "bonboni",
+    "storck",
+    "čokoladni bonboni",
+    "rdeča"
+   ],
+   "price": 838,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 1198,
+   "discount": 30,
+   "pc": "PC 11,98",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "BONBONIERA MERCI rdeča, Storck, 400 g CENEJE 30% redna cena 11,98 PC 11,98 s SPAR plus kartico 8,38",
+   "box": [
+    0.497,
+    0.805,
+    1.0,
+    0.944
+   ],
+   "image": {
+    "xrefs": [
+     15009
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "puncka-cherie-p02",
+   "page": 2,
+   "anchor": "PUNČKA CHERIE",
+   "name": "Punčka Cherie",
+   "brand": null,
+   "line": null,
+   "descriptor": "spregovori 100 besed v slovenskem jeziku, pripoveduje pravljico, igra 3 klasične melodije",
+   "pack": "46 cm",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "dom"
+   ],
+   "aliases": [
+    "punčka",
+    "punčka cherie",
+    "lutka",
+    "igrača",
+    "cherie",
+    "punčke"
+   ],
+   "price": 3590,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 4990,
+   "discount": 28,
+   "pc": "PC 49,90",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": {
+    "from": "2026-11-25",
+    "to": "2026-12-31",
+    "evidence": "PDF str. 2: »PONUDBA VELJA DO 31. 12. 2026.«"
+   },
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "PUNČKA CHERIE • 46 cm • spregovori 100 besed v slovenskem jeziku • pripoveduje pravljico • igra 3 klasične melodije V INTERSPARIH IN HIPERMARKETIH SPAR CENEJE 28% redna cena 49,90 PC 49,90 s SPAR plus kartico 35,90",
+   "box": [
+    0.553,
+    0.05,
+    0.99,
+    0.345
+   ],
+   "image": {
+    "xrefs": [
+     101
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "hauswirth-cokoladni-miklavz-100g-p02",
+   "page": 2,
+   "anchor": "MIKLAVŽ",
+   "name": "Čokoladni Miklavž",
+   "brand": "Hauswirth",
+   "line": null,
+   "descriptor": null,
+   "pack": "100 g",
+   "qty": [
+    100,
+    "g"
+   ],
+   "categories": [
+    "sladkarije",
+    "sladko"
+   ],
+   "aliases": [
+    "miklavž",
+    "čokoladni miklavž",
+    "miklavža",
+    "čokolada",
+    "hauswirth",
+    "čokoladni"
+   ],
+   "price": 171,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 229,
+   "discount": 25,
+   "pc": "PC 2,29",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ČOKOLADNI MIKLAVŽ Hauswirth, 100 g CENEJE 25% redna cena 2,29 PC 2,29 s SPAR plus kartico 1,71",
+   "box": [
+    0.025,
+    0.21,
+    0.3,
+    0.415
+   ],
+   "image": {
+    "xrefs": [
+     64
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "hauswirth-cokoladni-miklavz-50g-p02",
+   "page": 2,
+   "anchor": "MIKLAVŽ",
+   "name": "Čokoladni Miklavž",
+   "brand": "Hauswirth",
+   "line": null,
+   "descriptor": null,
+   "pack": "50 g",
+   "qty": [
+    50,
+    "g"
+   ],
+   "categories": [
+    "sladkarije",
+    "sladko"
+   ],
+   "aliases": [
+    "miklavž",
+    "čokoladni miklavž",
+    "miklavža",
+    "čokolada",
+    "hauswirth",
+    "čokoladni"
+   ],
+   "price": 134,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 179,
+   "discount": 25,
+   "pc": "PC 1,79",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ČOKOLADNI MIKLAVŽ Hauswirth, 50 g CENEJE 25% redna cena 1,79 PC 1,79 s SPAR plus kartico 1,34",
+   "box": [
+    0.32,
+    0.28,
+    0.495,
+    0.495
+   ],
+   "image": {
+    "xrefs": [
+     113
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "celebrations-bonboniera-269g-p02",
+   "page": 2,
+   "anchor": "CELEBRATIONS",
+   "name": "Bonboniera Celebrations",
+   "brand": "Celebrations",
+   "line": null,
+   "descriptor": null,
+   "pack": "269 g",
+   "qty": [
+    269,
+    "g"
+   ],
+   "categories": [
+    "sladkarije",
+    "sladko"
+   ],
+   "aliases": [
+    "celebrations",
+    "bonboniera",
+    "bonbonjera",
+    "bonboni",
+    "čokoladice",
+    "mars"
+   ],
+   "price": 649,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 869,
+   "discount": 25,
+   "pc": "PC 8,69",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "BONBONIERA CELEBRATIONS 269 g CENEJE 25% redna cena 8,69 PC 8,69 s SPAR plus kartico 6,49",
+   "box": [
+    0.68,
+    0.23,
+    0.985,
+    0.46
+   ],
+   "image": {
+    "xrefs": [
+     120
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "rovelli-kakavove-praline-hello-santa-200g-p02",
+   "page": 2,
+   "anchor": "KAKAVOVE",
+   "name": "Kakavove praline hello Santa",
+   "brand": "Rovelli",
+   "line": null,
+   "descriptor": "hello Santa",
+   "pack": "200 g",
+   "qty": [
+    200,
+    "g"
+   ],
+   "categories": [
+    "sladkarije",
+    "sladko"
+   ],
+   "aliases": [
+    "praline",
+    "kakavove praline",
+    "rovelli",
+    "hello santa",
+    "bonboni",
+    "božiček",
+    "čokoladne praline"
+   ],
+   "price": 269,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 389,
+   "discount": 30,
+   "pc": "PC 4,29",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "KAKAVOVE PRALINE hello Santa, Rovelli, 200 g CENEJE 30% redna cena 3,89 PC 4,29 s SPAR plus kartico 2,69",
+   "box": [
+    0.66,
+    0.455,
+    0.985,
+    0.62
+   ],
+   "image": {
+    "xrefs": [
+     112
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "mms-adventni-koledar-361g-p02",
+   "page": 2,
+   "anchor": "ADVENTNI",
+   "name": "Adventni koledar mešane praline",
+   "brand": "M&M's",
+   "line": null,
+   "descriptor": "mešane praline",
+   "pack": "361 g",
+   "qty": [
+    361,
+    "g"
+   ],
+   "categories": [
+    "sladkarije",
+    "sladko"
+   ],
+   "aliases": [
+    "adventni koledar",
+    "koledar",
+    "m&m's",
+    "mms",
+    "praline",
+    "mešane praline",
+    "adventni"
+   ],
+   "price": 799,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 1349,
+   "discount": 40,
+   "pc": "PC 13,49",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ADVENTNI KOLEDAR mešane praline, M&M's, 361 g CENEJE 40% redna cena 13,49 PC 13,49 s SPAR plus kartico 7,99",
+   "box": [
+    0.04,
+    0.448,
+    0.37,
+    0.72
+   ],
+   "image": {
+    "xrefs": [
+     123
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "weiss-miks-medenjakov-600g-p02",
+   "page": 2,
+   "anchor": "MIKS MEDENJAKOV",
+   "name": "Miks medenjakov",
+   "brand": "Weiss",
+   "line": null,
+   "descriptor": "s sladkorno glazuro, z mlečnim ali s temnim čokoladnim oblivom",
+   "pack": "600 g",
+   "qty": [
+    600,
+    "g"
+   ],
+   "categories": [
+    "sladko",
+    "slascice"
+   ],
+   "aliases": [
+    "medenjaki",
+    "medenjak",
+    "miks medenjakov",
+    "weiss",
+    "piškoti",
+    "glazura",
+    "medenjake"
+   ],
+   "price": 399,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "MIKS MEDENJAKOV s sladkorno glazuro, z mlečnim ali s temnim čokoladnim oblivom, Weiss, 600 g 3,99",
+   "box": [
+    0.37,
+    0.495,
+    0.65,
+    0.76
+   ],
+   "image": {
+    "xrefs": [
+     63,
+     62
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "stark-darilni-set-smoki-xmas-455g-p02",
+   "page": 2,
+   "anchor": "SMOKI",
+   "name": "Darilni set Smoki XMAS paket",
+   "brand": "Štark",
+   "line": null,
+   "descriptor": null,
+   "pack": "455 g",
+   "qty": [
+    455,
+    "g"
+   ],
+   "categories": [
+    "prigrizki",
+    "sladkarije"
+   ],
+   "aliases": [
+    "smoki",
+    "darilni set",
+    "xmas paket",
+    "štark",
+    "paket",
+    "darilo",
+    "arašidovi smoki"
+   ],
+   "price": 499,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "DARILNI SET SMOKI XMAS paket, Štark, 455 g 4,99",
+   "box": [
+    0.68,
+    0.62,
+    0.985,
+    0.835
+   ],
+   "image": {
+    "xrefs": [
+     122
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "codenames-pictures-p02",
+   "page": 2,
+   "anchor": "CODENAMES",
+   "name": "Družabna igra Codenames Pictures",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "dom"
+   ],
+   "aliases": [
+    "codenames",
+    "družabna igra",
+    "igra",
+    "igre",
+    "pictures",
+    "družabne igre"
+   ],
+   "price": 2290,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "DRUŽABNA IGRA CODENAMES PICTURES V INTERSPARIH IN HIPERMARKETIH SPAR 22,90",
+   "box": [
+    0.5,
+    0.765,
+    0.985,
+    0.97
+   ],
+   "image": {
+    "xrefs": [
+     91
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "b-ball-bounce-p02",
+   "page": 2,
+   "anchor": "B-BALL BOUNCE",
+   "name": "B-Ball Bounce",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "dom"
+   ],
+   "aliases": [
+    "b-ball bounce",
+    "žoga",
+    "igra",
+    "športna igra",
+    "bounce",
+    "košarka"
+   ],
+   "price": 4990,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 6900,
+   "discount": 27,
+   "pc": "PC 69,00",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": {
+    "from": "2026-11-25",
+    "to": "2026-12-31",
+    "evidence": "PDF str. 2: »PONUDBA VELJA DO 31. 12. 2026.«"
+   },
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "B-BALL BOUNCE SAMO V INTERSPARIH CENEJE 27% redna cena 69,00 PC 69,00 s SPAR plus kartico 49,90 PONUDBA VELJA DO 31. 12. 2026.",
+   "box": [
+    0.0,
+    0.86,
+    0.5,
+    0.985
+   ],
+   "image": {
+    "crop": [
+     0.26,
+     0.8,
+     0.52,
+     0.965
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "pomurske-slovensko-cajno-maslo-ik-250g-p03",
+   "page": 3,
+   "anchor": "ČAJNO MASLO",
+   "name": "Slovensko čajno maslo IK",
+   "brand": "Pomurske mlekarne",
+   "line": null,
+   "descriptor": null,
+   "pack": "250 g",
+   "qty": [
+    250,
+    "g"
+   ],
+   "categories": [
+    "mlecni-izdelki",
+    "namazi",
+    "zajtrk"
+   ],
+   "aliases": [
+    "maslo",
+    "čajno maslo",
+    "masla",
+    "slovensko maslo",
+    "pomurske mlekarne",
+    "maslu"
+   ],
+   "price": 299,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 439,
+   "discount": 31,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "dodatne točke zvestobe",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SLOVENSKO ČAJNO MASLO IK Pomurske mlekarne, 250 g CENEJE 31% redna cena 4,39 s SPAR plus kartico 2,99",
+   "box": [
+    0.02,
+    0.54,
+    0.26,
+    0.74
+   ],
+   "image": {
+    "xrefs": [
+     5559
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "kinder-cokoladni-jajcek-20g-p03",
+   "page": 3,
+   "anchor": "ČOKOLADNI JAJČEK",
+   "name": "Čokoladni jajček",
+   "brand": "Kinder Ferrero",
+   "line": null,
+   "descriptor": null,
+   "pack": "20 g",
+   "qty": [
+    20,
+    "g"
+   ],
+   "categories": [
+    "sladkarije",
+    "sladko"
+   ],
+   "aliases": [
+    "kinder",
+    "jajček",
+    "čokoladno jajček",
+    "kinder surprise",
+    "jajčki",
+    "presenečenje",
+    "ferrero"
+   ],
+   "price": 126,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 159,
+   "discount": 20,
+   "pc": "PC 1,59",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "dodatne točke zvestobe",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ČOKOLADNI JAJČEK Kinder Ferrero, 20 g CENEJE 20% redna cena 1,59 PC 1,59 s SPAR plus kartico 1,26",
+   "box": [
+    0.29,
+    0.53,
+    0.46,
+    0.74
+   ],
+   "image": {
+    "xrefs": [
+     5561,
+     5560
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "argeta-kokosja-pasteta-junior-95g-p03",
+   "page": 3,
+   "anchor": "KOKOŠJA PAŠTETA",
+   "name": "Kokošja pašteta junior",
+   "brand": "Argeta",
+   "line": null,
+   "descriptor": null,
+   "pack": "95 g",
+   "qty": [
+    95,
+    "g"
+   ],
+   "categories": [
+    "mesni-izdelki",
+    "namazi",
+    "malica"
+   ],
+   "aliases": [
+    "pašteta",
+    "argeta",
+    "kokošja pašteta",
+    "junior",
+    "paštete",
+    "namaz"
+   ],
+   "price": 119,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 158,
+   "discount": 24,
+   "pc": "PC 1,58",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "dodatne točke zvestobe",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "KOKOŠJA PAŠTETA junior, Argeta, 95 g CENEJE 24% redna cena 1,58 PC 1,58 s SPAR plus kartico 1,19",
+   "box": [
+    0.535,
+    0.53,
+    0.7,
+    0.74
+   ],
+   "image": {
+    "xrefs": [
+     5532
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "knorr-jusna-kocka-120g-p03",
+   "page": 3,
+   "anchor": "JUŠNA KOCKA",
+   "name": "Jušna kocka",
+   "brand": "Knorr",
+   "line": null,
+   "descriptor": "zelenjavna, goveja, goveja ekstra ali kokošja",
+   "pack": "120 g",
+   "qty": [
+    120,
+    "g"
+   ],
+   "categories": [
+    "zacimbe",
+    "osnovna-zivila"
+   ],
+   "aliases": [
+    "jušna kocka",
+    "kocka",
+    "kocke",
+    "knorr",
+    "juha",
+    "jušne kocke",
+    "jušna osnova"
+   ],
+   "price": 239,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 299,
+   "discount": 20,
+   "pc": "PC 2,24",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "dodatne točke zvestobe",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "JUŠNA KOCKA zelenjavna, goveja, goveja ekstra ali kokošja, Knorr, 120 g CENEJE 20% redna cena 2,99 PC 2,24 s SPAR plus kartico 2,39",
+   "box": [
+    0.76,
+    0.53,
+    0.985,
+    0.74
+   ],
+   "image": {
+    "xrefs": [
+     5531,
+     5565
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "gorenjka-mini-rolade-280g-p03",
+   "page": 3,
+   "anchor": "MINI ROLADE",
+   "name": "Mini rolade",
+   "brand": "Gorenjka",
+   "line": null,
+   "descriptor": "lešnik, vanilija ali čokolada",
+   "pack": "280 g",
+   "qty": [
+    280,
+    "g"
+   ],
+   "categories": [
+    "slascice",
+    "sladko"
+   ],
+   "aliases": [
+    "rolada",
+    "rolade",
+    "mini rolade",
+    "gorenjka",
+    "mini rolada",
+    "lešnik",
+    "vanilija",
+    "čokolada"
+   ],
+   "price": 299,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 399,
+   "discount": 25,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "dodatne točke zvestobe",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "MINI ROLADE lešnik, vanilija ali čokolada, Gorenjka, 280 g CENEJE 25% redna cena 3,99 s SPAR plus kartico 2,99",
+   "box": [
+    0.32,
+    0.74,
+    0.64,
+    0.98
+   ],
+   "image": {
+    "xrefs": [
+     5564,
+     5563,
+     5562
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "persil-pranje-perila-p03",
+   "page": 3,
+   "anchor": "PERSIL ZA",
+   "name": "Persil za pranje perila",
+   "brand": "Persil",
+   "line": null,
+   "descriptor": "gel 2,25 l (50 pranj) ali 2,475 l (55 pranj); kapsule 34/1; prašek 2,75 kg (50 pranj) ali 2,475 kg (45 pranj)",
+   "pack": "več pakiranj",
+   "qty": null,
+   "categories": [
+    "cistila",
+    "gospodinjstvo"
+   ],
+   "aliases": [
+    "persil",
+    "pralni prašek",
+    "gel za pranje",
+    "kapsule",
+    "pranje perila",
+    "detergent",
+    "prašek"
+   ],
+   "price": 1619,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 2699,
+   "discount": 40,
+   "pc": "PC 14,84",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "dodatne točke zvestobe",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "PERSIL ZA PRANJE PERILA gel, več vrst, 2,25 l, 50 pranj ali 2,475 l, 55 pranj ali kapsule, dve vrsti, 34/1 ali prašek, dve vrsti, 2,75 kg, 50 pranj ali 2,475 kg, 45 pranj CENEJE 40% redna cena 26,99 PC 14,84 s SPAR plus kartico 16,19",
+   "box": [
+    0.63,
+    0.74,
+    0.985,
+    0.985
+   ],
+   "image": {
+    "xrefs": [
+     5553,
+     5552,
+     5551
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "lego-technic-modri-chevrolet-corvette-stingray-p04",
+   "page": 4,
+   "anchor": "Corvette Stingray",
+   "name": "Modri Chevrolet Corvette Stingray",
+   "brand": "LEGO",
+   "line": "TECHNIC",
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "dom"
+   ],
+   "aliases": [
+    "lego",
+    "technic",
+    "kocke",
+    "lego kocke",
+    "igrača",
+    "set",
+    "chevrolet",
+    "corvette",
+    "stingray",
+    "avto",
+    "technic"
+   ],
+   "price": 4421,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 6699,
+   "discount": 34,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe; promocija velja za imetnike SPAR plus kartice",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "MODRI CHEVROLET CORVETTE STINGRAY LEGO® TECHNIC 10 točk 44,21 € PRIHRANITE 34 % Redna cena 66,99 €",
+   "box": [
+    0.51,
+    0.585,
+    0.96,
+    0.735
+   ],
+   "image": {
+    "xrefs": [
+     5423
+    ]
+   },
+   "isNew": false,
+   "notes": "Promocija točk zvestobe 11. 11. 2026 – 5. 1. 2027 (tiskano); veljavnost cene ni posebej navedena, uporabljeno pravilo kataloga."
+  },
+  {
+   "key": "lego-duplo-z-dedkom-pujsom-na-vlaku-p04",
+   "page": 4,
+   "anchor": "Z dedkom pujsom",
+   "name": "Z dedkom pujsom na vlaku",
+   "brand": "LEGO",
+   "line": "Duplo",
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "dom"
+   ],
+   "aliases": [
+    "lego",
+    "duplo",
+    "kocke",
+    "lego kocke",
+    "igrača",
+    "set",
+    "pujsa",
+    "pujs",
+    "peppa",
+    "dedek pujs",
+    "vlak",
+    "otroški"
+   ],
+   "price": 3282,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 4899,
+   "discount": 33,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe; promocija velja za imetnike SPAR plus kartice",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Z DEDKOM PUJSOM NA VLAKU LEGO® Duplo 10 točk 32,82 € PRIHRANITE 33 % Redna cena 48,99 €",
+   "box": [
+    0.06,
+    0.785,
+    0.5,
+    0.94
+   ],
+   "image": {
+    "xrefs": [
+     5420
+    ]
+   },
+   "isNew": false,
+   "notes": "Promocija točk zvestobe 11. 11. 2026 – 5. 1. 2027 (tiskano); veljavnost cene ni posebej navedena, uporabljeno pravilo kataloga."
+  },
+  {
+   "key": "lego-classic-ustvarjalna-skatla-sestavi-in-se-igraj-p04",
+   "page": 4,
+   "anchor": "Ustvarjalna škatla",
+   "name": "Ustvarjalna škatla sestavi in se igraj",
+   "brand": "LEGO",
+   "line": "Classic",
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "dom"
+   ],
+   "aliases": [
+    "lego",
+    "classic",
+    "kocke",
+    "lego kocke",
+    "igrača",
+    "set",
+    "ustvarjalna škatla",
+    "classic",
+    "škatla kock",
+    "ustvarjalna"
+   ],
+   "price": 3299,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 5499,
+   "discount": 40,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe; promocija velja za imetnike SPAR plus kartice",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "USTVARJALNA ŠKATLA SESTAVI IN SE IGRAJ LEGO® Classic 10 točk 32,99 € PRIHRANITE 40 % Redna cena 54,99 €",
+   "box": [
+    0.515,
+    0.785,
+    0.96,
+    0.94
+   ],
+   "image": {
+    "xrefs": [
+     5422
+    ]
+   },
+   "isNew": false,
+   "notes": "Promocija točk zvestobe 11. 11. 2026 – 5. 1. 2027 (tiskano); veljavnost cene ni posebej navedena, uporabljeno pravilo kataloga."
+  },
+  {
+   "key": "lego-city-tovorni-vlak-z-zerjavom-in-tovornjakom-p05",
+   "page": 5,
+   "anchor": "Tovorni vlak",
+   "name": "Tovorni vlak z žerjavom in tovornjakom",
+   "brand": "LEGO",
+   "line": "City",
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "dom"
+   ],
+   "aliases": [
+    "lego",
+    "city",
+    "kocke",
+    "lego kocke",
+    "igrača",
+    "set",
+    "tovorni vlak",
+    "vlak",
+    "žerjav",
+    "tovornjak"
+   ],
+   "price": 7061,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 10699,
+   "discount": 34,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe; promocija velja za imetnike SPAR plus kartice",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "TOVORNI VLAK Z ŽERJAVOM IN TOVORNJAKOM LEGO® City 10 točk 70,61 € PRIHRANITE 34 % Redna cena 106,99 €",
+   "box": [
+    0.055,
+    0.05,
+    0.5,
+    0.205
+   ],
+   "image": {
+    "xrefs": [
+     5463
+    ]
+   },
+   "isNew": false,
+   "notes": "Promocija točk zvestobe 11. 11. 2026 – 5. 1. 2027 (tiskano); veljavnost cene ni posebej navedena, uporabljeno pravilo kataloga."
+  },
+  {
+   "key": "lego-ninjago-spopad-za-ninja-zmaja-riyuja-p05",
+   "page": 5,
+   "anchor": "Spopad za ninja",
+   "name": "Spopad za ninja zmaja Riyuja",
+   "brand": "LEGO",
+   "line": "Ninjago",
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "dom"
+   ],
+   "aliases": [
+    "lego",
+    "ninjago",
+    "kocke",
+    "lego kocke",
+    "igrača",
+    "set",
+    "ninja",
+    "ninja zmaj",
+    "zmaj",
+    "riyu",
+    "spopad"
+   ],
+   "price": 2939,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 4899,
+   "discount": 40,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe; promocija velja za imetnike SPAR plus kartice",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SPOPAD ZA NINJA ZMAJA RIYUJA LEGO® Ninjago 10 točk 29,39 € PRIHRANITE 40 % Redna cena 48,99 €",
+   "box": [
+    0.515,
+    0.05,
+    0.96,
+    0.205
+   ],
+   "image": {
+    "xrefs": [
+     5453
+    ]
+   },
+   "isNew": false,
+   "notes": "Promocija točk zvestobe 11. 11. 2026 – 5. 1. 2027 (tiskano); veljavnost cene ni posebej navedena, uporabljeno pravilo kataloga."
+  },
+  {
+   "key": "lego-friends-center-za-koale-p05",
+   "page": 5,
+   "anchor": "Center za koale",
+   "name": "Center za koale",
+   "brand": "LEGO",
+   "line": "Friends",
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "dom"
+   ],
+   "aliases": [
+    "lego",
+    "friends",
+    "kocke",
+    "lego kocke",
+    "igrača",
+    "set",
+    "koale",
+    "koala",
+    "center za koale"
+   ],
+   "price": 4549,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 6999,
+   "discount": 35,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe; promocija velja za imetnike SPAR plus kartice",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "CENTER ZA KOALE LEGO® Friends 10 točk 45,49 € PRIHRANITE 35 % Redna cena 69,99 €",
+   "box": [
+    0.055,
+    0.225,
+    0.5,
+    0.385
+   ],
+   "image": {
+    "xrefs": [
+     5461
+    ]
+   },
+   "isNew": false,
+   "notes": "Promocija točk zvestobe 11. 11. 2026 – 5. 1. 2027 (tiskano); veljavnost cene ni posebej navedena, uporabljeno pravilo kataloga."
+  },
+  {
+   "key": "lego-disney-pujskova-zabava-za-rojstni-dan-p05",
+   "page": 5,
+   "anchor": "Pujskova zabava",
+   "name": "Pujskova zabava za rojstni dan",
+   "brand": "LEGO",
+   "line": "Disney",
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "dom"
+   ],
+   "aliases": [
+    "lego",
+    "disney",
+    "kocke",
+    "lego kocke",
+    "igrača",
+    "set",
+    "pujsek",
+    "winnie",
+    "pooh",
+    "rojstni dan",
+    "disney"
+   ],
+   "price": 2639,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 4399,
+   "discount": 40,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe; promocija velja za imetnike SPAR plus kartice",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "PUJSKOVA ZABAVA ZA ROJSTNI DAN LEGO® Disney 10 točk 26,39 € PRIHRANITE 40 % Redna cena 43,99 €",
+   "box": [
+    0.515,
+    0.225,
+    0.96,
+    0.385
+   ],
+   "image": {
+    "xrefs": [
+     5460
+    ]
+   },
+   "isNew": false,
+   "notes": "Promocija točk zvestobe 11. 11. 2026 – 5. 1. 2027 (tiskano); veljavnost cene ni posebej navedena, uporabljeno pravilo kataloga."
+  },
+  {
+   "key": "lego-botanicals-cvetlicna-stena-p05",
+   "page": 5,
+   "anchor": "Cvetlična stena",
+   "name": "Cvetlična stena",
+   "brand": "LEGO",
+   "line": "Botanicals",
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "dom"
+   ],
+   "aliases": [
+    "lego",
+    "botanicals",
+    "kocke",
+    "lego kocke",
+    "igrača",
+    "set",
+    "cvetlična stena",
+    "cvetlice",
+    "botanicals",
+    "rože"
+   ],
+   "price": 6399,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 9699,
+   "discount": 34,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe; promocija velja za imetnike SPAR plus kartice",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "CVETLIČNA STENA LEGO® Botanicals 10 točk 63,99 € PRIHRANITE 34 % Redna cena 96,99 €",
+   "box": [
+    0.055,
+    0.41,
+    0.5,
+    0.57
+   ],
+   "image": {
+    "xrefs": [
+     5452
+    ]
+   },
+   "isNew": false,
+   "notes": "Promocija točk zvestobe 11. 11. 2026 – 5. 1. 2027 (tiskano); veljavnost cene ni posebej navedena, uporabljeno pravilo kataloga."
+  },
+  {
+   "key": "lego-minecraft-dungeons-ii-p05",
+   "page": 5,
+   "anchor": "Dungeons II",
+   "name": "Dungeons II",
+   "brand": "LEGO",
+   "line": "Minecraft",
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "dom"
+   ],
+   "aliases": [
+    "lego",
+    "minecraft",
+    "kocke",
+    "lego kocke",
+    "igrača",
+    "set",
+    "minecraft",
+    "dungeons",
+    "dungeons ii"
+   ],
+   "price": 3299,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 5499,
+   "discount": 40,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe; promocija velja za imetnike SPAR plus kartice",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "DUNGEONS II LEGO® Minecraft 10 točk 32,99 € PRIHRANITE 40 % Redna cena 54,99 €",
+   "box": [
+    0.515,
+    0.41,
+    0.96,
+    0.57
+   ],
+   "image": {
+    "xrefs": [
+     5459
+    ]
+   },
+   "isNew": false,
+   "notes": "Promocija točk zvestobe 11. 11. 2026 – 5. 1. 2027 (tiskano); veljavnost cene ni posebej navedena, uporabljeno pravilo kataloga."
+  },
+  {
+   "key": "lego-shrek-shrek-donkey-puss-in-boots-p05",
+   "page": 5,
+   "anchor": "Shrek, Donkey",
+   "name": "Shrek, Donkey & Puss in Boots",
+   "brand": "LEGO",
+   "line": "Shrek",
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "dom"
+   ],
+   "aliases": [
+    "lego",
+    "shrek",
+    "kocke",
+    "lego kocke",
+    "igrača",
+    "set",
+    "shrek",
+    "donkey",
+    "osel",
+    "puss in boots",
+    "maček v škornjih"
+   ],
+   "price": 8381,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 12699,
+   "discount": 34,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe; promocija velja za imetnike SPAR plus kartice",
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH",
+   "printed": "SHREK, DONKEY & PUSS IN BOOTS LEGO® Shrek 10 točk 83,81 € PRIHRANITE 34 % Redna cena 126,99 €",
+   "box": [
+    0.055,
+    0.585,
+    0.5,
+    0.745
+   ],
+   "image": {
+    "xrefs": [
+     5458
+    ]
+   },
+   "isNew": false,
+   "notes": "Promocija točk zvestobe 11. 11. 2026 – 5. 1. 2027 (tiskano); veljavnost cene ni posebej navedena, uporabljeno pravilo kataloga."
+  },
+  {
+   "key": "lego-star-wars-zvezdni-lovec-nove-republike-x-wing-p05",
+   "page": 5,
+   "anchor": "Zvezdni lovec",
+   "name": "Zvezdni lovec Nove republike X-wing",
+   "brand": "LEGO",
+   "line": "STAR WARS",
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "dom"
+   ],
+   "aliases": [
+    "lego",
+    "star wars",
+    "kocke",
+    "lego kocke",
+    "igrača",
+    "set",
+    "star wars",
+    "x-wing",
+    "zvezdni lovec",
+    "vesoljska ladja"
+   ],
+   "price": 4874,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 7499,
+   "discount": 35,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe; promocija velja za imetnike SPAR plus kartice",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ZVEZDNI LOVEC NOVE REPUBLIKE X-WING LEGO® STAR WARS 10 točk 48,74 € PRIHRANITE 35 % Redna cena 74,99 €",
+   "box": [
+    0.515,
+    0.585,
+    0.96,
+    0.745
+   ],
+   "image": {
+    "xrefs": [
+     5457
+    ]
+   },
+   "isNew": false,
+   "notes": "Promocija točk zvestobe 11. 11. 2026 – 5. 1. 2027 (tiskano); veljavnost cene ni posebej navedena, uporabljeno pravilo kataloga."
+  },
+  {
+   "key": "lego-speed-champions-2-fast-2-furious-honda-s2000-p05",
+   "page": 5,
+   "anchor": "Honda S2000",
+   "name": "2 Fast 2 Furious Honda S2000",
+   "brand": "LEGO",
+   "line": "SPEED CHAMPIONS",
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "dom"
+   ],
+   "aliases": [
+    "lego",
+    "speed champions",
+    "kocke",
+    "lego kocke",
+    "igrača",
+    "set",
+    "honda",
+    "honda s2000",
+    "hitri in drzni",
+    "speed champions",
+    "avto",
+    "fast furious"
+   ],
+   "price": 1799,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 2999,
+   "discount": 40,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe; promocija velja za imetnike SPAR plus kartice",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "2 FAST 2 FURIOUS HONDA S2000 LEGO® SPEED CHAMPIONS 10 točk 17,99 € PRIHRANITE 40 % Redna cena 29,99 €",
+   "box": [
+    0.055,
+    0.785,
+    0.5,
+    0.94
+   ],
+   "image": {
+    "xrefs": [
+     5455
+    ]
+   },
+   "isNew": false,
+   "notes": "Promocija točk zvestobe 11. 11. 2026 – 5. 1. 2027 (tiskano); veljavnost cene ni posebej navedena, uporabljeno pravilo kataloga."
+  },
+  {
+   "key": "lego-city-tovornjak-za-reciklazo-p05",
+   "page": 5,
+   "anchor": "Tovornjak za reciklažo",
+   "name": "Tovornjak za reciklažo",
+   "brand": "LEGO",
+   "line": "City",
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "otroci",
+    "dom"
+   ],
+   "aliases": [
+    "lego",
+    "city",
+    "kocke",
+    "lego kocke",
+    "igrača",
+    "set",
+    "tovornjak",
+    "reciklaža",
+    "smetarski avto",
+    "reciklažo"
+   ],
+   "price": 2639,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 4399,
+   "discount": 40,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe; promocija velja za imetnike SPAR plus kartice",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "TOVORNJAK ZA RECIKLAŽO LEGO® City 10 točk 26,39 € PRIHRANITE 40 % Redna cena 43,99 €",
+   "box": [
+    0.515,
+    0.785,
+    0.96,
+    0.94
+   ],
+   "image": {
+    "xrefs": [
+     5454
+    ]
+   },
+   "isNew": false,
+   "notes": "Promocija točk zvestobe 11. 11. 2026 – 5. 1. 2027 (tiskano); veljavnost cene ni posebej navedena, uporabljeno pravilo kataloga."
+  },
+  {
+   "key": "dolce-gabbana-light-blue-toaletna-voda-25ml-p06",
+   "page": 6,
+   "anchor": "Light Blue",
+   "name": "Light Blue toaletna voda za ženske",
+   "brand": "Dolce & Gabbana",
+   "line": "Light Blue",
+   "descriptor": "Toaletna voda za ženske",
+   "pack": "25 ml",
+   "qty": [
+    25,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "drugo"
+   ],
+   "aliases": [
+    "dolce gabbana",
+    "light blue",
+    "toaletna voda",
+    "dišava za ženske",
+    "dišava",
+    "parfum",
+    "toaletna voda"
+   ],
+   "price": 2999,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 6100,
+   "discount": 51,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe; promocija velja za imetnike SPAR plus kartice",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Dolce & Gabbana Light Blue 10 točk 29,99 € PRIHRANITE 51 % Redna cena 61,00 € Toaletna voda za ženske 25 ml",
+   "box": [
+    0.63,
+    0.035,
+    0.94,
+    0.2
+   ],
+   "image": {
+    "xrefs": [
+     5146
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "calvin-klein-eternity-flame-parfumska-voda-50ml-p06",
+   "page": 6,
+   "anchor": "Eternity Flame",
+   "name": "Eternity Flame parfumska voda za ženske",
+   "brand": "Calvin Klein",
+   "line": "Eternity Flame",
+   "descriptor": "Parfumska voda za ženske",
+   "pack": "50 ml",
+   "qty": [
+    50,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "drugo"
+   ],
+   "aliases": [
+    "calvin klein",
+    "eternity flame",
+    "parfumska voda",
+    "dišava za ženske",
+    "dišava",
+    "parfum",
+    "parfumska voda"
+   ],
+   "price": 1999,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 3990,
+   "discount": 50,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe; promocija velja za imetnike SPAR plus kartice",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Calvin Klein Eternity Flame 10 točk 19,99 € PRIHRANITE 50 % Redna cena 39,90 € Parfumska voda za ženske 50 ml",
+   "box": [
+    0.63,
+    0.205,
+    0.94,
+    0.375
+   ],
+   "image": {
+    "xrefs": [
+     5145
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "karl-lagerfeld-for-her-parfumska-voda-85ml-p06",
+   "page": 6,
+   "anchor": "For Her",
+   "name": "For Her parfumska voda za ženske",
+   "brand": "Karl Lagerfeld",
+   "line": "For Her",
+   "descriptor": "Parfumska voda za ženske",
+   "pack": "85 ml",
+   "qty": [
+    85,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "drugo"
+   ],
+   "aliases": [
+    "karl lagerfeld",
+    "for her",
+    "parfumska voda",
+    "dišava za ženske",
+    "dišava",
+    "parfum",
+    "parfumska voda"
+   ],
+   "price": 2999,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 7500,
+   "discount": 60,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe; promocija velja za imetnike SPAR plus kartice",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Karl Lagerfeld For Her 10 točk 29,99 € PRIHRANITE 60 % Redna cena 75,00 € Parfumska voda za ženske 85 ml",
+   "box": [
+    0.63,
+    0.385,
+    0.94,
+    0.55
+   ],
+   "image": {
+    "xrefs": [
+     5148
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "guess-seductive-blue-toaletna-voda-50ml-p06",
+   "page": 6,
+   "anchor": "Seductive Blue",
+   "name": "Seductive Blue toaletna voda za ženske",
+   "brand": "Guess",
+   "line": "Seductive Blue",
+   "descriptor": "Toaletna voda za ženske",
+   "pack": "50 ml",
+   "qty": [
+    50,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "drugo"
+   ],
+   "aliases": [
+    "guess",
+    "seductive blue",
+    "toaletna voda",
+    "dišava za ženske",
+    "dišava",
+    "parfum",
+    "toaletna voda"
+   ],
+   "price": 1990,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 3990,
+   "discount": 50,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe; promocija velja za imetnike SPAR plus kartice",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "GUESS Seductive Blue 10 točk 19,90 € PRIHRANITE 50 % Redna cena 39,90 € Toaletna voda za ženske 50 ml",
+   "box": [
+    0.63,
+    0.555,
+    0.94,
+    0.72
+   ],
+   "image": {
+    "xrefs": [
+     5147
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "becel-margarina-400g-p06",
+   "page": 6,
+   "anchor": "MARGARINA",
+   "name": "Margarina Becel",
+   "brand": "Becel",
+   "line": null,
+   "descriptor": null,
+   "pack": "400 g",
+   "qty": [
+    400,
+    "g"
+   ],
+   "categories": [
+    "namazi",
+    "mlecni-izdelki"
+   ],
+   "aliases": [
+    "margarina",
+    "becel",
+    "margarine",
+    "namaz",
+    "becel classic"
+   ],
+   "price": 219,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 289,
+   "discount": 24,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "dodatna točka zvestobe",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "MARGARINA Becel, 400 g CENEJE 24% redna cena 2,89 s SPAR plus kartico 2,19",
+   "box": [
+    0.35,
+    0.745,
+    0.55,
+    0.975
+   ],
+   "image": {
+    "xrefs": [
+     5139
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "orbit-zvecilni-gumi-loncki-64g-p06",
+   "page": 6,
+   "anchor": "lončki, več okusov, 64 g",
+   "name": "Žvečilni gumi Orbit lončki",
+   "brand": "Orbit",
+   "line": null,
+   "descriptor": "več okusov",
+   "pack": "64 g",
+   "qty": [
+    64,
+    "g"
+   ],
+   "categories": [
+    "sladkarije",
+    "prigrizki"
+   ],
+   "aliases": [
+    "žvečilni gumi",
+    "orbit",
+    "žvečilka",
+    "žvečilke",
+    "lončki",
+    "več okusov",
+    "gumi"
+   ],
+   "price": 259,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 349,
+   "discount": 25,
+   "pc": "PC 2,79",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "dodatna točka zvestobe",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ŽVEČILNI GUMI ORBIT lončki, več okusov, 64 g CENEJE 25% redna cena 3,49 PC 2,79 s SPAR plus kartico 2,59",
+   "box": [
+    0.56,
+    0.745,
+    0.78,
+    0.975
+   ],
+   "image": {
+    "xrefs": [
+     5120,
+     5119,
+     5151,
+     5150,
+     5149
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "minis-cokolada-snickers-twix-227g-p06",
+   "page": 6,
+   "anchor": "Snickers ali Twix, 227 g",
+   "name": "Čokolada Minis Snickers ali Twix",
+   "brand": "Snickers, Twix",
+   "line": null,
+   "descriptor": "Snickers ali Twix",
+   "pack": "227 g",
+   "qty": [
+    227,
+    "g"
+   ],
+   "categories": [
+    "sladkarije",
+    "sladko"
+   ],
+   "aliases": [
+    "čokolada",
+    "minis",
+    "snickers",
+    "twix",
+    "čokoladice",
+    "mini čokoladice"
+   ],
+   "price": 279,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 399,
+   "discount": 30,
+   "pc": "PC 2,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "dodatna točka zvestobe",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ČOKOLADA MINIS Snickers ali Twix, 227 g CENEJE 30% redna cena 3,99 PC 2,99 s SPAR plus kartico 2,79",
+   "box": [
+    0.8,
+    0.745,
+    0.985,
+    0.975
+   ],
+   "image": {
+    "xrefs": [
+     5141,
+     5140
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "lattafa-eclaire-parfumska-100ml-p07",
+   "page": 7,
+   "anchor": "Eclaire",
+   "name": "Eclaire parfumska voda za ženske",
+   "brand": "Lattafa",
+   "line": "Eclaire",
+   "descriptor": "Parfumska voda za ženske",
+   "pack": "100 ml",
+   "qty": [
+    100,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "drugo"
+   ],
+   "aliases": [
+    "lattafa",
+    "eclaire",
+    "parfumska voda",
+    "parfum",
+    "dišava",
+    "dišave za ženske"
+   ],
+   "price": 2899,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 6600,
+   "discount": 56,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe; promocija velja za imetnike SPAR plus kartice",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Lattafa Eclaire 10 točk 28,99 € PRIHRANITE 56 % Redna cena 66,00 € Parfumska voda za ženske 100 ml",
+   "box": [
+    0.02,
+    0.035,
+    0.31,
+    0.2
+   ],
+   "image": {
+    "xrefs": [
+     5321
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "lattafa-fakhar-lattafa-parfumska-100ml-p07",
+   "page": 7,
+   "anchor": "Fakhar Lattafa",
+   "name": "Fakhar Lattafa parfumska voda za ženske",
+   "brand": "Lattafa",
+   "line": "Fakhar Lattafa",
+   "descriptor": "Parfumska voda za ženske",
+   "pack": "100 ml",
+   "qty": [
+    100,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "drugo"
+   ],
+   "aliases": [
+    "lattafa",
+    "fakhar lattafa",
+    "parfumska voda",
+    "parfum",
+    "dišava",
+    "dišave za ženske"
+   ],
+   "price": 2449,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 4900,
+   "discount": 50,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe; promocija velja za imetnike SPAR plus kartice",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Lattafa Fakhar Lattafa 10 točk 24,49 € PRIHRANITE 50 % Redna cena 49,00 € Parfumska voda za ženske 100 ml",
+   "box": [
+    0.328,
+    0.035,
+    0.62,
+    0.2
+   ],
+   "image": {
+    "xrefs": [
+     5323
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "lattafa-yara-candy-parfumska-100ml-p07",
+   "page": 7,
+   "anchor": "Yara Candy",
+   "name": "Yara Candy parfumska voda za ženske",
+   "brand": "Lattafa",
+   "line": "Yara Candy",
+   "descriptor": "Parfumska voda za ženske",
+   "pack": "100 ml",
+   "qty": [
+    100,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "drugo"
+   ],
+   "aliases": [
+    "lattafa",
+    "yara candy",
+    "parfumska voda",
+    "parfum",
+    "dišava",
+    "dišave za ženske"
+   ],
+   "price": 2239,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 4490,
+   "discount": 50,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe; promocija velja za imetnike SPAR plus kartice",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Lattafa Yara Candy 10 točk 22,39 € PRIHRANITE 50 % Redna cena 44,90 € Parfumska voda za ženske 100 ml",
+   "box": [
+    0.64,
+    0.035,
+    0.94,
+    0.2
+   ],
+   "image": {
+    "xrefs": [
+     5322
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "lacoste-pour-femme-parfumska-90ml-p07",
+   "page": 7,
+   "anchor": "Pour Femme",
+   "name": "Pour Femme parfumska voda za ženske",
+   "brand": "Lacoste",
+   "line": "Pour Femme",
+   "descriptor": "Parfumska voda za ženske",
+   "pack": "90 ml",
+   "qty": [
+    90,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "drugo"
+   ],
+   "aliases": [
+    "lacoste",
+    "pour femme",
+    "parfumska voda",
+    "parfum",
+    "dišava",
+    "dišave za ženske"
+   ],
+   "price": 4399,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 9199,
+   "discount": 52,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe; promocija velja za imetnike SPAR plus kartice",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Lacoste Pour Femme 10 točk 43,99 € PRIHRANITE 52 % Redna cena 91,99 € Parfumska voda za ženske 90 ml",
+   "box": [
+    0.02,
+    0.205,
+    0.31,
+    0.375
+   ],
+   "image": {
+    "xrefs": [
+     5318
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "hugo-boss-ma-vie-parfumska-75ml-p07",
+   "page": 7,
+   "anchor": "Ma Vie",
+   "name": "Ma Vie parfumska voda za ženske",
+   "brand": "Hugo Boss",
+   "line": "Ma Vie",
+   "descriptor": "Parfumska voda za ženske",
+   "pack": "75 ml",
+   "qty": [
+    75,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "drugo"
+   ],
+   "aliases": [
+    "hugo boss",
+    "ma vie",
+    "parfumska voda",
+    "parfum",
+    "dišava",
+    "dišave za ženske"
+   ],
+   "price": 4469,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 14900,
+   "discount": 70,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe; promocija velja za imetnike SPAR plus kartice",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Hugo Boss Ma Vie 10 točk 44,69 € PRIHRANITE 70 % Redna cena 149,00 € Parfumska voda za ženske 75 ml",
+   "box": [
+    0.328,
+    0.205,
+    0.62,
+    0.375
+   ],
+   "image": {
+    "xrefs": [
+     5319
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "lattafa-yara-parfumska-100ml-p07",
+   "page": 7,
+   "anchor": "Yara",
+   "name": "Yara parfumska voda za ženske",
+   "brand": "Lattafa",
+   "line": "Yara",
+   "descriptor": "Parfumska voda za ženske",
+   "pack": "100 ml",
+   "qty": [
+    100,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "drugo"
+   ],
+   "aliases": [
+    "lattafa",
+    "yara",
+    "parfumska voda",
+    "parfum",
+    "dišava",
+    "dišave za ženske"
+   ],
+   "price": 2239,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 4490,
+   "discount": 50,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe; promocija velja za imetnike SPAR plus kartice",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Lattafa Yara 10 točk 22,39 € PRIHRANITE 50 % Redna cena 44,90 € Parfumska voda za ženske 100 ml",
+   "box": [
+    0.64,
+    0.205,
+    0.94,
+    0.375
+   ],
+   "image": {
+    "xrefs": [
+     5320
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "roberto-cavalli-just-cavalli-for-him-toaletna-30ml-p07",
+   "page": 7,
+   "anchor": "Just Cavalli for Him",
+   "name": "Just Cavalli for Him toaletna voda za moške",
+   "brand": "Roberto Cavalli",
+   "line": "Just Cavalli for Him",
+   "descriptor": "Toaletna voda za moške",
+   "pack": "30 ml",
+   "qty": [
+    30,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "drugo"
+   ],
+   "aliases": [
+    "roberto cavalli",
+    "just cavalli for him",
+    "toaletna voda",
+    "parfum",
+    "dišava",
+    "dišave za moške"
+   ],
+   "price": 1990,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 3990,
+   "discount": 50,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe; promocija velja za imetnike SPAR plus kartice",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Roberto Cavalli Just Cavalli for Him 10 točk 19,90 € PRIHRANITE 50 % Redna cena 39,90 € Toaletna voda za moške 30 ml",
+   "box": [
+    0.02,
+    0.385,
+    0.31,
+    0.55
+   ],
+   "image": {
+    "xrefs": [
+     5315
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "calvin-klein-eternity-flame-toaletna-100ml-p07",
+   "page": 7,
+   "anchor": "Eternity Flame",
+   "name": "Eternity Flame toaletna voda za moške",
+   "brand": "Calvin Klein",
+   "line": "Eternity Flame",
+   "descriptor": "Toaletna voda za moške",
+   "pack": "100 ml",
+   "qty": [
+    100,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "drugo"
+   ],
+   "aliases": [
+    "calvin klein",
+    "eternity flame",
+    "toaletna voda",
+    "parfum",
+    "dišava",
+    "dišave za moške"
+   ],
+   "price": 3699,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 10000,
+   "discount": 63,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe; promocija velja za imetnike SPAR plus kartice",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Calvin Klein Eternity Flame 10 točk 36,99 € PRIHRANITE 63 % Redna cena 100,00 € Toaletna voda za moške 100 ml",
+   "box": [
+    0.328,
+    0.385,
+    0.62,
+    0.55
+   ],
+   "image": {
+    "xrefs": [
+     5317
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "hugo-boss-in-motion-toaletna-100ml-p07",
+   "page": 7,
+   "anchor": "In Motion",
+   "name": "In Motion toaletna voda za moške",
+   "brand": "Hugo Boss",
+   "line": "In Motion",
+   "descriptor": "Toaletna voda za moške",
+   "pack": "100 ml",
+   "qty": [
+    100,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "drugo"
+   ],
+   "aliases": [
+    "hugo boss",
+    "in motion",
+    "toaletna voda",
+    "parfum",
+    "dišava",
+    "dišave za moške"
+   ],
+   "price": 3869,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 12900,
+   "discount": 70,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe; promocija velja za imetnike SPAR plus kartice",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Hugo Boss In Motion 10 točk 38,69 € PRIHRANITE 70 % Redna cena 129,00 € Toaletna voda za moške 100 ml",
+   "box": [
+    0.64,
+    0.385,
+    0.94,
+    0.55
+   ],
+   "image": {
+    "xrefs": [
+     5316
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "lattafa-khamrah-parfumska-100ml-p07",
+   "page": 7,
+   "anchor": "Khamrah",
+   "name": "Khamrah parfumska voda za ženske in moške",
+   "brand": "Lattafa",
+   "line": "Khamrah",
+   "descriptor": "Parfumska voda za ženske in moške",
+   "pack": "100 ml",
+   "qty": [
+    100,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "drugo"
+   ],
+   "aliases": [
+    "lattafa",
+    "khamrah",
+    "parfumska voda",
+    "parfum",
+    "dišava",
+    "dišave za moške"
+   ],
+   "price": 2769,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 5550,
+   "discount": 50,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe; promocija velja za imetnike SPAR plus kartice",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Lattafa Khamrah 10 točk 27,69 € PRIHRANITE 50 % Redna cena 55,50 € Parfumska voda za ženske in moške 100 ml",
+   "box": [
+    0.02,
+    0.555,
+    0.31,
+    0.725
+   ],
+   "image": {
+    "xrefs": [
+     5314
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "lattafa-asad-parfumska-100ml-p07",
+   "page": 7,
+   "anchor": "Asad",
+   "name": "Asad parfumska voda za moške",
+   "brand": "Lattafa",
+   "line": "Asad",
+   "descriptor": "Parfumska voda za moške",
+   "pack": "100 ml",
+   "qty": [
+    100,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "drugo"
+   ],
+   "aliases": [
+    "lattafa",
+    "asad",
+    "parfumska voda",
+    "parfum",
+    "dišava",
+    "dišave za moške"
+   ],
+   "price": 2239,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 4490,
+   "discount": 50,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe; promocija velja za imetnike SPAR plus kartice",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Lattafa Asad 10 točk 22,39 € PRIHRANITE 50 % Redna cena 44,90 € Parfumska voda za moške 100 ml",
+   "box": [
+    0.328,
+    0.555,
+    0.62,
+    0.725
+   ],
+   "image": {
+    "xrefs": [
+     5295
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "armaf-club-de-nuit-intense-toaletna-105ml-p07",
+   "page": 7,
+   "anchor": "Club de Nuit Intense",
+   "name": "Club de Nuit Intense toaletna voda za moške",
+   "brand": "Armaf",
+   "line": "Club de Nuit Intense",
+   "descriptor": "Toaletna voda za moške",
+   "pack": "105 ml",
+   "qty": [
+    105,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "drugo"
+   ],
+   "aliases": [
+    "armaf",
+    "club de nuit intense",
+    "toaletna voda",
+    "parfum",
+    "dišava",
+    "dišave za moške"
+   ],
+   "price": 3190,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 6590,
+   "discount": 52,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": "10 točk zvestobe; promocija velja za imetnike SPAR plus kartice",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Armaf Club de Nuit Intense 10 točk 31,90 € PRIHRANITE 52 % Redna cena 65,90 € Toaletna voda za moške 105 ml",
+   "box": [
+    0.64,
+    0.555,
+    0.94,
+    0.725
+   ],
+   "image": {
+    "xrefs": [
+     5296
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "gliss-sampon-in-balzam-400-200ml-p07",
+   "page": 7,
+   "anchor": "ŠAMPON IN BALZAM",
+   "name": "Šampon in balzam za lase Gliss",
+   "brand": "Gliss",
+   "line": null,
+   "descriptor": "Ultimate Repair ali Oil Nutritive",
+   "pack": "dvojno pakiranje 400 ml + 200 ml",
+   "qty": [
+    600,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "higiena"
+   ],
+   "aliases": [
+    "šampon",
+    "balzam",
+    "gliss",
+    "schwarzkopf",
+    "za lase",
+    "ultimate repair",
+    "oil nutritive",
+    "šampona"
+   ],
+   "price": 595,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 1158,
+   "discount": 48,
+   "pc": "PC 5,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ŠAMPON IN BALZAM ZA LASE GLISS Ultimate Repair ali Oil Nutritive, dvojno pakiranje, 400 ml + 200 ml CENEJE 48% redna cena 11,58 PC 5,99 s SPAR plus kartico 5,95",
+   "box": [
+    0.02,
+    0.745,
+    0.21,
+    0.975
+   ],
+   "image": {
+    "xrefs": [
+     5326,
+     5325
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "taft-lak-ali-pena-za-lase-250ml-p07",
+   "page": 7,
+   "anchor": "LAK ALI PENA ZA LASE TAFT",
+   "name": "Lak ali pena za lase Taft",
+   "brand": "Taft",
+   "line": null,
+   "descriptor": "več vrst",
+   "pack": "250 ml",
+   "qty": [
+    250,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "higiena"
+   ],
+   "aliases": [
+    "lak za lase",
+    "pena za lase",
+    "taft",
+    "lak",
+    "pena",
+    "oblikovanje las"
+   ],
+   "price": 465,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 549,
+   "discount": 15,
+   "pc": "PC 4,65",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "LAK ALI PENA ZA LASE TAFT več vrst, 250 ml CENEJE 15% redna cena 5,49 PC 4,65 s SPAR plus kartico 4,65",
+   "box": [
+    0.215,
+    0.745,
+    0.4,
+    0.975
+   ],
+   "image": {
+    "xrefs": [
+     5311,
+     5324
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "cuba-gold-losjon-po-britju-100ml-p07",
+   "page": 7,
+   "anchor": "LOSJON PO BRITJU",
+   "name": "Losjon po britju Cuba Gold",
+   "brand": "Cuba Gold",
+   "line": null,
+   "descriptor": "z razpršilom",
+   "pack": "100 ml",
+   "qty": [
+    100,
+    "ml"
+   ],
+   "categories": [
+    "nega",
+    "higiena"
+   ],
+   "aliases": [
+    "losjon po britju",
+    "cuba",
+    "cuba gold",
+    "po britju",
+    "razpršilo",
+    "moška nega"
+   ],
+   "price": 499,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 759,
+   "discount": 34,
+   "pc": "PC 7,59",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "LOSJON PO BRITJU CUBA GOLD z razpršilom, 100 ml CENEJE 34% redna cena 7,59 PC 7,59 s SPAR plus kartico 4,99",
+   "box": [
+    0.415,
+    0.745,
+    0.6,
+    0.975
+   ],
+   "image": {
+    "xrefs": [
+     5327
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "sampy-mehcalec-2l-80-pranj-p07",
+   "page": 7,
+   "anchor": "MEHČALEC SAMPY",
+   "name": "Mehčalec Sampy",
+   "brand": "Sampy",
+   "line": null,
+   "descriptor": "Silk Lotus, Grace ali Celeste",
+   "pack": "2 l, 80 pranj",
+   "qty": [
+    2,
+    "l"
+   ],
+   "categories": [
+    "cistila",
+    "gospodinjstvo"
+   ],
+   "aliases": [
+    "mehčalec",
+    "sampy",
+    "mehčalca",
+    "za perilo",
+    "silk lotus",
+    "grace",
+    "celeste",
+    "pranje"
+   ],
+   "price": 419,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 699,
+   "discount": 40,
+   "pc": "PC 6,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "MEHČALEC SAMPY Silk Lotus, Grace ali Celeste, 2 l, 80 pranj CENEJE 40% redna cena 6,99 PC 6,99 s SPAR plus kartico 4,19",
+   "box": [
+    0.61,
+    0.745,
+    0.79,
+    0.975
+   ],
+   "image": {
+    "xrefs": [
+     5329,
+     5328
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "finish-za-strojno-pomivanje-posode-2x900ml-p07",
+   "page": 7,
+   "anchor": "FINISH ZA STROJNO",
+   "name": "Finish za strojno pomivanje posode",
+   "brand": "Finish",
+   "line": null,
+   "descriptor": "tablete Ultimate plus, All in 1 54/1 ali 60/1 ali Quantum All in 1 72/1 ali gel Power lemon 2 x 900 ml",
+   "pack": "2 x 900 ml",
+   "qty": null,
+   "categories": [
+    "cistila",
+    "gospodinjstvo"
+   ],
+   "aliases": [
+    "finish",
+    "tablete za pomivalni stroj",
+    "pomivalni stroj",
+    "strojno pomivanje",
+    "gel",
+    "all in 1",
+    "quantum",
+    "power lemon",
+    "ultimate plus"
+   ],
+   "price": 1699,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 3099,
+   "discount": 45,
+   "pc": "PC 18,59",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "FINISH ZA STROJNO POMIVANJE POSODE tablete Ultimate plus, All in 1, 54/1 ali 60/1 ali Quantum All in 1, 72/1 ali gel Power lemon, 2 x 900 ml CENEJE 45% redna cena 30,99 PC 18,59 s SPAR plus kartico 16,99",
+   "box": [
+    0.8,
+    0.745,
+    0.985,
+    0.975
+   ],
+   "image": {
+    "xrefs": [
+     5312,
+     5313
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "zmagovalni-koznik-sous-vide-racka-900g-p08",
+   "page": 8,
+   "anchor": "ZMAGOVALNI KROŽNIK",
+   "name": "Zmagovalni krožnik, sous vide račka z miso omako, njoki, gel iz pese in malin, ajdova pokovka",
+   "brand": "SPAR",
+   "line": "Zmagovalni krožnik",
+   "descriptor": null,
+   "pack": "900 g",
+   "qty": [
+    900,
+    "g"
+   ],
+   "categories": [
+    "meso",
+    "kosilo"
+   ],
+   "aliases": [
+    "zmagovalni krožnik",
+    "račka",
+    "sous vide račka",
+    "masterchef",
+    "njoki",
+    "ajdova kaša",
+    "pripravljena jed",
+    "luka pangos",
+    "miša koplova"
+   ],
+   "price": 1999,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 2999,
+   "discount": 33,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": {
+    "from": "2026-11-25",
+    "to": "2026-11-30",
+    "evidence": "PDF str. 8: »Samo do konca novembra v Intersparu«"
+   },
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "ZMAGOVALNI KROŽNIK Ekskluzivno Luka Pangos in Miša Koplova. Sous vide račka z miso omako, njoki, gel iz pese in maline, ajdova pokovka, 900 g SAMO V INTERSPARIH CENEJE 33% redna cena 29,99 s SPAR plus kartico 19,99",
+   "box": [
+    0.57,
+    0.9,
+    0.975,
+    0.975
+   ],
+   "image": {
+    "crop": [
+     0.6,
+     0.61,
+     0.925,
+     0.875
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "spar-premium-drozeni-kruh-hise-denk-400g-p09",
+   "page": 9,
+   "anchor": "DROŽENI KRUH",
+   "name": "Droženi kruh Hiše Denk",
+   "brand": "SPAR Premium",
+   "line": "Hiše Denk",
+   "descriptor": null,
+   "pack": "400 g",
+   "qty": [
+    400,
+    "g"
+   ],
+   "categories": [
+    "kruh",
+    "pekovsko"
+   ],
+   "aliases": [
+    "kruh",
+    "droženi kruh",
+    "hiša denk",
+    "gregor vračko",
+    "svež kruh",
+    "kruha"
+   ],
+   "price": 209,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "DROŽENI KRUH HIŠE DENK Ekskluzivno Gregor Vračko 400 g 2,09",
+   "box": [
+    0.385,
+    0.41,
+    0.64,
+    0.475
+   ],
+   "image": {
+    "crop": [
+     0.35,
+     0.18,
+     1.0,
+     0.415
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "spar-premium-danski-keksi-454g-p09",
+   "page": 9,
+   "anchor": "DANSKI KEKSI",
+   "name": "Danski keksi",
+   "brand": "SPAR Premium",
+   "line": null,
+   "descriptor": null,
+   "pack": "454 g",
+   "qty": [
+    454,
+    "g"
+   ],
+   "categories": [
+    "sladko",
+    "slascice"
+   ],
+   "aliases": [
+    "keksi",
+    "danski keksi",
+    "maslenih keksov",
+    "piškoti",
+    "dozi keksov",
+    "premium"
+   ],
+   "price": 599,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "DANSKI KEKSI 454 g 5,99",
+   "box": [
+    0.0,
+    0.498,
+    0.335,
+    0.73
+   ],
+   "image": {
+    "xrefs": [
+     6254
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "spar-premium-piskoti-lingue-di-gatto-100g-p09",
+   "page": 9,
+   "anchor": "PIŠKOTI",
+   "name": "Piškoti lingue di gatto",
+   "brand": "SPAR Premium",
+   "line": null,
+   "descriptor": "lingue di gatto",
+   "pack": "100 g",
+   "qty": [
+    100,
+    "g"
+   ],
+   "categories": [
+    "sladko",
+    "slascice"
+   ],
+   "aliases": [
+    "piškoti",
+    "lingue di gatto",
+    "mačji jeziki",
+    "piškotov",
+    "premium"
+   ],
+   "price": 129,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "PIŠKOTI lingue di gatto, 100 g 1,29",
+   "box": [
+    0.344,
+    0.498,
+    0.656,
+    0.73
+   ],
+   "image": {
+    "xrefs": [
+     6253
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "spar-premium-linske-oci-z-marelicnim-polnilom-250g-p09",
+   "page": 9,
+   "anchor": "LINŠKE OČI",
+   "name": "Linške oči z mareličnim polnilom",
+   "brand": "SPAR Premium",
+   "line": null,
+   "descriptor": "z mareličnim polnilom",
+   "pack": "250 g",
+   "qty": [
+    250,
+    "g"
+   ],
+   "categories": [
+    "sladko",
+    "slascice"
+   ],
+   "aliases": [
+    "linške oči",
+    "linško pecivo",
+    "marelično polnilo",
+    "piškoti",
+    "gregor vračko",
+    "pecivo"
+   ],
+   "price": 629,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "LINŠKE OČI Z MARELIČNIM POLNILOM Ekskluzivno Gregor Vračko 250 g 6,29",
+   "box": [
+    0.665,
+    0.498,
+    1.0,
+    0.73
+   ],
+   "image": {
+    "xrefs": [
+     6240
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "spar-premium-cokoladne-praline-morski-sadezi-250g-p09",
+   "page": 9,
+   "anchor": "ČOKOLADNE",
+   "name": "Čokoladne praline v obliki morskih sadežev",
+   "brand": "SPAR Premium",
+   "line": null,
+   "descriptor": "v obliki morskih sadežev",
+   "pack": "250 g",
+   "qty": [
+    250,
+    "g"
+   ],
+   "categories": [
+    "sladkarije",
+    "sladko"
+   ],
+   "aliases": [
+    "praline",
+    "čokoladne praline",
+    "morski sadeži",
+    "bonboniera",
+    "čokolada",
+    "brez palmovega olja"
+   ],
+   "price": 429,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ČOKOLADNE PRALINE v obliki morskih sadežev, 250 g 4,29",
+   "box": [
+    0.0,
+    0.737,
+    0.335,
+    0.968
+   ],
+   "image": {
+    "xrefs": [
+     6239
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "spar-premium-temna-cokolada-z-lesniki-180g-p09",
+   "page": 9,
+   "anchor": "TEMNA ČOKOLADA",
+   "name": "Temna čokolada z lešniki",
+   "brand": "SPAR Premium",
+   "line": null,
+   "descriptor": "z lešniki",
+   "pack": "180 g",
+   "qty": [
+    180,
+    "g"
+   ],
+   "categories": [
+    "sladkarije",
+    "sladko"
+   ],
+   "aliases": [
+    "čokolada",
+    "temna čokolada",
+    "lešniki",
+    "čokolade",
+    "z lešniki",
+    "tablica"
+   ],
+   "price": 349,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "TEMNA ČOKOLADA z lešniki, 180 g 3,49",
+   "box": [
+    0.344,
+    0.737,
+    0.656,
+    0.968
+   ],
+   "image": {
+    "xrefs": [
+     6252
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "spar-premium-sir-parmezan-parmigiano-reggiano-200g-p09",
+   "page": 9,
+   "anchor": "SIR PARMEZAN",
+   "name": "Sir parmezan Parmigiano Reggiano",
+   "brand": "SPAR Premium",
+   "line": null,
+   "descriptor": "Parmigiano Reggiano",
+   "pack": "200 g",
+   "qty": [
+    200,
+    "g"
+   ],
+   "categories": [
+    "sir",
+    "mlecni-izdelki"
+   ],
+   "aliases": [
+    "parmezan",
+    "sir parmezan",
+    "parmigiano reggiano",
+    "parmezana",
+    "trdi sir",
+    "brez laktoze",
+    "dop"
+   ],
+   "price": 749,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SIR PARMEZAN Parmigiano Reggiano, 200 g 7,49",
+   "box": [
+    0.665,
+    0.737,
+    1.0,
+    0.968
+   ],
+   "image": {
+    "xrefs": [
+     6241
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "slovenske-hruske-sweet-sensation-1kg-p10",
+   "page": 10,
+   "anchor": "SLOVENSKE HRUŠKE",
+   "name": "Slovenske hruške Sweet Sensation",
+   "brand": null,
+   "line": "Sweet Sensation",
+   "descriptor": null,
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "sadje"
+   ],
+   "aliases": [
+    "hruške",
+    "slovenske hruške",
+    "sweet sensation",
+    "hruška",
+    "hrušk",
+    "sadje"
+   ],
+   "price": 149,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 199,
+   "discount": 25,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SLOVENSKE HRUŠKE SWEET SENSATION 1 kg CENEJE 25% redna cena 1,99 s SPAR plus kartico 1,49",
+   "box": [
+    0.0,
+    0.1,
+    0.332,
+    0.279
+   ],
+   "image": {
+    "xrefs": [
+     391
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "limone-1kg-p10",
+   "page": 10,
+   "anchor": "LIMONE",
+   "name": "Limone",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "sadje"
+   ],
+   "aliases": [
+    "limone",
+    "limona",
+    "limon",
+    "citrusi",
+    "sadje",
+    "limonin"
+   ],
+   "price": 149,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 199,
+   "discount": 25,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "LIMONE 1 kg CENEJE 25% redna cena 1,99 s SPAR plus kartico 1,49",
+   "box": [
+    0.0,
+    0.286,
+    0.332,
+    0.509
+   ],
+   "image": {
+    "xrefs": [
+     390
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "slovenska-jabolka-kiku-1kg-p10",
+   "page": 10,
+   "anchor": "JABOLKA KIKU",
+   "name": "Slovenska jabolka Kiku",
+   "brand": null,
+   "line": "Kiku",
+   "descriptor": null,
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "sadje"
+   ],
+   "aliases": [
+    "jabolka",
+    "slovenska jabolka",
+    "kiku",
+    "jabolko",
+    "jabolk",
+    "sadje"
+   ],
+   "price": 179,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 249,
+   "discount": 28,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SLOVENSKA JABOLKA KIKU 1 kg CENEJE 28% redna cena 2,49 s SPAR plus kartico 1,79",
+   "box": [
+    0.52,
+    0.29,
+    0.97,
+    0.509
+   ],
+   "image": {
+    "crop": [
+     0.65,
+     0.305,
+     0.96,
+     0.43
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "belo-grozdje-brez-pecek-500g-p10",
+   "page": 10,
+   "anchor": "BELO GROZDJE",
+   "name": "Belo grozdje brez pečk",
+   "brand": "S-Budget",
+   "line": null,
+   "descriptor": "brez pečk, pakirano",
+   "pack": "500 g",
+   "qty": [
+    500,
+    "g"
+   ],
+   "categories": [
+    "sadje"
+   ],
+   "aliases": [
+    "grozdje",
+    "belo grozdje",
+    "grozdje brez pečk",
+    "brezpečno grozdje",
+    "grozdja",
+    "sadje"
+   ],
+   "price": 249,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "BELO GROZDJE BREZ PEČK pakirano, 500 g 2,49",
+   "box": [
+    0.0,
+    0.516,
+    0.332,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     389
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "slovenske-solate-ziva-1kos-p10",
+   "page": 10,
+   "anchor": "SLOVENSKE SOLATE",
+   "name": "Slovenske solate Živa",
+   "brand": null,
+   "line": "Živa",
+   "descriptor": null,
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "zelenjava"
+   ],
+   "aliases": [
+    "solata",
+    "solate",
+    "slovenske solate",
+    "živa",
+    "zelena solata",
+    "solato"
+   ],
+   "price": 119,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 149,
+   "discount": 20,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SLOVENSKE SOLATE ŽIVA 1 kos CENEJE 20% redna cena 1,49 s SPAR plus kartico 1,19",
+   "box": [
+    0.341,
+    0.516,
+    0.649,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     365,
+     387
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "mesana-solata-150g-p10",
+   "page": 10,
+   "anchor": "MEŠANA SOLATA",
+   "name": "Mešana solata",
+   "brand": "SPAR",
+   "line": null,
+   "descriptor": "pakirano",
+   "pack": "150 g",
+   "qty": [
+    150,
+    "g"
+   ],
+   "categories": [
+    "zelenjava"
+   ],
+   "aliases": [
+    "mešana solata",
+    "solata",
+    "solate",
+    "pakirana solata",
+    "spar",
+    "mešane solate"
+   ],
+   "price": 99,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 149,
+   "discount": 33,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "MEŠANA SOLATA pakirano, 150 g CENEJE 33% redna cena 1,49 s SPAR plus kartico 0,99",
+   "box": [
+    0.659,
+    0.516,
+    1.0,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     386
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "orhideja-brez-lonccka-p10",
+   "page": 10,
+   "anchor": "ORHIDEJA",
+   "name": "Orhideja",
+   "brand": null,
+   "line": null,
+   "descriptor": "brez okrasnega lončka, različne barve",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "vrt",
+    "dom"
+   ],
+   "aliases": [
+    "orhideja",
+    "orhideje",
+    "cvetlica",
+    "rože",
+    "lončnica",
+    "cvetličarna"
+   ],
+   "price": 419,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 599,
+   "discount": 30,
+   "pc": "PC 5,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "ORHIDEJA brez okrasnega lončka, različne barve V INTERSPARIH IN HIPERMARKETIH SPAR CENEJE 30% redna cena 5,99 PC 5,99 s SPAR plus kartico 4,19",
+   "box": [
+    0.0,
+    0.746,
+    0.332,
+    0.968
+   ],
+   "image": {
+    "xrefs": [
+     363
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "bozicni-kaktus-10-5cm-p10",
+   "page": 10,
+   "anchor": "BOŽIČNI",
+   "name": "Božični kaktus",
+   "brand": null,
+   "line": null,
+   "descriptor": "v lončku, premera 10,5 cm",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "vrt",
+    "dom"
+   ],
+   "aliases": [
+    "kaktus",
+    "božični kaktus",
+    "cvetlica",
+    "lončnica",
+    "rože",
+    "kaktusi"
+   ],
+   "price": 399,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "BOŽIČNI KAKTUS v lončku, premera 10,5 cm V INTERSPARIH IN HIPERMARKETIH SPAR 3,99",
+   "box": [
+    0.341,
+    0.746,
+    0.649,
+    0.968
+   ],
+   "image": {
+    "xrefs": [
+     396,
+     395
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "mesani-sopek-p10",
+   "page": 10,
+   "anchor": "MEŠANI ŠOPEK",
+   "name": "Mešani šopek",
+   "brand": null,
+   "line": null,
+   "descriptor": "različne barve",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "vrt",
+    "dom"
+   ],
+   "aliases": [
+    "šopek",
+    "mešani šopek",
+    "šopki",
+    "rože",
+    "cvetlice",
+    "šopek rož"
+   ],
+   "price": 599,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "V INTERSPARIH IN HIPERMARKETIH SPAR",
+   "printed": "MEŠANI ŠOPEK različne barve V INTERSPARIH IN HIPERMARKETIH SPAR 5,99",
+   "box": [
+    0.659,
+    0.746,
+    1.0,
+    0.968
+   ],
+   "image": {
+    "xrefs": [
+     392
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "kisla-repa-v-vrecki-500g-p11",
+   "page": 11,
+   "anchor": "KISLA REPA",
+   "name": "Kisla repa v vrečki",
+   "brand": "SPAR",
+   "line": null,
+   "descriptor": "v vrečki, pakirano",
+   "pack": "500 g",
+   "qty": [
+    500,
+    "g"
+   ],
+   "categories": [
+    "zelenjava",
+    "osnovna-zivila"
+   ],
+   "aliases": [
+    "kisla repa",
+    "repa",
+    "kisle repe",
+    "kisla repa v vrečki",
+    "narejeno v sloveniji",
+    "spar"
+   ],
+   "price": 129,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 179,
+   "discount": 27,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "KISLA REPA V VREČKI pakirano, 500 g CENEJE 27% redna cena 1,79 s SPAR plus kartico 1,29",
+   "box": [
+    0.668,
+    0.06,
+    1.0,
+    0.282
+   ],
+   "image": {
+    "xrefs": [
+     530
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "kislo-zelje-1kg-p11",
+   "page": 11,
+   "anchor": "KISLO ZELJE",
+   "name": "Kislo zelje",
+   "brand": "SPAR",
+   "line": null,
+   "descriptor": "pakirano",
+   "pack": "1 kg",
+   "qty": [
+    1000,
+    "g"
+   ],
+   "categories": [
+    "zelenjava",
+    "osnovna-zivila"
+   ],
+   "aliases": [
+    "kislo zelje",
+    "zelje",
+    "kislega zelja",
+    "kislo zelje v vedru",
+    "narejeno v sloveniji",
+    "spar"
+   ],
+   "price": 139,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 199,
+   "discount": 30,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "KISLO ZELJE pakirano, 1 kg CENEJE 30% redna cena 1,99 s SPAR plus kartico 1,39",
+   "box": [
+    0.668,
+    0.285,
+    1.0,
+    0.51
+   ],
+   "image": {
+    "xrefs": [
+     531
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "bio-banane-1kg-p11",
+   "page": 11,
+   "anchor": "BIO BANANE",
+   "name": "Bio banane",
+   "brand": "SPAR Natur pur",
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "sadje"
+   ],
+   "aliases": [
+    "banane",
+    "bio banane",
+    "banana",
+    "banan",
+    "izberi bio",
+    "natur pur",
+    "bio sadje"
+   ],
+   "price": 189,
+   "priceUnit": "kg",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "BIO BANANE 1 kg 1,89",
+   "box": [
+    0.0,
+    0.4,
+    0.33,
+    0.51
+   ],
+   "image": {
+    "crop": [
+     0.0,
+     0.3,
+     0.31,
+     0.445
+    ]
+   },
+   "isNew": false,
+   "notes": "Natisnjena oznaka IZBERI BIO."
+  },
+  {
+   "key": "philips-mesalnik-hr2040-00-p11",
+   "page": 11,
+   "anchor": "MEŠALNIK",
+   "name": "Mešalnik Philips HR2040/00",
+   "brand": "Philips",
+   "line": null,
+   "descriptor": "HR2040/00, moč 350 W, 2 nastavitvi, tudi drobilnik ledu",
+   "pack": "1 kos",
+   "qty": [
+    1,
+    "kos"
+   ],
+   "categories": [
+    "kuhinja",
+    "gospodinjstvo"
+   ],
+   "aliases": [
+    "mešalnik",
+    "blender",
+    "philips",
+    "smoothie mešalnik",
+    "mešalnika",
+    "hr2040",
+    "drobilnik ledu"
+   ],
+   "price": 2490,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 3990,
+   "discount": 37,
+   "pc": "PC 39,90",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "MEŠALNIK PHILIPS HR2040/00 moč 350 W, 2 nastavitvi, tudi drobilnik ledu SAMO V INTERSPARIH CENEJE 37% redna cena 39,90 PC 39,90 s SPAR plus kartico 24,90",
+   "box": [
+    0.4,
+    0.34,
+    0.66,
+    0.515
+   ],
+   "image": {
+    "xrefs": [
+     554
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "rjavi-sampinjoni-400g-p11",
+   "page": 11,
+   "anchor": "RJAVI ŠAMPINJONI",
+   "name": "Rjavi šampinjoni",
+   "brand": "SPAR",
+   "line": null,
+   "descriptor": "pakirano",
+   "pack": "400 g",
+   "qty": [
+    400,
+    "g"
+   ],
+   "categories": [
+    "zelenjava"
+   ],
+   "aliases": [
+    "šampinjoni",
+    "rjavi šampinjoni",
+    "gobe",
+    "šampinjonov",
+    "pakirani šampinjoni",
+    "spar"
+   ],
+   "price": 179,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 229,
+   "discount": 21,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "RJAVI ŠAMPINJONI pakirano, 400 g CENEJE 21% redna cena 2,29 s SPAR plus kartico 1,79",
+   "box": [
+    0.0,
+    0.516,
+    0.332,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     553
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "cvetaca-1kg-p11",
+   "page": 11,
+   "anchor": "CVETAČA",
+   "name": "Cvetača",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "zelenjava"
+   ],
+   "aliases": [
+    "cvetača",
+    "cvetače",
+    "cvetačo",
+    "zelenjava",
+    "cvetaca"
+   ],
+   "price": 199,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 249,
+   "discount": 20,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "CVETAČA 1 kg CENEJE 20% redna cena 2,49 s SPAR plus kartico 1,99",
+   "box": [
+    0.35,
+    0.516,
+    0.66,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     555
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "slovensko-sveze-zelje-1kg-p11",
+   "page": 11,
+   "anchor": "SVEŽE ZELJE",
+   "name": "Slovensko sveže zelje",
+   "brand": null,
+   "line": null,
+   "descriptor": null,
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "zelenjava"
+   ],
+   "aliases": [
+    "zelje",
+    "sveže zelje",
+    "slovensko zelje",
+    "zelja",
+    "zeljna glava",
+    "belo zelje"
+   ],
+   "price": 79,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 129,
+   "discount": 38,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SLOVENSKO SVEŽE ZELJE 1 kg CENEJE 38% redna cena 1,29 s SPAR plus kartico 0,79",
+   "box": [
+    0.668,
+    0.516,
+    1.0,
+    0.739
+   ],
+   "image": {
+    "xrefs": [
+     567
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "tortilje-la-fiesta-245g-p11",
+   "page": 11,
+   "anchor": "TORTILJE LA FIESTA",
+   "name": "Tortilje La Fiesta",
+   "brand": "La Fiesta",
+   "line": null,
+   "descriptor": "pšenične ali polnozrnate",
+   "pack": "245 g",
+   "qty": [
+    245,
+    "g"
+   ],
+   "categories": [
+    "pekovsko",
+    "osnovna-zivila"
+   ],
+   "aliases": [
+    "tortilje",
+    "wrap",
+    "la fiesta",
+    "tortilja",
+    "polnozrnate tortilje",
+    "pšenične tortilje",
+    "mehiška"
+   ],
+   "price": 245,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 329,
+   "discount": 25,
+   "pc": "PC 2,45",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "TORTILJE LA FIESTA pšenične ali polnozrnate, 245 g CENEJE 25% redna cena 3,29 PC 2,45 s SPAR plus kartico 2,45",
+   "box": [
+    0.0,
+    0.746,
+    0.335,
+    0.968
+   ],
+   "image": {
+    "xrefs": [
+     561,
+     562
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "chio-tortilla-cips-300g-omaka-s-sirom-200ml-p11",
+   "page": 11,
+   "anchor": "TORTILLA ČIPS",
+   "name": "Tortilla čips nacho sir ali omaka s sirom",
+   "brand": "Chio",
+   "line": null,
+   "descriptor": "nacho sir 300 g ali omaka s sirom 200 ml",
+   "pack": "300 g ali 200 ml",
+   "qty": [
+    300,
+    "g"
+   ],
+   "categories": [
+    "grickalke",
+    "omake"
+   ],
+   "aliases": [
+    "tortilla čips",
+    "čips",
+    "nacho sir",
+    "omaka s sirom",
+    "chio",
+    "chio dip",
+    "sirova omaka"
+   ],
+   "price": 279,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 399,
+   "discount": 30,
+   "pc": "PC 3,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "TORTILLA ČIPS nacho sir, 300 g ali OMAKA S SIROM 200 ml, Chio CENEJE 30% redna cena 3,99 PC 3,99 s SPAR plus kartico 2,79",
+   "box": [
+    0.35,
+    0.746,
+    0.66,
+    0.968
+   ],
+   "image": {
+    "xrefs": [
+     560,
+     559
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "mexiqana-svetlo-pivo-6x033l-p11",
+   "page": 11,
+   "anchor": "SVETLO PIVO",
+   "name": "Svetlo pivo Mexiqana",
+   "brand": "Ludger's",
+   "line": "Mexiqana",
+   "descriptor": "4,6 % alk., steklenica",
+   "pack": "6 x 0,33 l",
+   "qty": [
+    1980,
+    "ml"
+   ],
+   "categories": [
+    "pivo",
+    "alkoholne-pijace"
+   ],
+   "aliases": [
+    "pivo",
+    "svetlo pivo",
+    "mexiqana",
+    "ludger's",
+    "pivo v steklenici",
+    "piva",
+    "šestpak"
+   ],
+   "price": 499,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 594,
+   "discount": 15,
+   "pc": "PC 5,94",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "SVETLO PIVO MEXIQANA 4,6 % alk., steklenica, Ludger's, 6 x 0,33 l CENEJE 15% redna cena 5,94 PC 5,94 s SPAR plus kartico 4,99",
+   "box": [
+    0.668,
+    0.746,
+    1.0,
+    0.968
+   ],
+   "image": {
+    "xrefs": [
+     532
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  }
+ ],
+ "excluded": [
+  {
+   "page": 1,
+   "text": "PAKIRANO SUHO SADJE IN OREŠKI 30% CENEJE s SPAR plus kartico",
+   "reason": "Razponski popust brez cene izdelka"
+  },
+  {
+   "page": 1,
+   "text": "IZDELKI DUEL 50% CENEJE s SPAR plus kartico",
+   "reason": "Razponski popust brez cene izdelka"
+  },
+  {
+   "page": 3,
+   "text": "CAPPUCCINO BARCAFFÉ različni okusi in različne gramature 20% CENEJE s SPAR plus kartico",
+   "reason": "Razponski popust brez cene izdelka"
+  },
+  {
+   "page": 4,
+   "text": "DO 40 % CENEJE (pasica LEGO)",
+   "reason": "Razponski popust brez cene izdelka"
+  },
+  {
+   "page": 6,
+   "text": "SADNI NAMAZ 100 % sadni delež, različni okusi, Menz & Gasser, 240 g 20 % CENEJE s SPAR plus kartico",
+   "reason": "Razponski popust brez cene izdelka"
+  },
+  {
+   "page": 6,
+   "text": "DO 70 % CENEJE (dišave in arabski parfumi)",
+   "reason": "Razponski popust brez cene izdelka"
+  }
+ ]
+}
