@@ -35,6 +35,8 @@ _LOYALTY = re.compile(r"spar\s*plus", re.I)
 # "10 točk": SPAR plus points badge; its card logo is often artwork without text
 _POINTS = re.compile(r"^\s*\d{1,4}\s*toč(k|ke|ka|k\.)\s*$", re.I)
 _COUPON = re.compile(r"\bkupon", re.I)
+# exclusion fine print ("ni možno uveljavljati kuponov", "ne velja s kuponi") is not a coupon offer
+_COUPON_NEG = re.compile(r"kuponov\b|uveljavlja|ni\s+mo[žg]|ne\s+velja|izklju[čc]", re.I)
 _APP = re.compile(r"aplikacij", re.I)
 _RANGE = re.compile(r"(\bdo\s+(kar\s+)?[-–−]?\s*\d{1,2}\s*%)|popust\w*\s+do", re.I)
 _FROM = re.compile(r"^(že\s+)?od$|^že\s+od\b|\bže\s+od\s+" + AMOUNT_RE, re.I)
@@ -156,13 +158,15 @@ def tokenize(facts):
             if m and size >= 9:
                 toks.append(_tok("MULTI_X", int(m.group(1)), free, text=ftext, line=li))
                 continue
+        # "od 5,99": the 'od' shares a line with the headline price digits
+        from_hit = bool(_FROM.search(text)) or bool(free and len(free) < len(ss) and _FROM.search(ftext))
         if size >= 9:
             # big non-price text is name/heading material, not a label
             if _RANGE.search(text):
                 toks.append(_tok("RANGE", text, ss, line=li))
-            if _COUPON.search(text):
+            if _COUPON.search(text) and not _COUPON_NEG.search(text):
                 toks.append(_tok("COUPON", text, ss, line=li))
-            if _FROM.search(text):
+            if from_hit:
                 toks.append(_tok("FROM", text, ss, line=li))
             if _INSTR.search(text):
                 toks.append(_tok("INSTR", text, ss, line=li))
@@ -193,13 +197,13 @@ def tokenize(facts):
             toks.append(_tok("LOYALTY", "spar_plus", ss, line=li))
         if _POINTS.match(text):
             toks.append(_tok("POINTS", text, ss, line=li))
-        if _COUPON.search(text):
+        if _COUPON.search(text) and not _COUPON_NEG.search(text):
             toks.append(_tok("COUPON", text, ss, line=li))
         if _APP.search(text) and len(text) < 80:
             toks.append(_tok("APP", "app", ss, line=li))
         if _RANGE.search(text) and len(text) < 80:
             toks.append(_tok("RANGE", text, ss, line=li))
-        if _FROM.search(text):
+        if from_hit:
             toks.append(_tok("FROM", text, ss, line=li))
         if _STORE.search(text) and len(text) < 60:
             toks.append(_tok("STORE", text, ss, line=li))

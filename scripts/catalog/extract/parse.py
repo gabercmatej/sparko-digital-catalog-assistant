@@ -17,6 +17,7 @@ _BRAND_STOP = {
     "pakirano", "postrežno", "sveže", "sveže pakirano", "več okusov", "več vrst", "narezek", "različni okusi",
     "različne vrste", "rezine", "zamrznjeno", "zamrznjen", "bio", "brez glutena", "slovensko poreklo",
     "izvor slovenija", "kos", "sortirano", "več barv", "različne barve", "ekološko",
+    "pet", "steklenica", "pločevinka", "tetrapak", "vrečka", "škatla", "lonček",
 }
 _ORIGIN = re.compile(r"\b(izvor|poreklo|poreklom)\s*:?\s*([A-ZČŠŽ][\wčšžČŠŽ]+)", re.I)
 
@@ -45,7 +46,7 @@ def _brand(segments):
                 return None
             prev, pline = segments[i - 1]
             p = prev.strip().rstrip(",").strip()
-            if not p or p.lower() in _BRAND_STOP or len(p.split()) > 4:
+            if not p or p.lower() in _BRAND_STOP or len(p.split()) > 4 or re.search(r"\d", p):
                 return None
             if not p[0].isupper() or p.isupper() and len(p) > 3 and " " not in p and False:
                 return None
