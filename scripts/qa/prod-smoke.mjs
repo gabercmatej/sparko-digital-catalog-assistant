@@ -171,9 +171,14 @@ async function mojKatalogChecks(page, tag) {
   const first = page.locator('[data-testid="home-rail"] [data-mini-card] button').first();
   await first.waitFor({ state: "visible", timeout: 15_000 });
   await first.click();
-  const add = page.getByRole("dialog").getByRole("button", { name: /^Dodaj v Moj katalog/ }).first();
-  await add.waitFor({ state: "visible", timeout: 15_000 });
-  await add.click();
+  // A later pass in the same browser finds the product already saved ("V Mojem katalogu"): that is the persisted
+  // state, so only click when the add button is shown. Either way the item must then be listed in Moj katalog.
+  const dialog = page.getByRole("dialog");
+  const add = dialog.getByRole("button", { name: /^Dodaj v Moj katalog/ }).first();
+  const already = dialog.getByRole("link", { name: /V Mojem katalogu/i }).or(dialog.getByRole("button", { name: /V mojem katalogu/i })).first();
+  await add.or(already).first().waitFor({ state: "visible", timeout: 15_000 });
+  if (await add.isVisible()) await add.click();
+  else out(`INFO  ${tag} moj katalog: first product already saved in this browser`);
   await page.goto(`${BASE}/moj-katalog`, { waitUntil: "networkidle" });
   const SAVED = 'section[aria-label="Moji izdelki"] li';
   const saved = await page.locator(SAVED).count();
