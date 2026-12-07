@@ -3,7 +3,7 @@
  * `publish` and `rollback` only move `datasets/current.json` and regenerate the `src/data` copy.
  *
  *   tsx scripts/ingest/cli.ts init
- *   tsx scripts/ingest/cli.ts run <source> [--dry-run] [--resume <runId>] [--retire <catalogId>]... [--home-order N] [--overrides <file>]...
+ *   tsx scripts/ingest/cli.ts run <source> [--dry-run] [--resume <runId>] [--retire <catalogId>]... [--home-order N] [--overrides <file>]... [--allow-partial]
  *   tsx scripts/ingest/cli.ts review <runId> [--export [file] | --apply <file> --by <name>]
  *   tsx scripts/ingest/cli.ts diff <vA> <vB>
  *   tsx scripts/ingest/cli.ts publish <runId|version> [--yes]
@@ -21,7 +21,7 @@ import { RUN_ID_RE, VERSION_RE } from "./lib/paths";
 import { applyReview, exportReviewCsv, listRuns, readRunState, runPipeline, STEPS } from "./lib/pipeline";
 
 type Args = { _: string[]; flags: Map<string, string[]> };
-const BOOL = new Set(["dry-run", "yes", "json", "help"]);
+const BOOL = new Set(["dry-run", "yes", "json", "help", "allow-partial", "allow-pending"]);
 
 function parseArgs(argv: string[]): Args {
   const a: Args = { _: [], flags: new Map() };
@@ -72,6 +72,7 @@ function main(argv: string[]): number {
         retire: flags(a, "retire"),
         homeOrder: homeOrder ? Number(homeOrder) : null,
         overrides: flags(a, "overrides"),
+        allowPartial: has(a, "allow-partial"),
       });
       const s = r.state;
       print({
