@@ -201,7 +201,7 @@ export type ListOpsData = { receipts: ListReceipt[]; list: { product_id: string;
 /** Session handle the core engine gives the tool: read the working state, set it, and count this turn's ops. */
 export type CoreStateHandle = { get(): StateV3; set(next: StateV3): void; nextOpIndex(count: number): number };
 
-export function createListOpsTool(handle: CoreStateHandle, repo: CatalogRepository, onApplied?: (ops: ListOp[], startIndex: number) => void): ToolDefinition<z.output<typeof listOpsZod>, ListOpsData> {
+export function createListOpsTool(handle: CoreStateHandle, repo: CatalogRepository, onApplied?: (ops: ListOp[], startIndex: number, knownIds: ReadonlySet<string>) => void): ToolDefinition<z.output<typeof listOpsZod>, ListOpsData> {
   return {
     name: "list_ops",
     description:
@@ -221,7 +221,7 @@ export function createListOpsTool(handle: CoreStateHandle, repo: CatalogReposito
       const start = handle.nextOpIndex(ops.length);
       const { state, receipts } = applyListOps(handle.get(), ctx.turnId, start, ops, (pid) => knownIds.has(pid));
       handle.set(state);
-      onApplied?.(ops, start);
+      onApplied?.(ops, start, knownIds);
       const list = [];
       for (const l of state.basket?.lines ?? []) {
         if (l.status === "removed") continue;
