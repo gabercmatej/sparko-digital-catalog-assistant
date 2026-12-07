@@ -1,0 +1,2256 @@
+{
+ "catalogId": "specialitete-2026",
+ "checkedOn": "2026-12-07",
+ "pages": {
+  "9": {
+   "theme": "Ribe in morski sadeži",
+   "offersOnPage": 7
+  },
+  "10": {
+   "theme": "Praznične sladke dobrote",
+   "offersOnPage": 5
+  },
+  "11": {
+   "theme": "Praznično pecivo",
+   "offersOnPage": 5
+  },
+  "12": {
+   "theme": "Nazdravimo za praznike",
+   "offersOnPage": 4
+  },
+  "13": {
+   "theme": "Peneča vina in vina",
+   "offersOnPage": 8
+  },
+  "14": {
+   "theme": "SPAR Premium by chefs",
+   "offersOnPage": 4
+  },
+  "15": {
+   "theme": "SPAR Premium by chefs",
+   "offersOnPage": 9
+  },
+  "16": {
+   "theme": null,
+   "offersOnPage": 0,
+   "notes": "Zadnja stran: eksotično sadje brez cen, povezava na druge kataloge."
+  }
+ },
+ "offers": [
+  {
+   "key": "rumenoplavuti-tun-file-p09",
+   "page": 9,
+   "anchor": "RUMENOPLAVUTI",
+   "name": "Rumenoplavuti tun file, postrežno",
+   "brand": "",
+   "line": "",
+   "descriptor": "sveže, postrežno",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "ribe"
+   ],
+   "aliases": [
+    "tun",
+    "tuna",
+    "tuni",
+    "tunin file",
+    "rumenoplavuti tun",
+    "file tuna",
+    "ribe"
+   ],
+   "price": 1699,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 2199,
+   "discount": 22,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "22% CENEJE s SPAR plus kartico RUMENOPLAVUTI TUN FILE postrežno, 1 kg redna cena 21,99 s SPAR plus kartico 16,99",
+   "box": [
+    0.025,
+    0.1,
+    0.52,
+    0.25
+   ],
+   "image": {
+    "crop": [
+     0.17,
+     0.06,
+     0.5,
+     0.265
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "atlantski-losos-file-p09",
+   "page": 9,
+   "anchor": "LOSOS FILE",
+   "name": "Atlantski losos file, sveže, postrežno",
+   "brand": "",
+   "line": "",
+   "descriptor": "sveže, postrežno",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "ribe"
+   ],
+   "aliases": [
+    "losos",
+    "lososa",
+    "lososov file",
+    "atlantski losos",
+    "file lososa",
+    "ribe"
+   ],
+   "price": 1699,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 2499,
+   "discount": 32,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "32% CENEJE s SPAR plus kartico ATLANTSKI LOSOS FILE sveže, postrežno, 1 kg redna cena 24,99 s SPAR plus kartico 16,99",
+   "box": [
+    0.425,
+    0.04,
+    0.72,
+    0.405
+   ],
+   "image": {
+    "xrefs": [
+     856
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "fonda-orada-p09",
+   "page": 9,
+   "anchor": "FONDA ORADA",
+   "name": "Fonda orada, sveže, postrežno",
+   "brand": "Ribogojnica Fonda",
+   "line": "",
+   "descriptor": "velikost od 300 g do 600 g, sveže, postrežno",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "ribe"
+   ],
+   "aliases": [
+    "orada",
+    "orade",
+    "fonda orada",
+    "fonda",
+    "riba orada",
+    "ribe"
+   ],
+   "price": 1599,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 1859,
+   "discount": 13,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "13% CENEJE s SPAR plus kartico FONDA ORADA velikost od 300 g do 600 g, sveže, postrežno, Ribogojnica Fonda, 1 kg redna cena 18,59 s SPAR plus kartico 15,99",
+   "box": [
+    0.18,
+    0.295,
+    0.53,
+    0.5
+   ],
+   "image": {
+    "crop": [
+     0.0,
+     0.27,
+     0.27,
+     0.5
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "namaz-z-incuni-rakci-p09",
+   "page": 9,
+   "anchor": "NAMAZ",
+   "name": "Namaz z inčuni, rakci, iz tunine, morskih sadežev, postrežno",
+   "brand": "K-Norma",
+   "line": "",
+   "descriptor": "postrežno",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "namazi",
+    "ribe"
+   ],
+   "aliases": [
+    "namaz",
+    "namaz z inčuni",
+    "ribji namaz",
+    "namazi",
+    "inčuni",
+    "tunin namaz",
+    "k-norma"
+   ],
+   "price": 1439,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 1799,
+   "discount": 20,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "20% CENEJE s SPAR plus kartico NAMAZ z inčuni, rakci, iz tunine, morskih sadežev, postrežno, K-Norma, 1 kg redna cena 17,99 s SPAR plus kartico 14,39",
+   "box": [
+    0.125,
+    0.43,
+    0.57,
+    0.67
+   ],
+   "image": {
+    "crop": [
+     0.25,
+     0.46,
+     0.57,
+     0.65
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "hobotnica-cela-lovka-p09",
+   "page": 9,
+   "anchor": "HOBOTNICA",
+   "name": "Hobotnica cela lovka",
+   "brand": "SPAR Premium",
+   "line": "SPAR Premium",
+   "descriptor": "Nizka vsebnost maščob, visoka vsebnost beljakovin, brez konzervansov",
+   "pack": "200 g",
+   "qty": [
+    200,
+    "g"
+   ],
+   "categories": [
+    "ribe"
+   ],
+   "aliases": [
+    "hobotnica",
+    "hobotnice",
+    "lovka",
+    "hobotnična lovka",
+    "cela lovka",
+    "spar premium"
+   ],
+   "price": 1099,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "HOBOTNICA CELA LOVKA 200 g Nizka vsebnost maščob. Visoka vsebnost beljakovin. Brez konzervansov. 10,99",
+   "box": [
+    0.67,
+    0.65,
+    0.985,
+    0.79
+   ],
+   "image": {
+    "xrefs": [
+     854
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "grebenasta-pokrovaca-p09",
+   "page": 9,
+   "anchor": "POKROVAČA",
+   "name": "Grebenasta pokrovača, polovičke, zamrznjeno, postrežno",
+   "brand": "Coolhouse",
+   "line": "",
+   "descriptor": "polovičke, zamrznjeno, postrežno",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "ribe",
+    "zamrznjeno"
+   ],
+   "aliases": [
+    "pokrovača",
+    "pokrovače",
+    "grebenasta pokrovača",
+    "morski sadeži",
+    "zamrznjena pokrovača",
+    "coolhouse",
+    "jakobove školjke"
+   ],
+   "price": 1779,
+   "priceUnit": "kg",
+   "priceKind": "loyalty_price",
+   "regular": 2099,
+   "discount": 15,
+   "pc": "PC 17,79",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "ZNIŽANI FAVORITI 15% CENEJE s SPAR plus kartico GREBENASTA POKROVAČA polovičke, zamrznjeno postrežno, Coolhouse, 1 kg redna cena 20,99 PC 17,79 s SPAR plus kartico 17,79 cena za 100 g 1,78",
+   "box": [
+    0.03,
+    0.72,
+    0.62,
+    0.97
+   ],
+   "image": {
+    "crop": [
+     0.05,
+     0.69,
+     0.44,
+     0.965
+    ]
+   },
+   "isNew": false,
+   "notes": "Odstotek 15 s značke ZNIŽANI FAVORITI; sovpada z 17,79/20,99."
+  },
+  {
+   "key": "panettone-pistacija-800g-p10",
+   "page": 10,
+   "anchor": "PANETTONE",
+   "name": "Panettone pistacija",
+   "brand": "SPAR Premium",
+   "line": "Pekarna Brumat",
+   "descriptor": "",
+   "pack": "800 g",
+   "qty": [
+    800,
+    "g"
+   ],
+   "categories": [
+    "pekovsko",
+    "slascice"
+   ],
+   "aliases": [
+    "panettone",
+    "panetone",
+    "panettone pistacija",
+    "pistacija",
+    "božično pecivo",
+    "brumat"
+   ],
+   "price": 2599,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 3499,
+   "discount": 25,
+   "pc": "PC 33,33",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "25% CENEJE s SPAR plus kartico PANETTONE PISTACIJA SPAR Premium Pekarna Brumat 800 g redna cena 34,99 PC 33,33 25,99",
+   "box": [
+    0.0,
+    0.065,
+    0.52,
+    0.4
+   ],
+   "image": {
+    "crop": [
+     0.0,
+     0.07,
+     0.37,
+     0.39
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "novoletni-cake-pops-60g-p10",
+   "page": 10,
+   "anchor": "CAKE POPS",
+   "name": "Novoletni cake pops",
+   "brand": "SPAR",
+   "line": "slaščice SPAR",
+   "descriptor": "",
+   "pack": "60 g",
+   "qty": [
+    60,
+    "g"
+   ],
+   "categories": [
+    "slascice",
+    "sladko"
+   ],
+   "aliases": [
+    "cake pops",
+    "cakepops",
+    "novoletni cake pops",
+    "kolački na palčki",
+    "slaščice"
+   ],
+   "price": 109,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "NOVO NOVOLETNI CAKE POPS 60 g 1,09",
+   "box": [
+    0.49,
+    0.3,
+    0.96,
+    0.52
+   ],
+   "image": {
+    "crop": [
+     0.54,
+     0.37,
+     0.96,
+     0.52
+    ]
+   },
+   "isNew": true,
+   "notes": null
+  },
+  {
+   "key": "zlata-potica-600g-p10",
+   "page": 10,
+   "anchor": "POTICA",
+   "name": "Zlata potica ajdova ali navadna",
+   "brand": "Mlinotest",
+   "line": "",
+   "descriptor": "ajdova ali navadna",
+   "pack": "600 g",
+   "qty": [
+    600,
+    "g"
+   ],
+   "categories": [
+    "pekovsko",
+    "slascice"
+   ],
+   "aliases": [
+    "potica",
+    "poteca",
+    "zlata potica",
+    "ajdova potica",
+    "navadna potica",
+    "mlinotest"
+   ],
+   "price": 1279,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 1599,
+   "discount": 20,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "20% CENEJE s SPAR plus kartico ZLATA POTICA ajdova ali navadna Mlinotest 600 g redna cena 15,99 12,79",
+   "box": [
+    0.28,
+    0.465,
+    0.85,
+    0.77
+   ],
+   "image": {
+    "crop": [
+     0.46,
+     0.55,
+     0.84,
+     0.76
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "lindt-swiss-luxury-selection-143g-p10",
+   "page": 10,
+   "anchor": "PRALINE",
+   "name": "Čokoladne praline Swiss Luxury Selection",
+   "brand": "Lindt",
+   "line": "Swiss Luxury Selection",
+   "descriptor": "",
+   "pack": "143 g",
+   "qty": [
+    143,
+    "g"
+   ],
+   "categories": [
+    "sladkarije",
+    "slascice"
+   ],
+   "aliases": [
+    "praline",
+    "čokoladne praline",
+    "lindt",
+    "swiss luxury selection",
+    "bonboni",
+    "čokolada"
+   ],
+   "price": 999,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 1489,
+   "discount": 32,
+   "pc": "PC 14,89",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "32% CENEJE s SPAR plus kartico ČOKOLADNE PRALINE Swiss Luxury Selection Lindt 143 g redna cena 14,89 PC 14,89 9,99",
+   "box": [
+    0.02,
+    0.73,
+    0.5,
+    0.97
+   ],
+   "image": {
+    "crop": [
+     0.14,
+     0.77,
+     0.5,
+     0.965
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "ferrero-prestige-319g-p10",
+   "page": 10,
+   "anchor": "PRESTIGE",
+   "name": "Bonboniera Prestige",
+   "brand": "Ferrero",
+   "line": "Prestige",
+   "descriptor": "",
+   "pack": "319 g",
+   "qty": [
+    319,
+    "g"
+   ],
+   "categories": [
+    "sladkarije",
+    "slascice"
+   ],
+   "aliases": [
+    "bonboniera",
+    "prestige",
+    "ferrero",
+    "ferrero prestige",
+    "bonboni",
+    "čokoladni bonboni"
+   ],
+   "price": 1269,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 1599,
+   "discount": 20,
+   "pc": "PC 15,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "20% CENEJE s SPAR plus kartico BONBONIERA PRESTIGE Ferrero 319 g redna cena 15,99 PC 15,99 12,69",
+   "box": [
+    0.47,
+    0.775,
+    0.985,
+    0.97
+   ],
+   "image": {
+    "crop": [
+     0.48,
+     0.785,
+     0.865,
+     0.965
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "bozicni-kruh-z-brusnicami-340g-p11",
+   "page": 11,
+   "anchor": "BRUSNICAMI",
+   "name": "Božični kruh z brusnicami",
+   "brand": "Pan Pek",
+   "line": "",
+   "descriptor": "",
+   "pack": "340 g",
+   "qty": [
+    340,
+    "g"
+   ],
+   "categories": [
+    "kruh",
+    "pekovsko"
+   ],
+   "aliases": [
+    "božični kruh",
+    "kruh z brusnicami",
+    "brusnice",
+    "kruh",
+    "pan pek",
+    "praznični kruh"
+   ],
+   "price": 219,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "NOVO BOŽIČNI KRUH Z BRUSNICAMI Pan Pek 340 g 2,19",
+   "box": [
+    0.4,
+    0.055,
+    0.95,
+    0.38
+   ],
+   "image": {
+    "crop": [
+     0.55,
+     0.06,
+     0.95,
+     0.38
+    ]
+   },
+   "isNew": true,
+   "notes": null
+  },
+  {
+   "key": "potica-orehova-pehtranova-rozinova-500g-p11",
+   "page": 11,
+   "anchor": "POTICA",
+   "name": "Potica orehova, pehtranova ali rozinova",
+   "brand": "SPAR Premium",
+   "line": "",
+   "descriptor": "orehova, pehtranova ali rozinova",
+   "pack": "500 g",
+   "qty": [
+    500,
+    "g"
+   ],
+   "categories": [
+    "pekovsko",
+    "slascice"
+   ],
+   "aliases": [
+    "potica",
+    "poteca",
+    "orehova potica",
+    "pehtranova potica",
+    "rozinova potica",
+    "spar premium"
+   ],
+   "price": 499,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": "cena od",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "POTICA orehova, pehtranova ali rozinova SPAR Premium 500 g od 4,99",
+   "box": [
+    0.0,
+    0.065,
+    0.42,
+    0.34
+   ],
+   "image": {
+    "crop": [
+     0.0,
+     0.065,
+     0.33,
+     0.3
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "piskoti-vec-vrst-p11",
+   "page": 11,
+   "anchor": "PIŠKOTI",
+   "name": "Piškoti več vrst",
+   "brand": "SPAR Premium",
+   "line": "Gregor Vračko",
+   "descriptor": "več vrst",
+   "pack": "220 g do 250 g",
+   "qty": [
+    220,
+    "g"
+   ],
+   "categories": [
+    "sladko",
+    "slascice"
+   ],
+   "aliases": [
+    "piškoti",
+    "piškot",
+    "božični piškoti",
+    "vračko",
+    "spar premium",
+    "pecivo"
+   ],
+   "price": 619,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": "cena od; teža od 220 g do 250 g",
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "PIŠKOTI več vrst od 220 g do 250 g SPAR Premium Gregor Vračko od 6,19",
+   "box": [
+    0.0,
+    0.36,
+    0.52,
+    0.72
+   ],
+   "image": {
+    "crop": [
+     0.0,
+     0.42,
+     0.52,
+     0.72
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "bozicna-pletenica-400g-p11",
+   "page": 11,
+   "anchor": "PLETENICA",
+   "name": "Božična pletenica, pakirano",
+   "brand": "SPAR Premium",
+   "line": "Gregor Vračko",
+   "descriptor": "pakirano",
+   "pack": "400 g",
+   "qty": [
+    400,
+    "g"
+   ],
+   "categories": [
+    "pekovsko",
+    "kruh"
+   ],
+   "aliases": [
+    "pletenica",
+    "božična pletenica",
+    "pletenice",
+    "vračko",
+    "spar premium",
+    "sladko pecivo"
+   ],
+   "price": 599,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "BOŽIČNA PLETENICA pakirano 400 g SPAR Premium Gregor Vračko 5,99",
+   "box": [
+    0.56,
+    0.38,
+    0.99,
+    0.69
+   ],
+   "image": {
+    "crop": [
+     0.58,
+     0.385,
+     0.99,
+     0.7
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "lindt-mlecna-cokolada-100g-p11",
+   "page": 11,
+   "anchor": "ČOKOLADA",
+   "name": "Mlečna čokolada več okusov",
+   "brand": "Lindt",
+   "line": "",
+   "descriptor": "več okusov",
+   "pack": "100 g",
+   "qty": [
+    100,
+    "g"
+   ],
+   "categories": [
+    "sladkarije",
+    "sladko"
+   ],
+   "aliases": [
+    "čokolada",
+    "mlečna čokolada",
+    "lindt",
+    "tablica čokolade",
+    "čokolade"
+   ],
+   "price": 265,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 379,
+   "discount": 30,
+   "pc": "PC 3,79",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "30% CENEJE s SPAR plus kartico MLEČNA ČOKOLADA več okusov Lindt 100 g redna cena 3,79 PC 3,79 2,65",
+   "box": [
+    0.03,
+    0.73,
+    0.94,
+    0.97
+   ],
+   "image": {
+    "crop": [
+     0.13,
+     0.73,
+     0.94,
+     0.97
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "stara-brajda-zgp-belo-p12",
+   "page": 12,
+   "anchor": "BRAJDA",
+   "name": "Belo vino Stara Brajda ZGP kakovostno suho",
+   "brand": "Ščurek",
+   "line": "Stara Brajda",
+   "descriptor": "kakovostno suho",
+   "pack": "0,75 l",
+   "qty": [
+    0.75,
+    "l"
+   ],
+   "categories": [
+    "vino",
+    "alkoholne-pijace"
+   ],
+   "aliases": [
+    "vino",
+    "belo vino",
+    "stara brajda",
+    "ščurek",
+    "suho vino",
+    "zgp"
+   ],
+   "price": 2399,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 2828,
+   "discount": 15,
+   "pc": "PC 28,28",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "15% CENEJE s SPAR plus kartico BELO VINO STARA BRAJDA ZGP kakovostno suho Ščurek 0,75 l redna cena 28,28 PC 28,28 23,99",
+   "box": [
+    0.71,
+    0.07,
+    0.98,
+    0.4
+   ],
+   "image": {
+    "crop": [
+     0.835,
+     0.07,
+     0.96,
+     0.4
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "bagueri-merlot-rebula-p12",
+   "page": 12,
+   "anchor": "BAGUERI",
+   "name": "Vino Merlot ali Rebula Bagueri belo",
+   "brand": "Klet Brda",
+   "line": "Bagueri",
+   "descriptor": "Merlot ali Rebula",
+   "pack": "0,75 l",
+   "qty": [
+    0.75,
+    "l"
+   ],
+   "categories": [
+    "vino",
+    "alkoholne-pijace"
+   ],
+   "aliases": [
+    "vino",
+    "merlot",
+    "rebula",
+    "bagueri",
+    "klet brda",
+    "belo vino",
+    "rdeče vino"
+   ],
+   "price": 1349,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 1499,
+   "discount": 10,
+   "pc": "PC 14,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "10% CENEJE s SPAR plus kartico VINO MERLOT ali REBULA Bagueri belo Klet Brda 0,75 l redna cena 14,99 PC 14,99 13,49",
+   "box": [
+    0.13,
+    0.245,
+    0.46,
+    0.73
+   ],
+   "image": {
+    "crop": [
+     0.24,
+     0.245,
+     0.45,
+     0.72
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "mumm-cordon-rouge-brut-p12",
+   "page": 12,
+   "anchor": "MUMM",
+   "name": "Šampanjec Brut Cordon Rouge",
+   "brand": "G. H. Mumm",
+   "line": "Cordon Rouge",
+   "descriptor": "brut",
+   "pack": "0,75 l",
+   "qty": [
+    0.75,
+    "l"
+   ],
+   "categories": [
+    "vino",
+    "alkoholne-pijace"
+   ],
+   "aliases": [
+    "šampanjec",
+    "champagne",
+    "mumm",
+    "cordon rouge",
+    "brut",
+    "peneče vino"
+   ],
+   "price": 3379,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 4829,
+   "discount": 30,
+   "pc": "PC 48,29",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "30% CENEJE s SPAR plus kartico ŠAMPANJEC BRUT CORDON ROUGE G. H. Mumm 0,75 l redna cena 48,29 PC 48,29 33,79",
+   "box": [
+    0.7,
+    0.44,
+    0.99,
+    0.975
+   ],
+   "image": {
+    "crop": [
+     0.865,
+     0.445,
+     0.98,
+     0.79
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "prosecco-polsuho-fantinel-p13",
+   "page": 13,
+   "anchor": "PROSECCO",
+   "name": "Peneče vino Prosecco polsuho",
+   "brand": "Fantinel",
+   "line": "",
+   "descriptor": "polsuho",
+   "pack": "0,75 l",
+   "qty": [
+    0.75,
+    "l"
+   ],
+   "categories": [
+    "vino",
+    "alkoholne-pijace"
+   ],
+   "aliases": [
+    "prosecco",
+    "peneče vino",
+    "penina",
+    "fantinel",
+    "polsuho"
+   ],
+   "price": 949,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Peneče vino Prosecco polsuho 9,49",
+   "box": [
+    0.42,
+    0.075,
+    0.62,
+    0.435
+   ],
+   "image": {
+    "crop": [
+     0.48,
+     0.075,
+     0.62,
+     0.43
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "radgonske-gorice-zero-p13",
+   "page": 13,
+   "anchor": "ZERO",
+   "name": "Peneče vino Zero 0,0 % alk.",
+   "brand": "Radgonske Gorice",
+   "line": "Zero",
+   "descriptor": "brezalkoholno",
+   "pack": "0,75 l",
+   "qty": [
+    0.75,
+    "l"
+   ],
+   "categories": [
+    "pijace",
+    "vino"
+   ],
+   "aliases": [
+    "peneče vino zero",
+    "brezalkoholno peneče",
+    "zero",
+    "radgonske gorice",
+    "penina brez alkohola"
+   ],
+   "price": 799,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 999,
+   "discount": 20,
+   "pc": "PC 7,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Peneče vino Zero 0,0 % alk. redna cena 9,99 7,99",
+   "box": [
+    0.21,
+    0.1,
+    0.46,
+    0.425
+   ],
+   "image": {
+    "crop": [
+     0.325,
+     0.076,
+     0.46,
+     0.425
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "brda-bjana-brut-rose-p13",
+   "page": 13,
+   "anchor": "ROSE",
+   "name": "Peneče vino Brut Rose zelo suho",
+   "brand": "Brda Bjana",
+   "line": "",
+   "descriptor": "zelo suho",
+   "pack": "0,75 l",
+   "qty": [
+    0.75,
+    "l"
+   ],
+   "categories": [
+    "vino",
+    "alkoholne-pijace"
+   ],
+   "aliases": [
+    "peneče vino",
+    "brut rose",
+    "rose",
+    "rosé",
+    "bjana",
+    "penina",
+    "brda"
+   ],
+   "price": 2399,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 2659,
+   "discount": 9,
+   "pc": "PC 26,59",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Peneče vino Brut Rose zelo suho redna cena 26,59 23,99",
+   "box": [
+    0.67,
+    0.07,
+    0.97,
+    0.43
+   ],
+   "image": {
+    "crop": [
+     0.675,
+     0.074,
+     0.81,
+     0.43
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "simcic-chardonnay-merlot-p13",
+   "page": 13,
+   "anchor": "SIMČIČ",
+   "name": "Vino Chardonnay ali Merlot kakovostno",
+   "brand": "Simčič",
+   "line": "",
+   "descriptor": "kakovostno",
+   "pack": "0,75 l",
+   "qty": [
+    0.75,
+    "l"
+   ],
+   "categories": [
+    "vino",
+    "alkoholne-pijace"
+   ],
+   "aliases": [
+    "vino",
+    "chardonnay",
+    "merlot",
+    "simčič",
+    "belo vino",
+    "rdeče vino"
+   ],
+   "price": 979,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 1399,
+   "discount": 30,
+   "pc": "PC 13,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Vino Chardonnay ali Merlot kakovostno redna cena 13,99 9,79",
+   "box": [
+    0.14,
+    0.405,
+    0.545,
+    0.78
+   ],
+   "image": {
+    "crop": [
+     0.27,
+     0.405,
+     0.545,
+     0.775
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "jeruzalem-traminec-rumeni-muskat-p13",
+   "page": 13,
+   "anchor": "TRAMINEC",
+   "name": "Vino Traminec in rumeni muškat polsladko",
+   "brand": "Jeruzalem Ormož",
+   "line": "",
+   "descriptor": "polsladko",
+   "pack": "0,75 l",
+   "qty": [
+    0.75,
+    "l"
+   ],
+   "categories": [
+    "vino",
+    "alkoholne-pijace"
+   ],
+   "aliases": [
+    "vino",
+    "traminec",
+    "rumeni muškat",
+    "muškat",
+    "polsladko vino",
+    "jeruzalem ormož"
+   ],
+   "price": 1159,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 1549,
+   "discount": 25,
+   "pc": "PC 15,49",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Vino Traminec in rumeni muškat polsladko redna cena 15,49 11,59",
+   "box": [
+    0.66,
+    0.43,
+    0.97,
+    0.79
+   ],
+   "image": {
+    "crop": [
+     0.69,
+     0.43,
+     0.81,
+     0.79
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "veuve-bonneval-rose-p13",
+   "page": 13,
+   "anchor": "BONNEVAL",
+   "name": "Šampanjec Rose",
+   "brand": "Veuve Bonneval",
+   "line": "",
+   "descriptor": "rose",
+   "pack": "0,75 l",
+   "qty": [
+    0.75,
+    "l"
+   ],
+   "categories": [
+    "vino",
+    "alkoholne-pijace"
+   ],
+   "aliases": [
+    "šampanjec",
+    "champagne",
+    "rose",
+    "rosé",
+    "bonneval",
+    "veuve bonneval",
+    "peneče vino"
+   ],
+   "price": 2699,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 2999,
+   "discount": 10,
+   "pc": "PC 29,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Šampanjec Rose redna cena 29,99 26,99",
+   "box": [
+    0.03,
+    0.435,
+    0.2,
+    0.975
+   ],
+   "image": {
+    "crop": [
+     0.035,
+     0.435,
+     0.175,
+     0.79
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "vinakras-teranton-p13",
+   "page": 13,
+   "anchor": "TERANTON",
+   "name": "Rdeče vino Teranton suho 12 % alk.",
+   "brand": "Vinakras",
+   "line": "Teranton",
+   "descriptor": "suho",
+   "pack": "0,75 l",
+   "qty": [
+    0.75,
+    "l"
+   ],
+   "categories": [
+    "vino",
+    "alkoholne-pijace"
+   ],
+   "aliases": [
+    "vino",
+    "rdeče vino",
+    "teran",
+    "teranton",
+    "vinakras",
+    "suho vino"
+   ],
+   "price": 2269,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 2528,
+   "discount": 10,
+   "pc": "PC 25,28",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Rdeče vino Teranton suho 12 % alk. redna cena 25,28 22,69",
+   "box": [
+    0.24,
+    0.6,
+    0.49,
+    0.975
+   ],
+   "image": {
+    "crop": [
+     0.35,
+     0.6,
+     0.485,
+     0.95
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "nebo-chardonnay-extra-brut-p13",
+   "page": 13,
+   "anchor": "NEBO",
+   "name": "Peneče vino Chardonnay extra brut",
+   "brand": "Nebo",
+   "line": "",
+   "descriptor": "extra brut",
+   "pack": "0,75 l",
+   "qty": [
+    0.75,
+    "l"
+   ],
+   "categories": [
+    "vino",
+    "alkoholne-pijace"
+   ],
+   "aliases": [
+    "peneče vino",
+    "chardonnay",
+    "extra brut",
+    "penina",
+    "nebo",
+    "brut"
+   ],
+   "price": 1499,
+   "priceUnit": "pack",
+   "priceKind": "loyalty_price",
+   "regular": 1799,
+   "discount": 16,
+   "pc": "PC 17,99",
+   "spPlus": true,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Peneče vino Chardonnay extra brut redna cena 17,99 14,99",
+   "box": [
+    0.51,
+    0.49,
+    0.73,
+    0.975
+   ],
+   "image": {
+    "crop": [
+     0.53,
+     0.49,
+     0.63,
+     0.87
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "salamin-teran-classic-300g-p14",
+   "page": 14,
+   "anchor": "SALAMIN",
+   "name": "Salamin Teran ali Classic",
+   "brand": "SPAR Premium",
+   "line": "Uroš Fakuč",
+   "descriptor": "Teran ali Classic",
+   "pack": "300 g",
+   "qty": [
+    300,
+    "g"
+   ],
+   "categories": [
+    "mesni-izdelki"
+   ],
+   "aliases": [
+    "salama",
+    "salamin",
+    "salamin teran",
+    "teran",
+    "classic",
+    "fakuč",
+    "spar premium"
+   ],
+   "price": 999,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "NOVO Salamin Teran ali Classic 9,99",
+   "box": [
+    0.02,
+    0.52,
+    0.34,
+    0.93
+   ],
+   "image": {
+    "crop": [
+     0.07,
+     0.67,
+     0.33,
+     0.92
+    ]
+   },
+   "isNew": true,
+   "notes": null
+  },
+  {
+   "key": "ribeye-mariniran-1kg-p14",
+   "page": 14,
+   "anchor": "RIBEYE",
+   "name": "Ribeye mariniran s chefovimi začimbami, pakirano",
+   "brand": "SPAR Premium",
+   "line": "Uroš Štefelin",
+   "descriptor": "mariniran s chefovimi začimbami, pakirano",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "meso"
+   ],
+   "aliases": [
+    "ribeye",
+    "rib eye",
+    "zrezek ribeye",
+    "goveji ribeye",
+    "mariniran ribeye",
+    "štefelin",
+    "spar premium"
+   ],
+   "price": 3899,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "NOVO Ribeye mariniran s chefovimi začimbami, pakirano 38,99",
+   "box": [
+    0.35,
+    0.52,
+    0.975,
+    0.745
+   ],
+   "image": {
+    "crop": [
+     0.6,
+     0.54,
+     0.95,
+     0.74
+    ]
+   },
+   "isNew": true,
+   "notes": "Cena je za pakirano 1 kg; cena za kg ni posebej natisnjena."
+  },
+  {
+   "key": "svinjska-rebra-bbq-1kg-p14",
+   "page": 14,
+   "anchor": "REBRA",
+   "name": "Marinirana svinjska rebra v BBQ omaki, pakirano",
+   "brand": "SPAR Premium",
+   "line": "Gregor Vračko",
+   "descriptor": "v BBQ omaki, pakirano",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "meso"
+   ],
+   "aliases": [
+    "rebra",
+    "svinjska rebra",
+    "rebrca",
+    "bbq rebra",
+    "marinirana rebra",
+    "bbq omaka",
+    "vračko"
+   ],
+   "price": 1899,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Marinirana svinjska rebra v BBQ omaki, pakirano 18,99",
+   "box": [
+    0.35,
+    0.78,
+    0.66,
+    0.975
+   ],
+   "image": {
+    "crop": [
+     0.48,
+     0.78,
+     0.65,
+     0.9
+    ]
+   },
+   "isNew": false,
+   "notes": "Cena je za pakirano 1 kg; cena za kg ni posebej natisnjena."
+  },
+  {
+   "key": "svinjska-potrebusina-med-1kg-p14",
+   "page": 14,
+   "anchor": "POTREBUŠINA",
+   "name": "Svinjska potrebušina marinirana s cvetličnim medom, pakirano",
+   "brand": "SPAR Premium",
+   "line": "Uroš Štefelin",
+   "descriptor": "marinirana s cvetličnim medom, pakirano",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "meso"
+   ],
+   "aliases": [
+    "potrebušina",
+    "svinjska potrebušina",
+    "marinirana potrebušina",
+    "cvetlični med",
+    "štefelin",
+    "svinjina"
+   ],
+   "price": 1699,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Svinjska potrebušina marinirana s cvetličnim medom, pakirano 16,99",
+   "box": [
+    0.665,
+    0.78,
+    0.975,
+    0.975
+   ],
+   "image": {
+    "crop": [
+     0.79,
+     0.79,
+     0.96,
+     0.92
+    ]
+   },
+   "isNew": false,
+   "notes": "Cena je za pakirano 1 kg; cena za kg ni posebej natisnjena."
+  },
+  {
+   "key": "chefova-torta-cheesecake-mango-1kg-p15",
+   "page": 15,
+   "anchor": "TORTA",
+   "name": "Chefova torta cheesecake mango",
+   "brand": "SPAR Premium",
+   "line": "Uroš Fakuč",
+   "descriptor": "lešnikova linška podlaga, ročna izdelava, 15 % manga",
+   "pack": "1 kg",
+   "qty": [
+    1,
+    "kg"
+   ],
+   "categories": [
+    "slascice",
+    "pekovsko"
+   ],
+   "aliases": [
+    "torta",
+    "cheesecake",
+    "sirova torta",
+    "mango torta",
+    "chefova torta",
+    "fakuč"
+   ],
+   "price": 2399,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "NOVO Chefova torta cheesecake mango 23,99",
+   "box": [
+    0.03,
+    0.07,
+    0.66,
+    0.275
+   ],
+   "image": {
+    "crop": [
+     0.23,
+     0.07,
+     0.58,
+     0.235
+    ]
+   },
+   "isNew": true,
+   "notes": null
+  },
+  {
+   "key": "bakala-s-tartufi-130g-p15",
+   "page": 15,
+   "anchor": "BAKALA",
+   "name": "Bakala s tartufi",
+   "brand": "SPAR Premium",
+   "line": "Uroš Fakuč",
+   "descriptor": "namaz ali predjed",
+   "pack": "130 g",
+   "qty": [
+    130,
+    "g"
+   ],
+   "categories": [
+    "namazi",
+    "ribe"
+   ],
+   "aliases": [
+    "bakala",
+    "bakala s tartufi",
+    "tartufi",
+    "namaz",
+    "predjed",
+    "fakuč"
+   ],
+   "price": 549,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Bakala s tartufi 5,49",
+   "box": [
+    0.67,
+    0.1,
+    0.975,
+    0.275
+   ],
+   "image": {
+    "crop": [
+     0.79,
+     0.1,
+     0.9,
+     0.21
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "rzeni-kruh-z-orehi-in-drozmi-500g-p15",
+   "page": 15,
+   "anchor": "KRUH",
+   "name": "Rženi kruh z orehi in drožmi",
+   "brand": "SPAR Premium",
+   "line": "Gregor Vračko",
+   "descriptor": "z drožmi, brez kvasa, 100 % slovenska ržena moka, 18 % orehov",
+   "pack": "500 g",
+   "qty": [
+    500,
+    "g"
+   ],
+   "categories": [
+    "kruh",
+    "pekovsko"
+   ],
+   "aliases": [
+    "rženi kruh",
+    "ržen kruh",
+    "kruh z orehi",
+    "kruh z drožmi",
+    "orehi",
+    "vračko"
+   ],
+   "price": 279,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "NOVO Rženi kruh z orehi in drožmi 2,79",
+   "box": [
+    0.03,
+    0.3,
+    0.66,
+    0.51
+   ],
+   "image": {
+    "crop": [
+     0.23,
+     0.32,
+     0.55,
+     0.46
+    ]
+   },
+   "isNew": true,
+   "notes": null
+  },
+  {
+   "key": "morska-solata-z-lovkami-150g-p15",
+   "page": 15,
+   "anchor": "MORSKA",
+   "name": "Morska solata z lovkami orjaškega lignja",
+   "brand": "SPAR Premium",
+   "line": "Uroš Fakuč",
+   "descriptor": "z lovkami orjaškega lignja",
+   "pack": "150 g",
+   "qty": [
+    150,
+    "g"
+   ],
+   "categories": [
+    "ribe"
+   ],
+   "aliases": [
+    "morska solata",
+    "solata z lovkami",
+    "lignji",
+    "orjaški lignji",
+    "lovke",
+    "fakuč"
+   ],
+   "price": 399,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Morska solata z lovkami orjaškega lignja 3,99",
+   "box": [
+    0.67,
+    0.3,
+    0.98,
+    0.505
+   ],
+   "image": {
+    "crop": [
+     0.75,
+     0.3,
+     0.97,
+     0.46
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "chefov-tatarski-biftek-220g-p15",
+   "page": 15,
+   "anchor": "TATARSKI",
+   "name": "Chefov tatarski biftek",
+   "brand": "SPAR Premium",
+   "line": "Uroš Štefelin",
+   "descriptor": "",
+   "pack": "220 g",
+   "qty": [
+    220,
+    "g"
+   ],
+   "categories": [
+    "meso",
+    "mesni-izdelki"
+   ],
+   "aliases": [
+    "tatarski biftek",
+    "tatarski",
+    "biftek",
+    "chefov biftek",
+    "štefelin"
+   ],
+   "price": 999,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": "SAMO V INTERSPARIH",
+   "printed": "Chefov tatarski biftek 9,99",
+   "box": [
+    0.03,
+    0.55,
+    0.34,
+    0.74
+   ],
+   "image": {
+    "crop": [
+     0.145,
+     0.555,
+     0.305,
+     0.66
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "chefov-sladoled-520g-p15",
+   "page": 15,
+   "anchor": "SLADOLED",
+   "name": "Chefov sladoled",
+   "brand": "SPAR Premium",
+   "line": "Uroš Štefelin / Sladoledi Pixi",
+   "descriptor": "slana karamela ali vipavska breskev in jogurt ali limona in bezeg",
+   "pack": "520 g",
+   "qty": [
+    520,
+    "g"
+   ],
+   "categories": [
+    "zamrznjeno",
+    "slascice"
+   ],
+   "aliases": [
+    "sladoled",
+    "sladoledi",
+    "slana karamela",
+    "vipavska breskev",
+    "limona in bezeg",
+    "pixi",
+    "štefelin"
+   ],
+   "price": 859,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Chefov sladoled 8,59",
+   "box": [
+    0.355,
+    0.51,
+    0.66,
+    0.735
+   ],
+   "image": {
+    "crop": [
+     0.47,
+     0.52,
+     0.66,
+     0.66
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "chefov-panettone-rozine-pomaranca-700g-p15",
+   "page": 15,
+   "anchor": "PANETTONE",
+   "name": "Chefov panettone z rozinami in kandirano pomarančo",
+   "brand": "SPAR Premium",
+   "line": "Uroš Fakuč / Pekarna Brumat",
+   "descriptor": "z rozinami namočenimi v brandyju, kandirani lupini, mandljeva glazura",
+   "pack": "700 g",
+   "qty": [
+    700,
+    "g"
+   ],
+   "categories": [
+    "pekovsko",
+    "slascice"
+   ],
+   "aliases": [
+    "panettone",
+    "panetone",
+    "božični panettone",
+    "rozine",
+    "kandirana pomaranča",
+    "brumat",
+    "fakuč"
+   ],
+   "price": 2499,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Chefov panettone z rozinami in kandirano pomarančo 24,99",
+   "box": [
+    0.67,
+    0.55,
+    0.98,
+    0.975
+   ],
+   "image": {
+    "crop": [
+     0.665,
+     0.745,
+     0.88,
+     0.945
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "sirup-jabolko-cimet-05l-p15",
+   "page": 15,
+   "anchor": "SIRUP",
+   "name": "Sirup jabolko & cimet",
+   "brand": "SPAR Premium",
+   "line": "Uroš Štefelin",
+   "descriptor": "izredno aromatičen, brez konzervansov, brez barvil",
+   "pack": "0,5 l",
+   "qty": [
+    0.5,
+    "l"
+   ],
+   "categories": [
+    "pijace",
+    "sokovi"
+   ],
+   "aliases": [
+    "sirup",
+    "sirup jabolko",
+    "jabolko in cimet",
+    "jabolčni sirup",
+    "cimet",
+    "štefelin"
+   ],
+   "price": 646,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Sirup jabolko & cimet 6,46",
+   "box": [
+    0.355,
+    0.78,
+    0.66,
+    0.975
+   ],
+   "image": {
+    "crop": [
+     0.5,
+     0.755,
+     0.57,
+     0.96
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  },
+  {
+   "key": "francoska-solata-400g-p15",
+   "page": 15,
+   "anchor": "FRANCOSKA",
+   "name": "Francoska solata",
+   "brand": "SPAR Premium",
+   "line": "Uroš Štefelin",
+   "descriptor": "",
+   "pack": "400 g",
+   "qty": [
+    400,
+    "g"
+   ],
+   "categories": [
+    "osnovna-zivila"
+   ],
+   "aliases": [
+    "francoska solata",
+    "solata",
+    "ruska solata",
+    "štefelin",
+    "priloga"
+   ],
+   "price": 359,
+   "priceUnit": "pack",
+   "priceKind": "catalog_price",
+   "regular": null,
+   "discount": null,
+   "pc": null,
+   "spPlus": false,
+   "coupon": false,
+   "conditionNote": null,
+   "unitPrice": null,
+   "validity": null,
+   "availability": null,
+   "printed": "Francoska solata 3,59",
+   "box": [
+    0.03,
+    0.8,
+    0.34,
+    0.975
+   ],
+   "image": {
+    "crop": [
+     0.125,
+     0.805,
+     0.335,
+     0.91
+    ]
+   },
+   "isNew": false,
+   "notes": null
+  }
+ ],
+ "excluded": [
+  {
+   "key": "zamrznjeni-skampi-p09",
+   "page": 9,
+   "name": "Zamrznjeni škampi, velikosti 8/12, 17/20, 21/30, Coolhouse, 1 kg",
+   "reason": "Cena ni natisnjena (samo značka s odstotkom).",
+   "box": [
+    0.48,
+    0.66,
+    0.66,
+    0.725
+   ]
+  },
+  {
+   "key": "capo-distria-malvazija-cabernet-p12",
+   "page": 12,
+   "name": "Vino Malvazija ali Cabernet Sauvignon, Capo d'Istria, Vinakoper, 0,75 l",
+   "reason": "Cena ni natisnjena (samo značka 10%).",
+   "box": [
+    0.57,
+    0.145,
+    0.75,
+    0.4
+   ]
+  }
+ ]
+}
