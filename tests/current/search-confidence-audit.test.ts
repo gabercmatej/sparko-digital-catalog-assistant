@@ -193,7 +193,9 @@ describe("R2 confidence audit (data-generated queries)", () => {
     console.log(`[confidence-audit] kind queries=${a.queries} false-confident ${pct(a.falseConfident, a.confident)}`);
     for (const ex of a.examples) console.log(`  ${ex}`);
     expect(a.queries).toBeGreaterThan(50);
-    expect(a.falseConfident / Math.max(a.confident, 1)).toBeLessThanOrEqual(1);
+    // Before H7: 274/1014 = 27.0 %. After: 29/743 = 3.9 % (Wilson 95 % [2.7, 5.5]); the rest is judge noise
+    // (coordination, knowledge head tokens, "žar" / "meso" as genus words).
+    expect(a.falseConfident / Math.max(a.confident, 1)).toBeLessThanOrEqual(0.06);
   }, 300_000);
 
   it("'<kind> brez X' queries: a confident row prints (or is flagged) free of X", async () => {
@@ -201,6 +203,32 @@ describe("R2 confidence audit (data-generated queries)", () => {
     console.log(`[confidence-audit] brez queries=${a.queries} false-confident ${pct(a.falseConfident, a.confident)}`);
     for (const ex of a.examples) console.log(`  ${ex}`);
     expect(a.queries).toBeGreaterThan(200);
-    expect(a.falseConfident / Math.max(a.confident, 1)).toBeLessThanOrEqual(1);
+    // Before H6: 49/64 = 76.6 %. After: 0/21. One slip in ~20 confident rows is the margin.
+    expect(a.falseConfident / Math.max(a.confident, 1)).toBeLessThanOrEqual(0.05);
   }, 300_000);
+});
+
+describe("R2 reviewer cases", () => {
+  const confident = async (query: string) => (await runAll(query)).rows.filter((r) => r.match.confident);
+  it("'brez X': no confident row lacks printed evidence (alias-only claims are not evidence)", async () => {
+    const map = await byIdCached();
+    for (const { query, word, flag } of [
+      { query: "pivo brez alkohola", word: "alkohola", flag: "alcohol_free" as const },
+      { query: "sir brez laktoze", word: "laktoze", flag: "lactose_free" as const },
+    ]) {
+      const bad = (await confident(query)).filter((r) => !freeFromEvidence(map.get(r.product_id)!, word, flag));
+      expect(bad.map((r) => r.name), query).toEqual([]);
+    }
+  }, 60_000);
+  it("'voda' is never confidently a perfume (toaletna / parfumska voda)", async () => {
+    const rows = await confident("voda");
+    expect(rows.filter((r) => /toaletna voda|parfumska voda/i.test(r.name)).map((r) => r.name)).toEqual([]);
+  }, 60_000);
+  it("diminutive and base agree both ways (rogljič ~ rogljički)", async () => {
+    for (const query of ["rogljič", "rogljički"]) {
+      const rows = await confident(query);
+      expect(rows.length, query).toBeGreaterThan(0);
+      expect(rows.every((r) => /roglji/i.test(r.name)), query).toBe(true);
+    }
+  }, 60_000);
 });
