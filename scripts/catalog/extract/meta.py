@@ -507,6 +507,8 @@ FOOTER_MIN_WIDTH = 0.30     # x W
 _LOY_MARKED = re.compile(r"označen\w*\s+s\s+SPAR\s*plus\W{0,3}\s*veljaj?\w*\s+samo\s+ob\s+predložitvi", re.I)
 _LOY_ALL = re.compile(r"\bvs[ei]\w*\s+(?:cene|ugodnosti|popusti|izdelki|akcij\w*)\b[^.]{0,80}?SPAR\s*plus", re.I)
 _LOY_MENTION = re.compile(r"SPAR\s*plus", re.I)
+NATIVE_MARK_MAX_LEN = 45    # chars; same bound as segment's fine-print rule
+LOOSE_BADGE_REACH = 150.0   # pt; an unbound loyalty label may belong to tiles this close
 _LOY_STMT = re.compile(r"\bimetnik\w*\s+(?:SPAR\s*plus|kartic\w*\s+SPAR\s*plus)"
                        r"|\bvelja\w*\s+(?:samo\s+)?(?:s|z)\s+SPAR\s*plus\s+kartic\w*", re.I)
 
@@ -519,6 +521,7 @@ def _is_footer_line(l, W, H):
 def loyalty_programme(all_facts):
     """-> (programme {rule, evidence, detail}, in-page loyalty statements)."""
     stream, mentioned, stmts = [], [], []
+    native = 0
     for pi, facts in enumerate(all_facts):
         W, H = facts["size"]
         body = []
@@ -527,6 +530,10 @@ def loyalty_programme(all_facts):
                 stream.append(dict(l, pi=pi))
             else:
                 body.append(l)
+                # a short label line outside the footer is a machine-readable mark;
+                # long running text (terms, statements) is not
+                if _LOY_MENTION.search(l["text"]) and len(clean_text(l["text"])) <= NATIVE_MARK_MAX_LEN:
+                    native += 1
             if not mentioned and _LOY_MENTION.search(l["text"]):
                 mentioned.append(_ev(l, pi))
         text, offs = _joined(body)
@@ -551,16 +558,48 @@ def loyalty_programme(all_facts):
                 "detail": "SPAR plus is printed but no publication-level loyalty rule was found"}
     else:
         prog = {"rule": "not_mentioned", "evidence": [], "detail": "SPAR plus is not printed in this publication"}
+    prog["nativeMarks"] = native
     return prog, stmts
 
 
-def resolve_page_loyalty(meta, page_index, size, offer_boxes):
+def _derived_none_blockers(prog, offer_boxes, loose_badges, discount_tiles, page_marked):
+    """Why a derived 'none' (marked-only rule, tile without a mark) is not proven, per tile.
+
+    'none' from the marked-only rule needs (i) every loyalty label on the page bound to
+    a tile: an unbound label within LOOSE_BADGE_REACH of a tile may be that tile's mark
+    (if it could belong to several tiles it is open for all of them); (ii) the
+    publication's marks to be machine-readable: at least one native mark outside the
+    footer, else marks may be artwork; (iii) the tile's structure not to contradict it:
+    regular + lower price + percent on a page whose marks are not proven to be text (no
+    tile on the page carries a native mark) may be a card discount with a graphic mark."""
+    out = {}
+    if not prog.get("nativeMarks"):
+        for gi in offer_boxes:
+            out[gi] = "loyalty_undetermined:the publication prints no machine-readable SPAR plus " \
+                      "mark outside its terms; marks may be artwork"
+        return out
+    for b in loose_badges:
+        near = [gi for gi, gb in offer_boxes.items() if box_gap(b["bbox"], gb) <= LOOSE_BADGE_REACH]
+        for gi in near:
+            out.setdefault(gi, "loyalty_undetermined:unbound loyalty label %r %s" % (
+                b["text"], "may belong to this tile" if len(near) == 1 else "may belong to this or a neighbouring tile"))
+    for gi in discount_tiles:
+        if gi in offer_boxes and not page_marked:
+            out.setdefault(gi, "loyalty_undetermined:regular price, lower price and percent without any "
+                               "machine-readable mark on this page; the card requirement is unknown")
+    return out
+
+
+def resolve_page_loyalty(meta, page_index, size, offer_boxes, loose_badges=(), discount_tiles=(),
+                         page_marked=False):
     """Per-tile loyalty context for tiles WITHOUT a printed loyalty/coupon/app label.
 
     Returns {group_index: (value, evidence, flags)}; value None means undetermined
     (flag loyalty_undetermined with a detail after ':')."""
     W, H = size
     prog = meta.get("loyaltyProgramme") or {"rule": "unclear", "evidence": [], "detail": "no programme detected"}
+    blockers = _derived_none_blockers(prog, offer_boxes, loose_badges, discount_tiles, page_marked) \
+        if prog["rule"] == "marked_only" else {}
     stmts = [s for s in meta.get("loyaltyStatements", []) if s["pdfPageIndex"] == page_index]
     attached, unclear = {}, {}
     for k, s in enumerate(stmts):
@@ -580,6 +619,8 @@ def resolve_page_loyalty(meta, page_index, size, offer_boxes):
                 if k in unclear.get(gi, []) or _gap_w(stmts[k]["bbox"], gb, W) <= STATEMENT_RADIUS]
         if near:
             out[gi] = (None, [], ["loyalty_undetermined:statement %r may apply to this tile" % near[0]["text"]])
+        elif gi in blockers:
+            out[gi] = (None, [], [blockers[gi]])
         elif prog["rule"] == "marked_only":
             out[gi] = ("none", list(prog["evidence"]) + [
                 {"bbox": rbox(gb), "text": "no SPAR plus mark on this tile; publication: loyalty terms apply "

@@ -90,6 +90,13 @@ def _label(pg, n):
     pg.insert_text((20, 815), str(n), fontname="helv", fontsize=8)
 
 
+def marked_tile(pg):
+    """A natively marked tile far from the others. Since 1.2.0 the marked-only rule
+    proves 'none' only when the publication's marks are machine-readable (B2), so a
+    realistic marked-only fixture prints at least one native mark."""
+    offer(pg, 330, 720, "KRUH CRNI", "2", "19", extra=["500 g", "s SPAR plus kartico"])
+
+
 def build_validity_conflict(path):
     """F1a: cover and footer state different end dates -> conflict, no catalog window."""
     d = pymupdf.open()
@@ -97,6 +104,7 @@ def build_validity_conflict(path):
     pg.insert_text((40, 40), "OD 2. 12. DO 8. 12. 2026", fontname="hebo", fontsize=14)
     footer(pg, text=FOOTER.replace("8. 12. 2026", "9. 12. 2026"))
     offer(pg, 40, 120, "JABOLKA GALA", "1", "49", regular="1,99", extra=["pakirano, 1 kg"])
+    marked_tile(pg)
     d.save(path, garbage=0, deflate=True)
     d.close()
 
@@ -113,6 +121,8 @@ def build_page_rule(path):
         footer(pg)
         _label(pg, i + 1)
         offer(pg, 40, 120, name, "1", "49", regular="1,99", extra=["pakirano, 1 kg"])
+        if i == 0:
+            marked_tile(pg)
     d.save(path, garbage=0, deflate=True)
     d.close()
 
@@ -159,6 +169,7 @@ def build_unassigned(path):
     offer(pg, 40, 120, "JABOLKA GALA", "1", "49", regular="1,99", extra=["pakirano, 1 kg"])
     pg.insert_text((150, 150), "2,49 €", fontname="sl", fontsize=8)
     offer(pg, 320, 450, "MLEKO ALPSKO", "0", "99", extra=["3,5 % m. m., 1 l"])
+    marked_tile(pg)
     d.save(path, garbage=0, deflate=True)
     d.close()
 
@@ -302,6 +313,9 @@ def build_badge_neighbour(path):
     pg.insert_text((330, 120), "VSI SIRI V KOSU", fontname="hebo", fontsize=11)
     pg.insert_text((330, 133), "postrežno", fontname="sl", fontsize=7)
     offer(pg, 40, 500, "MLEKO ALPSKO", "0", "99", extra=["3,5 % m. m., 1 l"])
+    # a native mark elsewhere: the publication's marks are machine-readable, so the
+    # control tile above can prove 'none' (B2 rule)
+    offer(pg, 330, 650, "SIR GAUDA", "4", "99", extra=["rezine, 200 g", "s SPAR plus kartico"])
     d.save(path, garbage=0, deflate=True)
     d.close()
 
@@ -319,6 +333,6 @@ def build_variant_prices(path):
     _price(pg, 130, 170, "10", "99")
     pg.insert_text((40, 450), "CAJ SADNI", fontname="hebo", fontsize=11)
     pg.insert_text((40, 463), "različne vrste, 20 vrečk", fontname="sl", fontsize=7)
-    pg.insert_text((40, 495), "od 2,49 €", fontname="hebo", fontsize=20)
+    pg.insert_text((40, 495), "od 2,49", fontname="hebo", fontsize=20)
     d.save(path, garbage=0, deflate=True)
     d.close()
