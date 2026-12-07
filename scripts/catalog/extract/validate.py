@@ -14,7 +14,7 @@ import re
 REASON_ORDER = (
     "zero_price_template", "duplicate", "non_offer",
     "instruction_text", "vision_required", "price_unassigned", "price_not_found", "price_association_ambiguous",
-    "satellite_ambiguous", "label_conflict", "loyalty_unclear", "discount_arithmetic", "regular_not_above_price",
+    "satellite_ambiguous", "label_conflict", "loyalty_unclear", "loyalty_undetermined", "discount_arithmetic", "regular_not_above_price",
     "lowest30_above_regular", "unit_price_inconsistent", "name_missing", "validity_conflict",
     "validity_scope_unclear", "validity_inconsistent",
     "validity_missing", "promo_unpriced", "evidence_missing",
@@ -28,6 +28,7 @@ QUESTIONS = {
     "satellite_ambiguous": "A label (regular price, percent, loyalty) is about equally close to two prices. Which offer does it belong to?",
     "label_conflict": "Two different values were printed for the same field. Which one applies?",
     "loyalty_unclear": "A SPAR plus points badge is printed but no card label was found in the text. Does this price require the SPAR plus card?",
+    "loyalty_undetermined": "No SPAR plus label is printed on this offer, but a nearby loyalty statement or the publication's loyalty rule leaves it open. Does this offer require the SPAR plus card?",
     "discount_arithmetic": "The printed percent does not match the regular and current price. Which value is wrong?",
     "regular_not_above_price": "The regular price is not higher than the offer price. Check both prices.",
     "lowest30_above_regular": "The lowest 30-day price is higher than the regular price. Check both values.",
@@ -92,6 +93,9 @@ def validate(kind, fields, flags, validity):
         elif fl == "loyalty_unclear":
             _check(checks, "loyalty_determined", False, "points badge without loyalty label")
             reasons.append(fl)
+        elif fl.startswith("loyalty_undetermined"):
+            _check(checks, "loyalty_determined", False, fl.split(":", 1)[-1])
+            reasons.append("loyalty_undetermined")
         elif fl.startswith("validity_conflict") or fl.startswith("validity_scope_unclear"):
             r = fl.split(":", 1)[0]
             _check(checks, "validity_" + ("consistent" if r == "validity_conflict" else "scope_clear"), False,
@@ -132,6 +136,14 @@ def validate(kind, fields, flags, validity):
         _check(checks, "promo_value_present", any(k in fields for k in ("discountPercent", "multibuy", "conditions")), kind)
         if not name:
             reasons.append("promo_unpriced")
+
+    # F2: an offer verifies only when its loyalty requirement is positively determined
+    # (a printed label, an attached statement, or the publication's rule) with evidence
+    lf = fields.get("loyaltyRequired")
+    flagged = any(fl.startswith(("loyalty_unclear", "loyalty_undetermined")) for fl in flags)
+    if not flagged and not (lf and lf["value"] is not None and lf["evidence"]):
+        _check(checks, "loyalty_determined", False, "no loyalty value with evidence")
+        reasons.append("loyalty_undetermined")
 
     vf = (validity.get("validFrom") or {}).get("value") if validity else None
     vt = (validity.get("validTo") or {}).get("value") if validity else None

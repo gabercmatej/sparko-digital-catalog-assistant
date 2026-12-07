@@ -11,6 +11,8 @@ import pymupdf
 VALIDITY = "PONUDBA VELJA OD 2. 12. DO 8. 12. 2026"
 FOOTER = ("Ponudba izdelkov v katalogu velja od 2. 12. 2026 oziroma do razprodaje zalog, "
           "najkasneje do 8. 12. 2026.")
+LOYALTY_MARKED = ("Ugodnosti pri izdelkih, ki so označeni s SPAR plus, veljajo samo ob predložitvi "
+                  "SPAR plus kartice.")
 _SL = pymupdf.Font("cjk")  # bundled font with Slovene glyphs (base-14 fonts drop č/ž)
 
 
@@ -25,8 +27,10 @@ def _price(pg, x, y, euro, cents):
     pg.insert_text((x + 17 * len(euro), y - 14), cents, fontname="hebo", fontsize=15)
 
 
-def footer(pg, text=FOOTER):
+def footer(pg, text=FOOTER, loyalty=LOYALTY_MARKED):
     pg.insert_text((40, 830), text, fontname="sl", fontsize=5)
+    if loyalty:
+        pg.insert_text((40, 837), loyalty, fontname="sl", fontsize=5)
 
 
 def offer(pg, x, y, name, euro=None, cents=None, regular=None, extra=(), name_size=11):

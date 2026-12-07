@@ -173,17 +173,15 @@ def parse_group(g):
         if loy[0] == "spar_plus" and p is not None:
             f["loyaltyPriceCents"] = field(p["value"], [ev(p["bbox"], p["text"]),
                                                         ev(loy[1]["bbox"], loy[1]["text"])])
-    elif p is not None and _first(sats, "POINTS"):
+    elif _first(sats, "POINTS"):
         # a points badge without any loyalty text: the card mark may be artwork,
         # so "no loyalty" cannot be asserted from text alone
         f["loyaltyRequired"] = field(None, [])
-        f["loyaltyPriceCents"] = field(None, [])
+        if p is not None:
+            f["loyaltyPriceCents"] = field(None, [])
         flags.append("loyalty_unclear")
-    elif p is not None:
-        # negative fact: no loyalty/coupon/app label within the group's label radius
-        f["loyaltyRequired"] = field("none", [ev(g["bbox"], "no loyalty, coupon or app label near price", DERIVED)])
-        f["loyaltyRequired"]["confidence"] = 0.9
-        f["loyaltyPriceCents"] = field(None, [])
+    # no tile label: loyaltyRequired is left out here and decided in run.py from the
+    # page / publication context (meta.resolve_page_loyalty, F2)
 
     # --- multibuy / scope / conditions -----------------------------------------
     t = _first(sats, "MULTI_PLUS")

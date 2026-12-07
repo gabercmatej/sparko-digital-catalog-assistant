@@ -463,6 +463,9 @@ def catalog_meta(all_facts):
             out["printedLabels"] = s["printedLabels"]
         meta["statements"].append(out)
 
+    # ---- loyalty programme (F2) ---------------------------------------------
+    meta["loyaltyProgramme"], meta["loyaltyStatements"] = loyalty_programme(all_facts)
+
     # title: first big line on the cover page
     if all_facts:
         f0 = all_facts[0]
@@ -477,6 +480,118 @@ def catalog_meta(all_facts):
         if best:
             meta["title"] = {"value": best[1]["text"], "evidence": [_ev(best[1], 0)]}
     return meta
+
+
+# ----------------------------------------------------------------------------
+# Loyalty programme (pipeline 1.1.0, F2)
+#
+# Publication level: the legal footer is one running text continued from page to
+# page (a sentence may start on one page and end on the next), so the footer
+# lines of all pages are joined in page order before matching. Rules:
+#   marked_only    "(Ugodnosti pri) izdelkih, (ki so) označeni s SPAR plus, veljajo
+#                  samo ob predložitvi ..." -> unmarked tiles need no card
+#   all            "vse cene/ugodnosti ... SPAR plus" -> every tile needs the card
+#   not_mentioned  "SPAR plus" printed nowhere in the publication
+#   unclear        both rules, or the programme is mentioned without a rule
+# Page/tile level: sentences such as "Promocija velja za imetnike SPAR plus
+# kartice." or "Velja s SPAR plus kartico ob ..." printed outside the footer
+# apply only to the offer tile they are unambiguously attached to (same
+# attachment rule as in-page validity statements); a tile near one that is not
+# attached to it cannot be decided (loyalty_undetermined).
+# Tile labels ("s SPAR plus kartico") are tokens and are handled in parse.py.
+# ----------------------------------------------------------------------------
+
+FOOTER_BAND = 0.85          # footer lines start below this fraction of page height
+FOOTER_MAX_SIZE = 7.0
+FOOTER_MIN_WIDTH = 0.30     # x W
+_LOY_MARKED = re.compile(r"označen\w*\s+s\s+SPAR\s*plus\W{0,3}\s*veljaj?\w*\s+samo\s+ob\s+predložitvi", re.I)
+_LOY_ALL = re.compile(r"\bvs[ei]\w*\s+(?:cene|ugodnosti|popusti|izdelki|akcij\w*)\b[^.]{0,80}?SPAR\s*plus", re.I)
+_LOY_MENTION = re.compile(r"SPAR\s*plus", re.I)
+_LOY_STMT = re.compile(r"\bimetnik\w*\s+(?:SPAR\s*plus|kartic\w*\s+SPAR\s*plus)"
+                       r"|\bvelja\w*\s+(?:samo\s+)?(?:s|z)\s+SPAR\s*plus\s+kartic\w*", re.I)
+
+
+def _is_footer_line(l, W, H):
+    return (l["bbox"][1] >= FOOTER_BAND * H and l["size"] <= FOOTER_MAX_SIZE
+            and (l["bbox"][2] - l["bbox"][0]) >= FOOTER_MIN_WIDTH * W)
+
+
+def loyalty_programme(all_facts):
+    """-> (programme {rule, evidence, detail}, in-page loyalty statements)."""
+    stream, mentioned, stmts = [], [], []
+    for pi, facts in enumerate(all_facts):
+        W, H = facts["size"]
+        body = []
+        for l in _visible_lines(facts):
+            if _is_footer_line(l, W, H):
+                stream.append(dict(l, pi=pi))
+            else:
+                body.append(l)
+            if not mentioned and _LOY_MENTION.search(l["text"]):
+                mentioned.append(_ev(l, pi))
+        text, offs = _joined(body)
+        for m in _LOY_STMT.finditer(text):
+            ls = _lines_for(m.span(), offs, body)
+            stmts.append({"pdfPageIndex": pi, "text": m.group(0), "bbox": rbox(union_boxes([l["bbox"] for l in ls])),
+                          "evidence": [_ev(l, pi) for l in ls]})
+    text, offs = _joined(stream)
+    found = {}
+    for rule, rx in (("marked_only", _LOY_MARKED), ("all", _LOY_ALL)):
+        m = rx.search(text)
+        if m:
+            found[rule] = [_ev(l, l["pi"]) for l in _lines_for(m.span(), offs, stream)]
+    if len(found) == 1:
+        rule = next(iter(found))
+        prog = {"rule": rule, "evidence": found[rule], "detail": None}
+    elif found:
+        prog = {"rule": "unclear", "evidence": [e for v in found.values() for e in v],
+                "detail": "publication states both a marked-items-only and an all-items loyalty rule"}
+    elif mentioned:
+        prog = {"rule": "unclear", "evidence": mentioned,
+                "detail": "SPAR plus is printed but no publication-level loyalty rule was found"}
+    else:
+        prog = {"rule": "not_mentioned", "evidence": [], "detail": "SPAR plus is not printed in this publication"}
+    return prog, stmts
+
+
+def resolve_page_loyalty(meta, page_index, size, offer_boxes):
+    """Per-tile loyalty context for tiles WITHOUT a printed loyalty/coupon/app label.
+
+    Returns {group_index: (value, evidence, flags)}; value None means undetermined
+    (flag loyalty_undetermined with a detail after ':')."""
+    W, H = size
+    prog = meta.get("loyaltyProgramme") or {"rule": "unclear", "evidence": [], "detail": "no programme detected"}
+    stmts = [s for s in meta.get("loyaltyStatements", []) if s["pdfPageIndex"] == page_index]
+    attached, unclear = {}, {}
+    for k, s in enumerate(stmts):
+        c = statement_candidates(s["bbox"], offer_boxes, W, H)
+        if len(c) == 1:
+            attached.setdefault(c[0], []).append(k)
+        for gi in c if len(c) > 1 else ():
+            unclear.setdefault(gi, []).append(k)
+    out = {}
+    for gi, gb in offer_boxes.items():
+        mine = attached.get(gi, [])
+        if mine:
+            evs = [e for k in mine for e in stmts[k]["evidence"]]
+            out[gi] = ("spar_plus", evs, [])
+            continue
+        near = [stmts[k] for k in range(len(stmts))
+                if k in unclear.get(gi, []) or _gap_w(stmts[k]["bbox"], gb, W) <= STATEMENT_RADIUS]
+        if near:
+            out[gi] = (None, [], ["loyalty_undetermined:statement %r may apply to this tile" % near[0]["text"]])
+        elif prog["rule"] == "marked_only":
+            out[gi] = ("none", list(prog["evidence"]) + [
+                {"bbox": rbox(gb), "text": "no SPAR plus mark on this tile; publication: loyalty terms apply "
+                                           "only to marked items", "method": "derived", "pdfPageIndex": page_index}], [])
+        elif prog["rule"] == "all":
+            out[gi] = ("spar_plus", list(prog["evidence"]), [])
+        elif prog["rule"] == "not_mentioned":
+            out[gi] = ("none", [{"bbox": rbox(gb), "text": "no loyalty programme printed in this publication",
+                                 "method": "derived", "pdfPageIndex": page_index}], [])
+        else:
+            out[gi] = (None, [], ["loyalty_undetermined:" + (prog.get("detail") or "publication loyalty rule unclear")])
+    return out
 
 
 def _field(value, evidence):

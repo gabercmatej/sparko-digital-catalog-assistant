@@ -110,8 +110,21 @@ def process_page(doc, pi, facts, meta, ctx):
             fields["priceCents"] = field(None, [])
         parsed.append((g, kind, fields, flags))
     # F1: per-tile validity (catalog window, page rules/headers, in-page statements)
-    per_tile = _meta.resolve_page_validity(
-        meta, pi, facts["size"], {g["index"]: g["bbox"] for g, kind, _, _ in parsed if kind != "non_offer"})
+    offer_boxes = {g["index"]: g["bbox"] for g, kind, _, _ in parsed if kind != "non_offer"}
+    per_tile = _meta.resolve_page_validity(meta, pi, facts["size"], offer_boxes)
+    # F2: loyalty of tiles without a printed loyalty/coupon/app label
+    per_loy = _meta.resolve_page_loyalty(meta, pi, facts["size"], offer_boxes)
+    for g, kind, fields, flags in parsed:
+        if kind == "non_offer" or "loyaltyRequired" in fields:
+            continue
+        val, evs, lflags = per_loy[g["index"]]
+        fields["loyaltyRequired"] = field(val, evs if val is not None else [])
+        flags.extend(lflags)
+        p = (fields.get("priceCents") or {}).get("value")
+        if "priceCents" in fields:
+            pf = fields["priceCents"]
+            fields["loyaltyPriceCents"] = (field(p, list(pf["evidence"]) + evs) if val == "spar_plus" and p is not None
+                                           else field(None, []))
     taken = set()
     records = []
     seen = {}
@@ -290,7 +303,8 @@ def run(pdf, out, catalog_id=None, pages=None, resume=False, vision_mode="off", 
         "finishedAt": _now(), "pages": n, "pagesProcessed": len(sel), "pagesSelected": [i for i in sel],
         "pagesResumed": resumed, "counts": counts, "vision": vision.summary(),
         "catalogMeta": {k: meta.get(k) for k in ("validFrom", "validTo", "validitySource", "pageRules", "title",
-                                                 "resolution", "statements", "dateMentions")},
+                                                 "resolution", "statements", "dateMentions",
+                                                 "loyaltyProgramme", "loyaltyStatements")},
         "recordsSha256": rsha, "overridesApplied": n_over,
         "timingsMs": {"total": int((time.perf_counter() - t0) * 1000), "perPage": per_page_ms},
     }
