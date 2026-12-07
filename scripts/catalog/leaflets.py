@@ -1,4 +1,4 @@
-"""Single source of the V3 browse catalogs (the six leaflets on Home, spar.si/letak, 28. 10. 2026).
+"""Single source of the V3 browse catalogs (S6: the four December 2026 leaflets; the six V3.1 leaflets are historical).
 
 Run after render_pages_v3.py: python scripts/catalog/leaflets.py
 Writes scripts/catalog/v3/leaflets.json (page images, cover, Home order), the input of v3/combine.py. Order here = order on Home (change `homeOrder` to reorder).
@@ -11,6 +11,56 @@ import pathlib
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 LEAFLETS = [
+    # --- S6: December 2026 (current at 2026-12-07 first) ---
+    {
+        "id": "spar-4926",
+        "category": "spar",
+        "title": "SPAR katalog 49/26",
+        "issueLabel": "49/26",
+        "sourceFile": "261202-1-Katalog_4926.pdf",
+        "validFrom": "2026-12-02",
+        "validTo": "2026-12-08",
+        "validityNote": "Izdelki na straneh 20–21 do 15. 12., na straneh 22–23 do 31. 12. 2026.",
+        "validityEvidence": "p. 2: »Cene izdelkov v katalogu veljajo od srede 2. 12. … najkasneje do torka 8. 12., cene izdelkov na strani označeni s št. 20–21 veljajo do torka 15. 12.in na strani označeni s št. 22–23 do četrtka 31. 12. 2026«",
+    },
+    {
+        "id": "specialitete-2026",
+        "category": "spar",
+        "title": "SPAR Specialitete 2026",
+        "issueLabel": "2026",
+        "sourceFile": "261202-2-Katalog_Specialitet_2026.pdf",
+        "validFrom": "2026-12-02",
+        "validTo": "2026-12-31",
+        "validityNote": "Praznični katalog »Čarobni okusi praznikov«.",
+        "validityEvidence": "p. 1: »PONUDBA VELJA OD SREDE, 2. 12. 2026, DO ČETRTKA, 31. 12. 2026«",
+    },
+    {
+        "id": "despar-koper-1926",
+        "category": "despar",
+        "title": "DESPAR Koper katalog 19/26",
+        "issueLabel": "19/26",
+        "sourceFile": "261202-3-Katalog_DESPAR_planet_Koper_1926.pdf",
+        "validFrom": "2026-12-02",
+        "validTo": "2026-12-15",
+        "validityNote": "Velja samo v trgovini DESPAR Koper.",
+        "validityEvidence": "p. 1: »PONUDBA VELJA SAMO V TRGOVINI DESPAR KOPER OD SREDE 2. 12. DO TORKA 15. 12. 2026.«",
+    },
+    {
+        "id": "spar-4826",
+        "category": "spar",
+        "title": "SPAR katalog 48/26",
+        "issueLabel": "48/26",
+        "sourceFile": "261125-1-Katalog_4826.pdf",
+        "validFrom": "2026-11-25",
+        "validTo": "2026-12-01",
+        "validityNote": "Izdelki na straneh 22–23 do 8. 12. 2026.",
+        "validityEvidence": "p. 2: »Cene izdelkov v katalogu veljajo od srede 25. 11. … najkasneje do torka 1. 12. 2026, cene izdelkov na strani označeni s št. 22–23 pa veljajo do torka 8. 12. 2026«",
+    },
+]
+
+# V3.1 (October/November 2026). Retention policy S6: NOT user-facing; combine.py moves them (with their offers) into
+# src/data/historical.json (homeOrder null) so old ids still resolve. Page images were rendered in V3.1 and stay in public/catalog/.
+HISTORICAL_LEAFLETS = [
     {
         "id": "spar-4426",
         "category": "spar",
@@ -82,7 +132,8 @@ LEAFLETS = [
 
 def build():
     out = []
-    for order, lf in enumerate(LEAFLETS, start=1):
+    numbered = [(i, lf) for i, lf in enumerate(LEAFLETS, start=1)] + [(None, lf) for lf in HISTORICAL_LEAFLETS]
+    for order, lf in numbered:
         cid = lf["id"]
         measured = json.loads((ROOT / ".tmp" / f"pages-{cid}.json").read_text(encoding="utf-8"))
         pages = [

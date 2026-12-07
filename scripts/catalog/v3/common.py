@@ -28,6 +28,21 @@ PRODUCTS_DIR = ROOT / "public" / "products"
 
 # id -> facts. `suffix` is appended to product ids (stable, carries the catalog context).
 CATALOGS: dict[str, dict] = {
+    # --- S6 (December 2026) ---
+    "spar-4926": {"pdf": "261202-1-Katalog_4926.pdf", "category": "spar", "suffix": "4926",
+                  "from": "2026-12-02", "to": "2026-12-08",
+                  "evidence": "naslovnica: »49/26 PONUDBA KATALOGA VELJA OD SREDE 2.12.2026«; str. 2: »Cene izdelkov v katalogu veljajo od srede 2. 12. do razprodaje akcijskih zalog oz. najkasneje do torka 8. 12., cene izdelkov na strani označeni s št. 20–21 veljajo do torka 15. 12.in na strani označeni s št. 22–23 do četrtka 31. 12. 2026«"},
+    "specialitete-2026": {"pdf": "261202-2-Katalog_Specialitet_2026.pdf", "category": "spar", "suffix": "spec2026",
+                          "from": "2026-12-02", "to": "2026-12-31",
+                          "evidence": "naslovnica: »PONUDBA VELJA OD SREDE, 2. 12. 2026, DO ČETRTKA, 31. 12. 2026«"},
+    "despar-koper-1926": {"pdf": "261202-3-Katalog_DESPAR_planet_Koper_1926.pdf", "category": "despar", "suffix": "despar1926",
+                          "from": "2026-12-02", "to": "2026-12-15",
+                          "evidence": "str. 1: »PONUDBA VELJA SAMO V TRGOVINI DESPAR KOPER OD SREDE 2. 12. DO TORKA 15. 12. 2026.« (opomba na str. 4 navaja »od srede 18. 11.«; uporabljen začetek z naslovnice)",
+                          "availability": "Samo v trgovini DESPAR Koper."},
+    "spar-4826": {"pdf": "261125-1-Katalog_4826.pdf", "category": "spar", "suffix": "4826",
+                  "from": "2026-11-25", "to": "2026-12-01",
+                  "evidence": "naslovnica: »48/26 PONUDBA KATALOGA VELJA OD SREDE 25.11.2026«; str. 2: »Cene izdelkov v katalogu veljajo od srede 25. 11. do razprodaje akcijskih zalog oz. najkasneje do torka 1. 12. 2026, cene izdelkov na strani označeni s št. 22–23 pa veljajo do torka 8. 12. 2026«"},
+    # --- V3.1 (October/November 2026, expired) ---
     "spar-4426": {"pdf": "261028-1-Katalog_4426.pdf", "category": "spar", "suffix": "4426",
                   "from": "2026-10-28", "to": "2026-11-03",
                   "evidence": "naslovnica: »44/26 PONUDBA KATALOGA VELJA OD SREDE 28.10.2026«; opomba v katalogu: »Cene izdelkov v katalogu veljajo od srede 28. 10. … najkasneje do torka 3. 11. 2026, cene izdelkov na strani označeni s št. 22–27 pa veljajo do torka 10. 11. 2026«"},
@@ -52,6 +67,12 @@ CATALOGS: dict[str, dict] = {
 
 # PDF page number -> printed page label (corner numbers of the text layer; pages without a printed number are absent).
 PRINTED_LABELS: dict[str, dict[int, str]] = {
+    "spar-4926": {2: "2", 3: "3", 4: "4", 5: "5", 6: "6", 8: "7", 10: "8", 11: "9", 12: "10", 13: "11", 18: "13", 20: "14",
+                  21: "15", 24: "17", 26: "18", 27: "19", 30: "20", 31: "21", 32: "22", 33: "23"},
+    "specialitete-2026": {n: str(n) for n in range(2, 17)},
+    "despar-koper-1926": {2: "2", 3: "3"},
+    "spar-4826": {2: "2", 8: "4", 10: "6", 11: "7", 14: "8", 15: "9", 16: "10", 18: "11", 20: "12", 21: "13", 22: "14",
+                  23: "15", 25: "16", 27: "17", 28: "18", 29: "19", 30: "20", 31: "21", 34: "22", 35: "23"},
     "spar-4426": {1: "1", 2: "2", 3: "3", 8: "5", 9: "6", 10: "7", 16: "8", 18: "9", 20: "10", 21: "11", 22: "12", 24: "13", 25: "14",
                   26: "15", 27: "16", 28: "17", 31: "19", 32: "20", 33: "21", 34: "22", 35: "23", 36: "24", 37: "25", 38: "26",
                   39: "27", 44: "28"},
@@ -65,6 +86,22 @@ PRINTED_LABELS: dict[str, dict[int, str]] = {
 
 # Page-level exceptions to the general validity, keyed by PDF page number (printed label in the evidence).
 PAGE_RULES: dict[str, dict[int, dict]] = {
+    "spar-4926": {
+        **{n: {"from": "2026-12-02", "to": "2026-12-15",
+               "evidence": f"PDF str. {n} = natisnjena str. {PRINTED_LABELS['spar-4926'][n]}; str. 2: »cene izdelkov na strani označeni s št. 20–21 veljajo do torka 15. 12.«; glava: »DO TORKA 15. 12.«"}
+           for n in (30, 31)},
+        **{n: {"from": "2026-12-02", "to": "2026-12-15",
+               "evidence": f"PDF str. {n} (brez natisnjene številke); glava strani: »DO TORKA 15. 12.«"}
+           for n in (35, 36)},
+        **{n: {"from": "2026-12-02", "to": "2026-12-31",
+               "evidence": f"PDF str. {n} = natisnjena str. {PRINTED_LABELS['spar-4926'][n]}; str. 2: »na strani označeni s št. 22–23 do četrtka 31. 12. 2026«; glava: »DO TORKA 31. 12.«"}
+           for n in (32, 33)},
+    },
+    "spar-4826": {
+        n: {"from": "2026-11-25", "to": "2026-12-08",
+            "evidence": f"PDF str. {n} = natisnjena str. {PRINTED_LABELS['spar-4826'][n]}; str. 2: »cene izdelkov na strani označeni s št. 22–23 pa veljajo do torka 8. 12. 2026«; glava: »DO TORKA 8. 12.«"}
+        for n in (34, 35)
+    },
     "spar-4426": {
         n: {"from": "2026-10-28", "to": "2026-11-10",
             "evidence": f"PDF str. {n} = natisnjena str. {PRINTED_LABELS['spar-4426'][n]}; opomba: »cene izdelkov na strani označeni s št. 22–27 pa veljajo do torka 10. 11. 2026«"}

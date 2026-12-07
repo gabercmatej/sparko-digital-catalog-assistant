@@ -2,6 +2,1818 @@
   "version": 1,
   "leaflets": [
     {
+      "id": "spar-4926",
+      "category": "spar",
+      "title": "SPAR katalog 49/26",
+      "issueLabel": "49/26",
+      "validFrom": "2026-12-02",
+      "validTo": "2026-12-08",
+      "validityNote": "Izdelki na straneh 20–21 do 15. 12., na straneh 22–23 do 31. 12. 2026.",
+      "validityEvidence": "p. 2: »Cene izdelkov v katalogu veljajo od srede 2. 12. … najkasneje do torka 8. 12., cene izdelkov na strani označeni s št. 20–21 veljajo do torka 15. 12.in na strani označeni s št. 22–23 do četrtka 31. 12. 2026«",
+      "sourceFile": "261202-1-Katalog_4926.pdf",
+      "homeOrder": 1,
+      "pdfUrl": "/catalog/spar-4926/katalog.pdf",
+      "pageCount": 46,
+      "cover": {
+        "src": "/catalog/spar-4926/cover.webp",
+        "width": 720,
+        "height": 977
+      },
+      "pages": [
+        {
+          "pdfPageIndex": 0,
+          "pdfPageNumber": 1,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-01.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-01.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 1,
+          "pdfPageNumber": 2,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-02.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-02.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 2,
+          "pdfPageNumber": 3,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-03.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-03.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 3,
+          "pdfPageNumber": 4,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-04.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-04.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 4,
+          "pdfPageNumber": 5,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-05.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-05.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 5,
+          "pdfPageNumber": 6,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-06.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-06.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 6,
+          "pdfPageNumber": 7,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-07.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-07.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 7,
+          "pdfPageNumber": 8,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-08.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-08.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 8,
+          "pdfPageNumber": 9,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-09.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-09.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 9,
+          "pdfPageNumber": 10,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-10.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-10.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 10,
+          "pdfPageNumber": 11,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-11.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-11.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 11,
+          "pdfPageNumber": 12,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-12.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-12.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 12,
+          "pdfPageNumber": 13,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-13.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-13.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 13,
+          "pdfPageNumber": 14,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-14.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-14.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 14,
+          "pdfPageNumber": 15,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-15.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-15.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 15,
+          "pdfPageNumber": 16,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-16.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-16.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 16,
+          "pdfPageNumber": 17,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-17.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-17.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 17,
+          "pdfPageNumber": 18,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-18.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-18.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 18,
+          "pdfPageNumber": 19,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-19.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-19.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 19,
+          "pdfPageNumber": 20,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-20.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-20.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 20,
+          "pdfPageNumber": 21,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-21.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-21.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 21,
+          "pdfPageNumber": 22,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-22.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-22.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 22,
+          "pdfPageNumber": 23,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-23.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-23.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 23,
+          "pdfPageNumber": 24,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-24.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-24.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 24,
+          "pdfPageNumber": 25,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-25.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-25.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 25,
+          "pdfPageNumber": 26,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-26.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-26.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 26,
+          "pdfPageNumber": 27,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-27.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-27.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 27,
+          "pdfPageNumber": 28,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-28.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-28.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 28,
+          "pdfPageNumber": 29,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-29.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-29.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 29,
+          "pdfPageNumber": 30,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-30.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-30.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 30,
+          "pdfPageNumber": 31,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-31.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-31.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 31,
+          "pdfPageNumber": 32,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-32.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-32.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 32,
+          "pdfPageNumber": 33,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-33.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-33.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 33,
+          "pdfPageNumber": 34,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-34.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-34.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 34,
+          "pdfPageNumber": 35,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-35.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-35.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 35,
+          "pdfPageNumber": 36,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-36.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-36.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 36,
+          "pdfPageNumber": 37,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-37.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-37.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 37,
+          "pdfPageNumber": 38,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-38.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-38.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 38,
+          "pdfPageNumber": 39,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-39.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-39.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 39,
+          "pdfPageNumber": 40,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-40.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-40.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 40,
+          "pdfPageNumber": 41,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-41.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-41.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 41,
+          "pdfPageNumber": 42,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-42.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-42.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 42,
+          "pdfPageNumber": 43,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-43.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-43.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 43,
+          "pdfPageNumber": 44,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-44.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-44.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 44,
+          "pdfPageNumber": 45,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-45.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-45.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 45,
+          "pdfPageNumber": 46,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4926/pages/page-46.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4926/thumbs/page-46.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        }
+      ]
+    },
+    {
+      "id": "specialitete-2026",
+      "category": "spar",
+      "title": "SPAR Specialitete 2026",
+      "issueLabel": "2026",
+      "validFrom": "2026-12-02",
+      "validTo": "2026-12-31",
+      "validityNote": "Praznični katalog »Čarobni okusi praznikov«.",
+      "validityEvidence": "p. 1: »PONUDBA VELJA OD SREDE, 2. 12. 2026, DO ČETRTKA, 31. 12. 2026«",
+      "sourceFile": "261202-2-Katalog_Specialitet_2026.pdf",
+      "homeOrder": 2,
+      "pdfUrl": "/catalog/specialitete-2026/katalog.pdf",
+      "pageCount": 16,
+      "cover": {
+        "src": "/catalog/specialitete-2026/cover.webp",
+        "width": 720,
+        "height": 977
+      },
+      "pages": [
+        {
+          "pdfPageIndex": 0,
+          "pdfPageNumber": 1,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/specialitete-2026/pages/page-01.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/specialitete-2026/thumbs/page-01.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 1,
+          "pdfPageNumber": 2,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/specialitete-2026/pages/page-02.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/specialitete-2026/thumbs/page-02.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 2,
+          "pdfPageNumber": 3,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/specialitete-2026/pages/page-03.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/specialitete-2026/thumbs/page-03.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 3,
+          "pdfPageNumber": 4,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/specialitete-2026/pages/page-04.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/specialitete-2026/thumbs/page-04.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 4,
+          "pdfPageNumber": 5,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/specialitete-2026/pages/page-05.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/specialitete-2026/thumbs/page-05.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 5,
+          "pdfPageNumber": 6,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/specialitete-2026/pages/page-06.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/specialitete-2026/thumbs/page-06.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 6,
+          "pdfPageNumber": 7,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/specialitete-2026/pages/page-07.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/specialitete-2026/thumbs/page-07.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 7,
+          "pdfPageNumber": 8,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/specialitete-2026/pages/page-08.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/specialitete-2026/thumbs/page-08.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 8,
+          "pdfPageNumber": 9,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/specialitete-2026/pages/page-09.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/specialitete-2026/thumbs/page-09.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 9,
+          "pdfPageNumber": 10,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/specialitete-2026/pages/page-10.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/specialitete-2026/thumbs/page-10.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 10,
+          "pdfPageNumber": 11,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/specialitete-2026/pages/page-11.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/specialitete-2026/thumbs/page-11.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 11,
+          "pdfPageNumber": 12,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/specialitete-2026/pages/page-12.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/specialitete-2026/thumbs/page-12.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 12,
+          "pdfPageNumber": 13,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/specialitete-2026/pages/page-13.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/specialitete-2026/thumbs/page-13.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 13,
+          "pdfPageNumber": 14,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/specialitete-2026/pages/page-14.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/specialitete-2026/thumbs/page-14.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 14,
+          "pdfPageNumber": 15,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/specialitete-2026/pages/page-15.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/specialitete-2026/thumbs/page-15.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 15,
+          "pdfPageNumber": 16,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/specialitete-2026/pages/page-16.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/specialitete-2026/thumbs/page-16.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        }
+      ]
+    },
+    {
+      "id": "despar-koper-1926",
+      "category": "despar",
+      "title": "DESPAR Koper katalog 19/26",
+      "issueLabel": "19/26",
+      "validFrom": "2026-12-02",
+      "validTo": "2026-12-15",
+      "validityNote": "Velja samo v trgovini DESPAR Koper.",
+      "validityEvidence": "p. 1: »PONUDBA VELJA SAMO V TRGOVINI DESPAR KOPER OD SREDE 2. 12. DO TORKA 15. 12. 2026.«",
+      "sourceFile": "261202-3-Katalog_DESPAR_planet_Koper_1926.pdf",
+      "homeOrder": 3,
+      "pdfUrl": "/catalog/despar-koper-1926/katalog.pdf",
+      "pageCount": 4,
+      "cover": {
+        "src": "/catalog/despar-koper-1926/cover.webp",
+        "width": 720,
+        "height": 1018
+      },
+      "pages": [
+        {
+          "pdfPageIndex": 0,
+          "pdfPageNumber": 1,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/despar-koper-1926/pages/page-01.webp",
+            "width": 1400,
+            "height": 1980
+          },
+          "thumb": {
+            "src": "/catalog/despar-koper-1926/thumbs/page-01.webp",
+            "width": 240,
+            "height": 339
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 1,
+          "pdfPageNumber": 2,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/despar-koper-1926/pages/page-02.webp",
+            "width": 1400,
+            "height": 1980
+          },
+          "thumb": {
+            "src": "/catalog/despar-koper-1926/thumbs/page-02.webp",
+            "width": 240,
+            "height": 339
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 2,
+          "pdfPageNumber": 3,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/despar-koper-1926/pages/page-03.webp",
+            "width": 1400,
+            "height": 1980
+          },
+          "thumb": {
+            "src": "/catalog/despar-koper-1926/thumbs/page-03.webp",
+            "width": 240,
+            "height": 339
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 3,
+          "pdfPageNumber": 4,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/despar-koper-1926/pages/page-04.webp",
+            "width": 1400,
+            "height": 1980
+          },
+          "thumb": {
+            "src": "/catalog/despar-koper-1926/thumbs/page-04.webp",
+            "width": 240,
+            "height": 339
+          },
+          "theme": null
+        }
+      ]
+    },
+    {
+      "id": "spar-4826",
+      "category": "spar",
+      "title": "SPAR katalog 48/26",
+      "issueLabel": "48/26",
+      "validFrom": "2026-11-25",
+      "validTo": "2026-12-01",
+      "validityNote": "Izdelki na straneh 22–23 do 8. 12. 2026.",
+      "validityEvidence": "p. 2: »Cene izdelkov v katalogu veljajo od srede 25. 11. … najkasneje do torka 1. 12. 2026, cene izdelkov na strani označeni s št. 22–23 pa veljajo do torka 8. 12. 2026«",
+      "sourceFile": "261125-1-Katalog_4826.pdf",
+      "homeOrder": 4,
+      "pdfUrl": "/catalog/spar-4826/katalog.pdf",
+      "pageCount": 42,
+      "cover": {
+        "src": "/catalog/spar-4826/cover.webp",
+        "width": 720,
+        "height": 977
+      },
+      "pages": [
+        {
+          "pdfPageIndex": 0,
+          "pdfPageNumber": 1,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-01.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-01.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 1,
+          "pdfPageNumber": 2,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-02.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-02.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 2,
+          "pdfPageNumber": 3,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-03.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-03.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 3,
+          "pdfPageNumber": 4,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-04.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-04.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 4,
+          "pdfPageNumber": 5,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-05.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-05.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 5,
+          "pdfPageNumber": 6,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-06.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-06.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 6,
+          "pdfPageNumber": 7,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-07.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-07.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 7,
+          "pdfPageNumber": 8,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-08.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-08.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 8,
+          "pdfPageNumber": 9,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-09.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-09.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 9,
+          "pdfPageNumber": 10,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-10.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-10.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 10,
+          "pdfPageNumber": 11,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-11.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-11.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 11,
+          "pdfPageNumber": 12,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-12.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-12.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 12,
+          "pdfPageNumber": 13,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-13.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-13.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 13,
+          "pdfPageNumber": 14,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-14.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-14.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 14,
+          "pdfPageNumber": 15,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-15.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-15.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 15,
+          "pdfPageNumber": 16,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-16.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-16.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 16,
+          "pdfPageNumber": 17,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-17.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-17.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 17,
+          "pdfPageNumber": 18,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-18.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-18.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 18,
+          "pdfPageNumber": 19,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-19.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-19.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 19,
+          "pdfPageNumber": 20,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-20.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-20.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 20,
+          "pdfPageNumber": 21,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-21.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-21.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 21,
+          "pdfPageNumber": 22,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-22.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-22.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 22,
+          "pdfPageNumber": 23,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-23.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-23.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 23,
+          "pdfPageNumber": 24,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-24.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-24.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 24,
+          "pdfPageNumber": 25,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-25.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-25.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 25,
+          "pdfPageNumber": 26,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-26.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-26.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 26,
+          "pdfPageNumber": 27,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-27.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-27.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 27,
+          "pdfPageNumber": 28,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-28.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-28.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 28,
+          "pdfPageNumber": 29,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-29.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-29.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 29,
+          "pdfPageNumber": 30,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-30.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-30.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 30,
+          "pdfPageNumber": 31,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-31.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-31.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 31,
+          "pdfPageNumber": 32,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-32.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-32.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 32,
+          "pdfPageNumber": 33,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-33.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-33.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 33,
+          "pdfPageNumber": 34,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-34.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-34.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 34,
+          "pdfPageNumber": 35,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-35.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-35.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 35,
+          "pdfPageNumber": 36,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-36.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-36.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 36,
+          "pdfPageNumber": 37,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-37.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-37.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 37,
+          "pdfPageNumber": 38,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-38.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-38.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 38,
+          "pdfPageNumber": 39,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-39.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-39.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 39,
+          "pdfPageNumber": 40,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-40.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-40.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 40,
+          "pdfPageNumber": 41,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-41.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-41.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        },
+        {
+          "pdfPageIndex": 41,
+          "pdfPageNumber": 42,
+          "printedPageLabel": null,
+          "image": {
+            "src": "/catalog/spar-4826/pages/page-42.webp",
+            "width": 1400,
+            "height": 1900
+          },
+          "thumb": {
+            "src": "/catalog/spar-4826/thumbs/page-42.webp",
+            "width": 240,
+            "height": 326
+          },
+          "theme": null
+        }
+      ]
+    },
+    {
       "id": "spar-4426",
       "category": "spar",
       "title": "SPAR katalog 44/26",
@@ -11,7 +1823,7 @@
       "validityNote": "Izdelki na straneh 22–27 do 10. 11. 2026.",
       "validityEvidence": "p. 9: »Cene izdelkov v katalogu veljajo od srede 28. 10. … najkasneje do torka 3. 11. 2026, cene izdelkov na strani označeni s št. 22–27 pa veljajo do torka 10. 11. 2026«",
       "sourceFile": "261028-1-Katalog_4426.pdf",
-      "homeOrder": 1,
+      "homeOrder": null,
       "pdfUrl": "/catalog/spar-4426/katalog.pdf",
       "pageCount": 44,
       "cover": {
@@ -736,7 +2548,7 @@
       "validityNote": "Ponudba na straneh 3–7 do 3. 11. 2026.",
       "validityEvidence": "p. 2: »Ponudba izdelkov v katalogu velja od srede 21. 10. … najkasneje do torka, 27. 10. 2026, ponudba na straneh 3-7 pa velja do torka, 3. 11. 2026«",
       "sourceFile": "261021-2-Katalog_INTERSPAR_1526.pdf",
-      "homeOrder": 2,
+      "homeOrder": null,
       "pdfUrl": "/catalog/interspar-1526/katalog.pdf",
       "pageCount": 8,
       "cover": {
@@ -885,7 +2697,7 @@
       "validityNote": "Online akcija, do prodaje akcijskih zalog.",
       "validityEvidence": "p. 1: »Ponudba ONLINE AKCIJA velja od 28. 10. do 10. 11. 2026 oz. do prodaje akcijskih zalog.«",
       "sourceFile": "261028-3-SPAR_online_katalog_4426.pdf",
-      "homeOrder": 3,
+      "homeOrder": null,
       "pdfUrl": "/catalog/spar-online-4426/katalog.pdf",
       "pageCount": 1,
       "cover": {
@@ -922,7 +2734,7 @@
       "validityNote": "Velja samo v trgovini DESPAR Koper.",
       "validityEvidence": "p. 1: »PONUDBA VELJA SAMO V TRGOVINI DESPAR KOPER OD SREDE 21. 10. DO TORKA 3. 11. 2026.«",
       "sourceFile": "261021-3-Katalog_DESPAR_plant_KOPER_1626.pdf",
-      "homeOrder": 4,
+      "homeOrder": null,
       "pdfUrl": "/catalog/despar-koper-1626/katalog.pdf",
       "pageCount": 4,
       "cover": {
@@ -1007,7 +2819,7 @@
       "validityNote": "Velja v tipu trgovin, označenem pri izdelku.",
       "validityEvidence": "p. 1: »OD SREDE 28. 10. DO TORKA 10. 11. 2026«; p. 2: »… najkasneje do torka 10. 11. 2026, razen označenih izdelkov«",
       "sourceFile": "261028-2-Katalog_MEGA_SPAR_prihranki_0826.pdf",
-      "homeOrder": 5,
+      "homeOrder": null,
       "pdfUrl": "/catalog/mega-spar-0826/katalog.pdf",
       "pageCount": 8,
       "cover": {
@@ -1156,7 +2968,7 @@
       "validityNote": "Izdelki na straneh 3 in 23 do 3. 11. 2026.",
       "validityEvidence": "p. 2: »Cene izdelkov v katalogu veljajo od srede 21. 10. … najkasneje do torka 27. 10. 2026, cene izdelkov na strani označeni s št. 3 in 23 pa veljajo do torka 3. 11. 2026«",
       "sourceFile": "261021-1-Katalog_4326.pdf",
-      "homeOrder": 6,
+      "homeOrder": null,
       "pdfUrl": "/catalog/spar-4326/katalog.pdf",
       "pageCount": 42,
       "cover": {
