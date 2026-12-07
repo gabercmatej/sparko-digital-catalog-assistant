@@ -122,6 +122,17 @@ describe("search probe set (live data, production wiring)", () => {
     expect(empty).toEqual([]);
   });
 
+  /** Wilson score interval (95 %) for k successes out of n. */
+  const wilson = (k: number, n: number) => {
+    if (n === 0) return { k, n, lo: 0, hi: 0 };
+    const z = 1.96;
+    const p = k / n;
+    const d = 1 + (z * z) / n;
+    const c = (p + (z * z) / (2 * n)) / d;
+    const h = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / d;
+    return { k, n, lo: r3(Math.max(0, c - h)), hi: r3(Math.min(1, c + h)) };
+  };
+
   it("measures recall@5, absent FP, status order, size-first, did_you_mean and latency", async () => {
     const all = await chatProducts();
     for (const p of PROBES.slice(0, 20)) await runProbe(p, all); // warm caches
@@ -145,6 +156,12 @@ describe("search probe set (live data, production wiring)", () => {
       sizeFirstViolations: rows.filter((r) => r.sizeFirstViolation).length,
       spuriousDidYouMean: rows.filter((r) => !r.blind && r.didYouMean !== null).length,
       p95Ms: r3(p95(times)),
+      /** Counts + Wilson 95 % intervals (L5 audit): hits / n at k = 5. */
+      ci: {
+        recallAt5: wilson(present.filter((r) => r.outcome === "HIT" || r.outcome === "NOISY").length, present.length),
+        recallAt5Blind: wilson(blind.filter((r) => r.outcome === "HIT" || r.outcome === "NOISY").length, blind.length),
+        absentFp: wilson(absent.filter((r) => r.outcome === "FP").length, absent.length),
+      },
       outcomes: Object.fromEntries(["HIT", "NOISY", "EMPTY", "WRONG", "FP", "OK-EMPTY"].map((o) => [o, rows.filter((r) => r.outcome === o).length])),
     };
     const bad = rows.filter((r) => !["HIT", "OK-EMPTY"].includes(r.outcome) || r.expiredAboveCurrent || r.sizeFirstViolation || (!r.blind && r.didYouMean));
