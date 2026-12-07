@@ -12,6 +12,7 @@
 // Set E2E_SKIP_BUILD=1 to reuse the existing .next build. Every run is logged with its clock, mode and exit code.
 import { spawnSync } from "node:child_process";
 import { createConnection } from "node:net";
+import { randomBytes } from "node:crypto";
 
 const suite = process.argv[2];
 const args = process.argv.slice(3);
@@ -62,7 +63,9 @@ for (const { clock, mode } of matrix) {
     results.push({ clock, mode, code: 1 });
     continue;
   }
-  const code = run(`npx playwright test ${quoted}`.trim(), { ...base, E2E_SUITE: suite, E2E_TEST_NOW: clock, E2E_CHAT_V2_MODE: mode });
+  // A fresh random fake-store token per entry: an ad-hoc run elsewhere that reuses the port cannot touch this store.
+  const E2E_UPSTASH_TOKEN = randomBytes(16).toString("hex");
+  const code = run(`npx playwright test ${quoted}`.trim(), { ...base, E2E_SUITE: suite, E2E_TEST_NOW: clock, E2E_CHAT_V2_MODE: mode, E2E_UPSTASH_TOKEN });
   results.push({ clock, mode, code });
 }
 console.log("\n[e2e] summary");
