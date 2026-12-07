@@ -58,6 +58,9 @@ export function burstKey(accountId: string): string {
   return accountBurstKey(accountId);
 }
 
+/** Response header set on an accepted core-pipeline stream (review H1). */
+export const PIPELINE_HEADER = "X-Sparko-Pipeline";
+
 const notFound = () => new Response("Not Found", { status: 404, headers: NO_STORE });
 
 type Body = {
@@ -270,7 +273,15 @@ export async function handleV2(request: Request, deps: V2Deps, opts: { heartbeat
   });
   return new Response(stream, {
     status: 200,
-    headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store, no-transform", Connection: "keep-alive", "X-Accel-Buffering": "no" },
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-store, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+      // H1: the client keeps an accepted core turn on V2 (it may already have changed the list); legacy turns keep the
+      // old V1 fallback. The header names the pipeline only, nothing about the account.
+      ...(core ? { [PIPELINE_HEADER]: "core" } : {}),
+    },
   });
 }
 

@@ -10,6 +10,10 @@ import { formatEur } from "@/lib/pricing";
 
 export const GENERIC_APOLOGY = "Tega zdaj ne morem zanesljivo odgovoriti. Prosim, zapiši vprašanje še enkrat, morda nekoliko drugače.";
 export const COMMIT_FAILED_TEXT = "Sprememb seznama tokrat nisem mogel zapisati, ker se je pogovor medtem spremenil v drugem oknu. Prosim, poskusi znova.";
+/** Review L4: the new state failed its own schema check, so nothing was written (not a conflict with another window). */
+export const STATE_INVALID_TEXT = "Spremembe tokrat nisem mogel shraniti zaradi notranje napake, zato seznam in nastavitve ostajajo nespremenjeni. Prosim, poskusi znova.";
+/** Review H1: the turn hit its deadline before it could finish; nothing was committed. */
+export const TURN_DEADLINE_TEXT = "Odgovor je tokrat trajal predolgo, zato sem ga prekinil. Ničesar nisem spremenil – ne seznama ne nastavitev. Prosim, poskusi znova.";
 
 export type RenderInput = {
   receipts: readonly ListReceipt[];
