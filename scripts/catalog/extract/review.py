@@ -37,6 +37,19 @@ FIELD_TYPES = {
 }
 STATES = ("verified", "rejected")
 
+# M2: a spreadsheet must never evaluate an exported cell. Cells starting with one of these
+# characters are written with a leading apostrophe; the apostrophe is removed on import.
+_FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+
+# checks whose failure a `verified` decision cannot override: they say the printed values
+# contradict each other or are missing. Judgement checks (association, loyalty, quantity
+# condition, from-price, ...) are what a reviewer decides and may be overridden.
+HARD_CHECKS = (
+    "is_offer", "price_positive", "price_present", "name_present", "regular_above_price",
+    "discount_arithmetic", "discount_range", "lowest30_le_regular", "validity_order",
+    "validity_present", "evidence_present", "promo_value_present", "unit_price_consistent",
+)
+
 
 # ---------------------------------------------------------------- io helpers
 def _dumps(obj: Any) -> str:
@@ -197,6 +210,31 @@ def _question(rec: dict, queued: dict | None) -> str:
     return "; ".join(parts)
 
 
+def _neutral(v: Any) -> str:
+    s = "" if v is None else str(v)
+    return "'" + s if s.startswith(_FORMULA_START) else s
+
+
+def _unneutral(s: str | None) -> str:
+    s = s or ""
+    return s[1:] if s.startswith("'") and s[1:].startswith(_FORMULA_START) else s
+
+
+def _now_iso() -> str:
+    return _dt.datetime.now(_dt.timezone.utc).replace(microsecond=0).isoformat()
+
+
+def _check_at(at: Any) -> str:
+    """`at` must be an ISO date or date-time; returns it unchanged."""
+    if not isinstance(at, str) or not at.strip():
+        raise ValueError("missing 'at'")
+    try:
+        _dt.datetime.fromisoformat(at.replace("Z", "+00:00"))
+    except ValueError:
+        raise ValueError(f"'at' is not an ISO date/time: {at!r}") from None
+    return at
+
+
 def _cell(rec: dict, field: str) -> str:
     f = (rec.get("fields") or {}).get(field)
     if not isinstance(f, dict) or f.get("value") is None:
@@ -218,29 +256,34 @@ def export_csv(run_dir: str, csv_path: str) -> int:
         for r in rows:
             s = r.get("source") or {}
             q = queue.get((s.get("pdfSha256"), s.get("groupId")))
-            w.writerow([
+            w.writerow([_neutral(c) for c in (
                 s.get("pdfSha256", ""), s.get("groupId", ""), s.get("pdfPageIndex", ""),
                 s.get("printedPageLabel") or "", r.get("kind", ""), r.get("stateReason") or "",
                 _question(r, q), ";".join(_failed_rules(r)),
                 *[_cell(r, fn) for fn in EXPORT_FIELDS], "", "", "", "",
-            ])
+            )])
     os.replace(tmp, csv_path)
     return len(rows)
 
 
 # ---------------------------------------------------------------- csv -> overrides
 def csv_to_overrides(csv_path: str, by: str, at: str | None = None) -> list[dict]:
-    at = at or _dt.date.today().isoformat()
+    if not by or not str(by).strip():
+        raise ValueError("--by <name> is required")
+    at = _check_at(at) if at else _now_iso()
     out: list[dict] = []
+    seen: dict[tuple, int] = {}
     with open(csv_path, encoding="utf-8-sig", newline="") as f:
-        for n, row in enumerate(csv.DictReader(f), 2):
+        for n, raw_row in enumerate(csv.DictReader(f), 2):
+            row = {k: _unneutral(v) for k, v in raw_row.items() if k is not None}
             decision = (row.get("decision") or "").strip().lower()
             field = (row.get("override_field") or "").strip()
             note = (row.get("note") or "").strip() or None
             if decision in ("", "blank") and not field:
                 continue
             base = {"pdfSha256": row.get("pdfSha256", ""), "groupId": row.get("groupId", ""),
-                    "by": by, "at": (row.get("at") or "").strip() or at, "note": note}
+                    "by": by, "at": at, "note": note}
+            new = []
             if field:
                 if field == "state":
                     raise ValueError(f"row {n}: use the decision column to set state")
@@ -248,11 +291,17 @@ def csv_to_overrides(csv_path: str, by: str, at: str | None = None) -> list[dict
                     value = parse_raw(field, row.get("override_value") or "")
                 except ValueError as e:
                     raise ValueError(f"row {n}: {e}") from None
-                out.append({**base, "field": field, "value": value})
+                new.append({**base, "field": field, "value": value})
             if decision not in ("", "blank"):
                 if decision not in STATES:
                     raise ValueError(f"row {n}: decision must be verified|rejected|blank, got {decision!r}")
-                out.append({**base, "field": "state", "value": decision})
+                new.append({**base, "field": "state", "value": decision})
+            for o in new:
+                k = _okey(o)
+                if k in seen:
+                    raise ValueError(f"row {n}: duplicate decision for {k[1]} {k[2]} (also row {seen[k]})")
+                seen[k] = n
+            out.extend(new)
     return out
 
 
@@ -294,7 +343,6 @@ def _apply_to_record(rec: dict, ovs: list[dict]) -> dict:
         fields[o["field"]] = {
             "value": o["value"],
             "evidence": [{"bbox": None, "text": str(o["value"]), "method": "reviewer"}],
-            "confidence": 1.0,
             "agreement": "none",
         }
     latest = max(ovs, key=lambda o: (o.get("at") or "", o.get("by") or "", o["field"]))
@@ -303,6 +351,62 @@ def _apply_to_record(rec: dict, ovs: list[dict]) -> dict:
         rec["state"] = state_ov["value"]
         rec["stateReason"] = "reviewer_" + state_ov["value"]
     return rec
+
+
+_BASE = {"g": ("g", 1), "kg": ("g", 1000), "ml": ("ml", 1), "l": ("ml", 1000), "kos": ("kos", 1)}
+_PER = {"kg": ("g", 1000), "l": ("ml", 1000), "100g": ("g", 100), "100ml": ("ml", 100), "kos": ("kos", 1)}
+
+
+def _unit_check(fields: dict) -> tuple[bool, str] | None:
+    """Same formula and tolerance as parse.py: unit price vs headline price / pack size.
+    None when the values needed are absent or do not convert."""
+    def v(k):
+        return (fields.get(k) or {}).get("value")
+    price, unit, per = v("priceCents"), v("unitPriceCents"), v("unitPriceUnit")
+    q, u, cnt = v("packQuantity"), v("packUnit"), v("packCount")
+    if price is None or unit is None or per not in _PER or u not in _BASE or not q:
+        return None
+    base, mul = _BASE[u]
+    pbase, pmul = _PER[per]
+    if base != pbase:
+        if pbase == "kos" and cnt:
+            exp = price / cnt
+        else:
+            return None
+    else:
+        exp = price * pmul / (q * mul * (cnt or 1))
+    return abs(unit - exp) <= max(2, 0.015 * exp), f"{unit} vs {round(exp)}"
+
+
+def _load_validate():
+    try:
+        from .validate import validate  # type: ignore
+        return validate
+    except ImportError:
+        import importlib.util
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "validate.py")
+        spec = importlib.util.spec_from_file_location("_catalog_validate", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)  # type: ignore[union-attr]
+        return mod.validate
+
+
+def _hard_failures(rec: dict) -> list[str]:
+    """M2: re-run the deterministic validation on a record a reviewer wants to verify,
+    with its fields after the overrides. Judgement flags are the reviewer's to resolve,
+    so they are not passed; value-consistency checks must pass."""
+    validate = _load_validate()
+    fields = rec.get("fields") or {}
+    validity = {k: fields[k] for k in ("validFrom", "validTo") if k in fields}
+    checks, state, reason = validate(rec.get("kind"), fields, [], validity)
+    bad = [f"{c['rule']}" + (f" ({c['detail']})" if c.get("detail") else "")
+           for c in checks if not c["pass"] and c["rule"] in HARD_CHECKS]
+    if state == "rejected" and reason not in (None, "non_offer") and not bad:
+        bad.append(reason)
+    u = _unit_check(fields)
+    if u and not u[0]:
+        bad.append(f"unit_price_consistent ({u[1]})")
+    return bad
 
 
 def _counts(records: list[dict], old: dict) -> dict:
@@ -322,20 +426,39 @@ def _counts(records: list[dict], old: dict) -> dict:
     return c
 
 
-def apply_overrides(run_dir: str, overrides_path: str) -> dict:
+def apply_overrides(run_dir: str, overrides_path: str, by: str | None = None,
+                    at: str | None = None) -> dict:
+    """Apply a reviewer file to a run dir. All-or-nothing (M2): if any line is invalid,
+    duplicated, or a `verified` decision fails a hard check, nothing is written and the
+    errors are returned with applied == 0."""
     rec_path = os.path.join(run_dir, "records.jsonl")
     ov_path = os.path.join(run_dir, "overrides.jsonl")
     records = _read_jsonl(rec_path)
     groups = {r["source"]["groupId"]: r["source"].get("pdfSha256") for r in records}
+    if not by or not str(by).strip():
+        raise ValueError("--by <name> is required")
+    at = _check_at(at) if at else _now_iso()
 
     errors: list[dict] = []
     accepted: list[dict] = []
+    line_of: dict[tuple, int] = {}
     for i, o in enumerate(_read_jsonl(overrides_path), 1):
         err = _validate_override(o, groups)
+        if not err:
+            try:
+                o_at = _check_at(o["at"]) if o.get("at") not in (None, "") else at
+            except ValueError as e:
+                err = str(e)
+        if not err and _okey(o) in line_of:
+            err = f"duplicate key {o['groupId']} {o['field']} (also line {line_of[_okey(o)]})"
         if err:
             errors.append({"line": i, "error": err, "override": o})
-        else:
-            accepted.append({k: o.get(k) for k in ("pdfSha256", "groupId", "field", "value", "by", "at", "note")})
+            continue
+        line_of[_okey(o)] = i
+        rec_o = {k: o.get(k) for k in ("pdfSha256", "groupId", "field", "value", "note")}
+        rec_o["by"] = o.get("by") or by
+        rec_o["at"] = o_at
+        accepted.append(rec_o)
 
     merged = {_okey(o): o for o in _read_jsonl(ov_path)}  # existing (already valid)
     for o in accepted:
@@ -346,10 +469,23 @@ def apply_overrides(run_dir: str, overrides_path: str) -> dict:
     for o in merged_list:
         if o["groupId"] in groups and groups[o["groupId"]] == o["pdfSha256"]:
             per_rec.setdefault(o["groupId"], []).append(o)
+    touched = {o["groupId"] for o in accepted}
     for r in records:
         ovs = per_rec.get(r["source"]["groupId"])
         if ovs:
             _apply_to_record(r, ovs)
+            gid = r["source"]["groupId"]
+            if gid in touched and r.get("state") == "verified":
+                bad = _hard_failures(r)
+                if bad:
+                    errors.append({"line": line_of.get((r["source"]["pdfSha256"], gid, "state"), 0),
+                                   "error": f"{gid}: cannot verify, failed hard checks: " + ", ".join(bad)
+                                   + " (supply corrected values in the same file)",
+                                   "override": None})
+    if errors:
+        errors.sort(key=lambda e: e["line"])
+        return {"applied": 0, "errors": errors, "overridesTotal": len(_read_jsonl(ov_path)),
+                "needs_review": None, "records": len(records)}
     records.sort(key=_rec_key)
 
     old_queue = {q.get("source", {}).get("groupId"): q
@@ -403,11 +539,16 @@ def main(argv: list[str] | None = None) -> int:
             if not os.path.isfile(a.apply):
                 print(f"error: no such file: {a.apply}", file=sys.stderr)
                 return 2
-            s = apply_overrides(a.dir, a.apply)
-            print(json.dumps({k: v for k, v in s.items() if k != "errors"}), file=sys.stdout)
+            if not a.by:
+                print("error: --apply needs --by <name>", file=sys.stderr)
+                return 2
+            s = apply_overrides(a.dir, a.apply, a.by, a.at)
             for e in s["errors"]:
                 print(f"rejected line {e['line']}: {e['error']}", file=sys.stderr)
-            return 2 if s["errors"] else 0
+            if s["errors"]:
+                print("error: nothing applied (all-or-nothing); fix the lines above", file=sys.stderr)
+                return 2
+            print(json.dumps({k: v for k, v in s.items() if k != "errors"}), file=sys.stdout)
         else:
             if not a.by or not a.out:
                 print("error: --from-csv needs --by and --out", file=sys.stderr)

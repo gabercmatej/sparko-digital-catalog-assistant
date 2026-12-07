@@ -158,7 +158,7 @@ class PipelineTest(unittest.TestCase):
         with open(ov, "w", encoding="utf-8") as f:
             f.write(json.dumps({"pdfSha256": kruh["source"]["pdfSha256"], "groupId": kruh["source"]["groupId"],
                                 "field": "state", "value": "rejected", "by": "t", "at": "2026-12-07"}) + "\n")
-        p = cli("review", out, "--apply", ov)
+        p = cli("review", out, "--apply", ov, "--by", "t")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(cli(self.pdf, "--out", out, "--catalog-id", "syn").returncode, 0)
         kruh2 = by_name(jl(os.path.join(out, "records.jsonl")))["KRUH BELI"][0]
