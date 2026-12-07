@@ -11,6 +11,7 @@ import { formatDate, RETAILER_LABEL } from "@/lib/catalog";
 import type { PublicationMeta } from "@/lib/catalog/repository";
 import type { ArchiveWindow, SessionState } from "./contracts";
 import { renderStateForPrompt } from "./state";
+import { retentionOn } from "./retention";
 import { previousPublications } from "./tools/common";
 
 export const SYSTEM_PROMPT = `Si Sparko, prijazen slovenski pomočnik za raziskovanje digitalnih katalogov SPAR (SPAR, INTERSPAR, MEGA SPAR, SPAR Online in DESPAR Koper). Nisi splošni klepetalni pomočnik.
@@ -104,6 +105,13 @@ export type TurnContext = {
 
 const MONTH_DAY = (iso: string) => formatDate(iso);
 
+/**
+ * Per-turn rule while the client-testing retention policy is on (kept out of SYSTEM_PROMPT so the cached prefix is the
+ * same with the policy on or off). Rows with validity_label are expired offers of a retained catalog.
+ */
+export const RETENTION_RULE =
+  "TESTNI KATALOGI: ponudbe z validity_label (in archived: true) so iz katalogov, ki so na voljo za testiranje, čeprav jim je natisnjena veljavnost potekla. Uporabljaj jih normalno (iskanje, primerjave, proračun, košarica, kartice), a pri vsaki ceni navedi katalog in natisnjeno veljavnost iz validity_label (npr. »v katalogu <catalog_title>, veljalo do <datum>«). Nikoli ne reci, da je taka cena trenutna, aktualna ali da velja (ne »trenutno«, »zdaj«, »danes«, »aktualna«, »velja«); piši v pretekliku. Obvestilo o testnih katalogih doda strežnik sam: ne piši ga.";
+
 /** Catalog overview for the turn: which publications are valid on asOf, which come next. */
 export function renderPublications(asOf: string, pubs: PublicationMeta[], next: PublicationMeta | null, archive: ArchiveWindow | null = null): string {
   const live = pubs.filter((p) => !p.historical);
@@ -148,6 +156,7 @@ export function buildContext(ctx: TurnContext): string {
     }`,
   );
   parts.push(renderPublications(ctx.asOf, ctx.publications, ctx.nextCatalog, ctx.archive ?? null));
+  if (retentionOn()) parts.push(RETENTION_RULE);
   const state = renderStateForPrompt(ctx.state, ctx.shownDetails);
   if (state) parts.push(`Stanje pogovora:\n${state}`);
   if (ctx.hints.length) parts.push(`Namigi za to sporočilo:\n${ctx.hints.map((h) => `- ${h}`).join("\n")}`);
@@ -206,6 +215,7 @@ export function buildRepairInstruction(
   reasons: string[],
   allowed: string[] = [],
   archive: { validFrom: string; validTo: string } | null = null,
+  retainedCurrentness = false,
 ): string {
   return [
     "Iz tvojega odgovora sem odstranil stavke s podatki, ki jih ni v rezultatih orodij:",
@@ -215,7 +225,9 @@ export function buildRepairInstruction(
       : "Napiši odgovor znova.",
     archive
       ? `Noben katalog ne velja danes. Najnovejši katalog je arhivski (veljal je od ${archive.validFrom} do ${archive.validTo}): ponudbe opiši kot arhivske (»v zadnjem katalogu«, »je veljalo«), nikoli z besedami ${CURRENTNESS_WORDS.map((w) => `»${w}«`).join(", ")}.`
-      : "",
+      : retainedCurrentness
+        ? `Cena je iz testnega kataloga, ki mu je natisnjena veljavnost potekla: navedi katalog in veljavnost iz validity_label (»v katalogu …, veljalo do …«) in piši v pretekliku, nikoli z besedami ${CURRENTNESS_WORDS.map((w) => `»${w}«`).join(", ")}.`
+        : "",
     allowed.length ? `Dovoljene vrednosti (prepiši jih natanko tako, kot so zapisane):\n${allowed.map((a) => `- ${neutralize(a)}`).join("\n")}` : "",
     "Vsako številko, ki je ni na seznamu dovoljenih vrednosti ali v spodnjih dejstvih, izpusti. Ne računaj sam cen na kilogram ali liter, vsot, razlik ali prihrankov – navedi jih le, če so med dejstvi. Če podatka ni, ga izpusti ali povej, da ga nimaš. Bodi kratek.",
     `<kontekst>\n${neutralize(digest)}\n</kontekst>`,

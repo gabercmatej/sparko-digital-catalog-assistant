@@ -1,11 +1,12 @@
 import { z } from "zod";
 import type { LedgerFact, ToolContext } from "@/lib/assistant/v2/contracts";
 import { recipes as catalogRecipes } from "@/lib/catalog";
-import { archiveCatalogIds, type CatalogRepository, type OfferView } from "@/lib/catalog/repository";
+import type { CatalogRepository, OfferView } from "@/lib/catalog/repository";
+import { chatArchiveIds } from "../retention";
 import { basketTotals, linePrice } from "@/lib/pricing";
 import { fold } from "@/lib/search/normalize";
 import type { Recipe } from "@/lib/types";
-import { archiveMark, defineTool, err, ok, perPerson, upcomingHint, type PerPerson } from "./common";
+import { archiveMark, defineTool, retainedLabel, err, ok, perPerson, upcomingHint, type PerPerson } from "./common";
 import { s } from "./schema";
 
 /** max_total_cents: 0 (sentinel, no union in the JSON schema) or null = no budget. */
@@ -52,6 +53,9 @@ export type RecipeIngredientLine = {
   valid_to: string;
   /** Archive mode: the offer is from the latest expired catalogs (a past price; never say it is valid now). */
   archived?: true;
+  /** Retention policy: catalog + printed validity of an expired-retained offer; cite it, never call it current. */
+  catalog_title?: string;
+  validity_label?: string;
 };
 
 export type RecipeDto = {
@@ -131,7 +135,7 @@ async function currentView(repo: CatalogRepository, offerId: string, asOf: strin
   const current = views.find((v) => v.offer.id === offerId && v.status === "current");
   if (current) return current;
   // Archive mode: an ingredient offer of the latest expired catalogs prices the recipe (marked status expired).
-  const archived = new Set(await archiveCatalogIds(repo, asOf));
+  const archived = new Set(await chatArchiveIds(repo, asOf));
   return views.find((v) => v.offer.id === offerId && v.status === "expired" && archived.has(v.catalog.id)) ?? null;
 }
 
@@ -167,6 +171,7 @@ async function priceRecipe(repo: CatalogRepository, r: Recipe, asOf: string, ser
       spar_plus_required: v.offer.conditions.spPlusRequired,
       valid_to: v.window.to,
       ...archiveMark(v),
+      ...retainedLabel(v),
     });
   }
   const t = basketTotals(lines.map((l) => ({ lineCents: l.line_cents, regularLineCents: l.regular_line_cents })));

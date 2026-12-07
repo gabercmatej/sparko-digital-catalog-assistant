@@ -5,6 +5,10 @@
 import { getPrimaryOffer, getPlacementsForProduct, getProduct, products, recipes } from "../../src/lib/catalog";
 import { isOfferCurrent, offerWindow } from "../../src/lib/promoCalendar";
 import type { ExpectedNumber } from "./types";
+import { assertPinnedDataset } from "./dataset";
+
+// Case ids and expected numbers come from the V3.1 snapshot (evals/tsconfig.json); refuse the live data.
+assertPinnedDataset();
 
 // ---- fixed clocks (Ljubljana, CET) ----
 /** spar-4426, mega, online, despar current; 4326 expired. */

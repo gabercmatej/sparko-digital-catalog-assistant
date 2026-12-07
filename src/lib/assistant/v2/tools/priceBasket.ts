@@ -3,7 +3,7 @@ import type { LedgerFact, ToolContext, ToolDefinition } from "@/lib/assistant/v2
 import type { CatalogRepository, OfferView } from "@/lib/catalog/repository";
 import { basketTotals, linePrice, productContent, type PricedLine } from "@/lib/pricing";
 import type { Product } from "@/lib/types";
-import { archiveMark, defineTool, err, ok, perPerson, pickOffer, upcomingHint, type PerPerson } from "./common";
+import { archiveMark, defineTool, retainedLabel, err, ok, perPerson, pickOffer, upcomingHint, type PerPerson } from "./common";
 import { resolveIngredient, type IngredientHit } from "./ingredients";
 import { s } from "./schema";
 
@@ -65,6 +65,9 @@ export type BasketLine = {
   spar_plus_required: boolean;
   /** Archive mode: the offer is from the latest expired catalogs (a past price; never say it is valid now). */
   archived?: true;
+  /** Retention policy: catalog + printed validity of an expired-retained offer; cite it, never call it current. */
+  catalog_title?: string;
+  validity_label?: string;
   /** Present when the line was asked by weight (grams > 0). */
   weight?: BasketWeight;
   /** add_to_existing only: "existing" = already on the list, "added" = new, "both" = existing_packs + the added packs. */
@@ -269,6 +272,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
       valid_to: v.window.to,
       spar_plus_required: v.offer.conditions.spPlusRequired === true,
       ...archiveMark(v),
+      ...retainedLabel(v),
       ...(weight ? { weight } : {}),
       ...(existing ? { origin: m.origin } : {}),
       ...(existing && m.origin === "both" ? { existing_packs: m.existingPacks } : {}),

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { LedgerFact, ToolContext } from "@/lib/assistant/v2/contracts";
-import { archiveOffers, dedupeByIdentity, latestExpiredWindow, resolveCatalogMode, type CatalogRepository, type OfferView } from "@/lib/catalog/repository";
+import { dedupeByIdentity, latestExpiredWindow, type CatalogRepository, type OfferView } from "@/lib/catalog/repository";
+import { chatArchiveIds, chatArchivePool, chatCatalogMode, retentionOn } from "../retention";
 import { getKnowledge, valueOf } from "@/lib/catalog/knowledge";
 import { CATEGORY_WORDS, fold, stem, wordTokens } from "@/lib/search/normalize";
 import { comparablePrice, defineTool, err, noActiveOffersError, offerDto, offerFacts, ok, productDto, upcomingHint, type OfferDto, type ProductDto, type UpcomingHint } from "./common";
@@ -182,7 +183,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
       });
     }
   }
-  const mode = await resolveCatalogMode(repo, ctx.asOf);
+  const mode = await chatCatalogMode(repo, ctx.asOf);
   const next = (await upcomingHint(repo, ctx.asOf)).next_catalog;
   const filters = { category, banner: input.banner, includeRestricted: input.include_restricted };
   const scope: (typeof SCOPES)[number] = input.scope === "auto" ? (mode.archive ? "latest_archive" : "current") : input.scope;
@@ -193,12 +194,12 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
   let views: OfferView[];
   let latest: ActiveOffersData["latest_archive"] = null;
   if (scope === "latest_archive") {
-    latest = window(mode.archive ?? latestExpiredWindow(await repo.listPublications(), ctx.asOf));
+    latest = window(mode.archive ?? (await retainedWindow(repo, ctx.asOf)) ?? latestExpiredWindow(await repo.listPublications(), ctx.asOf));
     if (!latest) {
       const data: ActiveOffersData = { ...base, total: 0, results: [], reason: "no_archive", latest_archive: null };
       return ok(ctx, [], data, [{ kind: "count", ref: "active_offers_total", value: 0 }], [], []);
     }
-    views = await archiveOffers(repo, ctx.asOf, filters, true);
+    views = await chatArchivePool(repo, ctx.asOf, filters, true);
   } else {
     if (mode.archive) {
       // Nothing is valid today: an empty list, never expired offers presented as current. The latest archive window
@@ -215,9 +216,13 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     }
     if ((await repo.activeOffers(ctx.asOf)).length === 0) return noActiveOffersError(ctx, repo);
     views = await repo.activeOffers(ctx.asOf, filters);
+    // Retention policy: offers of the retained catalogs past their printed validity stay listed (status expired,
+    // archived: true, after every current one), never as current.
+    if (retentionOn()) views = [...views, ...(await chatArchivePool(repo, ctx.asOf, filters))];
   }
 
-  const ranked = sortOffers(dedupeByIdentity(views), input.sort);
+  const deduped = sortOffers(dedupeByIdentity(views), input.sort);
+  const ranked = scope === "current" ? [...deduped.filter((v) => v.status !== "expired"), ...deduped.filter((v) => v.status === "expired")] : deduped;
   const spread = category === null && (input.sort === "discount" || input.sort === "savings");
   const sorted = spread ? spreadByCategory(ranked) : ranked;
   const archived = scope === "latest_archive";
@@ -230,7 +235,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     const saving = savingsCents(v);
     facts.push(...offerFacts(v, dto), { kind: "count", ref: `rank:${v.offer.id}`, value: input.offset + i + 1 });
     if (saving !== null) facts.push({ kind: "total", ref: `savings:${v.offer.id}`, cents: saving, label: "savings" });
-    results.push({ ...productDto(v.product), rank: input.offset + i + 1, offer: dto, savings_cents: saving, ...(archived ? { archived: true as const } : {}) });
+    results.push({ ...productDto(v.product), rank: input.offset + i + 1, offer: dto, savings_cents: saving, ...(archived || v.status === "expired" ? { archived: true as const } : {}) });
   }
   const reason: ActiveOffersData["reason"] = mode.archive ? "no_current_catalog" : null;
   if (mode.archive && next) facts.push({ kind: "date", ref: next.catalog_id, iso: next.valid_from, label: "valid_from" }, { kind: "date", ref: next.catalog_id, iso: next.valid_to, label: "valid_to" });
@@ -255,3 +260,12 @@ export const activeOffersSpec = {
 };
 
 export const createActiveOffers = (repo?: CatalogRepository) => defineTool(activeOffersSpec, repo);
+
+/** Retention policy, current mode: the retained catalogs that have started (their expired offers stay quotable). */
+async function retainedWindow(repo: CatalogRepository, asOf: string): Promise<{ validFrom: string; validTo: string; catalogIds: string[] } | null> {
+  if (!retentionOn()) return null;
+  const ids = new Set(await chatArchiveIds(repo, asOf));
+  const pubs = (await repo.listPublications()).filter((p) => ids.has(p.id) && p.validTo < asOf);
+  if (!pubs.length) return null;
+  return { validFrom: pubs.map((p) => p.validFrom).sort()[0], validTo: pubs.map((p) => p.validTo).sort().at(-1)!, catalogIds: pubs.map((p) => p.id).sort() };
+}

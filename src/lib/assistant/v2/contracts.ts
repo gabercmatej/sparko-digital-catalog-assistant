@@ -105,6 +105,8 @@ export type SessionState = {
     lastN?: number;
   } | null;
   summary: string;
+  /** Retention policy: the client-testing notice was already shown in this conversation (shown at most once). */
+  retentionNoticeShown?: boolean;
 };
 
 /** Storage of SessionState, always keyed by authenticated userId + conversationId. */

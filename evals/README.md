@@ -10,6 +10,8 @@ Measures any `ChatEngine` (V1 `handleChat`, V2 engine) against catalog-grounded 
 
 ## Running
 
+All scripts are pinned to the V3.1 dataset snapshot (`tests/fixtures/datasets/v3.1`, the data the cases were built from): add `--tsconfig evals/tsconfig.json` after `npx tsx` (e.g. `npx tsx --tsconfig evals/tsconfig.json evals/run.ts --engine v2 --set dev --live`). Without it a run on different live data exits with code 2.
+
 ```
 npx tsx evals/run.ts --engine v1 --set both                      # deterministic V1, no key, free
 npx tsx evals/run.ts --engine v1 --set dev --live --budget-usd 3 # V1 with AI_MODEL from .env

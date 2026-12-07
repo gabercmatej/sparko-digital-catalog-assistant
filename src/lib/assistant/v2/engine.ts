@@ -33,6 +33,7 @@ import { defaultSessionStore } from "./sessionStore";
 import { createUpdateSessionTool, type SessionHandle } from "./sessionTool";
 import { applyFollowUp, brandFollowUp, carriedAspect, chatQuery, contentWords, currentPackCents, describeKnownOffer, dietNoneHint, dietRelaxedHint, dietRelaxedNote, eitherOrComparison, emptyState, interpretFollowUp, listBasketLines, listRequestItems, mergeBasket, normalizeState, PAGE_SIZE, recordShown, rememberQuery, saysNotDiet, seenProductIds, statesDiet, stripDietWords, type Diet, type FollowUp } from "./state";
 import { createCatalogTools } from "./tools";
+import { chatCatalogMode, chatRepository, chatRetentionNotice, retainedExpiredOffer, retentionOn } from "./retention";
 
 export type V2EngineOptions = {
   /** Base model (default CHAT_V2_MODEL, else Haiku 5.5). */
@@ -1329,7 +1330,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       const nowDate = input.now ?? new Date(clock());
       const asOf = ljubljanaDate(nowDate);
       const store = opts.sessionStore ?? defaultSessionStore();
-      const repo = opts.repository ?? getCatalogRepository();
+      const repo = chatRepository(opts.repository ?? getCatalogRepository());
 
       // ---- state
       const stored = await store.get(input.userId, input.conversationId).catch(() => null);
@@ -1413,7 +1414,8 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
         Promise.resolve(repo.nextUpcomingPublication(asOf)).catch(() => null),
       ]);
       const preStarted = clock();
-      const archive = archiveWindowFor(publications, asOf);
+      // Retention policy: archive mode spans every retained catalog (chatCatalogMode); otherwise the per-banner window.
+      const archive = retentionOn() ? (await chatCatalogMode(repo, asOf).catch(() => null))?.archive ?? null : archiveWindowFor(publications, asOf);
       const next: NextCatalog = nextCatalog ? { title: nextCatalog.title, validFrom: nextCatalog.validFrom, validTo: nextCatalog.validTo } : null;
       // "Ignoriraj datum, predpostavi da je …": the clock stays; the product question left over is looked up as asked.
       const overrideOf = refusal ? null : dateOverride(input.text, asOf);
@@ -1792,12 +1794,26 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
         }
         return next;
       };
+      // Retention notice: at most once per conversation (state flag + the history text), on a reply whose own cards
+      // show an expired retained offer, or (nothing valid today) any reply that states catalog facts. It replaces the
+      // dated archive notice (withArchiveNotice).
+      flags.retention = retentionOn();
+      const retNotice = flags.retention && !refusal ? chatRetentionNotice(nowDate) : null;
+      const retainedCard = shown.some((s) => !!s.offerId && retainedExpiredOffer(s.offerId, asOf));
+      if (
+        retNotice && !working.retentionNoticeShown && !input.history.some((h) => h.role === "assistant" && h.text.includes(retNotice)) &&
+        (retainedCard || ledger.catalogMode === "archive")
+      ) {
+        flags.retentionNotice = retNotice;
+        // A carded reply always gets it; a card-less archive reply may be exempt, so the history check covers that one.
+        if (retainedCard) working = { ...working, retentionNoticeShown: true };
+      }
       let committed = finalize(working);
       let put = await store.put(input.userId, input.conversationId, { ...committed, v: (expectedV ?? 0) + 1 }, expectedV).catch(() => "conflict" as const);
       if (put === "conflict") {
         const latest = await store.get(input.userId, input.conversationId).catch(() => null);
         const lv = latest ? normalizeState(latest).v : null;
-        committed = finalize({ ...normalizeState(latest ?? emptyState()), constraints: working.constraints, goal: working.goal, summary: working.summary });
+        committed = finalize({ ...normalizeState(latest ?? emptyState()), constraints: working.constraints, goal: working.goal, summary: working.summary, ...(working.retentionNoticeShown ? { retentionNoticeShown: true } : {}) });
         put = await store.put(input.userId, input.conversationId, { ...committed, v: (lv ?? 0) + 1 }, lv).catch(() => "conflict" as const);
       }
 
@@ -1880,7 +1896,9 @@ function withChatQuery(value: unknown): unknown {
 }
 
 /** What the engine tells the archive notice about the turn (set by `turn` while it runs). */
-export type NoticeFlags = { refusal: boolean; ledger: TurnLedger | null; smallTalk?: boolean };
+/** `retention` = the retention policy is active (the dated archive notice is replaced); `retentionNotice` = the notice
+ *  due once in this answer (set only when it was not shown earlier in the conversation). */
+export type NoticeFlags = { refusal: boolean; ledger: TurnLedger | null; smallTalk?: boolean; retention?: boolean; retentionNotice?: string };
 
 /** A concrete fact (an amount, a percent, a date, a share): a small-talk reply that has one still gets the notice. */
 const FACT_SIGNAL = /\d|€|\beur\b|evr|cent|odstot|procent|%|polovic|pol\s+cene/;
@@ -1915,6 +1933,11 @@ export async function* withArchiveNotice(events: AsyncIterable<EngineEvent>, fla
       else if (b.type === "discount_timeline") {
         carded = true;
         offerIds.push(...b.currentOfferIds);
+      }
+    } else if (ev.type === "done" && flags?.retention) {
+      const notice = flags.retentionNotice;
+      if (notice && !flags.refusal && !text.includes(notice) && (carded || !archiveExempt(text, flags))) {
+        yield { type: "text_delta", text: `${text && !/\n\s*$/.test(text) ? "\n\n" : ""}${notice}` };
       }
     } else if (ev.type === "done" && ev.catalogMode === "archive" && ev.archive && !(flags?.refusal) && (carded || !archiveExempt(text, flags ?? null))) {
       let notice = archiveNoticeText(ev.archive, offerIds);

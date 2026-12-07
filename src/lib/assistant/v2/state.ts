@@ -40,6 +40,7 @@ export function normalizeState(s: SessionState | null | undefined): SessionState
     },
     basket: s.basket ?? null,
     summary: typeof s.summary === "string" ? s.summary : "",
+    ...(s.retentionNoticeShown === true ? { retentionNoticeShown: true } : {}),
   };
 }
 

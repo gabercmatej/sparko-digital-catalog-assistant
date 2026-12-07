@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { LedgerFact, ToolContext } from "@/lib/assistant/v2/contracts";
-import { archiveOffers, dedupeByIdentity, recentFirst, resolveCatalogMode, type CatalogRepository, type OfferView } from "@/lib/catalog/repository";
+import { dedupeByIdentity, recentFirst, type CatalogRepository, type OfferView } from "@/lib/catalog/repository";
+import { chatArchivePool, chatCatalogMode, retentionOn } from "../retention";
 import { packPrice, unitPrice } from "@/lib/pricing";
 import { fold, stem, STOPWORDS, wordTokens } from "@/lib/search/normalize";
 import type { Product } from "@/lib/types";
@@ -90,7 +91,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
   if (!ref) return err(ctx, "not_found", `Unknown product_id "${input.product_id}".`);
   const none = await noOffersAtAllError(ctx, repo);
   if (none) return none;
-  const mode = await resolveCatalogMode(repo, ctx.asOf);
+  const mode = await chatCatalogMode(repo, ctx.asOf);
 
   // Reference offer: current if any, else the latest expired one (marked), so "cheaper than" still works after expiry.
   const refViews = (await repo.getOffersForProduct(ref.id, ctx.asOf)).filter((v) => v.status !== "upcoming");
@@ -114,7 +115,10 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
   const refCats = new Set(ref.categories);
   const refHasSpecific = ref.categories.some((c) => !BROAD_CATEGORIES.has(c));
   // Archive mode: candidates come from the latest expired catalogs (status expired), never mixed with current ones.
-  const pool = mode.archive ? await archiveOffers(repo, ctx.asOf, { banner: input.banner }) : await repo.activeOffers(ctx.asOf, { banner: input.banner });
+  // Retention policy: the retained catalogs' expired offers stay candidates in current mode too (dedupe prefers current).
+  const pool = mode.archive
+    ? await chatArchivePool(repo, ctx.asOf, { banner: input.banner })
+    : [...(await repo.activeOffers(ctx.asOf, { banner: input.banner })), ...(retentionOn() ? await chatArchivePool(repo, ctx.asOf, { banner: input.banner }) : [])];
   const candidates = dedupeByIdentity(pool)
     .filter((v) => v.product.identityKey !== ref.identityKey)
     .filter((v) => (input.mode === "same_line" ? sameLine(v.product) : v.product.categories.some((c) => refCats.has(c))))

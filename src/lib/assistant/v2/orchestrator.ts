@@ -531,6 +531,8 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
       [...new Set(bad.flatMap((b) => b.violations.map((v) => `${v.raw}: ${v.reason}`)))],
       ledger.allowedValues(),
       bad.some((b) => b.violations.some((v) => v.kind === "currentness")) ? ledger.archive : null,
+      // Retention policy, current mode: a removed sentence called an expired retained price current.
+      !ledger.archive && bad.some((b) => b.violations.some((v) => v.kind === "currentness")),
     );
     const last = messages[messages.length - 1];
     const repaired: Anthropic.MessageParam[] = messages.slice(0, -1);

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { LedgerFact, ToolContext } from "@/lib/assistant/v2/contracts";
-import { archiveCatalogIds, recentFirst, type CatalogRepository, type OfferView } from "@/lib/catalog/repository";
+import { chatArchiveIds } from "../retention";
+import { recentFirst, type CatalogRepository, type OfferView } from "@/lib/catalog/repository";
 import { defineTool, err, offerDto, offerFacts, ok, previousOfferHint, productDto, upcomingHint, type OfferDto, type ProductDto } from "./common";
 import { s } from "./schema";
 
@@ -31,7 +32,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
   const all = await repo.getOffersForProduct(product.id, ctx.asOf);
   // Archive mode (nothing valid today): the product's offers of the latest expired catalogs count as its offers,
   // marked status "expired". Otherwise expired offers only with include_expired.
-  const archived = new Set(await archiveCatalogIds(repo, ctx.asOf));
+  const archived = new Set(await chatArchiveIds(repo, ctx.asOf));
   const shown = (v: OfferView) => v.status !== "expired" || input.include_expired || archived.has(v.catalog.id);
   const order = (a: OfferView, b: OfferView) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || (a.status === "expired" ? recentFirst(a, b) : 0);
   const views = all.filter(shown).sort(order);

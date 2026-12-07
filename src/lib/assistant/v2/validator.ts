@@ -178,7 +178,9 @@ export function validateSentence(sentence: string, ledger: TurnLedger, previous?
   out.push(...falseAbsence(sentence, claims, ledger));
   out.push(...falseCategoryAbsence(sentence, ledger));
   if (hasMoneyClaim) out.push(...rangeViolations(sentence, ledger, previous));
-  if (ledger.catalogMode === "archive") {
+  // Archive mode, or (retention policy) a sentence quoting a price that only an expired retained offer has.
+  const archivedPrice = claims.some((c) => c.kind === "money" && typeof c.value === "number" && ledger.archivedOnlyMoney(c.value));
+  if (ledger.catalogMode === "archive" || archivedPrice) {
     const w = archiveCurrentness(sentence);
     if (w) out.push({ kind: "currentness", raw: w, value: w, reason: "arhivska ponudba ne velja več – ne piši, da je trenutna / v akciji zdaj" });
   }
