@@ -9,6 +9,7 @@ import type { ChatAction, MessageBlock } from "@/lib/types";
 import type { EngineEvent } from "./contracts";
 import { DIRECTIVE_CLOSE, DIRECTIVE_OPEN, resolveDirective } from "./blocks";
 import type { TurnLedger } from "./ledger";
+import { repairHomoglyphs } from "./outputGuard";
 import { BUDGET_GAP_RE, mentionPositions, repairRanges, sentenceEnd, validateSentence, type Violation } from "./validator";
 
 /** A directive longer than this without its closing bracket is treated as plain text (and dropped). */
@@ -274,6 +275,13 @@ export class StreamGate {
         this.buf = ranged + this.buf.slice(end);
         end = ranged.length;
         sentence = ranged;
+      }
+      // S6: Latin words with confusable Cyrillic / Greek letters are set back to Latin (length preserving).
+      const glyphs = repairHomoglyphs(sentence);
+      if (glyphs !== sentence) {
+        this.dropped.push(`${sentence.trim()} (homoglyphs repaired)`);
+        this.buf = glyphs + this.buf.slice(end);
+        sentence = glyphs;
       }
       const violations = validateSentence(sentence, this.ledger, this.previous);
       // R4-1: a piece that continues the kept text before it ("… mleko 3,5 % m. m. " + "(1,19 € …)") is also checked
