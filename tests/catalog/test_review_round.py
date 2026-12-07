@@ -347,6 +347,20 @@ class ReviewRoundTest(unittest.TestCase):
         for r in recs:
             self.assertIsNone(val(r, "regularPriceCents"), r)
 
+    # M9: a typed non-priced promotion verifies only with its value read
+    def test_m9_promo_value_required(self):
+        from scripts.catalog.extract.validate import validate  # test_pipeline puts ROOT on sys.path
+        ev = [{"text": "x", "method": "native"}]
+        validity = {"validFrom": {"value": "2026-12-02"}, "validTo": {"value": "2026-12-08"}}
+        def fields(pct):
+            return {"name": {"value": "MASLO CAJNO", "evidence": ev},
+                    "loyaltyRequired": {"value": False, "evidence": ev},
+                    "discountPercent": {"value": pct, "evidence": ev if pct else []}}
+        checks, state, reason = validate("percent_off", fields(None), [], validity)
+        self.assertEqual((state, reason), ("needs_review", "promo_value_missing"), checks)
+        _, state, _ = validate("percent_off", fields(30), [], validity)
+        self.assertEqual(state, "verified")
+
     # no confidence key anywhere
     def test_no_confidence_key(self):
         for layout in (ce4_deposit, ce10_brand):

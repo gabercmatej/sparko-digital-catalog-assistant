@@ -50,8 +50,8 @@ python scripts/catalog/extract/bench.py --gold src/data/catalog.json \
 python -m unittest tests.catalog.test_pipeline tests.catalog.test_bench tests.catalog.test_review tests.catalog.test_fixround tests.catalog.test_layout_round tests.catalog.test_review_round
 ```
 
-(`npm run test:extract` runs the same.) This runs 66 tests in pipeline 1.3.0.
-- `test_review_round` (19 tests, 1.3.0) ports the independent reviewer's layouts: neighbour price as old price, quantity conditions, unbound from markers, unit-price headlines and inconsistent unit prices, deposit, out-of-tile percent badge, whole-euro and small unparsed prices, the brand gate, two prices in one tile, a percent badge attached to its own price, and text that names no condition (size ranges, 3-decimal quantities, coupon footnotes); plus corrupt overrides (M1), inferred evidence (M5), `--pages` subsets (M10), the reconciliation block and the absence of a confidence key.
+(`npm run test:extract` runs the same.) This runs 67 tests in pipeline 1.3.0.
+- `test_review_round` (20 tests, 1.3.0) ports the independent reviewer's layouts: neighbour price as old price, quantity conditions, unbound from markers, unit-price headlines and inconsistent unit prices, deposit, out-of-tile percent badge, whole-euro and small unparsed prices, the brand gate, two prices in one tile, a percent badge attached to its own price, and text that names no condition (size ranges, 3-decimal quantities, coupon footnotes); plus a typed promotion without its value (M9), corrupt overrides (M1), inferred evidence (M5), `--pages` subsets (M10), the reconciliation block and the absence of a confidence key.
 - `test_review` covers the review CLI (export/import, formula neutralisation, `--by`, duplicates, all-or-nothing, re-validation).
 - `test_fixround` covers validity conflict and page rules, the loyalty programme variants, and unassigned price tokens.
 - `test_layout_round` has 7 tests, which fail on 1.1.0 and pass on 1.2.0. They cover:
