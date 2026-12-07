@@ -1,4 +1,39 @@
-# Known limits (pipeline 1.3.0, measured 2026-12-07)
+# Known limits (pipeline 1.3.1, measured 2026-12-07)
+
+## Held-out measurements of 1.2.0 to 1.3.1 (run by the coordinator, gold never shown to the implementers)
+
+Two annotated held-out sets from four publications with layouts outside the dev bench (wine, toys, gifts, online). Gold was written by isolated annotators; the implementers saw only failure classes, never items. All runs: vision off, 0 USD.
+
+| Set C (122 gold offers, 18 pages) | 1.2.0 | 1.3.0 | 1.3.1 |
+|---|---|---|---|
+| Independence | **independent, first scoring** | second scoring of the same set; changes came from code review and set B, not from set C items | third scoring; the 1.3.1 change came from set B only |
+| Coverage, any state | 111/122 = 91.0 % | 118/122 = 96.7 % (95 % CI 91.9 to 98.7) | 118/122 = 96.7 % |
+| Auto-verified | 12/122 | 12/122 = 9.8 % | 12/122 = 9.8 % |
+| Wrong price among verified | 0/12 | 0/12 | 0/12 |
+| Unsupported price among verified | 0/12 | 0/12 | 0/12 |
+| All critical fields correct among verified | 7/12 | 7/12 | 7/12 |
+| Verified priced record with no gold offer | 0 | 0 | 0 |
+
+| Set B (147 gold offers, 19 pages; **not independent**: consumed at 1.1.0, then used to develop 1.2.0 to 1.3.1) | 1.1.0 (independent) | 1.2.0 | 1.3.0 | 1.3.1 |
+|---|---|---|---|---|
+| Coverage, any state | 97.3 % | 143/147 | 143/147 = 97.3 % | 143/147 = 97.3 % |
+| Auto-verified | 60/140 | 15/147 | 15/147 | 16/147 |
+| Wrong price among verified | 8/60 | 0/15 | 0/15 | 0/16 |
+| All critical fields correct among verified | 13/60 | 6/15 | 4/15 | 4/16 |
+| Verified priced record with no gold offer | n/a | 1 | 1 | 0 |
+
+What these numbers say:
+- **The price guarantee held on unseen layouts** in the one independent measurement (set C at 1.2.0: 0 wrong prices among 12 verified) and in every later re-scoring. The interval is wide: with 12 verified records the 95 % upper bound for the wrong-price rate is about 24 %.
+- **The automation share on unseen layout families is about 10 %, not the 65 % of the dev bench.** On such publications nearly every offer goes to human review. The sprint targets (at least 98 % coverage, at least 99.5 % verified critical-field accuracy) are **not met** on held-out data: coverage is 96.7 %, and 5 of 12 verified records have a wrong or missing non-price critical field (name, brand, pack, one loyalty, one percent).
+- Set C is no longer fresh after three scorings. A new publication family needs a new annotated sample before any claim about it.
+
+## What 1.3.1 changes
+
+Found on set B at 1.3.0: a cover validity banner ("PONUDBA KATALOGA VELJA" above "OD ... DO ...") was read as a product name and verified with a neighbouring price. The price was printed, the name was not a product.
+
+- **Validity statements are publication furniture** (`meta.furniture_line_ids`). The text lines of every recorded validity statement, and a heading line directly above or on the same row that ends in the statement's lead word, are never a product name and never a category. The rule uses the recorded statements, not a word list of banners.
+- **A section heading set in the same text line as a page-header validity statement keeps its words** (`meta.heading_residues`): the statement part is removed, and the rest is used as the category only when it is plain words with no digit.
+- Effect on the eight catalogs: the banner record is gone, 4 junk `non_offer` records are gone, no category contains a validity date any more, and no state changed otherwise. Dev bench is identical to 1.3.0 (table below). On set B the one verified record without a gold offer is gone; the genuinely printed cover offer next to the banner now verifies with a correct price and a head-only name (counted as a name error).
 
 ## 1.1.0 set-B result (the last independent measurement)
 
@@ -12,7 +47,7 @@ Pipeline 1.1.0 was run blind on set B, a set of catalogs with layouts not seen d
 | Loyalty correct among verified | 35/60 |
 | All critical fields correct among verified | 13/60 |
 
-**On unseen layouts, 1.1.0's "verified" did not guarantee a correct price.** The 0 wrong verified prices on the dev bench (below) did not carry over to new layout families. Set B is now consumed. **Neither 1.2.0 nor 1.3.0 has an independent measurement.**
+**On unseen layouts, 1.1.0's "verified" did not guarantee a correct price.** The 0 wrong verified prices on the dev bench (below) did not carry over to new layout families. Set B is now consumed. The independent measurement of 1.2.0 is set C, above.
 
 The failures fell into four classes. 1.2.0 addresses each one:
 - **A.** A price cluster was bound to the neighbouring product. This happened in editorial columns and in three-across rows read in the wrong direction.
@@ -49,7 +84,7 @@ The principle is that a record verifies only when the evidence excludes the alte
   - Field correctness on layouts the audit does not model. If greedy pairing and every hypothesis agree on the same wrong pairing, nothing detects it.
   - Brand and pack, which are heuristics.
   - Loyalty marks that are artwork only. These now go to review instead of being guessed, but they are not read.
-- **Not measured independently.** No independent measurement of 1.2.0 exists, and 1.1.0 looked as good on dev as 1.2.0 does now. The 86.7 % above is the most recent real-world evidence.
+- **Measured independently once** (set C, top of this file): 0 wrong prices among 12 verified records. The sample is small; 1.1.0 looked as good on dev as 1.2.0 does and still had 8 wrong verified prices on set B.
 
 ## What 1.3.0 changes (independent review findings)
 
@@ -100,7 +135,7 @@ Of the records verified in 1.2.0, 39 are demoted in 1.3.0, each with a reason: 1
 | specialitete | 43 | 79 | 28 |
 | despar | 5 | 25 | 2 |
 
-The dev numbers show 1.3.0 is not worse on prices and is stricter; they say nothing about unseen layouts. Determinism was not re-measured for 1.3.0.
+The dev numbers show 1.3.0 is not worse on prices and is stricter; they say nothing about unseen layouts. Determinism was not re-measured for 1.3.0. The 1.3.1 dev bench is identical to the 1.3.0 column in every row; state counts differ only by one removed junk `non_offer` record in specialitete (rejected 28 to 27).
 
 ## 1.2.0 dev bench (4 dev catalogs, same gold and denominators)
 

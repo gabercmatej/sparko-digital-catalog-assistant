@@ -137,8 +137,10 @@ _PROSE_LINE = re.compile(r"^\s*[•·▪\-–*]\s|^(?=(?:\S+\s+){6,}\S).*[.!?]\s
 _BADGE_RED = {"#ed1c24", "#ed1d24", "#e30613", "#e2001a"}
 
 
-def name_blocks(facts, used_span_ids):
-    """Chain candidate text lines into blocks; keep blocks with at least one bold line."""
+def name_blocks(facts, used_span_ids, furniture=frozenset()):
+    """Chain candidate text lines into blocks; keep blocks with at least one bold line.
+    Lines whose id is in `furniture` (validity statements and their heads, 1.3.1) are
+    never name candidates."""
     W, H = facts["size"]
     spans = facts["spans"]
     span_by_id = {s["id"]: s for s in spans}
@@ -148,6 +150,8 @@ def name_blocks(facts, used_span_ids):
     badge_blocks = {facts["lines"][li]["block"] for li in badge_blocks}
     cands = []
     for line in facts["lines"]:
+        if line["id"] in furniture:
+            continue
         if line["block"] in badge_blocks and max(span_by_id[i]["size"] for i in line["spanIds"]) >= 9.5:
             # large words sharing a text block with a price/label token are badge words;
             # small type in the same block is the product copy printed next to the price
@@ -466,8 +470,9 @@ def audit_association(blocks, pool, assign, facts):
     return new, flags
 
 
-def segment(facts, tokens):
-    """Return a list of groups (dicts) for one page, in a deterministic order."""
+def segment(facts, tokens, furniture=frozenset()):
+    """Return a list of groups (dicts) for one page, in a deterministic order.
+    furniture: ids of text lines that are publication furniture (never a product name)."""
     W, H = facts["size"]
     prices = [t for t in tokens if t["type"] == "PRICE"]
     prices.sort(key=lambda t: (t["bbox"][1], t["bbox"][0]))
@@ -648,7 +653,7 @@ def segment(facts, tokens):
     used_span_ids = set()
     for t in tokens:
         used_span_ids.update(t["spanIds"])
-    blocks = name_blocks(facts, used_span_ids)
+    blocks = name_blocks(facts, used_span_ids, furniture)
     pool = []
     for a in anchors:
         pool.append({"id": len(pool), "core": a["core"], "ref": ("anchor", a)})

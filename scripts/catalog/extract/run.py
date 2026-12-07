@@ -101,9 +101,10 @@ def process_page(doc, pi, facts, meta, ctx):
     pymupdf.TOOLS.store_shrink(100)
     page = doc[pi]
     toks = tokenize(facts)
-    groups, stats = segment(facts, toks)
+    furniture = _meta.furniture_line_ids(meta, facts, pi)
+    groups, stats = segment(facts, toks, furniture)
     label, label_ev = _meta.printed_label(facts, pi)
-    heading = _meta.page_heading(facts)
+    heading = _meta.page_heading(facts, furniture, _meta.heading_residues(meta, facts, pi))
     parsed = []
     for g in groups:
         kind, fields, flags = parse_group(g)

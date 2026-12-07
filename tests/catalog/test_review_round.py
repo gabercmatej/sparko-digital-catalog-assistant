@@ -187,6 +187,28 @@ def cf7_text_that_is_not_a_condition(pg):
     pg.insert_text((40, 205), "Pri nakupu v spletni trgovini kartica ni potrebna.", fontname="sl", fontsize=5)
 
 
+def cg1_validity_banner_below(pg):
+    # a validity banner printed in name-like bold type right above a price: the sentence
+    # head ("... VELJAJO") and its date line are furniture, never a name or a category
+    pg.insert_text((40, 110), "CENE V LETAKU VELJAJO", fontname="hebo", fontsize=11)
+    pg.insert_text((40, 127), "OD SREDE 2. 12. 2026", fontname="hebo", fontsize=15)
+    _price(pg, 40, 185, "12", "99", 30)
+
+
+def cg2_validity_banner_same_row(pg):
+    # the same banner set on one row in two type sizes, the price under the head
+    pg.insert_text((40, 120), "CENE V LETAKU VELJAJO", fontname="hebo", fontsize=11)
+    pg.insert_text((200, 122), "OD SREDE 2. 12. 2026", fontname="hebo", fontsize=20)
+    _price(pg, 60, 175, "12", "99", 30)
+
+
+def cg3_heading_glued_to_page_header(pg):
+    # a section heading and the page's validity header set as one text line: the heading
+    # words are the category, the validity statement is not part of it
+    pg.insert_text((40, 70), "NEGA IN RAZVAJANJEDO TORKA 8. 12.", fontname="hebo", fontsize=18)
+    _name(pg, 40, 150, "KREMA ZA ROKE", "75 ml"); _price(pg, 40, 205, "2", "49", 30)
+
+
 def _flags(rec):
     return rec.get("flags") or []
 
@@ -362,6 +384,26 @@ class ReviewRoundTest(unittest.TestCase):
         self.assertEqual(state, "verified")
 
     # no confidence key anywhere
+    # 1.3.1: text the pipeline read as a validity statement is never a name or a category
+    def _banner(self, layout):
+        recs = self._recs(layout)
+        for r in recs:
+            self.assertNotIn("VELJA", (val(r, "name") or "").upper(), r)
+            self.assertNotRegex(val(r, "category") or "", r"\d{1,2}\.\s*\d{1,2}\.", r)
+            self.assertNotEqual(r["state"], "verified", r)
+        self.assertEqual([val(r, "priceCents") for r in recs if r["kind"] != "non_offer"], [1299])
+
+    def test_validity_banner_below_is_not_a_name(self):
+        self._banner(cg1_validity_banner_below)
+
+    def test_validity_banner_same_row_is_not_a_name(self):
+        self._banner(cg2_validity_banner_same_row)
+
+    def test_heading_glued_to_page_header_keeps_its_words(self):
+        r = self._one(cg3_heading_glued_to_page_header, "KREMA ZA ROKE")
+        self.assertEqual(val(r, "category"), "NEGA IN RAZVAJANJE", r)
+        self.assertEqual(val(r, "priceCents"), 249)
+
     def test_no_confidence_key(self):
         for layout in (ce4_deposit, ce10_brand):
             recs, out = self._run(layout)

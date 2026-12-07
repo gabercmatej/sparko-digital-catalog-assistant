@@ -59,14 +59,22 @@ def printed_label(facts, page_index):
     return best[1], {"bbox": rbox(best[2]), "text": best[1], "method": "native_text", "pdfPageIndex": page_index}
 
 
-def page_heading(facts):
-    """Largest horizontal text line in the top quarter (category heading), or None."""
+def page_heading(facts, skip_line_ids=frozenset(), residues=None):
+    """Largest horizontal text line in the top quarter (category heading), or None.
+    Lines in skip_line_ids (publication furniture, see furniture_line_ids) are never a
+    category - except that a line in `residues` (see heading_residues) contributes the
+    part of its text that is not the validity statement."""
     W, H = facts["size"]
     span_by_id = {s["id"]: s for s in facts["spans"]}
+    residues = residues or {}
     best = None
     for l in facts["lines"]:
         if abs(l["dir"][1]) > 0.05:
             continue
+        if l["id"] in skip_line_ids:
+            if l["id"] not in residues:
+                continue
+            l = dict(l, text=residues[l["id"]])
         b = l["bbox"]
         if b[1] > H * 0.25:
             continue
@@ -338,6 +346,63 @@ def collect_statements(all_facts):
     return stmts, mentions
 
 
+def furniture_line_ids(meta, facts, page_index):
+    """Ids of the page's text lines that are publication furniture, not offer copy (1.3.1):
+    every line the pipeline itself read as a validity statement (cover banner, footer
+    sentence, page rule, page header, in-page stamp), plus the head of such a sentence -
+    a line carrying the verb ("... VELJA") whose dates are the statement line printed
+    directly below it or next to it on the same row. Text that is the evidence of a
+    validity date cannot also be the name or the category of an offer."""
+    stmt_ids = set()
+    for s in meta.get("statements", []):
+        if s["pdfPageIndex"] == page_index:
+            stmt_ids.update(s.get("lineIds") or ())
+    if not stmt_ids:
+        return frozenset()
+    out = set(stmt_ids)
+    lines = _visible_lines(facts)
+    dated = [l for l in lines if l["id"] in stmt_ids]
+    for i, l in enumerate(lines):
+        if l["id"] in out or not re.search(r"\bvelja\w*\b", l["text"], re.I):
+            continue
+        if any(c["id"] in stmt_ids for c in _chain(lines, i)[1:]) or any(_same_row(l, d) for d in dated):
+            out.add(l["id"])
+    return frozenset(out)
+
+
+def heading_residues(meta, facts, page_index):
+    """{line id: text} for page-header validity lines that also carry a section heading in
+    the same text line ("NEGA IN RAZVAJANJE" + "DO TORKA 8. 12." set as one line): the
+    line's text with the statement's own words removed. Only a residue that is plain words
+    (no digit left) is offered; the statement part is never part of a category."""
+    out = {}
+    by_id = {l["id"]: l for l in facts["lines"]}
+    for s in meta.get("statements", []):
+        if s["pdfPageIndex"] != page_index or s["scope"] != "page_header":
+            continue
+        ids = s.get("lineIds") or ()
+        if len(ids) != 1 or ids[0] not in by_id or not s.get("text"):
+            continue
+        full = by_id[ids[0]]["text"]
+        if s["text"] not in full:
+            continue
+        rest = re.sub(r"\s+", " ", full.replace(s["text"], " ")).strip(" -–•|,.:")
+        if len(rest) >= 4 and re.search(r"[A-Za-zČŠŽčšž]{3}", rest) and not re.search(r"\d", rest):
+            out[ids[0]] = rest
+    return out
+
+
+def _same_row(head, stmt):
+    """stmt continues head to the right on the same printed row (banner set in two type
+    sizes: "... VELJA" | "OD SREDE 2. 12. 2026")."""
+    a, b = head["bbox"], stmt["bbox"]
+    ha, hb = a[3] - a[1], b[3] - b[1]
+    if min(a[3], b[3]) - max(a[1], b[1]) < 0.5 * min(ha, hb):
+        return False
+    gap = b[0] - a[2]
+    return -0.5 * ha <= gap <= 4.0 * max(ha, hb)
+
+
 def _fev(s, field):
     """Evidence for one validity field of a statement (M5: kind=inferred when that field's
     year was not printed)."""
@@ -476,7 +541,7 @@ def catalog_meta(all_facts):
         if unmapped:
             notes.append("page rule labels %s not found as printed page numbers" % unmapped)
     for s in stmts:
-        out = {k: s[k] for k in ("scope", "pdfPageIndex", "validFrom", "validTo", "text", "bbox", "evidence")}
+        out = {k: s[k] for k in ("scope", "pdfPageIndex", "validFrom", "validTo", "text", "bbox", "evidence", "lineIds")}
         if s["scope"] == "page_rule":
             out["printedLabels"] = s["printedLabels"]
         if s.get("fieldEvidence"):
