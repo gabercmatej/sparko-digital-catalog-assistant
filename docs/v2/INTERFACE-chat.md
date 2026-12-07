@@ -101,6 +101,12 @@ Core adds these options:
    - every claimed list change ("dodal", "odstranil", "izpraznil", …) needs an `applied: true` receipt of that op kind.
 
    On a violation, the engine makes one repair call (`tool_choice: none`). Any sentence still violating after that is dropped. If no answer is left, the deterministic renderer (`core/renderer.ts`) writes it from receipts and calculations only.
+
+   Review fixes (H2, H3, M5, L3; `tests/unit/v2-core-claims-money.test.ts`):
+   - **List claims (H2):** a claimed change is checked per product and per op kind against this turn's `applied: true` receipts (`touched`: the receipt's `product_id` / `replaces_product_id`; `clear` / `undo` touch any product). The engine always drops the model's claim sentences and prepends the renderer's confirmations (`receiptConfirmations`, e.g. "Na seznam sem dodal: Maslo 250 g (1×)."). Refused receipts get no confirmation; the prompt asks the model to report them. If only claim sentences were dropped, the turn stays live and the renderer adds the list summary.
+   - **Amounts (H3):** each money / percent amount, including number words next to a currency or percent unit ("dvanajst evrov"), must bind to the product it is written next to or to the result class of its aggregate word. A negative remainder needs over-budget wording. A user-stated number counts only as a budget or quantity, never as a price.
+   - **Dates (M5):** a day-month date ("24. decembra") must be a validity date of a cited offer. "Current" wording ("je v akciji", "trenutno") about an upcoming offer is a violation.
+   - **Absence (L3):** "ni v ponudbi (priloženih katalogov)" and "nimamo v katalogih" are allowed; "SPAR tega ne prodaja" / "Spar nima" stay forbidden.
 4. **Commit.** State is committed with CAS (`SessionStore.put` with the version read). On a conflict, the engine re-reads, re-applies this turn's recorded ops / patches on the fresh state, and retries (≤ 3).
    - If the committed receipts differ from what the model saw, the answer is replaced by the renderer text (e.g. "Seznam sem dopolnil.").
    - If the commit fails three times, the answer is `COMMIT_FAILED_TEXT` and no receipts are emitted.
@@ -150,6 +156,8 @@ Input: `{evidence, goal, goal_summary, budget_cents, clear_budget, servings, die
 
 Basket lines are ≤ 100. State keeps the existing Upstash key space and the 24 h TTL. No new keys are added.
 
+**Switching pipelines mid-conversation (M11, `tests/unit/v2-core-state-roundtrip.test.ts`):** legacy → core → legacy → core on one store never resets and keeps the list and the CAS counter. The legacy engine writes its own shape (`normalizeState`), so a legacy turn drops `schema`, `opLog`, `pendingUndo` and `lastReceipts`. The next core turn migrates again: undo of a change made before the legacy turn gives `nothing_to_undo`, and replay of those earlier turn ids is no longer available.
+
 ## Contract additions (S7 §5, additive)
 - `LedgerFact` gains optional `id` and new `total` labels.
 - `quantity.label` is optional.
@@ -164,6 +172,7 @@ Basket lines are ≤ 100. State keeps the existing Upstash key space and the 24 
 ## Limits and what is not proven
 - The offline fake-model scenarios prove the tools, state, validator, renderer, CAS and idempotency. They do **not** prove the model's language understanding, which needs the live comparison (`scripts/chat/compare-live.ts`, paid, not run).
 - The validator checks numbers and list claims. It does not check non-numeric statements, such as a wrong product name with a correct price.
+- Known validator gaps: a correct price inside a dropped claim sentence is lost with that sentence; a list claim phrased without the claim lexicon or a list word can pass; number words are recognised only next to a currency or percent unit.
 - A product added only through `list_ops` has no offer in the turn ledger, so it shows no card unless a catalog tool or `calculate` priced it.
 
 ## Core tests (offline)
@@ -171,6 +180,8 @@ Basket lines are ≤ 100. State keeps the existing Upstash key space and the 24 
   - state / list ops / calculate property tests
   - scenarios (15, including the 8-turn breakfast and the C5 interleave)
   - validator corpus (C2 / C3)
+  - claims / money / dates / absence (H2, H3, M5, L3)
+  - legacy ↔ core state round trip (M11)
   - legacy snapshot (C1)
   - compare-live gate
 - `npx tsx scripts/chat/count-regex.ts --max-core 99` (C8).
