@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 
+from .rules import apply_text_rules
 from .util import AMOUNT_RE, box_gap, center, clean_text, contains, parse_amount, point_in, union
 
 LABEL_LIMIT = 30.0        # max gap from a small label to its price
@@ -765,11 +766,15 @@ def segment(facts, tokens):
                 g["flags"].append("price_unassigned")
             g.setdefault("strayAmounts", []).append({"bbox": list(s["bbox"]), "text": s["text"]})
 
+    # 1.3.0: text rules over each offer's region + page price-like reconciliation
+    recon = apply_text_rules(facts, tokens, groups)
+
     groups.sort(key=lambda g: (round(g["bbox"][1], 1), round(g["bbox"][0], 1), g["kind"]))
     for i, g in enumerate(groups):
         g["index"] = i
     return groups, {"blocks": len(blocks), "anchors": len(anchors), "promos": len(promos),
                     "visionBadges": len(vision), "strayAmounts": len(strays), "orphanLabels": len(orphan_labels),
+                    "reconciliation": recon,
                     # loyalty labels bound to no price (e.g. a floating holiday bauble):
                     # they block a derived 'none' on the tiles they may belong to
                     "looseLoyalty": [{"bbox": list(t["bbox"]), "text": t.get("text", "")}
