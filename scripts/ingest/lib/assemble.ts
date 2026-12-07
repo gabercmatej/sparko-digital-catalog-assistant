@@ -10,7 +10,7 @@ import { isIsoDate, resolveWindow } from "../../../src/lib/offerPhase";
 import type { Catalog, CatalogPage, Offer, PageRule, Placement, Product, Retailer } from "../../../src/lib/types";
 import { todayIso, webpSize } from "./fsutil";
 import { publicDir } from "./paths";
-import type { Candidate, ExtractionRun, Normalised } from "./records";
+import { type Candidate, cleanText, type ExtractionRun, type Normalised } from "./records";
 import type { Loaded, SourcesFile } from "./types";
 
 export type AssembleOptions = {
@@ -34,7 +34,7 @@ const metaValue = (meta: Record<string, unknown> | undefined, key: string): unkn
 const metaEvidence = (meta: Record<string, unknown> | undefined, key: string): string | null => {
   const v = meta?.[key] as { evidence?: { text?: string }[] } | undefined;
   const t = v?.evidence?.map((e) => e.text ?? "").filter(Boolean).join(" ");
-  return t ? t.slice(0, 400) : null;
+  return cleanText(t, 400);
 };
 
 export function retailerOf(catalogId: string): Retailer {
@@ -58,7 +58,7 @@ function pageRulesOf(meta: Record<string, unknown> | undefined): PageRule[] {
   return raw
     .map((r) => (r && typeof r === "object" && "value" in r ? (r as { value: unknown }).value : r) as Partial<PageRule>)
     .filter((r): r is PageRule => Array.isArray(r?.pdfPages) && r.pdfPages.every((n) => Number.isInteger(n) && n > 0) && isIsoDate(r.from) && isIsoDate(r.to))
-    .map((r) => ({ pdfPages: r.pdfPages, printedLabels: Array.isArray(r.printedLabels) ? r.printedLabels : r.pdfPages.map(() => null), from: r.from, to: r.to }));
+    .map((r) => ({ pdfPages: r.pdfPages, printedLabels: Array.isArray(r.printedLabels) ? r.printedLabels.map((l) => cleanText(l, 10)) : r.pdfPages.map(() => null), from: r.from, to: r.to }));
 }
 
 /** Catalog row for a new run. Throws when the printed validity is not known (never guessed). */
@@ -69,8 +69,9 @@ export function catalogFromRun(root: string, run: ExtractionRun, candidates: Can
   if (!isIsoDate(validFrom) || !isIsoDate(validTo)) throw new Error(`run ${run.catalogId}: catalogMeta.validFrom/validTo missing; the printed validity is required (never guessed)`);
   const id = run.catalogId;
   const retailer = retailerOf(id);
-  const issueLabel = typeof metaValue(meta, "issueLabel") === "string" ? String(metaValue(meta, "issueLabel")) : issueLabelOf(id);
-  const title = typeof metaValue(meta, "title") === "string" ? String(metaValue(meta, "title")).slice(0, 80) : `${RETAILER_TITLE[retailer]} katalog ${issueLabel}`;
+  // catalogMeta is untrusted PDF text: single-line, control characters removed, length-capped
+  const issueLabel = cleanText(metaValue(meta, "issueLabel"), 20) ?? issueLabelOf(id);
+  const title = cleanText(metaValue(meta, "title"), 80) ?? `${RETAILER_TITLE[retailer]} katalog ${issueLabel}`;
   const pub = publicDir(root);
   const image = (src: string) => ({ src, ...(webpSize(path.join(pub, ...src.split("/").filter(Boolean))) ?? { width: 720, height: 977 }) });
   const labels = new Map<number, string | null>();
@@ -83,7 +84,7 @@ export function catalogFromRun(root: string, run: ExtractionRun, candidates: Can
     thumb: image(`/catalog/${id}/thumbs/page-${pad(i + 1)}.webp`),
     theme: null,
   }));
-  const str = (k: string) => (typeof metaValue(meta, k) === "string" ? String(metaValue(meta, k)).slice(0, 200) : null);
+  const str = (k: string) => cleanText(metaValue(meta, k), 200);
   return {
     id,
     retailer,
@@ -102,6 +103,15 @@ export function catalogFromRun(root: string, run: ExtractionRun, candidates: Can
     cover: image(`/catalog/${id}/cover.webp`),
     pages,
   };
+}
+
+/**
+ * Honest provenance: an offer the extractor accepted on its own is marked as such; only a reviewer's accept decision
+ * makes it human-checked. (The post-assembly audit sign-off is recorded in datasets/audit/, not in the version.)
+ */
+export function provenanceOf(c: Pick<Candidate, "humanAccepted" | "overridden">): string {
+  if (c.humanAccepted) return "reviewer-accepted";
+  return c.overridden ? "auto-accepted (not human-checked) + reviewer field correction" : "auto-accepted (not human-checked)";
 }
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
@@ -231,7 +241,7 @@ export function assemble(base: Loaded, run: ExtractionRun, norm: Normalised, opt
       conditions: { spPlusRequired: c.spPlusRequired, couponRequired: c.couponRequired, note: c.conditionNote },
       validity: { status: explicit ? "explicit" : "catalog_default", from: win?.from ?? cat.validFrom, to: win?.to ?? cat.validTo },
       availability: { restricted: !!scope, note: scope },
-      verification: { status: "verified", checkedOn: today },
+      verification: { status: "verified", checkedOn: today, method: provenanceOf(c) },
     };
     const placement: Placement = {
       id: `pl-${pid}-p${pad(c.pdfPageIndex + 1)}`,
@@ -248,7 +258,7 @@ export function assemble(base: Loaded, run: ExtractionRun, norm: Normalised, opt
     d.sources.offers[offer.id] = {
       sourceQuote: c.sourceQuote,
       validityEvidence: explicit ? `Datum ponudbe natisnjen pri izdelku (${c.validFrom} – ${c.validTo})` : metaEvidence(run.catalogMeta, "validFrom") ?? `Splošna veljavnost kataloga ${cat.issueLabel}`,
-      verificationMethod: `extract:${c.pipelineVersion}${c.overridden ? " + reviewer override" : ""} (${run.sourceFile}, PDF page ${c.pdfPageIndex + 1}, group ${c.groupId})`,
+      verificationMethod: `extract:${c.pipelineVersion}; ${provenanceOf(c)} (${run.sourceFile}, PDF page ${c.pdfPageIndex + 1}, group ${c.groupId})`,
       verificationNotes: null,
     };
     d.sources.products[pid] = { imageProvenance: null };

@@ -9,6 +9,8 @@ import path from "node:path";
 import type { Catalog } from "../../../src/lib/types";
 import { adapterFor, runExtractor, type SourceItem } from "./adapters";
 import { assemble } from "./assemble";
+import { csvCell, parseCsv, unescapeCell } from "./audit";
+export { csvCell, parseCsv, unescapeCell };
 import {
   buildManifest,
   computeVersion,
@@ -26,7 +28,7 @@ import {
 import { hashOf, sha256File, todayIso, webpSize, writeAtomic, writeJson } from "./fsutil";
 import { withLock } from "./lock";
 import { DATA_FILES, publicDir, RUN_ID_RE, runDir, runsDir, versionDir } from "./paths";
-import { type Normalised, normaliseRecords, readExtraction, readOverrides, type ReviewItem } from "./records";
+import { cleanText, isPartialRun, type Normalised, normaliseRecords, parseOverrideValue, readExtraction, readOverrides, type ReviewItem } from "./records";
 import { serializeDataset } from "./serialize";
 import type { Check, Loaded } from "./types";
 
@@ -67,6 +69,8 @@ export type RunOptions = {
   /** Override files given on the command line (the run's own `overrides.jsonl` is always read too). */
   overrides: string[];
   today: string;
+  /** A partial extraction (complete:false / page subset) may only be assembled into datasets/ with --allow-partial. */
+  allowPartial?: boolean;
 };
 
 export type RunState = {
@@ -228,6 +232,10 @@ const STEP_DEFS: Record<StepName, StepDef> = {
         pipelineVersion: loaded.run.pipelineVersion,
         recordsSha256: loaded.recordsSha256,
         records: loaded.records.length,
+        invalidLines: loaded.invalid.length,
+        partial: isPartialRun(loaded.run),
+        pages: loaded.run.pages,
+        pagesProcessed: loaded.run.pagesProcessed ?? null,
         problems: loaded.problems,
       };
     },
@@ -329,19 +337,21 @@ const STEP_DEFS: Record<StepName, StepDef> = {
       writeJson(path.join(c.dir, "review.json"), items);
       const byReason: Record<string, number> = {};
       for (const it of items) byReason[it.reason] = (byReason[it.reason] ?? 0) + 1;
-      return { pending: items.length, byReason, rejected: norm.rejected.length, nonPriced: norm.nonPriced.length };
+      return { pending: items.length, invalidRecords: items.filter((it) => it.kind === "invalid_record").length, byReason, rejected: norm.rejected.length, nonPriced: norm.nonPriced.length };
     },
   },
   // 13. write the version: dry-run → run dir only; otherwise datasets/<v>/ (unpublished)
   assemble: {
-    params: (c) => ({ dryRun: c.state.options.dryRun, today: c.state.options.today }),
+    params: (c) => ({ dryRun: c.state.options.dryRun, today: c.state.options.today, allowPartial: !!c.state.options.allowPartial }),
     run: (c) => {
       const texts = readWork(c);
       const d = parseTexts(texts);
       const checks = JSON.parse(fs.readFileSync(path.join(c.dir, "checks.json"), "utf8")) as Check[];
       const version = computeVersion(texts, c.state.options.today);
       // only a validated version goes to datasets/ (versions there are immutable); a failed or dry one stays in the run dir
-      const local = c.state.options.dryRun || !checks.every((x) => x.pass);
+      // a partial extraction never becomes a publishable version unless the operator said --allow-partial
+      const partialBlocked = !!o<boolean>(c, "extract", "partial") && !c.state.options.allowPartial;
+      const local = c.state.options.dryRun || !checks.every((x) => x.pass) || partialBlocked;
       const dir = local ? path.join(c.dir, "dataset", version) : versionDir(c.root, version);
       const reused = !local && listVersions(c.root).includes(version);
       const manifest = reused
@@ -359,7 +369,7 @@ const STEP_DEFS: Record<StepName, StepDef> = {
             sourcePdfSha256: { [o<string>(c, "identity", "catalogId")]: o<string>(c, "extract", "pdfSha256") },
           });
       writeVersion(dir, texts, manifest);
-      return { version, dir: path.relative(c.root, dir).replace(/\\/g, "/"), dryRun: c.state.options.dryRun, inDatasets: !local, reused, validationPassed: manifest.validation.passed };
+      return { version, dir: path.relative(c.root, dir).replace(/\\/g, "/"), dryRun: c.state.options.dryRun, inDatasets: !local, reused, validationPassed: manifest.validation.passed, partialBlocked };
     },
   },
   // 14. what changes against the current version
@@ -378,21 +388,30 @@ const STEP_DEFS: Record<StepName, StepDef> = {
       const version = o<string>(c, "assemble", "version");
       const reasons: string[] = [];
       if (c.state.options.dryRun) reasons.push("dry run: the version exists only in the run directory");
+      if (o<boolean>(c, "extract", "partial") && !c.state.options.allowPartial)
+        reasons.push(`partial extraction (${o<number | null>(c, "extract", "pagesProcessed") ?? "?"}/${o<number>(c, "extract", "pages")} pages or complete:false): re-extract the whole PDF, or re-run with --allow-partial`);
+      const ovProblems = o<string[]>(c, "normalise", "overrideProblems") ?? [];
+      if (ovProblems.length) reasons.push(`${ovProblems.length} override line(s) refused: ${ovProblems.slice(0, 3).join("; ")}`);
       if (!o<boolean>(c, "validate", "passed")) reasons.push(`validation failed: ${o<string[]>(c, "validate", "failed").join("; ")}`);
       const lost = o<number>(c, "diff", "lostIds");
       if (lost) reasons.push(`${lost} id(s) of ${c.state.base} would stop resolving`);
       const warnings = [...o<string[]>(c, "validity", "warnings")];
       const pending = o<number>(c, "review", "pending");
-      if (pending) warnings.push(`${pending} record(s) await review and are NOT in this version (ingest review ${c.state.runId} --export)`);
+      const invalid = o<number | undefined>(c, "review", "invalidRecords") ?? 0;
+      if (invalid)
+        reasons.push(`${invalid} schema-invalid records.jsonl line(s) unresolved: reject them in the review sheet or re-extract (ingest review ${c.state.runId} --export); --allow-pending does not cover them`);
+      if (pending - invalid > 0)
+        reasons.push(`${pending - invalid} record(s) await review and are NOT in this version: decide them (ingest review ${c.state.runId} --export / --apply) or publish with --allow-pending --by <name>`);
       const probable = o<unknown[]>(c, "identity", "probableMatches").length;
       if (probable) warnings.push(`${probable} probable identity match(es) kept as separate products`);
       return {
         publishable: reasons.length === 0,
         reasons,
         warnings,
-        command: reasons.length === 0 ? `ingest publish ${version} --yes` : null,
+        audit: `ingest audit ${version} --export <file>, check every row against the PDF, then ingest audit ${version} --apply <file> --by <name>`,
+        command: reasons.length === 0 ? `ingest publish ${version} --yes --by <name>` : null,
         published: false,
-        note: "ingest run never publishes; a person runs `ingest publish <version>` (plan) and then with --yes",
+        note: "ingest run never publishes; a person audits the version (ingest audit), reads the plan (ingest publish <version>) and publishes with --yes --by <name>",
       };
     },
   },
@@ -463,7 +482,7 @@ function reportMarkdown(c: Ctx): string {
   return lines.join("\n") + "\n";
 }
 
-export type StartRun = { source: string; dryRun?: boolean; retire?: string[]; homeOrder?: number | null; overrides?: string[]; today?: string; resume?: string };
+export type StartRun = { source: string; dryRun?: boolean; retire?: string[]; homeOrder?: number | null; overrides?: string[]; today?: string; resume?: string; allowPartial?: boolean };
 
 /**
  * Runs (or resumes) the pipeline. The run id is derived from the source and options, so re-running the same
@@ -473,7 +492,7 @@ export function runPipeline(root: string, start: StartRun): RunResult {
   let state: RunState;
   if (start.resume) {
     state = readRunState(root, start.resume);
-    if (start.overrides?.length) state.options.overrides = [...new Set([...state.options.overrides, ...start.overrides])];
+    if (start.overrides?.length) state.options.overrides = [...new Set([...state.options.overrides, ...start.overrides.map((f) => path.resolve(f))])];
   } else {
     const options: RunOptions = {
       dryRun: !!start.dryRun,
@@ -481,6 +500,8 @@ export function runPipeline(root: string, start: StartRun): RunResult {
       homeOrder: start.homeOrder ?? null,
       overrides: (start.overrides ?? []).map((f) => path.resolve(f)),
       today: start.today ?? todayIso(),
+      // only present when set, so the ids of existing runs stay stable
+      ...(start.allowPartial ? { allowPartial: true } : {}),
     };
     const source = start.source.startsWith("adapter:") ? start.source : path.resolve(start.source);
     const runId = `r-${hashOf({ source, options }).slice(0, 12)}`;
@@ -567,14 +588,41 @@ function fail(c: Ctx, name: StepName, e: unknown, executed: StepName[], skipped:
 
 // ------------------------------------------------------------------ review export / apply
 
-const CSV_COLUMNS = ["key", "groupId", "pdfPage", "kind", "reason", "question", "name", "brand", "priceCents", "packQuantity", "packUnit", "decision", "field", "value", "note"] as const;
-
-/** Spreadsheet formula injection: a cell starting with = + - @ TAB CR is prefixed with an apostrophe. */
-export function csvCell(v: unknown): string {
-  let s = v == null ? "" : typeof v === "string" ? v : JSON.stringify(v);
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
+/** Every user-visible field of a queued record, plus the reviewer's columns (decision, field, value, note). */
+export const CSV_COLUMNS = [
+  "key",
+  "groupId",
+  "pdfPage",
+  "printedPage",
+  "kind",
+  "reason",
+  "question",
+  "name",
+  "brand",
+  "variant",
+  "priceCents",
+  "regularPriceCents",
+  "discountPercent",
+  "loyaltyRequired",
+  "loyaltyPriceCents",
+  "packQuantity",
+  "packUnit",
+  "packCount",
+  "unitPriceCents",
+  "unitPriceUnit",
+  "validFrom",
+  "validTo",
+  "storeScope",
+  "conditions",
+  "category",
+  "flags",
+  "detail",
+  "decision",
+  "field",
+  "value",
+  "note",
+] as const;
+const RECORD_COLUMNS = ["name", "brand", "variant", "priceCents", "regularPriceCents", "discountPercent", "loyaltyRequired", "loyaltyPriceCents", "packQuantity", "packUnit", "packCount", "unitPriceCents", "unitPriceUnit", "validFrom", "validTo", "storeScope", "conditions", "category"] as const;
 
 const fieldValue = (f: Record<string, unknown>, k: string) => {
   const x = f[k];
@@ -587,61 +635,34 @@ export function exportReviewCsv(root: string, runId: string): string {
   const rows = [CSV_COLUMNS.join(",")];
   for (const it of items) {
     const f = it.fields;
-    const vals: Record<(typeof CSV_COLUMNS)[number], unknown> = {
+    const invalid = it.kind === "invalid_record";
+    const vals: Record<string, unknown> = {
       key: it.key,
       groupId: it.groupId,
-      pdfPage: it.pdfPageIndex + 1,
+      pdfPage: it.pdfPageIndex >= 0 ? it.pdfPageIndex + 1 : "",
+      printedPage: it.printedPageLabel ?? "",
       kind: it.kind,
       reason: it.reason,
       question: it.question,
-      name: fieldValue(f, "name"),
-      brand: fieldValue(f, "brand"),
-      priceCents: fieldValue(f, "priceCents"),
-      packQuantity: fieldValue(f, "packQuantity"),
-      packUnit: fieldValue(f, "packUnit"),
+      flags: (it.flags ?? []).join("; "),
+      detail: invalid ? `line ${String(f.line)}: ${String(f.problem)} | ${String(f.excerpt)}` : "",
       decision: "",
       field: "",
       value: "",
       note: "",
     };
+    if (!invalid) for (const k of RECORD_COLUMNS) vals[k] = fieldValue(f, k);
     rows.push(CSV_COLUMNS.map((k) => csvCell(vals[k])).join(","));
   }
   return rows.join("\r\n") + "\r\n";
 }
 
-export function parseCsv(text: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = "";
-  let q = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (q) {
-      if (ch === '"' && text[i + 1] === '"') {
-        cell += '"';
-        i++;
-      } else if (ch === '"') q = false;
-      else cell += ch;
-    } else if (ch === '"') q = true;
-    else if (ch === ",") {
-      row.push(cell);
-      cell = "";
-    } else if (ch === "\n" || ch === "\r") {
-      if (ch === "\r" && text[i + 1] === "\n") i++;
-      row.push(cell);
-      rows.push(row);
-      row = [];
-      cell = "";
-    } else cell += ch;
-  }
-  if (cell || row.length) {
-    row.push(cell);
-    rows.push(row);
-  }
-  return rows.filter((r) => r.some((x) => x.trim()));
-}
 
-const unescapeCell = (s: string) => (/^'[=+\-@\t\r]/.test(s) ? s.slice(1) : s);
+/** Review reasons a reviewer cannot accept away: the record stays in review until it is rejected or re-extracted. */
+const NOT_ACCEPTABLE: Record<string, string> = {
+  text_looks_like_instructions: "text that reads like an instruction can only be rejected (PDF text is untrusted data)",
+  page_size_unknown: "an offer without a known PDF page size cannot be placed; reject it or re-run the extraction with page sizes",
+};
 
 /**
  * Turns reviewer decisions (the exported CSV with `decision` = accept|reject and/or `field` + `value`) into
@@ -662,31 +683,36 @@ export function applyReview(root: string, runId: string, file: string, by: strin
   rows.forEach((r, i) => {
     const key = col(r, "key");
     const it = known.get(key);
+    const row = `row ${i + 2}`;
     if (!it) {
-      problems.push(`row ${i + 2}: key ${key || "(empty)"} is not in the review queue of ${runId}`);
+      problems.push(`${row}: key ${cleanText(key, 80) || "(empty)"} is not in the review queue of ${runId}`);
       return;
     }
+    // a row is applied entirely or not at all
+    const lines: string[] = [];
+    const rowProblems: string[] = [];
     const pdfSha256 = key.split(":")[0];
-    const note = col(r, "note") || null;
+    const note = cleanText(col(r, "note"), 200);
     const decision = col(r, "decision").toLowerCase();
     const field = col(r, "field");
-    if (field) {
-      if (field === "state") {
-        problems.push(`row ${i + 2}: use the decision column to accept or reject`);
-        return;
+    if (it.kind === "invalid_record" && (field || decision === "accept"))
+      rowProblems.push(`${row}: an invalid records.jsonl line can only be rejected (or fixed by re-running the extraction)`);
+    else if (decision === "accept" && it.reason in NOT_ACCEPTABLE)
+      // an accept would be recorded and then ignored by the next run, leaving the item pending without a word
+      rowProblems.push(`${row}: ${NOT_ACCEPTABLE[it.reason]}`);
+    else if (field) {
+      if (field === "state") rowProblems.push(`${row}: use the decision column to accept or reject`);
+      else {
+        const v = parseOverrideValue(field, col(r, "value"));
+        if (v.ok) lines.push(JSON.stringify({ pdfSha256, groupId: it.groupId, field, value: v.value, by, at, note }));
+        else rowProblems.push(`${row}: ${v.error}`);
       }
-      const raw = col(r, "value");
-      let value: unknown = raw;
-      try {
-        value = JSON.parse(raw);
-      } catch {
-        /* plain text value */
-      }
-      out.push(JSON.stringify({ pdfSha256, groupId: it.groupId, field, value, by, at, note }));
     }
     if (decision === "accept" || decision === "reject")
-      out.push(JSON.stringify({ pdfSha256, groupId: it.groupId, field: "state", value: decision === "accept" ? "verified" : "rejected", by, at, note }));
-    else if (decision) problems.push(`row ${i + 2}: decision must be accept or reject`);
+      lines.push(JSON.stringify({ pdfSha256, groupId: it.groupId, field: "state", value: decision === "accept" ? "verified" : "rejected", by, at, note }));
+    else if (decision) rowProblems.push(`${row}: decision must be accept or reject`);
+    if (rowProblems.length) problems.push(...rowProblems);
+    else out.push(...lines);
   });
   if (out.length) fs.appendFileSync(path.join(dir, OVERRIDES_FILE), out.join("\n") + "\n");
   return { applied: out.length, problems };

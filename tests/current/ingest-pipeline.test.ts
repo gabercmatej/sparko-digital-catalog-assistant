@@ -137,6 +137,100 @@ describe("dry run + review", () => {
     const norm = JSON.parse(fs.readFileSync(path.join(root, ".ingest", "runs", runId, "normalised.json"), "utf8"));
     expect(norm.candidates.map((c: { priceCents: number }) => c.priceCents)).toContain(219);
     expect(readRunState(root, runId).options.dryRun).toBe(true);
+    // honest provenance: the reviewer-accepted offer is marked as such; the others say they were not human-checked
+    const asm = r.state.steps.assemble.output as { dir: string };
+    const cat = JSON.parse(fs.readFileSync(path.join(root, asm.dir, "catalog.json"), "utf8"));
+    const methods = cat.offers.filter((o: { catalogId: string }) => o.catalogId === "spar-5026").map((o: { verification: { method: string } }) => o.verification.method);
+    expect(methods.filter((m: string) => m === "reviewer-accepted")).toHaveLength(1);
+    expect(methods.filter((m: string) => m === "auto-accepted (not human-checked)")).toHaveLength(2);
+  }, T);
+});
+
+/** A copy of the fixture extraction with edits (run.json patch, extra records.jsonl lines, per-group record patches). */
+function variant(name: string, edit: { run?: Record<string, unknown>; extraLines?: string[]; patch?: Record<string, Record<string, unknown>> }): string {
+  const dir = path.join(root, "fixtures", name);
+  fs.mkdirSync(dir, { recursive: true });
+  const run = JSON.parse(fs.readFileSync(path.join(FIXTURE_RUN, "run.json"), "utf8"));
+  fs.writeFileSync(path.join(dir, "run.json"), JSON.stringify({ ...run, ...edit.run }));
+  const lines = fs
+    .readFileSync(path.join(FIXTURE_RUN, "records.jsonl"), "utf8")
+    .split(/\r?\n/)
+    .filter((l) => l.trim())
+    .map((l) => {
+      const rec = JSON.parse(l);
+      const p = edit.patch?.[rec.source.groupId];
+      return JSON.stringify(p ? { ...rec, ...p } : rec);
+    });
+  fs.writeFileSync(path.join(dir, "records.jsonl"), [...lines, ...(edit.extraLines ?? [])].join("\n") + "\n");
+  return dir;
+}
+
+describe("conservative extractor signals", () => {
+  let runId: string;
+
+  it("schema-invalid lines become invalid_record review items and an unknown flag sends a verified record to review", () => {
+    const src = variant("invalid-and-flag", {
+      extraLines: ['=cmd|" /C calc"!A0 this is not json', JSON.stringify({ schema: "sparko.extract.record/1", kind: "priced_offer" })],
+      patch: { "p1-g1": { flags: ["brand_new_risk:something odd"] } },
+    });
+    const r = runPipeline(root, { source: src, dryRun: true, today: TODAY });
+    runId = r.runId;
+    expect(r.state.status).toBe("done");
+    const counts = r.state.steps.normalise.output!.counts as Record<string, number>;
+    expect(counts).toMatchObject({ records: 7, invalid: 2, accepted: 1 });
+    const review = r.state.steps.review.output as { byReason: Record<string, number> };
+    expect(review.byReason).toMatchObject({ invalid_record: 2, unknown_extractor_flag: 1 });
+    const csv = exportReviewCsv(root, runId);
+    expect(csv).not.toMatch(/(^|,)[=+\-@]/m);
+    const rows = parseCsv(csv);
+    const ix = (n: string) => rows[0].indexOf(n);
+    const invalid = rows.filter((x) => x[ix("reason")] === "invalid_record");
+    expect(invalid).toHaveLength(2);
+    expect(invalid.every((x) => /^line \d+: /.test(x[ix("detail")]))).toBe(true);
+  }, T);
+
+  it("an invalid line can only be rejected; unknown fields and wrongly typed values are refused", () => {
+    const rows = parseCsv(exportReviewCsv(root, runId));
+    const header = rows[0];
+    const ix = (n: string) => header.indexOf(n);
+    const [inv1, inv2] = rows.filter((x) => x[ix("reason")] === "invalid_record");
+    const flagged = rows.find((x) => x[ix("reason")] === "unknown_extractor_flag")!;
+    inv1[ix("decision")] = "accept";
+    inv2[ix("decision")] = "reject";
+    const unknownField = [...flagged];
+    unknownField[ix("field")] = "price";
+    unknownField[ix("value")] = "1";
+    const badType = [...flagged];
+    badType[ix("field")] = "priceCents";
+    badType[ix("value")] = "1,29";
+    const enc = (r: string[]) => r.map((c) => (/[",\n\r]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(",");
+    const file = path.join(root, "review-signals.csv");
+    fs.writeFileSync(file, [header, inv1, inv2, unknownField, badType].map(enc).join("\r\n") + "\r\n");
+    const res = applyReview(root, runId, file, "test-reviewer", "2026-12-07T12:00:00.000Z");
+    expect(res.applied).toBe(1);
+    const p = res.problems.join("\n");
+    expect(res.problems).toHaveLength(3);
+    expect(p).toMatch(/can only be rejected/);
+    expect(p).toMatch(/unknown field "price"/);
+    expect(p).toMatch(/priceCents must be a positive whole number of cents/);
+    const r = runPipeline(root, { source: "", resume: runId });
+    const review = r.state.steps.review.output as { byReason: Record<string, number> };
+    expect(review.byReason.invalid_record).toBe(1);
+    expect((r.state.steps.normalise.output!.counts as Record<string, number>).invalid).toBe(2);
+  }, T);
+
+  it("a partial extraction is not assembled into a publishable version without --allow-partial", () => {
+    const src = variant("partial", { run: { complete: false, pagesProcessed: 2 } });
+    const r = runPipeline(root, { source: src, today: TODAY });
+    const asm = r.state.steps.assemble.output as { inDatasets: boolean; partialBlocked: boolean };
+    expect(asm.partialBlocked).toBe(true);
+    expect(asm.inDatasets).toBe(false);
+    const gate = r.state.steps.publish_gate.output as { publishable: boolean; reasons: string[] };
+    expect(gate.publishable).toBe(false);
+    expect(gate.reasons.join("\n")).toMatch(/partial extraction/);
+    const allowed = runPipeline(root, { source: variant("partial-allowed", { run: { complete: false, pagesProcessed: 2 } }), today: TODAY, dryRun: true, allowPartial: true });
+    expect((allowed.state.steps.assemble.output as { partialBlocked: boolean }).partialBlocked).toBe(false);
+    expect((allowed.state.steps.publish_gate.output as { reasons: string[] }).reasons.join("\n")).not.toMatch(/partial extraction/);
   }, T);
 });
 
