@@ -159,6 +159,38 @@ export function diminutiveBases(s: string): string[] {
   return [...new Set(out)].filter((b) => b !== s);
 }
 
+/**
+ * A stem and the base under its masculine diminutive -(e)k ("rogljick" / "rogljicek" → "rogljic"): forms that share
+ * one of these name the same kind ("rogljič" ~ "rogljički" ~ "rogljiček"). Only -k / -ek: "-ica" / "-ec" also form
+ * other words from the same base ("pečenica" is no "pečenka"). Bases under 4 letters (under 5 for a bare -k) are
+ * not used ("vodk" is no diminutive of "vod", "sladk" not of "slad").
+ */
+export function diminutiveForms(s: string): string[] {
+  const out = [s];
+  if (s.endsWith("ek") && s.length - 2 >= 4) out.push(s.slice(0, -2));
+  else if (s.endsWith("k") && s.length - 1 >= 5) out.push(s.slice(0, -1));
+  return out;
+}
+
+/** Whether two stems are the same word or diminutive forms of one ({@link diminutiveForms}). */
+export function sameDiminutive(a: string, b: string): boolean {
+  if (a === b) return true;
+  const fa = diminutiveForms(a);
+  return diminutiveForms(b).some((f) => fa.includes(f));
+}
+
+/**
+ * Folded word forms that are adjectives modifying the next word: possessive / relational -ov/-ev/-in, -nski/-jski/-čki,
+ * -čni/-sni, and -ji/-ja after a consonant other than l/n/c ("ribja", "kozji"; never "olje", "višnje").
+ */
+export const ADJECTIVE_FORM = /(?:ov|ev)[aoie]?$|(?:[nj]sk|ck|cn|sn|ln)[aoie]$|[bdfgkmprstvz]j[aeio]$/;
+
+/**
+ * A genitive adjective after "brez" that leaves the negation open for the next word ("brez dodanega sladkorja",
+ * "brez umetnih barvil", "brez dodane soli"): the whole noun phrase after "brez" is what the product lacks.
+ */
+export const NEGATED_ADJECTIVE = /(?:ega|ih|ne)$/;
+
 /** Idioms (folded, whole-word) rewritten before tokenising: "kaj za pod zob" asks for snacks, not toothpaste. */
 export const IDIOMS: [RegExp, string][] = [
   [/\bza pod zob\b/g, " prigrizki "],
