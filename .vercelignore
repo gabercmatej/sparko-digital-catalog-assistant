@@ -17,3 +17,5 @@
 /261028-*.pdf
 /261125-*.pdf
 /261202-*.pdf
+# Dev-only browser eval harness imports tests/ helpers (excluded above); not part of the app build.
+/evals/browser
