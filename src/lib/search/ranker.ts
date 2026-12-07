@@ -242,7 +242,7 @@ function indexProduct(p: Product): IndexEntry {
   // Name words that only modify the head noun or list its flavours are not what the product is: an adjective in
   // front of another word ("lešnikov namaz", "Višnjeva torta", "Sezamovo olje", "Ribja pašteta") and, when the name
   // prints its kind, a coordinated list after it ("Sirup jabolko & cimet", "Krof čokolada vanilija ali čokolada
-  // lešnik", "Trdi bonboni karamela-lešnik", "Briketi za pse … jagnjetina in riž"). "Persil gel ali prašek" (the
+  // lešnik", "Trdi bonboni karamela-lešnik", "Briketi … jagnjetina in riž"). "Persil gel ali prašek" (the
   // coordinator right after the head joins alternatives of the kind) and "Sir Burrata" / "Vino Prosecco" (no list)
   // keep their words.
   const nameToks = wordTokens(fold(p.name.replace(/\s*[&+]\s*|,(?!\d)|(?<=\p{L})-(?=\p{L})/gu, " ali ")));

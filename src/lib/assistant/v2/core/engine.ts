@@ -86,7 +86,7 @@ export function coreApiTools(tools: readonly ToolDefinition[]): Anthropic.Tool[]
       unions += n;
       weight += w;
     }
-    return { name: t.name, description: t.description, input_schema, strict };
+    return { name: t.name, description: t.coreDescription ?? t.description, input_schema, strict };
   });
 }
 

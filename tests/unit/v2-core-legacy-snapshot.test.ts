@@ -58,6 +58,16 @@ describe("C1 legacy model surface is byte-identical to 41f5bd0", () => {
     expect(got).toEqual(want.surface);
     expect(sha(got)).toBe(want.sha);
   });
+
+  it("R2 match-signal guidance is sent on the core surface only", async () => {
+    const { createCatalogTools } = await import("@/lib/assistant/v2/tools");
+    const { coreApiTools } = await import("@/lib/assistant/v2/core/engine");
+    const search = createCatalogTools().find((t) => t.name === "search_products")!;
+    expect(search.description).not.toContain("match_quality");
+    expect(search.coreDescription).toContain("match_quality");
+    const core = coreApiTools([search])[0];
+    expect(core.description).toBe(search.coreDescription);
+  });
 });
 
 describe("pipeline flag", () => {

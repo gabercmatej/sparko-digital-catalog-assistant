@@ -88,6 +88,8 @@ export type ToolName =
 export type ToolDefinition<I = unknown, O = unknown> = {
   name: ToolName;
   description: string;
+  /** Description sent on the core pipeline surface when it differs; the legacy surface always sends `description` (C1). */
+  coreDescription?: string;
   /** JSON Schema for the Anthropic `input_schema` (strict: additionalProperties false, all required). */
   inputSchema: Record<string, unknown>;
   /** zod parse of the raw model input; returns invalid_input on failure. */

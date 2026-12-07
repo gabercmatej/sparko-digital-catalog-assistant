@@ -310,6 +310,7 @@ export function matchesExclusion(p: Product, terms: readonly string[]): string |
 export type ToolSpec<S extends z.ZodType, O> = {
   name: ToolName;
   description: string;
+  coreDescription?: string;
   inputSchema: JsonSchema;
   zod: S;
   run: (input: z.output<S>, ctx: ToolContext, repo: CatalogRepository) => Promise<ToolResult<O>>;
@@ -327,6 +328,7 @@ export function defineTool<S extends z.ZodType, O>(spec: ToolSpec<S, O>, repo?: 
   return {
     name: spec.name,
     description: spec.description,
+    ...(spec.coreDescription !== undefined ? { coreDescription: spec.coreDescription } : {}),
     inputSchema: spec.inputSchema,
     parse,
     run: async (input: unknown, ctx: ToolContext) => {
