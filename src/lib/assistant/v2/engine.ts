@@ -31,7 +31,7 @@ import { basketLines, existingLinesOf, hideAlternativesReference, runOrchestrato
 import { buildContext, buildMessages, buildSystem, type PrefetchSummary } from "./prompt";
 import { defaultSessionStore } from "./sessionStore";
 import { createUpdateSessionTool, type SessionHandle } from "./sessionTool";
-import { applyFollowUp, brandFollowUp, carriedAspect, chatQuery, contentWords, currentPackCents, describeKnownOffer, dietNoneHint, dietRelaxedHint, dietRelaxedNote, eitherOrComparison, emptyState, interpretFollowUp, listBasketLines, listRequestItems, mergeBasket, normalizeState, PAGE_SIZE, recordShown, rememberQuery, saysNotDiet, seenProductIds, statesDiet, stripDietWords, type Diet, type FollowUp } from "./state";
+import { applyFollowUp, brandFollowUp, carriedAspect, chatQuery, contentWords, currentPackCents, describeKnownOffer, dietNoneHint, dietRelaxedHint, dietRelaxedNote, eitherOrComparison, emptyState, interpretFollowUp, listBasketLines, listRequestItems, mergeBasket, normalizeState, PAGE_SIZE, recordShown, rememberQuery, saysNotDiet, seenProductIds, SMALL_TALK, statesDiet, stripDietWords, type Diet, type FollowUp } from "./state";
 import { createCatalogTools } from "./tools";
 import { chatCatalogMode, chatRepository, chatRetentionNotice, retainedExpiredOffer, retentionOn } from "./retention";
 
@@ -79,8 +79,6 @@ export type V2TurnTrace = {
   outputTokens: number;
 };
 
-/** Greetings / thanks / meta questions: nothing to look up. */
-const SMALL_TALK = /^\s*(zivi?j+o+|zdravo+|hej+|hell?o+|hi+|ojla+|dober\s+(dan|vecer|jutro)|lep\s+pozdrav|hvala\w*|najlepsa\s+hvala|super|ok(ej)?|v\s+redu|adijo|nasvidenje|lp|kaj\s+(vse\s+)?znas|kdo\s+si|kaj\s+si|kako\s+si)\b[\s!?.,:;)(-]*(\w+[\s!?.,:;)(-]*){0,3}$/;
 
 function foldText(text: string): string {
   return text.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");

@@ -139,6 +139,14 @@ const TOPIC_CONSTRAINTS = ["budgetCents", "servings", "preferLargerPack", "exclu
 /** Question words that do not name products ("do kdaj velja akcija?" is not a new topic). */
 const NOT_A_TOPIC = /^(kdaj|velj|akcij|ponudb|popust|trgovin|danes|jutri|teden|tedn|vikend|odprt|kje|zakaj|kako|lahko|imate|imas|imajo|ima|kaj)/;
 
+/** Greetings / thanks / meta questions (tested on folded text): nothing to look up. */
+export const SMALL_TALK = /^\s*(zivi?j+o+|zdravo+|hej+|hell?o+|hi+|ojla+|dober\s+(dan|vecer|jutro)|lep\s+pozdrav|hvala\w*|najlepsa\s+hvala|super|ok(ej)?|v\s+redu|adijo|nasvidenje|lp|kaj\s+(vse\s+)?znas|kdo\s+si|kaj\s+si|kako\s+si)\b[\s!?.,:;)(-]*(\w+[\s!?.,:;)(-]*){0,3}$/;
+
+/** True when the message is a greeting, thanks or a question about the assistant itself. */
+export function isSmallTalk(text: string): boolean {
+  return SMALL_TALK.test(fold(text).trim());
+}
+
 /** Lowercase + strip Slovenian diacritics (users often type "pokazi se druge"). */
 export function fold(text: string): string {
   return text

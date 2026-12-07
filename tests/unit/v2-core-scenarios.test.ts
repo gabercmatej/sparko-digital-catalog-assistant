@@ -8,7 +8,9 @@ import { describe, expect, it } from "vitest";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { ChatEngine, EngineEvent, ListReceipt, SessionState } from "@/lib/assistant/v2/contracts";
 import { createCoreEngine } from "@/lib/assistant/v2/core/engine";
-import { COMMIT_FAILED_TEXT, GENERIC_APOLOGY, NO_MODEL_NOTICE } from "@/lib/assistant/v2/core/renderer";
+import { LIST_UNCHANGED_TEXT } from "@/lib/assistant/v2/core/degraded";
+import { COMMIT_FAILED_TEXT } from "@/lib/assistant/v2/core/renderer";
+import { FALLBACK_NOTICE } from "@/lib/assistant/v2/fallback";
 import { CORRUPT_STATE_NOTICE, type StateV3 } from "@/lib/assistant/v2/core/stateV3";
 import type { ModelClient, ModelStream } from "@/lib/assistant/v2/orchestrator";
 import { InMemorySessionStore } from "@/lib/assistant/v2/sessionStore";
@@ -36,6 +38,7 @@ const ITEMS: [string, string, number, Partial<Offer>?][] = [
   ["kava", "Mleta kava 500 g", 449, { regularPriceCents: 549, conditions: { spPlusRequired: true, couponRequired: false, note: null } }],
 ];
 const OFFER = (pid: string) => `o-${pid}`;
+const HELP_TEXT = "Pomagam ti lahko z izdelki, cenami in akcijami iz katalogov SPAR. Napiši, kaj iščeš, na primer »mleko« ali »kava v akciji«.";
 
 function repository() {
   const catalogs = [catalog(CAT, { validFrom: "2026-10-20", publishedDate: "2026-10-20" })];
@@ -383,7 +386,8 @@ describe("C7 core scenarios", () => {
     const w = world();
     const t = await turn(w, "t1", "Živjo", [{ throws: Object.assign(new Error("bad request"), { status: 400 }) }]);
     expect(t.done.mode).toBe("fallback");
-    expect(t.text).toBe(GENERIC_APOLOGY);
+    expect(t.text).toBe(HELP_TEXT);
+    expect(t.done.notice).toBe(FALLBACK_NOTICE.unavailable);
   });
 
   it("a hanging model call times out, is retried, then falls back", async () => {
@@ -392,7 +396,8 @@ describe("C7 core scenarios", () => {
     const t = await run(engineFor(w, f.client, { timeoutMs: 30 }), "t1", "Živjo");
     expect(f.calls).toHaveLength(3);
     expect(t.done.mode).toBe("fallback");
-    expect(t.text).toBe(GENERIC_APOLOGY);
+    expect(t.text).toBe(HELP_TEXT);
+    expect(t.done.notice).toBe(FALLBACK_NOTICE.timeout);
   });
 
   it("C6: corrupt stored state resets with one visible notice", async () => {
@@ -419,12 +424,93 @@ describe("C7 core scenarios", () => {
     expect(b.receipts).toEqual(a.receipts);
   });
 
-  it("no model configured: deterministic text and the no-model notice", async () => {
+  it("no model configured: a greeting gets the help text and the limited-mode notice, no search", async () => {
     const w = world();
     const t = await run(engineFor(w, null), "t1", "Živjo");
     expect(t.done.mode).toBe("fallback");
-    expect(t.done.notice).toBe(NO_MODEL_NOTICE);
-    expect(t.text).toBe(GENERIC_APOLOGY);
+    expect(t.done.notice).toBe(FALLBACK_NOTICE.not_configured);
+    expect(t.text).toBe(HELP_TEXT);
+    expect(t.events.filter((e) => e.type === "tool")).toHaveLength(0);
+    expect(t.offerIds).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------- degraded mode: no model answer → catalog search
+
+describe("core degraded mode (no model answer)", () => {
+  const tools = (t: TurnOut) => t.events.filter((e) => e.type === "tool").map((e) => (e as { name: string }).name);
+
+  it("no model: a product query is answered from the catalog with cards and a grounded price", async () => {
+    const w = world();
+    const t = await run(engineFor(w, null), "t1", "maslo");
+    expect(t.done.mode).toBe("fallback");
+    expect(t.done.notice).toBe(FALLBACK_NOTICE.not_configured);
+    expect(tools(t)).toEqual(["search_products"]);
+    expect(t.offerIds).toEqual([OFFER("maslo")]);
+    expect(t.text).toContain("2,99 €");
+    expect(t.done.contextProductIds).toEqual(["maslo"]);
+    expect(t.done.factIds?.length).toBeGreaterThan(0);
+    expect(t.receipts).toEqual([]);
+    const s = await state(w);
+    expect(s.referents.shown).toMatchObject([{ ordinal: 1, productId: "maslo", offerId: OFFER("maslo") }]);
+    expect(s.basket?.lines ?? []).toEqual([]);
+  });
+
+  it("no model: several matches are listed and none is put on the list", async () => {
+    const w = world();
+    const t = await run(engineFor(w, null), "t1", "marmelada");
+    expect([...t.offerIds].sort()).toEqual([OFFER("marmelada-jagoda"), OFFER("marmelada-marelica")]);
+    expect(t.text).not.toMatch(/dodal|shranil|odstranil|zamenjal/i);
+    expect(lines(await state(w))).toEqual({});
+  });
+
+  it("no model: a product that is not in the catalogs is said to be absent, with no card", async () => {
+    const w = world();
+    const t = await run(engineFor(w, null), "t1", "kaviar");
+    expect(t.offerIds).toEqual([]);
+    expect(t.text).toMatch(/ni na voljo|nisem našel/);
+    expect(t.text).not.toMatch(/SPAR ne prodaja/i);
+    expect(t.done.notice).toBe(FALLBACK_NOTICE.not_configured);
+  });
+
+  it("a model error before any tool call falls back to the catalog search", async () => {
+    const w = world();
+    const t = await turn(w, "t1", "maslo", [{ throws: Object.assign(new Error("bad request"), { status: 400 }) }]);
+    expect(t.done.mode).toBe("fallback");
+    expect(t.done.notice).toBe(FALLBACK_NOTICE.unavailable);
+    expect(t.offerIds).toEqual([OFFER("maslo")]);
+    expect(t.text).toContain("2,99 €");
+  });
+
+  it("a model error after an applied list change keeps the receipt wording and adds the notice", async () => {
+    const w = world();
+    const t = await turn(w, "t1", "Dodaj maslo.", [{ tools: [["list_ops", { ops: [op("add", "maslo")] }]] }, { throws: Object.assign(new Error("bad request"), { status: 400 }) }]);
+    expect(t.done.mode).toBe("fallback");
+    expect(t.done.notice).toBe(FALLBACK_NOTICE.unavailable);
+    expect(tools(t)).toEqual(["list_ops"]);
+    expect(t.receipts.filter((r) => r.applied)).toHaveLength(1);
+    expect(lines(await state(w))).toEqual({ maslo: 1 });
+    expect(t.text).toContain("Maslo");
+    expect(t.text).not.toContain(LIST_UNCHANGED_TEXT);
+  });
+
+  it("the stored diet constraint is carried into the degraded search", async () => {
+    const w = world();
+    await turn(w, "t1", "Brez laktoze, prosim.", [{ tools: [["update_session", us({ evidence: "Brez laktoze", diet_add: ["lactose_free"] })]] }, { text: "Velja, upošteval bom." }]);
+    expect((await state(w)).constraints.diet).toEqual(["lactose_free"]);
+    const t = await run(engineFor(w, null), "t2", "mleko");
+    expect(t.offerIds).toEqual([OFFER("mleko-brez-laktoze")]);
+  });
+
+  it("with a list in the session the degraded answer says the list is unchanged and changes nothing", async () => {
+    const w = world();
+    await turn(w, "t1", "Dodaj maslo.", [{ tools: [["list_ops", { ops: [op("add", "maslo")] }]] }, { text: "Maslo sem dodal na seznam." }]);
+    const before = lines(await state(w));
+    const t = await run(engineFor(w, null), "t2", "Dodaj še kavo");
+    expect(t.text).toContain(LIST_UNCHANGED_TEXT);
+    expect(t.receipts).toEqual([]);
+    expect(t.text).not.toMatch(/sem dodal|dodano/i);
+    expect(lines(await state(w))).toEqual(before);
   });
 });
 

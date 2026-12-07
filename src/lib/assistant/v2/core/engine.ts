@@ -17,18 +17,20 @@ import Anthropic from "@anthropic-ai/sdk";
 import { getCatalogRepository, type CatalogRepository } from "@/lib/catalog/repository";
 import type { ChatAction, MessageBlock } from "@/lib/types";
 import { costUsd, resolveModel } from "../config";
-import type { ChatEngine, EngineEvent, EngineTurnInput, EngineUsage, ListReceipt, ToolContext, ToolDefinition } from "../contracts";
+import type { ChatEngine, EngineEvent, EngineTurnInput, EngineUsage, ListReceipt, ToolContext, ToolDefinition, ToolResult } from "../contracts";
 import type { V2EngineOptions } from "../engine";
+import { FALLBACK_NOTICE, type FallbackReason } from "../fallback";
 import type { ModelClient } from "../orchestrator";
 import { chatCatalogMode, chatRepository, chatRetentionNotice, retainedExpiredOffer } from "../retention";
 import { defaultSessionStore } from "../sessionStore";
 import { createCatalogTools } from "../tools";
 import { countUnions, grammarWeight, STRICT_UNION_BUDGET, strictSchemaProblems } from "../tools/schema";
 import { createCalculateTool, type CalcData } from "./calculate";
+import { degradedAnswer, type DegradedAnswer } from "./degraded";
 import { FactLedger } from "./facts";
 import { applyListOps, createListOpsTool, type CoreStateHandle, type ListOp } from "./listOps";
 import { CORE_SYSTEM_PROMPT, coreUserMessage, stateSummary } from "./prompt";
-import { COMMIT_FAILED_TEXT, NO_MODEL_NOTICE, renderFallback, saveRequestedText } from "./renderer";
+import { COMMIT_FAILED_TEXT, renderFallback, saveRequestedText } from "./renderer";
 import { bounded, CORRUPT_STATE_NOTICE, emptyStateV3, isValidState, readStateV3, type StateV3 } from "./stateV3";
 import { createCoreUpdateSessionTool, type SessionPatch } from "./updateSession";
 import { dropViolatingSentences, validateAnswer } from "./validator";
@@ -327,6 +329,7 @@ async function* coreTurn(input: EngineTurnInput, opts: CoreEngineOptions, clock:
   let answer: string | null = null;
   let mode: "live" | "fallback" = "live";
   let repaired = false;
+  let fallbackReason: FallbackReason = "not_configured";
   if (client) {
     const apiTools = coreApiTools(tools);
     const system: Anthropic.TextBlockParam[] = [{ type: "text", text: CORE_SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }];
@@ -379,29 +382,65 @@ async function* coreTurn(input: EngineTurnInput, opts: CoreEngineOptions, clock:
     } catch (e) {
       log(`[chat-v2-core] model_error kind=${(e as { name?: string })?.name ?? "unknown"} status=${(e as { status?: number })?.status ?? "-"}`);
       answer = null;
+      fallbackReason = e instanceof ModelTimeout || String((e as { name?: unknown })?.name ?? "").includes("Timeout") ? "timeout" : "unavailable";
     }
   }
   if (answer === null) mode = "fallback";
+
+  // ---- degraded answer: no model answer and nothing changed or calculated this turn → answer from the catalog
+  let degraded: DegradedAnswer | null = null;
+  if (answer === null && !receipts.length && !calcs.length) {
+    const search = async (raw: Record<string, unknown>): Promise<ToolResult<unknown> | null> => {
+      const t = byName.get("search_products");
+      if (!t) return null;
+      const t0 = clock();
+      const r = t.parse(raw).ok ? await Promise.resolve(t.run(raw, ctx)).catch(() => null) : null;
+      toolEvents.push({ type: "tool", name: t.name, ok: !!r?.ok, ms: clock() - t0 });
+      if (r?.ok) {
+        ledger.add(r.facts);
+        for (const pid of r.productIds) await nameOf(pid);
+      }
+      return r;
+    };
+    degraded = await degradedAnswer({
+      text: input.text,
+      reason: fallbackReason,
+      asOf,
+      archive: catalogMode === "archive",
+      constraints: working.constraints,
+      hasBasket: !!working.basket?.lines.length,
+      search,
+    });
+  }
 
   // ---- final text
   const appliedOps = new Set(receipts.filter((r) => r.applied).map((r) => r.op));
   const dir = parseDirectives(answer ?? "");
   let text = dir.text;
-  const validation = validateAnswer(text, { ledger, appliedOps });
+  let validation = validateAnswer(text, { ledger, appliedOps });
   if (validation.violations.length) text = dropViolatingSentences(text, validation.violations);
-  const shownIds = dir.products.filter((pid) => ledger.offerOf.has(pid)).slice(0, MAX_PRODUCTS);
+  const productOf = new Map([...ledger.offerOf].map(([pid, oid]) => [oid, pid]));
+  const idsOf = (offerIds: readonly string[]) => offerIds.map((oid) => productOf.get(oid)).filter((pid): pid is string => !!pid);
+  const shownIds = degraded ? idsOf(degraded.offerIds).slice(0, MAX_PRODUCTS) : dir.products.filter((pid) => ledger.offerOf.has(pid)).slice(0, MAX_PRODUCTS);
+  /** Products the answer is about: the cards, or (an expired offer, no card) the offer the degraded text names. */
+  const referentIds = shownIds.length || !degraded ? shownIds : idsOf(degraded.referentOfferIds).slice(0, MAX_PRODUCTS);
+  const cardLayout = degraded ? degraded.card : dir.card;
   const saveIds = dir.saves.filter((pid) => ledger.names.has(pid));
   const saveNames = saveIds.map((pid) => ledger.names.get(pid) ?? pid);
   const render = (rs: readonly ListReceipt[]) => renderFallback({ receipts: rs, names: ledger.names, calcs, shownCount: shownIds.length, saveNames });
-  if (!text.trim()) {
+  if (degraded) {
+    // Deterministic text over tool results: checked for the fact ids it rests on, never edited.
+    text = degraded.text;
+    validation = validateAnswer(text, { ledger, appliedOps });
+  } else if (!text.trim()) {
     text = render(receipts);
     if (answer !== null) mode = "fallback";
   } else if (saveNames.length) text = `${text}\n\n${saveRequestedText(saveNames)}`;
-  if (!client) notices.push(NO_MODEL_NOTICE);
+  if (answer === null) notices.push(FALLBACK_NOTICE[fallbackReason]);
 
   // ---- state updates that are not list ops
   const turnNo = (read.expectedV ?? 0) + 1;
-  const shownRefs = shownIds.map((pid, i) => ({ ordinal: i + 1, productId: pid, offerId: ledger.offerOf.get(pid)!, turn: turnNo }));
+  const shownRefs = referentIds.map((pid, i) => ({ ordinal: i + 1, productId: pid, offerId: ledger.offerOf.get(pid)!, turn: turnNo }));
   const retNotice = chatRetentionNotice(nowDate);
   const retainedCard = shownRefs.some((r) => retainedExpiredOffer(r.offerId, asOf));
   const showRetention = !!retNotice && !working.retentionNoticeShown && (retainedCard || catalogMode === "archive");
@@ -457,7 +496,7 @@ async function* coreTurn(input: EngineTurnInput, opts: CoreEngineOptions, clock:
   for (const ev of toolEvents) yield ev;
   yield { type: "text_delta", text };
   if (shownIds.length) {
-    const block: MessageBlock = { type: "products", offerIds: shownIds.map((pid) => ledger.offerOf.get(pid)!), ...(dir.card ? { layout: "card" as const } : {}) } as MessageBlock;
+    const block: MessageBlock = { type: "products", offerIds: shownIds.map((pid) => ledger.offerOf.get(pid)!), ...(cardLayout ? { layout: "card" as const } : {}) } as MessageBlock;
     yield { type: "block", block };
   }
   for (const action of actions) yield { type: "action", action };
@@ -483,7 +522,7 @@ async function* coreTurn(input: EngineTurnInput, opts: CoreEngineOptions, clock:
     type: "done",
     mode,
     ...(uniqueNotices.length ? { notice: uniqueNotices.join(" ") } : {}),
-    contextProductIds: [...new Set([...shownIds, ...(next.basket?.lines ?? []).map((l) => l.productId)])],
+    contextProductIds: [...new Set([...referentIds, ...(next.basket?.lines ?? []).map((l) => l.productId)])],
     usage: engineUsage,
     catalogMode,
     ...(archive ? { archive } : {}),

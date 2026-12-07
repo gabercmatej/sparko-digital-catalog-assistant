@@ -10,7 +10,6 @@ import { formatEur } from "@/lib/pricing";
 
 export const GENERIC_APOLOGY = "Tega zdaj ne morem zanesljivo odgovoriti. Prosim, zapišite vprašanje še enkrat, morda nekoliko drugače.";
 export const COMMIT_FAILED_TEXT = "Sprememb seznama tokrat nisem mogel zapisati, ker se je pogovor medtem spremenil v drugem oknu. Prosim, poskusite znova.";
-export const NO_MODEL_NOTICE = "Jezikovni model ni nastavljen.";
 
 export type RenderInput = {
   receipts: readonly ListReceipt[];
