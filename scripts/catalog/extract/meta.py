@@ -12,17 +12,10 @@ from __future__ import annotations
 import datetime as _dt
 import re
 
-from .util import clean_text, rbox
+from .util import box_gap, clean_text, rbox
 
 _WD = r"(?:ponedeljka|torka|srede|četrtka|petka|sobote|nedelje|ponedeljek|torek|sreda|četrtek|petek|sobota|nedelja)"
 _D = r"(\d{1,2})\s*\.\s*(\d{1,2})\s*\.?"
-_YEAR = re.compile(r"\b(20\d\d)\b")
-_COVER = re.compile(r"velja\s+(?:samo\s+v\s+[^.]{0,60}?\s+)?od\s+(?:" + _WD + r",?\s+)?" + _D
-                    + r"(?:\s*(20\d\d))?\s*,?\s*(?:do\s+(?:" + _WD + r",?\s+)?" + _D + r"(?:\s*(20\d\d))?)?", re.I)
-_FOOTER = re.compile(r"veljajo\s+od\s+(?:" + _WD + r",?\s+)?" + _D + r".{0,120}?najkasneje\s+do\s+(?:"
-                     + _WD + r",?\s+)?" + _D + r"(?:\s*(20\d\d))?", re.I)
-_RULE = re.compile(r"strani\s+označen\w*\s+s\s+št\.\s*(\d{1,3})(?:\s*[–-]\s*(\d{1,3})|\s+in\s+(\d{1,3}))?"
-                   r"[^.]{0,40}?\bdo\s+(?:" + _WD + r",?\s+)?" + _D + r"(?:\s*(20\d\d))?", re.I)
 _HEADER = re.compile(r"\bDO\s+(?:" + _WD + r",?\s+)?" + _D + r"(?:\s*(20\d\d))?", re.I)
 _LABEL = re.compile(r"^\d{1,3}$")
 
@@ -120,87 +113,355 @@ def _lines_for(span, offs, lines):
     return hit
 
 
+
+
+# ----------------------------------------------------------------------------
+# Validity statements with provenance (pipeline 1.1.0)
+#
+# Every dated validity sentence on every page is collected with a scope:
+#   cover        page 0, large type: "OD SREDE 21. 10. 2026", "velja od .. do .."
+#   footer       legal sentence "Cene/Ponudba izdelkov v katalogu/letaku velja(jo)
+#                od .. najkasneje do .."
+#   page_rule    "(na) strani(h) [označeni s št.] 20-21 [pa] velja(jo) do .."
+#   page_header  "DO TORKA 15. 12." in the top band of a page (large type)
+#   in_page      "PONUDBA VELJA [OD ..] DO .." anywhere else (tile / coupon stamp)
+# Dated lines that are not validity statements (points programmes, prize games,
+# day lists, "Popust ne velja ..") are kept as date mentions.
+# The catalog window comes only from cover and footer statements. In-page
+# statements apply only to the offer tile they are unambiguously attached to.
+# ----------------------------------------------------------------------------
+
+_YYYY = r"(?:\s*(20\d\d))?"
+_DATE = r"(?:" + _WD + r",?\s+)?" + _D + _YYYY  # groups: day, month, year
+_COVER_S = re.compile(r"\bod\s+" + _DATE + r"\s*,?\s*(?:do\s+" + _DATE + r")?", re.I)
+_FOOTER_S = re.compile(r"(?:cene|ponudba)\s+izdelkov\s+(?:v|iz)\s+(?:katalog\w*|letak\w*)\s+velja\w*\s+od\s+"
+                       + _DATE + r".{0,160}?najkasneje\s+do\s+" + _DATE, re.I)
+_RULE_S = re.compile(r"\bstran\w*\s+(?:označen\w*\s+s\s+št\.\s*)?(\d{1,3})(?:\s*[–-]\s*(\d{1,3})|\s+in\s+(\d{1,3}))?"
+                     r"[^.]{0,40}?\bdo\s+" + _DATE, re.I)
+_INPAGE_S = re.compile(r"\bvelja\w*\s+(?:samo\s+[^.]{0,60}?\s+)?(?:od\s+" + _DATE + r"\s*,?\s*)?do\s+" + _DATE, re.I)
+_HEADER_S = re.compile(r"DO\s+(" + _WD + r",?\s+)?" + _D + _YYYY, re.I)
+_NOT_VALIDITY = re.compile(r"toč[kc]|nagradn|obdarovanj|\bne\s+velja|upokojen|prinaša|zbiraj|žreb", re.I)
+_MONTHS = (("januar", "januarja"), ("februar", "februarja"), ("marec", "marca"), ("april", "aprila"),
+           ("maj", "maja"), ("junij", "junija"), ("julij", "julija"), ("avgust", "avgusta"),
+           ("september", "septembra"), ("oktober", "oktobra"), ("november", "novembra"),
+           ("december", "decembra"))
+_MONTH_NO = {w: i + 1 for i, ws in enumerate(_MONTHS) for w in ws}
+_MONTH_RE = r"(" + "|".join(sorted(_MONTH_NO, key=len, reverse=True)) + r")"
+_M_NUM = re.compile(r"(?<![\d.,])(\d{1,2})\s*\.\s*(\d{1,2})\s*\.(?:\s*(20\d\d))?(?![\d,])")
+_M_NAME = re.compile(r"(?<![\d.,])(\d{1,2})\s*\.\s*(?:(?:in|ali|,|-|–)\s*(?:" + _WD + r"\s+)?(\d{1,2})\s*\.\s*)?"
+                     + _MONTH_RE + r"\b", re.I)
+_M_END = re.compile(r"\bdo\s+konca\s+" + _MONTH_RE + r"\b", re.I)
+
+COVER_MIN_SIZE = 10.0
+HEADER_MIN_SIZE = 12.0
+HEADER_BAND = 0.12          # fraction of page height
+ATTACH_MAX = 0.20           # in-page statement -> tile: max gap, fraction of page width
+ATTACH_MARGIN = 0.05        # ... and the second-nearest tile must be this much farther
+STATEMENT_RADIUS = 0.20     # unattached statement affects tiles within this gap (x W)
+MENTION_RADIUS = 0.06       # date mention affects tiles within this gap (x H)
+TOUCH = 0.02                # statement touching a tile (x W)
+COLUMN_MAX = 0.30           # statement at the top of a tile: first tile below within this (x H)
+HEADING_MIN_WIDTH = 0.30    # a dated line this wide (x W) in header type is a section heading
+
+
+def _visible_lines(facts):
+    """Horizontal lines with their visible text only (alpha > 0, size >= 4)."""
+    span_by_id = {s["id"]: s for s in facts["spans"]}
+    out = []
+    for l in facts["lines"]:
+        if abs(l["dir"][1]) > 0.05:
+            continue
+        ss = [span_by_id[i] for i in l["spanIds"] if span_by_id[i]["alpha"] > 0 and span_by_id[i]["size"] >= 4]
+        if not ss:
+            continue
+        text = l["text"] if len(ss) == len(l["spanIds"]) else clean_text("".join(s["text"] for s in ss))
+        if not re.search(r"[A-Za-zČŠŽčšž0-9]", text):
+            continue
+        out.append({"id": l["id"], "text": text, "bbox": l["bbox"], "size": max(s["size"] for s in ss)})
+    out.sort(key=lambda l: (l["bbox"][1], l["bbox"][0]))
+    return out
+
+
+def _raw(m, k):
+    """Groups k, k+1, k+2 of a match -> (day, month, year|None) or None."""
+    if not m.group(k + 1):
+        return None
+    d, mo = int(m.group(k)), int(m.group(k + 1))
+    if not (1 <= d <= 31 and 1 <= mo <= 12):
+        return None
+    return (d, mo, int(m.group(k + 2)) if m.group(k + 2) else None)
+
+
+def _chain(lines, i, n=3):
+    """Line i plus up to n-1 following lines that continue it as one text block
+    (directly below, overlapping horizontally, similar type size)."""
+    out = [lines[i]]
+    cur = lines[i]
+    for _ in range(n - 1):
+        b = cur["bbox"]
+        h = b[3] - b[1]
+        nxt = None
+        for l in lines:
+            if l is cur or l in out:
+                continue
+            c = l["bbox"]
+            gap = c[1] - b[3]
+            if gap < -0.3 * h or gap > 0.8 * h:
+                continue
+            ov = min(b[2], c[2]) - max(b[0], c[0])
+            if ov < 0.3 * min(b[2] - b[0], c[2] - c[0]):
+                continue
+            if not (0.6 <= l["size"] / max(cur["size"], 0.1) <= 1.6):
+                continue
+            if nxt is None or (c[1], c[0]) < (nxt["bbox"][1], nxt["bbox"][0]):
+                nxt = l
+        if nxt is None:
+            break
+        out.append(nxt)
+        cur = nxt
+    return out
+
+
+def _stmt(scope, pi, raw_from, raw_to, lines, text, **extra):
+    s = {"scope": scope, "pdfPageIndex": pi, "rawFrom": raw_from, "rawTo": raw_to,
+         "bbox": rbox(union_boxes([l["bbox"] for l in lines])), "text": text,
+         "evidence": [_ev(l, pi) for l in lines], "lineIds": sorted(l["id"] for l in lines)}
+    s.update(extra)
+    return s
+
+
+def union_boxes(bs):
+    return [min(b[0] for b in bs), min(b[1] for b in bs), max(b[2] for b in bs), max(b[3] for b in bs)]
+
+
+def _mention_dates(text):
+    """Raw (d, m, y) dates printed in a non-statement line."""
+    out = []
+    for m in _M_NUM.finditer(text):
+        r = _raw(m, 1)
+        if r:
+            out.append(r)
+    for m in _M_NAME.finditer(text):
+        mo = _MONTH_NO[m.group(3).lower()]
+        for g in (1, 2):
+            if m.group(g) and 1 <= int(m.group(g)) <= 31:
+                out.append((int(m.group(g)), mo, None))
+    for m in _M_END.finditer(text):
+        mo = _MONTH_NO[m.group(1).lower()]
+        out.append((_month_end(2001, mo), mo, None))  # day fixed below once the year is known
+    return out
+
+
+def _month_end(y, mo):
+    nx = _dt.date(y + (mo == 12), mo % 12 + 1, 1)
+    return (nx - _dt.timedelta(days=1)).day
+
+
+def collect_statements(all_facts):
+    """-> (statements, mentions) over all pages; dates still raw (year may be None)."""
+    stmts, mentions = [], []
+    for pi, facts in enumerate(all_facts):
+        W, H = facts["size"]
+        lines = _visible_lines(facts)
+        used = set()
+        # cover: page 0, large type
+        if pi == 0:
+            big = [l for l in lines if l["size"] >= COVER_MIN_SIZE]
+            text, offs = _joined(big)
+            for m in _COVER_S.finditer(text):
+                ls = _lines_for(m.span(), offs, big)
+                if _NOT_VALIDITY.search(" ".join(l["text"] for l in ls)):
+                    continue
+                stmts.append(_stmt("cover", pi, _raw(m, 1), _raw(m, 4), ls, m.group(0)))
+                used.update(l["id"] for l in ls)
+        # footer sentence + page rules (any page; the legal text repeats)
+        text, offs = _joined(lines)
+        for m in _FOOTER_S.finditer(text):
+            ls = _lines_for(m.span(), offs, lines)
+            stmts.append(_stmt("footer", pi, _raw(m, 1), _raw(m, 4), ls, m.group(0)))
+            used.update(l["id"] for l in ls)
+        for m in _RULE_S.finditer(text):
+            a = int(m.group(1))
+            if m.group(2):
+                printed = [str(x) for x in range(a, int(m.group(2)) + 1)] if 0 <= int(m.group(2)) - a <= 50 else []
+            elif m.group(3):
+                printed = [str(a), m.group(3)]
+            else:
+                printed = [str(a)]
+            r = _raw(m, 4)
+            if not printed or not r:
+                continue
+            ls = _lines_for(m.span(), offs, lines)
+            stmts.append(_stmt("page_rule", pi, None, r, ls, m.group(0), printedLabels=printed))
+            used.update(l["id"] for l in ls)
+        # in-page stamps ("PONUDBA VELJA [OD ..] DO ..", possibly over 2-3 lines)
+        for i, l in enumerate(lines):
+            if l["id"] in used or not re.search(r"velja", l["text"], re.I):
+                continue
+            ch = [c for c in _chain(lines, i) if c["id"] not in used]
+            text, offs = _joined(ch)
+            m = _INPAGE_S.search(text)
+            if not m or m.start() >= len(l["text"]):
+                continue
+            ls = _lines_for(m.span(), offs, ch)
+            if _NOT_VALIDITY.search(" ".join(c["text"] for c in ls)):
+                continue
+            stmts.append(_stmt("in_page", pi, _raw(m, 1), _raw(m, 4), ls, m.group(0)))
+            used.update(c["id"] for c in ls)
+        # page headers
+        for l in lines:
+            if l["id"] in used or l["bbox"][1] > H * HEADER_BAND or l["size"] < HEADER_MIN_SIZE:
+                continue
+            m = _HEADER_S.search(l["text"])
+            if not m:
+                continue
+            pre = l["text"][m.start() - 1] if m.start() else " "
+            if pre.isalpha() and not (m.group(1) and pre.isupper()):
+                continue
+            r = _raw(m, 2)
+            if r and not _NOT_VALIDITY.search(l["text"]):
+                stmts.append(_stmt("page_header", pi, None, r, [l], m.group(0)))
+                used.add(l["id"])
+        # remaining dated lines: mentions ("do konca" may wrap onto the next line)
+        for i, l in enumerate(lines):
+            if l["id"] in used:
+                continue
+            ls = [l]
+            ds = _mention_dates(l["text"])
+            if not ds and re.search(r"\bdo\s+konca\s*$", l["text"], re.I):
+                ls = _chain(lines, i, 2)
+                ds = _mention_dates(" ".join(c["text"] for c in ls))
+            if ds:
+                mentions.append({"pdfPageIndex": pi, "rawDates": ds, "bbox": rbox(union_boxes([c["bbox"] for c in ls])),
+                                 "text": " ".join(c["text"] for c in ls), "size": l["size"],
+                                 "evidence": [_ev(c, pi) for c in ls]})
+    return stmts, mentions
+
+
+def _resolve_year(raw, base_year, base_month, end_of_month=False):
+    if raw is None:
+        return None
+    d, mo, y = raw
+    if y is None:
+        if base_year is None:
+            return None
+        y = base_year + (1 if base_month and base_month >= 11 and mo <= 2 else 0)
+    if end_of_month:
+        d = _month_end(y, mo)
+    return _iso(y, mo, d)
+
+
 def catalog_meta(all_facts):
     """all_facts: list of page facts for EVERY page of the PDF (index = pdfPageIndex)."""
-    cover, footer, rules, title = None, None, [], None
     labels = {}
     for pi, facts in enumerate(all_facts):
         lab, _ = printed_label(facts, pi)
         if lab is not None:
             labels.setdefault(lab, pi)
-        lines = sorted(_page_text(facts), key=lambda l: (l["bbox"][1], l["bbox"][0]))
-        text, offs = _joined(lines)
-        if cover is None:
-            m = _COVER.search(text)
-            if m:
-                cover = (pi, m, _lines_for(m.span(), offs, lines), text)
-        if footer is None:
-            m = _FOOTER.search(text)
-            if m:
-                footer = (pi, m, _lines_for(m.span(), offs, lines), text)
-        for m in _RULE.finditer(text):
-            rules.append((pi, m, _lines_for(m.span(), offs, lines)))
-    meta = {"validFrom": None, "validTo": None, "pageRules": [], "title": None}
+    stmts, mentions = collect_statements(all_facts)
 
-    def year_near(m, text):
-        ys = _YEAR.findall(text[m.start(): m.end() + 300])
-        return int(ys[0]) if ys else None
+    # year base: explicit year of a cover/footer end date, else of any statement
+    base_year = base_month = None
+    for scopes in (("cover", "footer"), ("cover", "footer", "page_rule", "page_header", "in_page")):
+        for s in stmts:
+            if s["scope"] in scopes:
+                for r in (s["rawTo"], s["rawFrom"]):
+                    if r and r[2] and base_year is None:
+                        base_year = r[2]
+        if base_year is not None:
+            break
+    for s in stmts:
+        if s["scope"] in ("cover", "footer") and s["rawFrom"]:
+            base_month = s["rawFrom"][1]
+            break
+    for s in stmts:
+        s["validTo"] = _resolve_year(s.pop("rawTo"), base_year, base_month)
+        rf = s.pop("rawFrom")
+        s["validFrom"] = _resolve_year(rf, base_year, base_month)
+        if s["validFrom"] and s["validTo"] and s["validFrom"] > s["validTo"] and rf and rf[2] is None:
+            s["validFrom"] = _resolve_year((rf[0], rf[1], int(s["validTo"][:4]) - 1), base_year, base_month)
+    for mn in mentions:
+        ds = []
+        for (d, mo, y) in mn.pop("rawDates"):
+            iso = _resolve_year((d, mo, y), base_year, base_month)
+            if iso:
+                ds.append(iso)
+        mn["dates"] = sorted(set(ds))
+    mentions = [mn for mn in mentions if mn["dates"]]
+    # "do konca <month>" -> last day of the month (recomputed with the right year)
+    for mn in mentions:
+        m = _M_END.search(mn["text"])
+        if m and base_year:
+            mo = _MONTH_NO[m.group(1).lower()]
+            y = base_year + (1 if base_month and base_month >= 11 and mo <= 2 else 0)
+            mn["dates"] = sorted(set(mn["dates"]) | {_iso(y, mo, _month_end(y, mo))})
 
+    # ---- catalog window = cover ∩ footer ---------------------------------
+    def windows(scope):
+        seen = {}
+        for s in stmts:
+            if s["scope"] == scope and (s["validFrom"] or s["validTo"]):
+                seen.setdefault((s["validFrom"], s["validTo"]), s)
+        return list(seen.values())
+
+    covers, footers = windows("cover"), windows("footer")
+    reasons, notes = [], []
+    for name, ws in (("cover", covers), ("footer", footers)):
+        tos = {w["validTo"] for w in ws if w["validTo"]}
+        frs = {w["validFrom"] for w in ws if w["validFrom"]}
+        if len(tos) > 1 or len(frs) > 1:
+            reasons.append("%s statements disagree: %s" % (name, sorted((w["validFrom"] or "", w["validTo"] or "") for w in ws)))
+    src = [s for s in covers[:1] + footers[:1]]
     frm = to = None
     ev_from, ev_to = [], []
-    if cover:
-        pi, m, ls, text = cover
-        y = year_near(m, text)
-        if m.group(4) and m.group(5):
-            to = (int(m.group(6) or y or 0), int(m.group(5)), int(m.group(4)))
-            ev_to = [_ev(l, pi) for l in ls]
-        frm = (int(m.group(3) or y or 0), int(m.group(2)), int(m.group(1)))
-        ev_from = [_ev(l, pi) for l in ls]
-    if footer:
-        pi, m, ls, text = footer
-        y = year_near(m, text)
-        fto = (int(m.group(5) or y or 0), int(m.group(4)), int(m.group(3)))
-        ffrm = (fto[0], int(m.group(2)), int(m.group(1)))
-        if to is None:
-            to, ev_to = fto, [_ev(l, pi) for l in ls]
-        if frm is None:
-            frm, ev_from = ffrm, [_ev(l, pi) for l in ls]
-    year = next((x[0] for x in (to, frm) if x and x[0]), 0)
-    if frm and frm[0] == 0:
-        frm = (year, frm[1], frm[2])
-    if to and to[0] == 0:
-        to = (year, to[1], to[2])
-    if frm and to and (frm[1], frm[2]) > (to[1], to[2]) and frm[0] == to[0]:
-        frm = (to[0] - 1, frm[1], frm[2])
-    if frm and frm[0]:
-        meta["validFrom"] = {"value": _iso(*frm), "evidence": ev_from}
-    if to and to[0]:
-        meta["validTo"] = {"value": _iso(*to), "evidence": ev_to}
+    for s in src:
+        if s["validTo"]:
+            if to is None:
+                to, ev_to = s["validTo"], s["evidence"]
+            elif s["validTo"] != to:
+                reasons.append("cover validTo %s vs footer validTo %s" % (to, s["validTo"]))
+            else:
+                ev_to = ev_to + s["evidence"]
+        if s["validFrom"]:
+            if frm is None or s["validFrom"] > frm:
+                if frm is not None:
+                    notes.append("validFrom narrowed from %s to %s (later of cover/footer)" % (frm, s["validFrom"]))
+                frm, ev_from = s["validFrom"], s["evidence"]
+            elif s["validFrom"] < frm:
+                notes.append("validFrom %s ignored, later %s kept (cover/footer intersection)" % (s["validFrom"], frm))
+            else:
+                ev_from = ev_from + s["evidence"]
+    if frm and to and frm > to:
+        reasons.append("empty window %s..%s" % (frm, to))
+    status = "conflict" if reasons else ("ok" if frm and to else ("missing" if not (frm or to) else "incomplete"))
+    vsrc = "+".join(x for x, ws in (("cover", covers), ("footer", footers)) if ws) or None
 
-    for pi, m, ls in rules:
-        a = int(m.group(1))
-        if m.group(2):
-            printed = [str(x) for x in range(a, int(m.group(2)) + 1)]
-        elif m.group(3):
-            printed = [str(a), m.group(3)]
-        else:
-            printed = [str(a)]
-        y = int(m.group(6)) if m.group(6) else year
-        d_to = _iso(y, m.group(5), m.group(4))
-        if not d_to:
+    meta = {"validFrom": {"value": frm, "evidence": ev_from} if frm and status != "conflict" else None,
+            "validTo": {"value": to, "evidence": ev_to} if to and status != "conflict" else None,
+            "validitySource": vsrc, "pageRules": [], "title": None,
+            "resolution": {"status": status, "conflicts": reasons, "notes": notes},
+            "statements": [], "dateMentions": mentions}
+
+    # ---- page rules -> pdfPageIndex ----------------------------------------
+    seen = set()
+    for s in stmts:
+        if s["scope"] != "page_rule" or not s["validTo"]:
             continue
-        pages = sorted(labels[p] for p in printed if p in labels)
-        meta["pageRules"].append({"printedLabels": printed, "pdfPages": pages, "validTo": d_to,
-                                  "evidence": [_ev(l, pi) for l in ls]})
-    # dedupe identical rules (footer repeats on every page)
-    seen, uniq = set(), []
-    for r in meta["pageRules"]:
-        k = (tuple(r["printedLabels"]), r["validTo"])
+        k = (tuple(s["printedLabels"]), s["validTo"])
         if k in seen:
             continue
         seen.add(k)
-        uniq.append(r)
-    meta["pageRules"] = uniq
+        pages = sorted(labels[p] for p in s["printedLabels"] if p in labels)
+        unmapped = [p for p in s["printedLabels"] if p not in labels]
+        meta["pageRules"].append({"printedLabels": s["printedLabels"], "pdfPages": pages, "validTo": s["validTo"],
+                                  "unmappedLabels": unmapped, "evidence": s["evidence"]})
+        if unmapped:
+            notes.append("page rule labels %s not found as printed page numbers" % unmapped)
+    for s in stmts:
+        out = {k: s[k] for k in ("scope", "pdfPageIndex", "validFrom", "validTo", "text", "bbox", "evidence")}
+        if s["scope"] == "page_rule":
+            out["printedLabels"] = s["printedLabels"]
+        meta["statements"].append(out)
 
     # title: first big line on the cover page
     if all_facts:
@@ -218,40 +479,150 @@ def catalog_meta(all_facts):
     return meta
 
 
-def header_rule(facts, page_index, year):
-    """'DO TORKA 15. 12.' printed in the top band of a page -> (iso validTo, evidence)."""
-    W, H = facts["size"]
-    span_by_id = {s["id"]: s for s in facts["spans"]}
-    for l in sorted(facts["lines"], key=lambda l: (l["bbox"][1], l["bbox"][0])):
-        b = l["bbox"]
-        if b[1] > H * 0.12 or abs(l["dir"][1]) > 0.05:
-            continue
-        sz = max(span_by_id[i]["size"] for i in l["spanIds"])
-        if sz < 12:
-            continue
-        m = _HEADER.search(l["text"])
-        if not m:
-            continue
-        y = int(m.group(3)) if m.group(3) else year
-        iso = _iso(y, m.group(2), m.group(1))
-        if iso:
-            return iso, _ev(l, page_index)
-    return None, None
+def _field(value, evidence):
+    return {"value": value, "evidence": evidence} if value else None
 
 
-def page_validity(meta, facts, page_index):
-    """Resolve validFrom/validTo for offers on one page (no per-offer override here)."""
+def page_base_validity(meta, page_index):
+    """Catalog window refined by page rules / page headers -> (validity, flags)."""
+    flags = []
+    res = meta.get("resolution") or {}
+    if res.get("status") == "conflict":
+        flags.append("validity_conflict:catalog " + "; ".join(res.get("conflicts", [])))
     vf, vt = meta.get("validFrom"), meta.get("validTo")
-    year = int(vt["value"][:4]) if vt and vt.get("value") else None
     out = {"validFrom": vf, "validTo": vt, "validitySource": "catalog"}
-    hdr, hev = header_rule(facts, page_index, year) if year else (None, None)
-    if hdr:
-        out["validTo"] = {"value": hdr, "evidence": [hev]}
+    rules = [r for r in meta.get("pageRules", []) if page_index in r["pdfPages"]]
+    if any(r.get("unmappedLabels") for r in meta.get("pageRules", [])) and not rules:
+        flags.append("validity_scope_unclear:page rule printed labels not mapped to pages")
+    rule_to = sorted({r["validTo"] for r in rules})
+    if len(rule_to) > 1:
+        flags.append("validity_conflict:page rules %s" % rule_to)
+    headers = [s for s in meta.get("statements", []) if s["scope"] == "page_header"
+               and s["pdfPageIndex"] == page_index and s["validTo"]]
+    hdr_to = sorted({s["validTo"] for s in headers})
+    if len(hdr_to) > 1:
+        flags.append("validity_conflict:page headers %s" % hdr_to)
+    if rules and len(rule_to) == 1:
+        out["validTo"] = {"value": rule_to[0], "evidence": rules[0]["evidence"]}
         out["validitySource"] = "page_rule"
-        return out
-    for r in meta.get("pageRules", []):
-        if page_index in r["pdfPages"]:
-            out["validTo"] = {"value": r["validTo"], "evidence": r["evidence"]}
-            out["validitySource"] = "page_rule"
-            return out
+        if hdr_to and hdr_to != rule_to:
+            flags.append("validity_conflict:page header %s vs page rule %s" % (hdr_to[0], rule_to[0]))
+    elif len(hdr_to) == 1:
+        out["validTo"] = {"value": hdr_to[0], "evidence": headers[0]["evidence"]}
+        out["validitySource"] = "page_rule"
+    f = (out["validFrom"] or {}).get("value")
+    t = (out["validTo"] or {}).get("value")
+    if f and t and t < f:
+        flags.append("validity_conflict:page validTo %s before catalog validFrom %s" % (t, f))
+    return out, flags
+
+
+def _gap_w(a, b, W):
+    return box_gap(a, b) / W
+
+
+def _in_column_below(sb, b):
+    """Tile box b starts below statement box sb and overlaps at least half its width."""
+    ov = min(sb[2], b[2]) - max(sb[0], b[0])
+    return ov >= 0.5 * (sb[2] - sb[0]) and b[1] >= sb[3] - 1
+
+
+def statement_candidates(sb, offer_boxes, W, H):
+    """Offer tiles an in-page statement may belong to. Stamps are printed beside, under or
+    at the top of their tile, and a tile's text box may sit far below its stamp, so:
+    one touching tile -> that tile; otherwise the nearest tile(s) within ATTACH_MAX plus
+    the first tile below in the statement's column (within COLUMN_MAX)."""
+    ds = sorted((_gap_w(sb, b, W), gi) for gi, b in offer_boxes.items())
+    touching = [gi for d, gi in ds if d <= TOUCH]
+    if len(touching) == 1:
+        return touching
+    cands = set(touching)
+    if not touching and ds and ds[0][0] <= ATTACH_MAX:
+        cands.add(ds[0][1])
+        if len(ds) > 1 and ds[1][0] - ds[0][0] < ATTACH_MARGIN:
+            cands.add(ds[1][1])
+    below = sorted((b[1] - sb[3], gi) for gi, b in offer_boxes.items() if _in_column_below(sb, b))
+    if below and below[0][0] / H <= COLUMN_MAX:
+        cands.add(below[0][1])
+    return sorted(cands)
+
+
+def _mention_targets(m, offer_boxes, headings, W, H):
+    """Tiles a date mention may refer to: a section heading (large, wide line) covers the
+    tiles below it up to the next heading; any other mention covers tiles within
+    MENTION_RADIUS."""
+    mb = m["bbox"]
+    if m.get("size", 0) >= HEADER_MIN_SIZE and (mb[2] - mb[0]) >= HEADING_MIN_WIDTH * W:
+        nxt = min([h["bbox"][1] for h in headings if h["bbox"][1] > mb[1]] + [H])
+        return [gi for gi, b in offer_boxes.items() if b[1] >= mb[1] and b[1] < nxt]
+    return [gi for gi, b in offer_boxes.items() if box_gap(mb, b) / H <= MENTION_RADIUS]
+
+
+def resolve_page_validity(meta, page_index, size, offer_boxes):
+    """Per-tile validity for one page.
+
+    offer_boxes: {group_index: bbox} of the page's offer groups (not non_offer).
+    Returns {group_index: (validity, flags)}; flags use the reasons
+    validity_conflict / validity_scope_unclear with a detail after ':'."""
+    W, H = size
+    base, base_flags = page_base_validity(meta, page_index)
+    cat_f = (meta.get("validFrom") or {}).get("value")
+    cat_t = (meta.get("validTo") or {}).get("value")
+    stmts = [s for s in meta.get("statements", []) if s["scope"] == "in_page" and s["pdfPageIndex"] == page_index]
+    mentions = [m for m in meta.get("dateMentions", []) if m["pdfPageIndex"] == page_index]
+    headings = [m for m in mentions if m.get("size", 0) >= HEADER_MIN_SIZE
+                and (m["bbox"][2] - m["bbox"][0]) >= HEADING_MIN_WIDTH * W]
+    attached, unclear = {}, {}
+    for k, s in enumerate(stmts):
+        c = statement_candidates(s["bbox"], offer_boxes, W, H)
+        if len(c) == 1:
+            attached.setdefault(c[0], []).append(k)
+        for gi in c if len(c) > 1 else ():
+            unclear.setdefault(gi, []).append(k)
+    mtargets = {gi: [] for gi in offer_boxes}
+    orphans = []
+    for m in mentions:
+        tg = _mention_targets(m, offer_boxes, headings, W, H)
+        for gi in tg:
+            mtargets[gi].append(m)
+        if not tg and not _NOT_VALIDITY.search(m["text"]):
+            orphans.append(m)
+    # A date mention that is near no tile (e.g. a "do konca novembra" line in the page
+    # artwork) may govern any tile on the page: its scope cannot be decided.
+    out = {}
+    for gi, gb in offer_boxes.items():
+        v = dict(base)
+        flags = list(base_flags)
+        mine = [stmts[k] for k in attached.get(gi, [])]
+        wins = sorted({(s["validFrom"] or "", s["validTo"]) for s in mine})
+        if len(wins) > 1:
+            flags.append("validity_conflict:tile statements %s" % wins)
+        elif wins:
+            s = mine[0]
+            v["validTo"] = {"value": s["validTo"], "evidence": s["evidence"]}
+            if s["validFrom"]:
+                v["validFrom"] = {"value": s["validFrom"], "evidence": s["evidence"]}
+            v["validitySource"] = "offer"
+            f, t = s["validFrom"] or cat_f, s["validTo"]
+            if cat_f and cat_t and t and (t < cat_f or (f and f > cat_t)):
+                flags.append("validity_conflict:tile statement %s..%s outside catalog window %s..%s"
+                             % (f, t, cat_f, cat_t))
+        gf = (v["validFrom"] or {}).get("value")
+        gt = (v["validTo"] or {}).get("value")
+        for k, s in enumerate(stmts):
+            if k in attached.get(gi, []):
+                continue
+            if k not in unclear.get(gi, []) and _gap_w(s["bbox"], gb, W) > STATEMENT_RADIUS:
+                continue
+            sf = s["validFrom"] or gf
+            if (sf, s["validTo"]) != (gf, gt):
+                flags.append("validity_scope_unclear:statement %r (%s..%s) may apply to this tile"
+                             % (s["text"], sf, s["validTo"]))
+        for m in mtargets[gi]:
+            if [d for d in m["dates"] if d not in (gf, gt)]:
+                flags.append("validity_scope_unclear:date mention %r near this tile" % m["text"][:80])
+        for m in orphans:
+            if [d for d in m["dates"] if d not in (gf, gt)]:
+                flags.append("validity_scope_unclear:date mention %r on this page" % m["text"][:80])
+        out[gi] = (v, flags)
     return out

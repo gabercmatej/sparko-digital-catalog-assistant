@@ -15,7 +15,8 @@ REASON_ORDER = (
     "zero_price_template", "duplicate", "non_offer",
     "instruction_text", "vision_required", "price_not_found", "price_association_ambiguous",
     "satellite_ambiguous", "label_conflict", "loyalty_unclear", "discount_arithmetic", "regular_not_above_price",
-    "lowest30_above_regular", "unit_price_inconsistent", "name_missing", "validity_inconsistent",
+    "lowest30_above_regular", "unit_price_inconsistent", "name_missing", "validity_conflict",
+    "validity_scope_unclear", "validity_inconsistent",
     "validity_missing", "promo_unpriced", "evidence_missing",
 )
 QUESTIONS = {
@@ -31,6 +32,8 @@ QUESTIONS = {
     "lowest30_above_regular": "The lowest 30-day price is higher than the regular price. Check both values.",
     "unit_price_inconsistent": "The unit price does not match price / pack size. Check the pack size and unit price.",
     "name_missing": "A price was found but no product name. Which product is this?",
+    "validity_conflict": "Two printed validity statements disagree for this offer. Which dates apply?",
+    "validity_scope_unclear": "A validity date is printed near this offer but it is unclear whether it applies to it. Which dates apply?",
     "validity_inconsistent": "The validity window is inconsistent. Check the dates.",
     "validity_missing": "No validity dates were found for this page. Check the dates.",
     "promo_unpriced": "A promotion without a price was found. Which products does it apply to?",
@@ -81,6 +84,11 @@ def validate(kind, fields, flags, validity):
         elif fl == "loyalty_unclear":
             _check(checks, "loyalty_determined", False, "points badge without loyalty label")
             reasons.append(fl)
+        elif fl.startswith("validity_conflict") or fl.startswith("validity_scope_unclear"):
+            r = fl.split(":", 1)[0]
+            _check(checks, "validity_" + ("consistent" if r == "validity_conflict" else "scope_clear"), False,
+                   fl.split(":", 1)[-1])
+            reasons.append(r)
         elif fl.startswith("label_conflict"):
             _check(checks, "single_label_value", False, fl.split(":", 1)[-1])
             reasons.append("label_conflict")

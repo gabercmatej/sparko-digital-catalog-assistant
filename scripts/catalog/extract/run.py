@@ -98,11 +98,7 @@ def process_page(doc, pi, facts, meta, ctx):
     groups, stats = segment(facts, toks)
     label, label_ev = _meta.printed_label(facts, pi)
     heading = _meta.page_heading(facts)
-    validity = _meta.page_validity(meta, facts, pi)
-    vfields = _validity_fields(validity, pi)
-    taken = set()
-    records = []
-    seen = {}
+    parsed = []
     for g in groups:
         kind, fields, flags = parse_group(g)
         if kind == "non_offer" and (_unassigned_review(g) or g.get("competing")):
@@ -111,6 +107,19 @@ def process_page(doc, pi, facts, meta, ctx):
             if g.get("competing"):
                 flags.append("price_association_ambiguous")
             fields["priceCents"] = field(None, [])
+        parsed.append((g, kind, fields, flags))
+    # F1: per-tile validity (catalog window, page rules/headers, in-page statements)
+    per_tile = _meta.resolve_page_validity(
+        meta, pi, facts["size"], {g["index"]: g["bbox"] for g, kind, _, _ in parsed if kind != "non_offer"})
+    taken = set()
+    records = []
+    seen = {}
+    for g, kind, fields, flags in parsed:
+        validity = None
+        if kind != "non_offer":
+            validity, vflags = per_tile[g["index"]]
+            flags.extend(vflags)
+            vfields = _validity_fields(validity, pi)
         if g.get("vision"):
             flags.append("vision_required")
         if kind != "non_offer":
@@ -135,7 +144,7 @@ def process_page(doc, pi, facts, meta, ctx):
         dup = kind != "non_offer" and fields.get("priceCents", {}).get("evidence") and dkey in seen
         if not dup:
             seen[dkey] = gid
-        checks, state, reason = validate(kind, fields, flags, validity if kind != "non_offer" else None)
+        checks, state, reason = validate(kind, fields, flags, validity)
         if dup:
             state, reason = "rejected", "duplicate"
             checks.append({"rule": "not_duplicate", "pass": False, "detail": seen[dkey]})
@@ -279,8 +288,8 @@ def run(pdf, out, catalog_id=None, pages=None, resume=False, vision_mode="off", 
         "catalogId": catalog_id, "pipelineVersion": PIPELINE_VERSION, "startedAt": started,
         "finishedAt": _now(), "pages": n, "pagesProcessed": len(sel), "pagesSelected": [i for i in sel],
         "pagesResumed": resumed, "counts": counts, "vision": vision.summary(),
-        "catalogMeta": {"validFrom": meta["validFrom"], "validTo": meta["validTo"],
-                        "pageRules": meta["pageRules"], "title": meta["title"]},
+        "catalogMeta": {k: meta.get(k) for k in ("validFrom", "validTo", "validitySource", "pageRules", "title",
+                                                 "resolution", "statements", "dateMentions")},
         "recordsSha256": rsha, "overridesApplied": n_over,
         "timingsMs": {"total": int((time.perf_counter() - t0) * 1000), "perPage": per_page_ms},
     }

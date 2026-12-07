@@ -9,6 +9,8 @@ from __future__ import annotations
 import pymupdf
 
 VALIDITY = "PONUDBA VELJA OD 2. 12. DO 8. 12. 2026"
+FOOTER = ("Ponudba izdelkov v katalogu velja od 2. 12. 2026 oziroma do razprodaje zalog, "
+          "najkasneje do 8. 12. 2026.")
 _SL = pymupdf.Font("cjk")  # bundled font with Slovene glyphs (base-14 fonts drop č/ž)
 
 
@@ -21,6 +23,10 @@ def _new_page(d):
 def _price(pg, x, y, euro, cents):
     pg.insert_text((x, y), euro, fontname="hebo", fontsize=30)
     pg.insert_text((x + 17 * len(euro), y - 14), cents, fontname="hebo", fontsize=15)
+
+
+def footer(pg, text=FOOTER):
+    pg.insert_text((40, 830), text, fontname="sl", fontsize=5)
 
 
 def offer(pg, x, y, name, euro=None, cents=None, regular=None, extra=(), name_size=11):
@@ -42,12 +48,14 @@ def build(path):
     # ---- page 0: clean ------------------------------------------------------------
     pg = _new_page(d)
     pg.insert_text((40, 30), VALIDITY, fontname="helv", fontsize=7)
+    footer(pg)
     offer(pg, 40, 80, "JABOLKA GALA", "1", "49", regular="1,99", extra=["pakirano, 1 kg"])
     offer(pg, 320, 80, "MLEKO ALPSKO", "0", "99", extra=["3,5 % m. m., 1 l"])
     offer(pg, 40, 400, "SIR GAUDA", "4", "99", extra=["rezine, 200 g", "s SPAR plus kartico"])
     # ---- page 1: seeded defects -----------------------------------------------------
     pg = _new_page(d)
     pg.insert_text((40, 30), VALIDITY, fontname="helv", fontsize=7)
+    footer(pg)
     # D1 regular price below the offer price
     offer(pg, 40, 80, "KRUH BELI", "1", "49", regular="0,99", extra=["500 g"])
     # D2 a price with no name anywhere near it
