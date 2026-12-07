@@ -1,5 +1,5 @@
 /**
- * Validates src/data/catalog.json (version 3: the four user-facing S6 catalogs; retired V3.1 catalogs live in historical.json), its audit trail
+ * Validates src/data/catalog.json (version 3: the user-facing catalogs, any number; retired V3.1 catalogs live in historical.json), its audit trail
  * src/data/catalog-sources.json, src/data/historical.json (earlier catalogs, never current) and
  * src/data/future-promos.json (DEMO MOCK): schema, referential integrity, per-catalog page/placement geometry,
  * asset paths (exact case) + real WebP dimensions, price/discount consistency (no regular price or percentage
@@ -20,6 +20,7 @@ import rawHistorical from "../src/data/historical.json";
 import rawAliases from "../src/data/id-aliases.json";
 import { canonicalBrand, identityKeyOf } from "../src/lib/catalog/identity";
 import { createIdResolver, validateAliases } from "../src/lib/catalog/resolve";
+import { isIsoDate, ljubljanaDay } from "../src/lib/offerPhase";
 import { catalogDataSchema, futurePromoDataSchema, historicalDataSchema } from "../src/lib/schemas";
 
 type Sources = {
@@ -29,8 +30,21 @@ type Sources = {
   pages: Record<string, Record<string, { theme: string | null; offersOnPage: number | null; notes: string | null }>>;
 };
 const sources = rawSources as unknown as Sources;
-/** Reference date of the release ("today" for the current / expired checks). */
-const REFERENCE_DATE = "2026-12-07";
+/**
+ * Reference date ("today" for the current / expired report lines): `--as-of=YYYY-MM-DD`, else SPARKO_REFERENCE_DATE,
+ * else the real Europe/Ljubljana day. Only reporting and warnings depend on it, never an error, so the same data
+ * validates the same way on any day.
+ */
+const REFERENCE_DATE = referenceDate();
+function referenceDate(): string {
+  const arg = process.argv.find((a) => a.startsWith("--as-of="))?.slice("--as-of=".length);
+  const value = arg ?? process.env.SPARKO_REFERENCE_DATE ?? ljubljanaDay(new Date());
+  if (!isIsoDate(value)) {
+    console.error(`ERROR reference date ${JSON.stringify(value)} is not a real YYYY-MM-DD date`);
+    process.exit(1);
+  }
+  return value;
+}
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PUBLIC = path.join(ROOT, "public");
@@ -61,9 +75,13 @@ const productIds = unique("product", products.map((p) => p.id));
 unique("offer", offers.map((o) => o.id));
 unique("placement", placements.map((p) => p.id));
 unique("recipe", recipes.map((r) => r.id));
-if (catalogs.length !== 4) err(`expected the 4 user-facing S6 catalogs, found ${catalogs.length}`);
-if (catalogs[0]?.id !== "spar-4926") warn("first catalog (Home order) is expected to be SPAR 49/26");
+// Data-driven: any number of user-facing catalogs; Home order is the stored homeOrder, not a fixed id.
+if (catalogs.length === 0) err("no user-facing catalog");
 unique("catalog homeOrder", catalogs.map((c) => String(c.homeOrder)));
+const homeFirst = [...catalogs].sort((a, b) => (a.homeOrder ?? Infinity) - (b.homeOrder ?? Infinity))[0];
+if (homeFirst && catalogs[0]?.id !== homeFirst.id) warn(`catalog order: ${catalogs[0]?.id} is listed first but ${homeFirst.id} has the lowest homeOrder`);
+if (!catalogs.some((c) => c.validFrom <= REFERENCE_DATE && REFERENCE_DATE <= c.validTo))
+  warn(`no catalog is valid on the reference date ${REFERENCE_DATE} (archive mode)`);
 
 // ------------------------------------------------------------- asset helpers
 /** Exists with exact case on every path segment (Vercel is case-sensitive). */
