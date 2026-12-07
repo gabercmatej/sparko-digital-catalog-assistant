@@ -170,7 +170,9 @@ export async function recordCase(c: EvalCase, opts: RecordOptions): Promise<Tran
           burst: () => ({ allowed: true }),
           liveQuota: async () => ({ allowed: true }),
           // The handler's opts would let the engine build its own SDK client: ignore them, use ours.
-          engine: () => engine,
+          // The handler stamps the turn with the server day (S7 clock contract); a case carries its own clock, so
+          // the recorder puts it back before the engine sees the turn. Gates and the browser projection still run.
+          engine: () => ({ ...engine, run: (inp) => engine.run({ ...inp, now: new Date(now) }) }),
         };
         const res = await handleV2(new Request("http://eval.local/api/chat/v2", { method: "POST", headers: { "content-type": "application/json", host: "eval.local", origin: "http://eval.local" }, body }), deps);
         sse = res.status === 200 ? await res.text() : "";
