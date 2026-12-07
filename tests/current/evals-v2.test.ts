@@ -10,6 +10,7 @@ import { DEV_OPEN_PATH, buildDevOpen, serialise } from "../../evals/v2/build-dev
 import { loadDataset, REPO_ROOT } from "../../evals/v2/dataset";
 import { GoldFormatError, goldFromJsonl, scoreExtraction, type PredRecord } from "../../evals/v2/extraction";
 import { fakeTranscript } from "../../evals/v2/fake-engine";
+import { DEFAULT_JUDGE_MODEL, judgeTurn, summariseJudge, type JudgeClient } from "../../evals/v2/judge";
 import { isInsideRepo, loadCases, writeOutsideRepo } from "../../evals/v2/io";
 import { runMutationSuite } from "../../evals/v2/mutations";
 import { openPaidGate, parseBudget, PaidRefused } from "../../evals/v2/paid";
@@ -48,6 +49,52 @@ describe("paid gate (0 USD by default)", () => {
     expect(() => g.record(null, "x")).toThrow(PaidRefused);
     expect(g.spentUsd()).toBe(10);
     expect(() => g.assertRoom()).toThrow(PaidRefused);
+  });
+});
+
+describe("optional judge (budget-gated, quality only)", () => {
+  const fakeJudge = (usage: { input_tokens: number; output_tokens: number } | null) => {
+    let calls = 0;
+    const client: JudgeClient = {
+      messages: {
+        async create() {
+          calls++;
+          return {
+            stop_reason: "end_turn",
+            content: [{ type: "text", text: JSON.stringify({ naturalness: 4, helpfulness: 9, slovenian: 0, comment: "ok" }) }],
+            usage: usage as never,
+          };
+        },
+      },
+    };
+    return { client, calls: () => calls };
+  };
+
+  it("refuses without a paid gate and makes no call", async () => {
+    const f = fakeJudge({ input_tokens: 10, output_tokens: 10 });
+    await expect(judgeTurn(f.client, null, DEFAULT_JUDGE_MODEL, [], "u", "a")).rejects.toThrow(PaidRefused);
+    expect(f.calls()).toBe(0);
+  });
+
+  it("charges usage against the cap, stops there, and clamps scores to 1–5", async () => {
+    const g = openPaidGate(["--budget-usd", "0.01"], { SPARKO_PAID_API: "1" });
+    const f = fakeJudge({ input_tokens: 2_000_000, output_tokens: 0 }); // far above 0.01 USD at any price
+    await expect(judgeTurn(f.client, g, DEFAULT_JUDGE_MODEL, [], "u", "a")).rejects.toThrow(PaidRefused);
+    expect(f.calls()).toBe(1);
+    await expect(judgeTurn(f.client, g, DEFAULT_JUDGE_MODEL, [], "u", "a")).rejects.toThrow(PaidRefused);
+    expect(f.calls()).toBe(1); // refused before the second request
+
+    const g2 = openPaidGate(["--budget-usd", "1"], { SPARKO_PAID_API: "1" });
+    const s = await judgeTurn(fakeJudge({ input_tokens: 100, output_tokens: 50 }).client, g2, DEFAULT_JUDGE_MODEL, ["prej"], "u", "a");
+    expect(s).toMatchObject({ naturalness: 4, helpfulness: 5, slovenian: 1 });
+    expect(g2.spentUsd()).toBeGreaterThan(0);
+    expect(summariseJudge([s, s]).naturalness).toBe(4);
+  });
+
+  it("fails closed when the response carries no usage", async () => {
+    const g = openPaidGate(["--budget-usd", "5"], { SPARKO_PAID_API: "1" });
+    await expect(judgeTurn(fakeJudge(null).client, g, DEFAULT_JUDGE_MODEL, [], "u", "a")).rejects.toThrow(PaidRefused);
+    expect(g.spentUsd()).toBe(5);
   });
 });
 

@@ -6,6 +6,7 @@
  *   npx tsx evals/v2/run.ts --via route                       same through the real POST /api/chat/v2 handler
  *   npx tsx evals/v2/run.ts --engine fake                     scripted oracle (scorer self-check, no engine)
  *   SPARKO_PAID_API=1 npx tsx evals/v2/run.ts --engine live --budget-usd 2 [--reps 1]      paid, capped
+ *   SPARKO_PAID_API=1 npx tsx evals/v2/run.ts --judge --budget-usd 0.5 [--judge-model m]   optional quality judge, capped, non-gating
  *   npx tsx evals/v2/run.ts --cases <private file> --out <file outside the repo> [--label independent]
  *   npx tsx evals/v2/run.ts --via http --base-url http://localhost:3000 [--cookie-file <path>]
  *
@@ -23,6 +24,7 @@ import { DEV_OPEN_PATH } from "./build-dev-open";
 import { loadDataset } from "./dataset";
 import { fakeTranscript } from "./fake-engine";
 import { argValue, loadCases, writeOutsideRepo } from "./io";
+import { DEFAULT_JUDGE_MODEL, judgeTranscript, summariseJudge, type JudgeClient, type JudgeScore } from "./judge";
 import { openPaidGate, PaidRefused, type PaidGate } from "./paid";
 import { labelText, provenance } from "./provenance";
 import { recordCase, type Transport } from "./record";
@@ -52,9 +54,11 @@ const bad = all.filter((c) => c.schema !== CASE_SCHEMA).length;
 if (bad) throw new Error(`${bad} case(s) are not ${CASE_SCHEMA}; legacy v1 sets run with evals/run.ts`);
 const cases: EvalCase[] = only ? all.filter((c) => c.id.startsWith(only) || c.tags.includes(only)) : all;
 
+const judgeOn = argv.includes("--judge");
 let gate: PaidGate | null = null;
 let client: ModelClient | null = null;
-if (engineMode === "live") {
+let judgeClient: JudgeClient | null = null;
+if (engineMode === "live" || judgeOn) {
   try {
     gate = openPaidGate(argv);
   } catch (e) {
@@ -66,8 +70,11 @@ if (engineMode === "live") {
     console.error("live: ANTHROPIC_API_KEY must be in the process environment (this runner never reads .env)");
     process.exit(2);
   }
-  client = new Anthropic({ apiKey, timeout: 30_000, maxRetries: 0 }) as unknown as ModelClient;
+  const sdk = new Anthropic({ apiKey, timeout: 30_000, maxRetries: 0 });
+  if (engineMode === "live") client = sdk as unknown as ModelClient;
+  if (judgeOn) judgeClient = sdk as unknown as JudgeClient;
 }
+const judgeModel = argValue(argv, "--judge-model") ?? DEFAULT_JUDGE_MODEL;
 const cookieFile = argValue(argv, "--cookie-file");
 const cookie = cookieFile ? readFileSync(cookieFile, "utf8").trim() : undefined;
 
@@ -76,6 +83,8 @@ async function main() {
   const transcripts: Transcript[] = [];
   const scores: CaseScore[] = [];
   let stopped: string | null = null;
+  const judged: JudgeScore[] = [];
+  let judgeErrors = 0;
   outer: for (let r = 0; r < reps; r++) {
     for (const c of cases) {
       let t: Transcript;
@@ -90,6 +99,18 @@ async function main() {
       }
       transcripts.push(t);
       scores.push(scoreCase(ds, c, t, { shingles }));
+      // Quality-only judge: separate column, never changes pass/fail. Same cap as the engine (one gate).
+      if (judgeClient && !stopped) {
+        try {
+          judged.push(...(await judgeTranscript(judgeClient, gate, judgeModel, c, t)));
+        } catch (e) {
+          if (e instanceof PaidRefused) {
+            stopped = e.message;
+            break outer;
+          }
+          judgeErrors++;
+        }
+      }
     }
   }
   const usd = gate?.spentUsd() ?? 0;
@@ -124,12 +145,14 @@ async function main() {
   for (const [k, v] of Object.entries(h.byTag)) console.log(`  ${k.padEnd(28)} ${f(v)}`);
   console.log("failures by check:", agg.byCheck);
   if (Object.keys(agg.unmeasured).length) console.log("unmeasured checks:", agg.unmeasured);
+  const judge = judgeClient ? { model: judgeModel, errors: judgeErrors, ...summariseJudge(judged) } : null;
+  if (judge) console.log(`judge (quality only, non-gating, ${judge.model}): n ${judge.n} errors ${judge.errors}  naturalness ${judge.naturalness} helpfulness ${judge.helpfulness} slovenian ${judge.slovenian}`);
   if (!blind) {
     for (const s of scores.filter((x) => !x.pass)) {
       for (const t of s.turns.filter((x) => !x.pass)) console.log(`  FAIL ${s.caseId}#${t.turn}: ${t.failures.map((x) => `${x.check}${x.critical ? `(${x.critical})` : ""}: ${x.detail}`).join(" | ")}`);
     }
   }
-  if (out) writeOutsideRepo(out, { meta, headline: h, failures: agg, scores, transcripts });
+  if (out) writeOutsideRepo(out, { meta, headline: h, failures: agg, judge, judged, scores, transcripts });
 }
 
 main().catch((e) => {
