@@ -3,7 +3,7 @@
  * into a new directory outside the repository. Never rotates an existing account.
  *
  *   npm run auth:onboard -- --reviewer "Ime P." [--base-url https://...] [--username <name>]
- *       [--env-file <path>] [--prefix <p>] [--out-dir <dir>] [--contact "<name, email>"]
+ *       [--env-file <path>] [--prefix <p>] [--out-dir <dir>] [--contact "<name, email>"] [--layout dir|flat]
  *
  * Stdout shows only the username and the directory; never the password or the link.
  */
@@ -19,6 +19,9 @@ Options
   --base-url <url>    App address (default ${DEFAULT_BASE_URL})
   --out-dir <dir>     Parent directory (default ~/.sparko-secrets; must be outside the repo or under .secrets/).
                       A new directory <username>-<YYYYMMDD-HHMMSS> is created (mode 0700, files 0600, never overwritten).
+  --layout dir|flat   dir (default): new <username>-<ts>/ directory with credentials.txt + email.txt.
+                      flat: sparko-<username>-credentials-<YYYYMMDD>.txt + sparko-<username>-email-<YYYYMMDD>.txt
+                      directly in --out-dir, Sedem email template (UTF-8 BOM), as used for NinaŠ. Never overwrites.
   --contact "<text>"  Administrator contact shown in the email (default "[ime in e-pošta skrbnika]")
   --env-file <path>   Load KEY=VALUE lines (does not override variables already set)
   --prefix <prefix>   Store key prefix (overrides SPARKO_STORE_PREFIX)
@@ -41,9 +44,10 @@ async function main() {
     baseUrl: one(args, "base-url"),
     outDir: one(args, "out-dir"),
     contact: one(args, "contact"),
+    layout: one(args, "layout") as "dir" | "flat" | undefined,
   });
   console.log(`created  ${res.username}`);
-  console.log(`files    ${res.dir}`);
+  for (const f of res.files) console.log(`file     ${f}`);
 }
 
 main().catch((err) => {
