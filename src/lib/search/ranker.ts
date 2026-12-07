@@ -85,6 +85,8 @@ type IndexEntry = {
   borrowsNames: boolean;
   /** Stem of the first name word ("Plenice …", "Briketi …"): what a toy / pet product plainly calls itself. */
   leadStem: string | null;
+  /** Adjective stem of the name → stems of the name words it stands in front of ("pasja" → "uta"). */
+  modifies: Map<string, Set<string>>;
 };
 
 /**
@@ -260,6 +262,13 @@ function indexProduct(p: Product): IndexEntry {
     });
     return new Set([...role].filter(([, m]) => m).map(([s]) => s));
   })();
+  const adjectiveOf = new Map<string, Set<string>>();
+  nameToks.forEach((t, i) => {
+    const next = nameToks[i + 1];
+    if (next === undefined || ALIAS_BREAK.has(t) || ALIAS_BREAK.has(next) || !ADJECTIVE_FORM.test(t) || !/^[a-z]/.test(next)) return;
+    const set = adjectiveOf.get(stem(t)) ?? new Set<string>();
+    adjectiveOf.set(stem(t), set.add(stem(next)));
+  });
   const nameKind = (headType && nameStems.has(headType)
     ? [headType, ...aliasHeads.filter((t) => nameStems.has(t))]
     : k
@@ -303,6 +312,7 @@ function indexProduct(p: Product): IndexEntry {
     ingredientOnly,
     headType,
     leadStem: nameToks.length > 0 ? stem(nameToks[0]) : null,
+    modifies: adjectiveOf,
     borrowsNames: !!k && k.department !== "unavailable" && BORROWING_DEPARTMENTS.has(k.department.value),
   };
 }
@@ -559,6 +569,21 @@ export function rankProducts(products: readonly Product[], query: ParsedQuery, o
     const missingAttributes = asks.filter((a) => unmatched.includes(a));
     const variantMatch: VariantMatch = missingAttributes.length === 0 ? "exact" : missingAttributes.length < asks.length ? "partial" : "none";
     const content = terms.filter((t) => !isFunctionWord(t));
+    // An adjective the query puts in front of its noun ("pasja igrača") that the product prints only in front of a
+    // part or other noun ("LEGO … pasja uta": a doghouse, not a dog toy) describes something else: weak unless the
+    // name prints the query's noun too. In front of the product's own kind ("Energijski napitek") it still counts.
+    const words = terms.filter((t): t is Extract<QueryTerm, { kind: "word" }> => t.kind === "word");
+    for (let i = 0; i + 1 < words.length; i++) {
+      const [t, n] = [words[i], words[i + 1]];
+      if (!satisfied.includes(t.text) || !ADJECTIVE_FORM.test(t.text)) continue;
+      const nouns = [t.stem, ...t.alt].flatMap((c) => [...(e.modifies.get(c) ?? [])]);
+      // Stems of one noun can differ by its last letter ("napitek" / "napitk").
+      const near = (x: string, y: string) => x === y || (Math.min(x.length, y.length) >= 4 && (x.startsWith(y.slice(0, -1)) || y.startsWith(x.slice(0, -1))));
+      if (nouns.length === 0 || nouns.some((s) => [...e.headStems].some((h) => near(s, h)))) continue;
+      if ([n.stem, ...n.alt].some((c) => e.nameStems.has(c))) continue;
+      satisfied.splice(satisfied.indexOf(t.text), 1);
+      weak.push(t.text);
+    }
     // Toys and pet products borrow names ("Interaktivni korenček", "Igrača miška", "Plišasti medved"): one word alone
     // names them only by their first name word ("Plenice …", "Briketi …"), category or brand, not a borrowed word.
     if (e.borrowsNames && content.filter(isHeadCapable).length < 2 && !headByKind) headHit = false;
