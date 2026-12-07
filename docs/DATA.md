@@ -1,6 +1,32 @@
 # Sparko – catalog data & assets
 
-## V3.1 (28. 10. 2026): the six current catalogs, re-indexed
+## S6 (7. 12. 2026): the four December catalogs + client-testing retention
+
+`src/data/catalog.json` (version 3, schema unchanged) now holds **only** these four catalogs, in Home order:
+
+| Home | id | Source file (repo root, not deployed) | Pages | Validity (printed, never extended) | Offers |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `spar-4926` – SPAR katalog 49/26 | `261202-1-Katalog_4926.pdf` | 46 | 2. – 8. 12. 2026; PDF pp. 30–31 (printed 20–21) + 35–36 until 15. 12.; PDF pp. 32–33 (printed 22–23) until 31. 12. | 333 |
+| 2 | `specialitete-2026` – SPAR Specialitete 2026 | `261202-2-Katalog_Specialitet_2026.pdf` | 16 | 2. – 31. 12. 2026 | 95 |
+| 3 | `despar-koper-1926` – DESPAR Koper katalog 19/26 | `261202-3-Katalog_DESPAR_planet_Koper_1926.pdf` | 4 | 2. – 15. 12. 2026, only DESPAR Koper | 21 |
+| 4 | `spar-4826` – SPAR katalog 48/26 | `261125-1-Katalog_4826.pdf` | 42 | 25. 11. – 1. 12. 2026; PDF pp. 34–35 (printed 22–23) until 8. 12. | 314 |
+
+- Product ids end in `-4926`, `-spec2026`, `-despar1926`, `-4826`; offer id = `offer-<productId>`. Per-offer printed
+  overrides (with quoted evidence) exist, e.g. SPAR 49/26 PDF p. 40 Sovica 25. 11. – 31. 12. and Sparova bukvarnica until
+  30. 4. 2027 (`build_offers.py` now accepts any 20xx year).
+- **Retention (temporary, client testing):** these four stay usable after their printed expiry; the policy (flag, ids,
+  notice) lives in Lead 3's retention module, not in the data. The data only keeps the true printed dates.
+- **Old data:** the six V3.1 catalogs (below) and the V2 ones are in `src/data/historical.json` (`homeOrder: null`, ids,
+  products, offers and placements unchanged); `historical-sources.json` holds their audit trail. They resolve by id only.
+- **Recipes:** none in S6. The V3.1 recipes referenced retired offers; no new recipe was added because no recipe in the
+  new leaflets has every ingredient as a verified offer.
+- **Future promos (mock):** `future_promos.py` now simulates 9.–15. 12. 2026 on SPAR 49/26 products whose offer ends 8. 12.;
+  `mock: true`, never in `catalog.json`.
+- **PDF copies** (`public/catalog/<id>/katalog.pdf`): SPAR 49/26 and 48/26 were recompressed with PyMuPDF (images to
+  150 dpi / JPEG q85, garbage collection); pages that recompression damaged were kept original. Same page count, order
+  and words. All copies are < 50 MB. Page images, boxes and packshots are rendered from the original root PDFs.
+
+## V3.1 (28. 10. 2026): the six catalogs of October/November — now historical (S6)
 
 All current catalog data lives in **`src/data/catalog.json`** (data version **3**; types `src/lib/types.ts`, zod schema
 `src/lib/schemas.ts`): the six catalogs published on spar.si/letak, in Home order, with every verified offer, its placement box,
