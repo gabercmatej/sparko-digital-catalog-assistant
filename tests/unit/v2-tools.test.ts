@@ -272,6 +272,19 @@ describe("V2 tools: validity (fixture)", () => {
     expect(errRes(await call(tools, "get_catalog_location", { product_id: "x-a", offer_id: "o-x-b" }, ctx("2026-11-04"))).code).toBe("invalid_input");
     expect(errRes(await call(tools, "get_catalog_location", { product_id: "restricted", offer_id: null }, ctx("2026-11-04"))).code).toBe("unavailable");
   });
+
+  it("get_catalog_location: a historical catalog resolves but never returns a PDF link (the file is no longer served)", async () => {
+    const old = catalog("old", { validFrom: "2026-09-01", validTo: "2026-09-10" });
+    const repo = new JsonCatalogRepository(
+      { catalogs: [catalog("a")], products: [product("x-a")], offers: [offer("o-x-a", "x-a", "a")], placements: [placement("o-x-a", "a", 1)] },
+      { catalogs: [old], products: [product("saved-old")], offers: [offer("o-old", "saved-old", "old")], placements: [placement("o-old", "old", 2)] },
+    );
+    const t = createCatalogTools(repo);
+    const loc = okRes(await call(t, "get_catalog_location", { product_id: "saved-old", offer_id: null }, ctx("2026-11-04"))).data;
+    expect(loc).toMatchObject({ offer_id: "o-old", status: "expired", catalog: { catalog_id: "old", historical: true, pdf_url: "" } });
+    const cur = okRes(await call(t, "get_catalog_location", { product_id: "x-a", offer_id: null }, ctx("2026-11-04"))).data;
+    expect(cur.catalog).toMatchObject({ historical: false, pdf_url: "/pdf/a.pdf" });
+  });
 });
 
 describe("V2 tools: real catalog (asOf 2026-10-30)", () => {

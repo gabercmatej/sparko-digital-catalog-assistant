@@ -43,6 +43,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
   const placements = await repo.getPlacements(view.offer.id);
   if (placements.length === 0) return err(ctx, "unavailable", `No page location is recorded for offer "${view.offer.id}".`);
   const pub = await repo.getPublication(view.catalog.id);
+  const historical = pub?.historical ?? view.historical;
 
   const facts: LedgerFact[] = placements.map((p) => ({ kind: "page", productId: product.id, catalogId: view.catalog.id, pdfPageNumber: p.pdfPageNumber, printedPageLabel: p.printedPageLabel }));
   facts.push({ kind: "date", ref: view.offer.id, iso: view.window.from, label: "valid_from" }, { kind: "date", ref: view.offer.id, iso: view.window.to, label: "valid_to" });
@@ -56,9 +57,10 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
       banner: view.catalog.retailer,
       valid_from: view.catalog.validFrom,
       valid_to: view.catalog.validTo,
-      pdf_url: view.catalog.pdfUrl,
+      // The PDF of a historical catalog is no longer served (only saved ids still resolve): never hand out a dead link.
+      pdf_url: historical ? "" : view.catalog.pdfUrl,
       page_count: view.catalog.pageCount,
-      historical: pub?.historical ?? view.historical,
+      historical,
     },
     placements: placements.map((p) => ({ pdf_page_number: p.pdfPageNumber, printed_page_label: p.printedPageLabel, bbox: p.bbox })),
   };
