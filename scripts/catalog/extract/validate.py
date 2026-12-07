@@ -14,12 +14,24 @@ import re
 REASON_ORDER = (
     "zero_price_template", "duplicate", "non_offer",
     "instruction_text", "vision_required", "price_unassigned", "price_not_found", "price_association_inconsistent",
-    "price_association_ambiguous", "multi_price_tile",
+    "price_association_ambiguous", "multi_price_tile", "price_like_unparsed", "regular_unproven",
+    "quantity_condition", "from_price_unbound", "unit_price_headline", "deposit_present", "percent_unbound",
     "satellite_ambiguous", "label_conflict", "loyalty_unclear", "loyalty_undetermined", "discount_arithmetic", "regular_not_above_price",
     "lowest30_above_regular", "unit_price_inconsistent", "name_missing", "validity_conflict",
     "validity_scope_unclear", "validity_inconsistent",
-    "validity_missing", "promo_unpriced", "evidence_missing",
+    "validity_missing", "promo_unpriced", "promo_value_missing", "evidence_missing",
 )
+# v1.3.0 flags that each block `verified` on their own: flag prefix -> (check rule, reason)
+_BLOCKING_FLAGS = {
+    "regular_unproven": ("regular_price_evidenced", "regular_unproven"),
+    "quantity_condition": ("no_quantity_condition", "quantity_condition"),
+    "from_price_unbound": ("no_from_marker", "from_price_unbound"),
+    "unit_price_headline": ("headline_not_unit_price", "unit_price_headline"),
+    "unit_price_inconsistent": ("unit_price_consistent", "unit_price_inconsistent"),
+    "deposit_present": ("no_deposit", "deposit_present"),
+    "percent_unbound": ("percent_in_tile", "percent_unbound"),
+    "price_like_unparsed": ("all_prices_parsed", "price_like_unparsed"),
+}
 QUESTIONS = {
     "instruction_text": "Text near this offer reads like an instruction; check the offer by hand.",
     "vision_required": "The price is drawn as artwork, not text. Read the price from the page image.",
@@ -42,6 +54,14 @@ QUESTIONS = {
     "validity_inconsistent": "The validity window is inconsistent. Check the dates.",
     "validity_missing": "No validity dates were found for this page. Check the dates.",
     "promo_unpriced": "A promotion without a price was found. Which products does it apply to?",
+    "promo_value_missing": "A promotion was typed but its value (percent, multibuy or condition) was not read. What is the promotion?",
+    "price_like_unparsed": "A price-like amount printed here was not read as any offer's price. Is it an offer price, and for which product?",
+    "regular_unproven": "Two prices are printed side by side, but nothing (strike-through, 'redna cena' label, one tile) proves one is the regular price. Which is the current price and which the regular one?",
+    "quantity_condition": "A quantity condition is printed (e.g. '2 za', 'pri nakupu 2 kosov', '1+1', 'drugi -50 %'). What does the buyer have to buy for this price?",
+    "from_price_unbound": "An 'od' / 'že od' (from) marker is printed at this price. Is this a from-price for a range, and which products does it cover?",
+    "unit_price_headline": "The headline price carries a unit marker (per kg, per l, per 100 g, per piece). Is this a unit price rather than the pack price?",
+    "deposit_present": "A deposit (kavcija) is printed with this price. Check the price and the deposit amount.",
+    "percent_unbound": "A percent badge was found but it is not inside this offer's tile (or does not match the prices). Does it belong to this offer?",
     "evidence_missing": "A field value has no printed evidence. Confirm the value from the page.",
 }
 CRITICAL = ("name", "priceCents")
@@ -73,6 +93,10 @@ def validate(kind, fields, flags, validity):
             # a bare amount printed in this text's area: may be an offer, never drop it
             _check(checks, "no_unassigned_price", False, "price-like amount in group region")
             return checks, "needs_review", "price_unassigned"
+        if any(fl.startswith("price_like_unparsed") for fl in flags):
+            # H5: a price-like token no offer accounts for is reviewed, never rejected
+            _check(checks, "all_prices_parsed", False, "price-like token not read as any offer's price")
+            return checks, "needs_review", "price_like_unparsed"
         return checks, "rejected", "non_offer"
 
     if "instruction_text" in flags or any(_INSTR.search(str(_val(fields, k) or "")) for k in ("name", "variant")):
@@ -113,6 +137,12 @@ def validate(kind, fields, flags, validity):
         elif fl.startswith("label_conflict"):
             _check(checks, "single_label_value", False, fl.split(":", 1)[-1])
             reasons.append("label_conflict")
+        else:
+            head = fl.split(":", 1)[0]
+            if head in _BLOCKING_FLAGS:
+                rule, reason = _BLOCKING_FLAGS[head]
+                _check(checks, rule, False, fl.split(":", 1)[-1])
+                reasons.append(reason)
 
     if kind in ("priced_offer", "from_price"):
         if price is not None and "vision_required" not in flags:
@@ -125,7 +155,7 @@ def validate(kind, fields, flags, validity):
             okr = 0 < pct < 100
             if reg is not None and price is not None and reg > price:
                 raw = 100.0 * (1 - price / reg)
-                okr = okr and pct in (int(raw), int(raw + 0.5))
+                okr = okr and abs(pct - raw) <= 1.0  # H1: +-1 pp rounding tolerance
                 _check(checks, "discount_arithmetic", okr, f"{pct}% vs {raw:.2f}%")
             else:
                 _check(checks, "discount_range", okr, f"{pct}%")
@@ -142,7 +172,10 @@ def validate(kind, fields, flags, validity):
             reasons.append("price_not_found")
     else:
         # typed non-priced promotion: its value is the promo token itself
-        _check(checks, "promo_value_present", any(k in fields for k in ("discountPercent", "multibuy", "conditions")), kind)
+        if not _check(checks, "promo_value_present",
+                      any(k in fields and fields[k]["value"] is not None
+                          for k in ("discountPercent", "multibuy", "conditions")), kind):
+            reasons.append("promo_value_missing")  # M9
         if not name:
             reasons.append("promo_unpriced")
 

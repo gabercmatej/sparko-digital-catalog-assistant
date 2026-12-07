@@ -34,11 +34,54 @@ def _ambiguous(d1, d2, limit):
     return d2 is not None and d2 <= limit and d2 < max(1.5 * d1, d1 + 6.0)
 
 
-def _pair_old_prices(prices):
-    """DESPAR-style layout: a smaller, higher price right next to the headline price is
-    the struck-through old price. Returns {anchor_index: old_price_token} and the set of
-    indices consumed as old prices."""
-    old_of, consumed = {}, set()
+def _strike_through(q, facts):
+    """A drawn line crossing the interior of price q (strike-through)."""
+    qb = q["bbox"]
+    w, h = qb[2] - qb[0], qb[3] - qb[1]
+    for x0, y0, x1, y1 in facts.get("strokes", []):
+        ov = min(max(x0, x1), qb[2]) - max(min(x0, x1), qb[0])
+        if ov < 0.5 * w:
+            continue
+        ym = (y0 + y1) / 2
+        if qb[1] + 0.15 * h <= ym <= qb[3] - 0.15 * h:
+            return True
+    return False
+
+
+def _old_label(q, tokens):
+    """A regular-price label next to q: 'redna cena' (alone or with q's amount) or a
+    'PC' (prior price) label printing the same amount."""
+    for t in tokens:
+        if box_gap(t["bbox"], q["bbox"]) > LABEL_LIMIT:
+            continue
+        if t["type"] == "REGULAR_LABEL":
+            return True
+        if t["type"] in ("REGULAR", "PC") and t.get("value") == q["value"]:
+            return True
+    return False
+
+
+def _same_tile(p, q, facts):
+    """Both prices inside one filled drawing (tile or price badge) smaller than half
+    the page."""
+    W, H = facts["size"]
+    for r in facts.get("rects", []):
+        b = r["bbox"]
+        if (b[2] - b[0]) * (b[3] - b[1]) >= 0.5 * W * H:
+            continue
+        if contains(b, p["bbox"], 1) and contains(b, q["bbox"], 1):
+            return True
+    return False
+
+
+def _pair_old_prices(prices, facts=None, tokens=()):
+    """DESPAR-style layout: a smaller, higher price right next to the headline price may
+    be the old (regular) price. 1.3.0: the pair is only made with positive evidence -
+    a strike-through line over the smaller price or an adjacent regular-price label -
+    AND both prices inside the same tile / badge drawing. Returns
+    ({anchor_index: old_price_token}, consumed indices, unproven [(i, j)] candidate
+    pairs that look like headline + old price but lack that evidence)."""
+    old_of, consumed, unproven = {}, set(), []
     order = sorted(range(len(prices)), key=lambda i: -prices[i]["euroSize"])
     for i in order:
         if i in consumed:
@@ -57,10 +100,16 @@ def _pair_old_prices(prices):
                 continue
             if best is None or g < best[0]:
                 best = (g, j)
-        if best is not None:
-            old_of[i] = prices[best[1]]
+        if best is None:
+            continue
+        q = prices[best[1]]
+        proven = facts is not None and (_strike_through(q, facts) or _old_label(q, tokens))             and _same_tile(p, q, facts)
+        if proven:
+            old_of[i] = q
             consumed.add(best[1])
-    return old_of, consumed
+        else:
+            unproven.append((i, best[1]))
+    return old_of, consumed, unproven
 
 
 def _line_size(line, span_by_id):
@@ -421,15 +470,25 @@ def segment(facts, tokens):
     W, H = facts["size"]
     prices = [t for t in tokens if t["type"] == "PRICE"]
     prices.sort(key=lambda t: (t["bbox"][1], t["bbox"][0]))
-    old_of, consumed = _pair_old_prices(prices)
+    old_of, consumed, unproven = _pair_old_prices(prices, facts, tokens)
     anchors = []
+    anchor_of = {}
     for i, p in enumerate(prices):
         if i in consumed:
             continue
         a = {"id": len(anchors), "price": p, "old": old_of.get(i), "sats": {}, "flags": [],
              "farPercent": None}
         a["core"] = union([p["bbox"], a["old"]["bbox"] if a["old"] else None])
+        anchor_of[i] = a
         anchors.append(a)
+    # C2: a smaller, higher price beside a headline price without strike / label /
+    # same-tile evidence may be this offer's regular price or another offer's price:
+    # both stay offers and both go to review
+    for i, j in unproven:
+        for k, other in ((i, j), (j, i)):
+            if k in anchor_of:
+                anchor_of[k]["flags"].append(
+                    f"regular_unproven:{prices[j]['value']} beside {prices[i]['value']} (no strike/label/tile evidence)")
 
     # --- satellites ---------------------------------------------------------
     span_line = {s["id"]: s["line"] for s in facts["spans"]}
