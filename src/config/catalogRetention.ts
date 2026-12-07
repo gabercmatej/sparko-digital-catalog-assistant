@@ -4,7 +4,8 @@
  * Chat V2) reads it from there. Never copy these ids elsewhere.
  *
  * While `enabled`:
- *  - only `retainedCatalogIds` are user-facing (all other catalogs stay resolvable by id, never listed);
+ *  - only `retainedCatalogIds` are user-facing (all other catalogs stay resolvable by id, never listed; their page
+ *    images and PDFs are not shipped in public/ (S7), so a legacy link shows "Katalog ni več na voljo");
  *  - their offers stay usable after the printed expiry, labelled with the printed validity (never "current");
  *  - after expiry the UI shows `notice` once (Chat: at most once per conversation).
  *
