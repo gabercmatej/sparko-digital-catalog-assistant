@@ -18,6 +18,10 @@ LABEL_LIMIT = 30.0        # max gap from a small label to its price
 PERCENT_LIMIT = 25.0      # max gap from a percent badge to its price (direct attach)
 FAR_PERCENT_LIMIT = 150.0  # percent attached by discount arithmetic only
 NAME_LIMIT = 120.0        # max gap from a name block to its price
+COMPETING_NAME_GAP = 6.0  # unassigned name block this close to an offer -> ambiguous
+GIANT_PERCENT_SIZE = 30.0  # percent badges this large never attach directly
+BESIDE_PERCENT_GAP = 40.0  # giant badge printed beside its price box (tile part)
+AMBIGUOUS_NEIGHBOUR_GAP = 40.0  # unassigned block this close to an ambiguous offer -> review
 SAT_TYPES = ("REGULAR", "PC", "UNIT", "LOYALTY", "PERCENT", "MULTI_PLUS", "MULTI_X", "MULTI_BUY",
              "MULTI_PER", "APP", "STORE", "COUPON", "FROM", "RANGE", "INSTR", "POINTS")
 # satellites whose wrong attachment would change a critical field
@@ -235,7 +239,7 @@ def segment(facts, tokens):
         if t["type"] in ("COUPON", "RANGE", "FROM", "INSTR") and t["size"] >= 9:
             limit = 15.0
         ds = sorted((box_gap(t["bbox"], a["core"]), a["id"]) for a in anchors)
-        if t["type"] == "PERCENT" and t["size"] >= 30:
+        if t["type"] == "PERCENT" and t["size"] >= GIANT_PERCENT_SIZE:
             ds = []   # giant percent signs are standalone promotions
         if not ds or ds[0][0] > limit:
             leftovers.append(t)
@@ -267,11 +271,27 @@ def segment(facts, tokens):
                 continue
             reg = (a["sats"].get("REGULAR") or [None])[0]
             regv = reg["value"] if reg else (a["old"]["value"] if a["old"] else None)
-            if box_gap(t["bbox"], a["core"]) <= FAR_PERCENT_LIMIT and _discount_ok(t["value"], a["price"]["value"], regv):
-                fits.append(a)
-        if len(fits) == 1 and t["size"] < 30:
-            fits[0]["sats"]["PERCENT"] = [t]
-            fits[0]["farPercent"] = True
+            g = box_gap(t["bbox"], a["core"])
+            limit = BESIDE_PERCENT_GAP if t["size"] >= GIANT_PERCENT_SIZE else FAR_PERCENT_LIMIT
+            if g <= limit and _discount_ok(t["value"], a["price"]["value"], regv):
+                fits.append((g, a["id"], a))
+        fits.sort(key=lambda f: (f[0], f[1]))
+        # several prices may share the same arithmetic (e.g. two 50 % tiles); the
+        # badge then binds only to a fit that is clearly nearer than the next one
+        if len(fits) > 1 and fits[0][0] * 2 + 10 <= fits[1][0]:
+            fits = fits[:1]
+        fits = [f[2] for f in fits]
+        if len(fits) == 1:
+            # a unique arithmetic fit binds the badge to that price, also for giant
+            # badges printed right beside the price box (MEGA-style tiles); a badge
+            # that close belongs to the offer's core, so the tile name printed over
+            # the badge associates with the offer instead of a percent-only group
+            a = fits[0]
+            a["sats"]["PERCENT"] = [t]
+            a["farPercent"] = True
+            if t["size"] >= GIANT_PERCENT_SIZE:
+                a["core"] = union([a["core"], t["bbox"]])
+                a["besidePercent"] = True
         else:
             standalone.append(t)
 
@@ -339,7 +359,7 @@ def segment(facts, tokens):
             a = obj
             g.update({"kind": "from_price" if "FROM" in a["sats"] else "priced_offer",
                       "price": a["price"], "old": a["old"], "sats": a["sats"],
-                      "farPercent": a["farPercent"], "vision": False})
+                      "farPercent": a["farPercent"], "besidePercent": bool(a.get("besidePercent")), "vision": False})
             g["flags"] += a["flags"]
             boxes = [a["core"]]
         else:
@@ -361,9 +381,26 @@ def segment(facts, tokens):
     for b in blocks:
         if b["id"] in assigned_blocks:
             continue
+        # an unassigned name block touching an offer whose core was widened by a
+        # giant percent badge competes with the name the offer took: the pairing is
+        # then not unambiguous, and the block itself may be the real product name,
+        # so it goes to review instead of being rejected as page text
+        # A block near an offer whose pairing is already ambiguous is also a
+        # candidate name for it and goes to review with it.
+        competing = False
+        for g in groups:
+            if g["kind"] not in ("priced_offer", "from_price"):
+                continue
+            gap = box_gap(b["bbox"], g["bbox"])
+            if g.get("name") and g.get("besidePercent") and gap <= COMPETING_NAME_GAP:
+                competing = True
+                if "price_association_ambiguous" not in g["flags"]:
+                    g["flags"].append("price_association_ambiguous")
+            elif "price_association_ambiguous" in g["flags"] and gap <= AMBIGUOUS_NEIGHBOUR_GAP:
+                competing = True
         groups.append({"kind": "non_offer", "name": b, "assoc": None, "flags": [], "price": None,
                        "old": None, "sats": {}, "farPercent": None, "vision": False,
-                       "bbox": list(b["bbox"])})
+                       "competing": competing, "bbox": list(b["bbox"])})
 
     groups.sort(key=lambda g: (round(g["bbox"][1], 1), round(g["bbox"][0], 1), g["kind"]))
     for i, g in enumerate(groups):

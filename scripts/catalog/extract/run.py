@@ -105,9 +105,11 @@ def process_page(doc, pi, facts, meta, ctx):
     seen = {}
     for g in groups:
         kind, fields, flags = parse_group(g)
-        if kind == "non_offer" and _unassigned_review(g):
+        if kind == "non_offer" and (_unassigned_review(g) or g.get("competing")):
             kind = "priced_offer"
             flags.append("price_not_found")
+            if g.get("competing"):
+                flags.append("price_association_ambiguous")
             fields["priceCents"] = field(None, [])
         if g.get("vision"):
             flags.append("vision_required")
