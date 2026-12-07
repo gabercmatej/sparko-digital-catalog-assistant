@@ -4,22 +4,36 @@
  * plainly that its offers have expired (with the printed dates), never presenting expired prices as current.
  */
 import { activeProducts, activeProductsInCatalog } from "@/lib/activeCatalog";
-import { catalogs, formatDate, formatShortDate, getPrimaryOffer } from "@/lib/catalog";
+import { formatDate, formatShortDate, getPrimaryOffer } from "@/lib/catalog";
+import { userFacingCatalogs } from "@/lib/catalogRetention";
 import { catalogValidity } from "@/lib/offerStatus";
 import { referenceDate } from "@/lib/promoCalendar";
 import type { Catalog, Product } from "@/lib/types";
 import { catalogShortTitle } from "./placeholders";
 
-/** Catalog named in a folded query, or undefined ("spar" alone names no single catalog). */
+/** Distinctive catalog vocabulary (word stems); a catalog "has" a group when its title/id/retailer contains a stem. */
+const CATALOG_WORDS: readonly (readonly string[])[] = [["despar", "koper"], ["interspar"], ["mega"], ["online", "spletn"], ["specialitet"], ["prihrank"]];
+
+const foldText = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+const hasStem = (text: string, stem: string) => new RegExp(`(^|[^a-z0-9])${stem}`).test(text);
+
+/**
+ * User-facing catalog named in a folded query, or undefined ("spar" alone names no single catalog). Data-driven
+ * (no ids): distinctive words ("despar", "interspar", "specialitete", …) and the issue number ("49/26") are matched
+ * against each catalog's title/id/retailer; a bare issue number prefers the plain SPAR catalog of that issue.
+ */
 export function detectCatalog(folded: string): Catalog | undefined {
-  const by = (id: string) => catalogs.find((c) => c.id === id);
-  if (/\bdespar\w*|\bkoper\w*/.test(folded)) return by("despar-koper-1626");
-  if (/\bmega ?spar\w*|\bprihrank\w* katalog/.test(folded)) return by("mega-spar-0826");
-  if (/\bspar online\b|\bonline\b|\bspletn\w* (trgovin\w*|katalog\w*)/.test(folded)) return by("spar-online-4426");
-  if (/\binterspar\w*/.test(folded)) return by("interspar-1526");
-  if (/\b43 ?\/? ?26\b/.test(folded)) return by("spar-4326");
-  if (/\b44 ?\/? ?26\b/.test(folded)) return by("spar-4426");
-  return undefined;
+  const groups = CATALOG_WORDS.filter((g) => g.some((stem) => hasStem(folded, stem)));
+  const known = new Set(userFacingCatalogs().map((c) => c.issueLabel));
+  const issueLabel = [...folded.matchAll(/\b(\d{1,2}) ?\/? ?(\d{2})\b/g)].map((m) => `${m[1].padStart(2, "0")}/${m[2]}`).find((l) => known.has(l)) ?? null;
+  if (!groups.length && !issueLabel) return undefined;
+  const text = (c: Catalog) => foldText(`${c.title} ${c.id} ${c.retailer}`);
+  const own = (c: Catalog) => CATALOG_WORDS.filter((g) => g.some((stem) => hasStem(text(c), stem))).length;
+  const hits = userFacingCatalogs()
+    .filter((c) => groups.every((g) => g.some((stem) => hasStem(text(c), stem))))
+    .filter((c) => !issueLabel || c.issueLabel === issueLabel)
+    .sort((a, b) => (groups.length ? 0 : own(a) - own(b)));
+  return hits[0];
 }
 
 /** True when the query asks for a catalog's products in general (no product words beyond catalog vocabulary). */
