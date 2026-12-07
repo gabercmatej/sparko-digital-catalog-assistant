@@ -444,10 +444,12 @@ async function requestV2(conversationId: string, placeholderId: string, userMess
       for (;;) {
         const { value, done } = await reader.read();
         if (done) break;
-        arm();
         buf += decoder.decode(value, { stream: true });
         const { events, rest } = parseSseFrames(buf);
         buf = rest;
+        // Only real events re-arm the idle timer: the server's ": keep-alive" comments keep proxies open but must not
+        // hide an engine that has stopped producing anything.
+        if (events.length > 0) arm();
         for (const e of events) apply(e);
         if (handOff) {
           void reader.cancel().catch(() => undefined);

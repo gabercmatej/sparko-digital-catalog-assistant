@@ -62,24 +62,5 @@ export async function requireAdmin(): Promise<{ session: ValidSession; response:
   return { session, response: null };
 }
 
-/**
- * Rejects cross-site state-changing requests (CSRF). Allowed: Origin equals the request host, or Origin is
- * absent but the browser marked the request `Sec-Fetch-Site: same-origin`. A missing Origin without that
- * header (curl, old clients, stripped headers) and any foreign or malformed Origin are rejected.
- */
-export function sameOrigin(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  if (!origin) return request.headers.get("sec-fetch-site") === "same-origin";
-  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
-  try {
-    return new URL(origin).host === host;
-  } catch {
-    return false;
-  }
-}
-
-/** Route handlers for POST/PUT/DELETE: a 403 JSON response for a cross-site or origin-less request, otherwise null. */
-export function requireSameOrigin(request: Request): Response | null {
-  if (sameOrigin(request)) return null;
-  return Response.json({ error: "Dostop zavrnjen.", code: "forbidden" }, { status: 403, headers: NO_STORE });
-}
+/** CSRF check (see ./origin.ts; re-exported here for the existing auth route imports). */
+export { requireSameOrigin, sameOrigin } from "./origin";

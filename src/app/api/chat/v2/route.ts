@@ -7,6 +7,8 @@ import { isV2Enabled } from "@/lib/assistant/v2/config";
 import { defaultDeps, handleV2, probeV2 } from "./handler";
 
 export const runtime = "nodejs";
+/** Upper bound for one streamed turn on Vercel (S7 R4 #4); the SSE heartbeat keeps idle proxies from cutting it earlier. */
+export const maxDuration = 60;
 
 const notFound = () => new Response("Not Found", { status: 404, headers: { "Cache-Control": "no-store" } });
 

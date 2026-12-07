@@ -3,12 +3,14 @@
  * Secrets stay server-side; errors never expose internals; logs contain only categories.
  */
 import { providerFromEnv } from "@/lib/assistant/anthropic";
-import { rejectUnauthenticated } from "@/lib/auth/server";
+import { getSession, requireSameOrigin } from "@/lib/auth/server";
 import { BAD_REQUEST_TEXT, handleChat } from "@/lib/assistant/orchestrate";
-import { burstLimiter, checkLiveQuota, clientIp, hashIp } from "@/lib/assistant/ratelimit";
+import { accountBurstKey, accountBurstLimiter, checkLiveQuota, clientIp, hashIp } from "@/lib/assistant/ratelimit";
 import type { ChatErrorResponse } from "@/lib/types";
 
 export const runtime = "nodejs";
+/** Upper bound for one turn on Vercel (S7 R4 #4); the provider call has its own shorter timeout. */
+export const maxDuration = 60;
 
 const MAX_BODY_BYTES = 32 * 1024;
 const NO_STORE = { "Cache-Control": "no-store" };
@@ -18,11 +20,14 @@ function error(status: number, body: ChatErrorResponse, extra: Record<string, st
 }
 
 export async function POST(request: Request) {
-  const unauthorized = await rejectUnauthenticated();
-  if (unauthorized) return unauthorized;
+  // CSRF first (pure, no store round trip), then the session, then the account's durable burst bucket (shared with V2).
+  const forbidden = requireSameOrigin(request);
+  if (forbidden) return forbidden;
+  const session = await getSession();
+  if (!session) return Response.json({ error: "Za dostop se prijavite.", code: "unauthorized" }, { status: 401, headers: NO_STORE });
 
   const ipHash = hashIp(clientIp(request.headers));
-  const burst = burstLimiter.check(ipHash);
+  const burst = await accountBurstLimiter.check(accountBurstKey(session.account.id));
   if (!burst.allowed) {
     return error(429, { error: "Prejel sem preveč vprašanj naenkrat. Počakaj nekaj sekund in poskusi znova.", code: "rate_limited" }, { "Retry-After": String(burst.retryAfterSec) });
   }
