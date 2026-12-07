@@ -42,13 +42,27 @@ export function chatFacingCatalog(catalogId: string, historical = false): boolea
   return !retentionOn() || !catalogJsonIds.has(catalogId) || isUserFacingCatalog(catalogId);
 }
 
-const chatFacing = (v: OfferView) => chatFacingCatalog(v.catalog.id, v.historical);
-
 /** A product is chat-facing when its catalog (that of its primary offer) is; unknown products (fixtures) pass. */
 function chatFacingProduct(p: { id: string }): boolean {
   if (isHistoricalProduct(p.id)) return false;
   const c = catalogForProduct(p.id);
   return !c || chatFacingCatalog(c.id);
+}
+
+/**
+ * Chat-facing products of one source list, memoised by the source array's identity. The search caches (ranker index,
+ * brand lexicon, spelling vocabulary) are WeakMaps keyed by the products array: a fresh filtered array per call
+ * rebuilt all of them on every search (p95 ~95 ms instead of ~15 ms). The filter only depends on static catalog data
+ * and the retention policy, which is fixed while this wrapper exists (it is only created while the policy is on).
+ */
+const chatProductsCache = new WeakMap<readonly { id: string }[], readonly { id: string }[]>();
+function chatFacingProducts<T extends { id: string }>(source: readonly T[]): readonly T[] {
+  let hit = chatProductsCache.get(source) as readonly T[] | undefined;
+  if (!hit) {
+    hit = source.filter(chatFacingProduct);
+    chatProductsCache.set(source, hit);
+  }
+  return hit;
 }
 
 const wrapped = new WeakMap<CatalogRepository, CatalogRepository>();
@@ -62,8 +76,17 @@ export function chatRepository(repo: CatalogRepository): CatalogRepository {
   if (!retentionOn() || wrappers.has(repo)) return repo;
   const hit = wrapped.get(repo);
   if (hit) return hit;
+  // Per-catalog decision, memoised: the policy is fixed while this wrapper is in use, and chatFacingCatalog reads the
+  // environment on every call (several times per view; thousands of views per activeOffers call).
+  const decided = new Map<string, boolean>();
+  const chatFacing = (v: OfferView) => {
+    const key = v.historical ? `h:${v.catalog.id}` : v.catalog.id;
+    let d = decided.get(key);
+    if (d === undefined) decided.set(key, (d = chatFacingCatalog(v.catalog.id, v.historical)));
+    return d;
+  };
   const view: CatalogRepository = {
-    listProducts: async () => (await repo.listProducts()).filter(chatFacingProduct),
+    listProducts: async () => chatFacingProducts(await repo.listProducts()),
     getProduct: (id) => repo.getProduct(id),
     getOffer: (id) => repo.getOffer(id),
     getOffersForProduct: async (id, asOf) => (await repo.getOffersForProduct(id, asOf)).filter(chatFacing),

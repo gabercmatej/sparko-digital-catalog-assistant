@@ -245,15 +245,33 @@ export class JsonCatalogRepository implements CatalogRepository {
     return out.sort(preferView);
   }
 
-  activeOffers(asOf: string, filters: ActiveOfferFilters = {}): OfferView[] {
-    assertAsOf(asOf);
+  /**
+   * Unfiltered active views per asOf. The source data is fixed at construction, so the list for a date never changes;
+   * a search turn asks for it several times (catalog mode, empty check, envelope). Small bound: a few dates per process.
+   */
+  private readonly activeByDate = new Map<string, readonly OfferView[]>();
+
+  private activeUnfiltered(asOf: string): readonly OfferView[] {
+    let list = this.activeByDate.get(asOf);
+    if (list) return list;
     const out: OfferView[] = [];
     for (const o of this.current.offers) {
       if (!this.currentOfferIds.has(o.id)) continue;
       const window = this.windowByOffer.get(o.id);
       if (!window || asOf < window.from || asOf > window.to) continue;
       const v = this.view(o, asOf);
-      if (!v) continue;
+      if (v) out.push(v);
+    }
+    list = out;
+    if (this.activeByDate.size >= 8) this.activeByDate.delete(this.activeByDate.keys().next().value!);
+    this.activeByDate.set(asOf, list);
+    return list;
+  }
+
+  activeOffers(asOf: string, filters: ActiveOfferFilters = {}): OfferView[] {
+    assertAsOf(asOf);
+    const out: OfferView[] = [];
+    for (const v of this.activeUnfiltered(asOf)) {
       if (filters.banner && v.catalog.retailer !== filters.banner) continue;
       if (filters.catalogId && v.catalog.id !== filters.catalogId) continue;
       if (filters.category && !v.product.categories.includes(filters.category)) continue;
