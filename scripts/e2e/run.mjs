@@ -1,17 +1,17 @@
-// E2E runner that always builds the right build for the suite it runs, so no suite can run against the wrong build.
+// E2E runner (S7): ONE production build for every suite; the date is the server-only SPARKO_TEST_NOW, set when
+// `next start` is launched (playwright.config.ts passes E2E_TEST_NOW through). No date is inlined in the client
+// bundle any more, so no suite can run against a "wrong-date build".
 //
-//   npm run test:e2e:release [-- <playwright args>]   real-date build (NEXT_PUBLIC_SPARKO_DEMO_DATE removed), then the
-//                                                     release-*.spec.ts suites on 390/768/1440 in CHAT_V2_MODE
-//                                                     internal, off and all (or only E2E_CHAT_V2_MODE when set).
-//   npm run test:e2e:legacy  [-- <playwright args>]   FIXTURE-DATE build (NEXT_PUBLIC_SPARKO_DEMO_DATE=2026-10-28), then
-//                                                     the older specs; afterwards the real-date build is restored.
-//                                                     The fixture-date build is test-only and is never deployed.
+//   npm run test:e2e:release [-- <playwright args>]   release-*.spec.ts on 390/768/1440 at every clock in E2E_CLOCKS
+//                                                     (default 2026-12-07, 2026-12-09, 2027-01-05) x every CHAT_V2_MODE
+//                                                     in E2E_CHAT_V2_MODES (default internal, all; `off` is allowed too).
+//   npm run test:e2e:legacy  [-- <playwright args>]   the older specs, written against the fixture catalog week, at
+//                                                     server clock 2026-10-28 (E2E_LEGACY_CLOCK).
 //
-// Extra args go to Playwright, e.g. `--project=mobile-390` or spec file filters. Set E2E_SKIP_BUILD=1 to reuse a build
-// of the right kind (the Playwright config still checks .next/sparko-build.json and refuses a mismatch).
+// Ports: next on E2E_PORT (default 3200), the fake Upstash on E2E_UPSTASH_PORT (default E2E_PORT + 1).
+// Set E2E_SKIP_BUILD=1 to reuse the existing .next build. Every run is logged with its clock, mode and exit code.
 import { spawnSync } from "node:child_process";
 
-const LEGACY_FIXTURE_DATE = "2026-10-28";
 const suite = process.argv[2];
 const args = process.argv.slice(3);
 if (suite !== "legacy" && suite !== "release") {
@@ -19,39 +19,32 @@ if (suite !== "legacy" && suite !== "release") {
   process.exit(2);
 }
 
+const list = (v, dflt) => (v ? v.split(",").map((s) => s.trim()).filter(Boolean) : dflt);
+const CLOCKS = list(process.env.E2E_CLOCKS, ["2026-12-07", "2026-12-09", "2027-01-05"]);
+const MODES = list(process.env.E2E_CHAT_V2_MODES ?? process.env.E2E_CHAT_V2_MODE, ["internal", "all"]);
+const LEGACY_CLOCK = process.env.E2E_LEGACY_CLOCK ?? "2026-10-28";
+const PORT = process.env.E2E_PORT ?? "3200";
+
 function run(cmd, env) {
   console.log(`\n[e2e] $ ${cmd}`);
   const r = spawnSync(cmd, { stdio: "inherit", shell: true, env });
   return r.status ?? 1;
 }
 
-function build(kind) {
-  const env = { ...process.env };
-  delete env.NEXT_PUBLIC_SPARKO_DEMO_DATE;
-  if (kind === "fixture") env.NEXT_PUBLIC_SPARKO_DEMO_DATE = LEGACY_FIXTURE_DATE;
-  console.log(`[e2e] building the ${kind === "fixture" ? `FIXTURE-DATE (${LEGACY_FIXTURE_DATE}, test-only)` : "real-date"} build`);
-  return run("npm run build", env);
-}
+// Never let a key or a paid-API switch reach the test server (the chat route must use its deterministic fallback).
+const base = { ...process.env, ANTHROPIC_API_KEY: "", SPARKO_PAID_API: "", E2E_PORT: PORT };
+delete base.NEXT_PUBLIC_SPARKO_DEMO_DATE; // removed in S7; a stale shell value must not leak into the build
+
+if (!process.env.E2E_SKIP_BUILD && run("npm run build", base) !== 0) process.exit(1);
 
 const quoted = args.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(" ");
-let exit = 0;
-
-if (suite === "release") {
-  if (!process.env.E2E_SKIP_BUILD && build("real") !== 0) process.exit(1);
-  const modes = process.env.E2E_CHAT_V2_MODE ? [process.env.E2E_CHAT_V2_MODE] : ["internal", "off", "all"];
-  for (const mode of modes) {
-    console.log(`\n[e2e] release suites, CHAT_V2_MODE=${mode}`);
-    const code = run(`npx playwright test ${quoted}`.trim(), { ...process.env, E2E_SUITE: "release", E2E_CHAT_V2_MODE: mode });
-    console.log(`[e2e] release CHAT_V2_MODE=${mode} exit=${code}`);
-    if (code !== 0) exit = code;
-  }
-} else {
-  if (!process.env.E2E_SKIP_BUILD && build("fixture") !== 0) process.exit(1);
-  exit = run(`npx playwright test ${quoted}`.trim(), { ...process.env, E2E_SUITE: "legacy" });
-  console.log(`[e2e] legacy exit=${exit}`);
-  if (!process.env.E2E_KEEP_FIXTURE_BUILD) {
-    // Never leave a fixture-date build in .next.
-    if (build("real") !== 0) exit = exit || 1;
-  }
+const results = [];
+const matrix = suite === "release" ? CLOCKS.flatMap((clock) => MODES.map((mode) => ({ clock, mode }))) : [{ clock: LEGACY_CLOCK, mode: "internal" }];
+for (const { clock, mode } of matrix) {
+  console.log(`\n[e2e] ${suite} suites, SPARKO_TEST_NOW=${clock}, CHAT_V2_MODE=${mode}`);
+  const code = run(`npx playwright test ${quoted}`.trim(), { ...base, E2E_SUITE: suite, E2E_TEST_NOW: clock, E2E_CHAT_V2_MODE: mode });
+  results.push({ clock, mode, code });
 }
-process.exit(exit);
+console.log("\n[e2e] summary");
+for (const r of results) console.log(`[e2e] ${suite} clock=${r.clock} mode=${r.mode} exit=${r.code}`);
+process.exit(results.some((r) => r.code !== 0) ? 1 : 0);

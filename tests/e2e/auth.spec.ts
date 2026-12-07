@@ -27,7 +27,7 @@ async function browserOf(browser: Browser, baseURL: string, viewport = { width: 
     baseURL,
     viewport,
     storageState: { cookies: [], origins: [] },
-    extraHTTPHeaders: { "x-forwarded-for": nextIp() },
+    extraHTTPHeaders: { "x-forwarded-for": nextIp(), Origin: new URL(baseURL).origin },
   });
   opened.push(context);
   return { context, page: await context.newPage() };

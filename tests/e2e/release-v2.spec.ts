@@ -45,7 +45,7 @@ async function contextFor(browser: Browser, baseURL: string, who: "admin" | "int
     baseURL,
     viewport,
     storageState: who === "internal" ? V2_INTERNAL_STATE_FILE : { cookies: [], origins: [] },
-    extraHTTPHeaders: { "x-forwarded-for": nextIp() },
+    extraHTTPHeaders: { "x-forwarded-for": nextIp(), Origin: new URL(baseURL).origin },
   });
   opened.push(context);
   // Fresh sign-in per test: the storage test signs out, which ends the saved session for later projects. The internal

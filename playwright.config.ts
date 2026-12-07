@@ -1,9 +1,8 @@
-import fs from "node:fs";
-import path from "node:path";
 import { defineConfig, devices, type Project } from "@playwright/test";
 import {
   AUTH_STATE_FILE,
   E2E_CHAT_V2_MODE,
+  E2E_PORT,
   E2E_SECRET,
   E2E_STORE_PREFIX,
   E2E_UPSTASH_PORT,
@@ -12,37 +11,22 @@ import {
   E2E_V2_INTERNAL_USER,
 } from "./tests/e2e/auth-credentials";
 
-const PORT = Number(process.env.E2E_PORT ?? 3100);
+const PORT = E2E_PORT;
 const baseURL = process.env.E2E_BASE_URL ?? `http://localhost:${PORT}`;
 
 /**
- * Two suites, two builds (see docs/v2/RELEASE-RUNBOOK.md, "E2E builds"):
- * - release: tests/e2e/release-*.spec.ts against the REAL-date build (no NEXT_PUBLIC_SPARKO_DEMO_DATE), as deployed.
- * - legacy:  the older specs, written against the fixture catalog week, against the FIXTURE-date build
- *            (NEXT_PUBLIC_SPARKO_DEMO_DATE=2026-10-28). That build is test-only and is never deployed.
- * Use `npm run test:e2e:release` / `npm run test:e2e:legacy`: they build first. `npm run build` writes
- * .next/sparko-build.json; the suite comes from E2E_SUITE or, when unset, from that marker, and a mismatch is refused.
+ * One build, two suites (S7; see scripts/e2e/run.mjs). The date is never baked into the bundle: the server-only
+ * SPARKO_TEST_NOW (from E2E_TEST_NOW) sets the server clock at `next start`, and the client takes "today" from the server.
+ * - release: tests/e2e/release-*.spec.ts, run by `npm run test:e2e:release` at 2026-12-07, 2026-12-09 and 2027-01-05,
+ *            in CHAT_V2_MODE internal and all.
+ * - legacy:  the older specs, written against the fixture catalog week, run at E2E_TEST_NOW=2026-10-28.
  */
 type Suite = "legacy" | "release";
-type BuildMarker = { kind: "fixture" | "real"; demoDate: string | null };
-function readBuildMarker(): BuildMarker | null {
-  try {
-    return JSON.parse(fs.readFileSync(path.join(__dirname, ".next", "sparko-build.json"), "utf8")) as BuildMarker;
-  } catch {
-    return null;
-  }
-}
-const marker = readBuildMarker();
 const requested = process.env.E2E_SUITE;
 if (requested && requested !== "legacy" && requested !== "release") throw new Error(`E2E_SUITE must be "legacy" or "release", got "${requested}"`);
-const suite: Suite = (requested as Suite | undefined) ?? (marker?.kind === "fixture" ? "legacy" : "release");
-if (!process.env.E2E_BASE_URL) {
-  const need = suite === "legacy" ? "fixture" : "real";
-  if (!marker) throw new Error(`No .next/sparko-build.json. Run \`npm run test:e2e:${suite}\` (it builds the right build first).`);
-  if (marker.kind !== need) {
-    throw new Error(`The ${suite} suite needs the ${need}-date build, but .next is a ${marker.kind}-date build. Run \`npm run test:e2e:${suite}\`.`);
-  }
-}
+const suite: Suite = (requested as Suite | undefined) ?? "release";
+/** Server clock for this run (YYYY-MM-DD or ISO instant); empty = the real clock. */
+const TEST_NOW = (process.env.E2E_TEST_NOW ?? (suite === "legacy" ? "2026-10-28" : "")).trim();
 const RELEASE_SPECS = /release-.*\.spec\.ts$/;
 /** Viewport-agnostic legacy specs also run on 768/1440 as a smoke; the rest are phone-layout specs. */
 const LEGACY_WIDE_SMOKE = /(auth|home|leaflet|moj-katalog|shell|chat)\.spec\.ts$/;
@@ -62,7 +46,9 @@ export default defineConfig({
   reporter: [["list"]],
   use: {
     baseURL,
-    trace: "off",
+    trace: "retain-on-failure",
+    // Every browser sends Origin on POST; API-request contexts do not, and state-changing routes reject a missing Origin.
+    extraHTTPHeaders: { Origin: new URL(baseURL).origin },
     screenshot: "only-on-failure",
   },
   projects: [
@@ -102,7 +88,7 @@ export default defineConfig({
       use: { browserName: "chromium", viewport: { width: 1440, height: 900 }, storageState: AUTH_STATE_FILE },
     }),
   ],
-  // Runs against a production build of the right kind (see the suite check above).
+  // Runs against the production build (`npm run build`); the clock comes from SPARKO_TEST_NOW.
   webServer: process.env.E2E_BASE_URL
     ? undefined
     : [
@@ -117,13 +103,15 @@ export default defineConfig({
         {
           command: `npx next start -p ${PORT}`,
           url: baseURL,
-          // The npm suite scripts (E2E_SUITE set) never reuse a running server: it might serve another build.
+          // The npm suite scripts (E2E_SUITE set) never reuse a running server: it might run another clock or mode.
           reuseExistingServer: !process.env.E2E_SUITE,
           timeout: 120_000,
           // Ensure the fallback path is exercised deterministically in tests.
           env: {
             ANTHROPIC_API_KEY: "",
+            SPARKO_PAID_API: "",
             NODE_ENV: "production",
+            SPARKO_TEST_NOW: TEST_NOW,
             CHAT_BURST_LIMIT: "200",
             // TEST-ONLY auth backend (applies only when Playwright starts the server itself).
             UPSTASH_REDIS_REST_URL: E2E_UPSTASH_URL,
