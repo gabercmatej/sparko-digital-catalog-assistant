@@ -271,41 +271,39 @@ def segment(facts, tokens):
         limit = BESIDE_PERCENT_GAP if t["size"] >= GIANT_PERCENT_SIZE else FAR_PERCENT_LIMIT
         return g if g <= limit and _discount_ok(t["value"], a["price"]["value"], regv) else None
 
-    contested = set()   # (badge id, anchor id) pairs that may not bind
-    for a in anchors:
-        if "PERCENT" in a["sats"]:
-            continue
-        fb = sorted((g, i) for i, t in enumerate(leftovers)
-                    if t["type"] == "PERCENT" and t["size"] >= GIANT_PERCENT_SIZE
-                    for g in [_fit(t, a)] if g is not None)
-        if len(fb) > 1 and fb[0][0] * 2 + 10 > fb[1][0]:
-            for _, i in fb:
-                contested.add((i, a["id"]))
-            a["flags"].append("satellite_ambiguous:PERCENT")
     # Binding runs to a fixpoint: a badge that fits two prices may become unique
     # once the other price has bound its own (uniquely fitting) badge. Each pass
     # walks the badges in page order, so the result is deterministic.
     pending = [(ti, t) for ti, t in enumerate(leftovers) if t["type"] == "PERCENT"]
+
+    def _contested():
+        # (badge, anchor) pairs where the anchor has two still-unbound giant badges
+        # that fit about equally near: that anchor may not take either of them
+        out = set()
+        for a in anchors:
+            if "PERCENT" in a["sats"]:
+                continue
+            fb = sorted((g, ti) for ti, t in pending if t["size"] >= GIANT_PERCENT_SIZE
+                        for g in [_fit(t, a)] if g is not None)
+            if len(fb) > 1 and fb[0][0] * 2 + 10 > fb[1][0]:
+                out.update((ti, a["id"]) for _, ti in fb)
+        return out
+
     changed = True
     while changed:
         changed = False
+        contested = _contested()
         rest = []
         for ti, t in pending:
-            fits = []
-            for a in anchors:
-                if "PERCENT" in a["sats"]:
-                    continue
-                g = _fit(t, a)
-                if g is not None:
-                    if (ti, a["id"]) in contested:
-                        fits = []
-                        break
-                    fits.append((g, a["id"], a))
-            fits.sort(key=lambda f: (f[0], f[1]))
+            fits = sorted(((g, a["id"], a) for a in anchors if "PERCENT" not in a["sats"]
+                           for g in [_fit(t, a)] if g is not None), key=lambda f: (f[0], f[1]))
             # several prices may share the same arithmetic (e.g. two 50 % tiles); the
-            # badge then binds only to a fit that is clearly nearer than the next one
+            # badge then binds only to a fit that is clearly nearer than the next one,
+            # and never to a price that is itself torn between two badges
             if len(fits) > 1 and fits[0][0] * 2 + 10 <= fits[1][0]:
                 fits = fits[:1]
+            if len(fits) == 1 and (ti, fits[0][1]) in contested:
+                fits = []
             fits = [f[2] for f in fits]
             if len(fits) == 1:
                 # a unique arithmetic fit binds the badge to that price, also for giant
@@ -322,6 +320,13 @@ def segment(facts, tokens):
             else:
                 rest.append((ti, t))
         pending = rest
+    # the last pass changed nothing, so its contested set is final
+    for aid in sorted({aid for _, aid in contested}):
+        anchors[aid]["flags"].append("satellite_ambiguous:PERCENT")
+    # F3: a badge left unbound although a nearby price fits its arithmetic is not a
+    # certain price-less promotion; its percent-only group must go to review
+    fits_price = {id(t) for _, t in pending
+                  if any("PERCENT" not in a["sats"] and _fit(t, a) is not None for a in anchors)}
     pending_ids = {ti for ti, _ in pending}
     standalone = [t for ti, t in enumerate(leftovers) if t["type"] != "PERCENT" or ti in pending_ids]
     # regular / lowest-30-day labels that reached no price are unassigned price-like
@@ -401,6 +406,8 @@ def segment(facts, tokens):
                 sat.setdefault(t["type"], []).append(t)
             g.update({"kind": obj["kind"], "price": None, "old": None, "sats": sat,
                       "farPercent": None, "vision": bool(obj.get("vision"))})
+            if any(id(t) in fits_price for t in obj["tokens"]):
+                g["flags"].append("satellite_ambiguous:PERCENT")
             boxes = [obj["core"]]
         if blk:
             boxes.append(blk["bbox"])
