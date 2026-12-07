@@ -20,6 +20,7 @@ The pipeline lives in `scripts/catalog/extract/` (Python 3.12 + PyMuPDF; stdlib 
 | meta | `meta.py` | catalog validity window, per-page validity rules ("strani 20–21 veljajo do…"), printed page labels and headings, each with evidence |
 | S2 tokens | `tokens.py` | typed tokens: PRICE (euro + raised cents), REGULAR (`redna cena`), PC (lowest 30-day), PERCENT, LOYALTY (SPAR plus), COUPON, APP, POINTS, UNIT, MULTI_*, FROM, RANGE, STORE, INSTR |
 | S3 segment | `segment.py` | offer groups. Headline prices are anchors. Small labels attach to the nearest anchor only when it is clearly nearer than the runner-up. Name blocks pair with anchors by a directional layout cost, greedily one-to-one. A pairing is `unique` only when both sides' next-best alternatives are clearly worse. |
+| S3b text rules | `rules.py` | flags from all printed text in and next to each tile (quantity conditions, from/unit/deposit markers, out-of-tile percent badges, unparsed price-like tokens) and the per-page price-token reconciliation (1.3.0) |
 | S4 parse | `parse.py` | fields with evidence: name, brand, variant, pack, prices, discount, loyalty, multibuy, conditions, origin, quality marks |
 | S5 vision | `vision.py` | crop-hash cache interface; the provider is disabled (see below) |
 | packshot | `packshot.py` | largest nearby image rendered as a clip; PNG stored once as `crops/<sha256>.png` |
@@ -32,7 +33,7 @@ The pipeline lives in `scripts/catalog/extract/` (Python 3.12 + PyMuPDF; stdlib 
 kind        priced_offer | from_price | percent_off_range | coupon | multibuy | non_offer
 state       verified | needs_review | rejected
 stateReason first failing rule (null when verified)
-fields.<f>  {value, evidence:[{bbox, text, method}], confidence, agreement}
+fields.<f>  {value, evidence:[{bbox, text, method, kind?, inference?}], agreement}
 checks[]    {rule, pass, detail}
 flags[]     e.g. price_association_ambiguous, loyalty_unclear, pack_ambiguous, label_conflict:REGULAR
 association {cost, altCost, unique}
@@ -41,6 +42,10 @@ source      {catalogId, pdfSha256, pdfPageIndex, printedPageLabel, groupId, grou
 packshot / visionCrop   content hashes
 review      reviewer decision metadata (after overrides)
 ```
+
+There is no `confidence` key (removed in 1.3.0): a number that every verified field carried as 1.0 said nothing the state does not. State, checks and evidence are the whole statement.
+
+Evidence with `kind: "inferred"` (1.3.0) marks a value the page does not print verbatim: a validity year that is not printed (only on the field whose year was inferred; `inference` says from what), and a derived loyalty `none`. These values still pass the same checks; the marker tells the reader they are not a quote.
 
 `loyaltyRequired = "none"` is a derived negative fact: no loyalty, coupon or app label lies within the group's label radius. A POINTS badge with no loyalty text makes it `null` with the flag `loyalty_unclear`. This is because SPAR often prints the card mark only as artwork.
 
@@ -64,9 +69,26 @@ These rules are generic. They depend only on printed text and layout, never on c
   - A printed amount span (`^amount €?$`) in a group's area that no token consumed adds the flag `price_unassigned`, and the record goes to review.
   - A giant percent badge in a group that has no price is `percent_off_product` in review (`satellite_ambiguous`). It is never verified without a price.
 
+## Text rules (1.3.0, `rules.py`)
+
+Validation could only see text the token grammars knew. A tile printing "2 za", "cene že od", "€/kg" or "+ kavcija 0,10 €" next to a single price could verify as a plain price. `rules.py` looks at all printed text in a group's region (lines inside the group box, the price row beside the headline price, the footnote line right under it) and only adds flags. Each flag blocks `verified`:
+
+- `quantity_condition`: a count condition the record does not model (count + "za", "N+M", "pri/ob nakupu" followed by a count, "drugi … %", "N kos … za/samo"). "Pri nakupu v spletni trgovini" names no count and is not a condition.
+- `from_price_unbound`: an "od" / "že od" marker on the price row or label line of a record that is not a `from_price`. A pack-size range ("od 300 g do 500 g") is not a from-marker unless "že od" is printed.
+- `unit_price_headline`: a unit marker (€/kg, /kg, za kg, 100 g, /l, /kos) on the price row: the headline is a per-unit price.
+- `unit_price_inconsistent`: a printed unit price differs from price ÷ pack by more than max(2 cents, 1.5 %).
+- `deposit_present`: "kavcija", or "povratna embalaža" together with an amount, is printed with the price (a coupon footnote listing "povratna embalaža" among exclusions is not a deposit); `depositCents` is filled from it with its own evidence.
+- `percent_unbound`: a percent badge bound to the price lies outside the tile while another offer lies near it; `discountPercent` stays null. A badge is attached to its own price (and bound) when it is within 30 pt of it and every other price is at least max(40 pt, 2.5 × that gap) away.
+- `price_like_unparsed`: a price-like token (digits with € / EUR, or d,dd that is not a quantity; d,ddd and d,dd followed by a unit are quantities) in the region that no bound token used. A price-like token with no group nearby becomes its own `non_offer` record in `needs_review`, so it is never dropped.
+- `regular_unproven` (C2): two prices side by side with no strike-through, `redna cena` label or single-tile evidence are not paired; both stay current prices.
+
+**Page reconciliation.** Every visible price-like span on a page is either accounted (used by a token bound to a group, or a deposit amount) or not. `run.json → reconciliation` holds `perPage {priceLike, accounted, unaccounted}`, `warningPages`, `warningCount`, `priceLike` and `accounted`; each page with unaccounted spans is logged as a WARNING. An unaccounted span has also put the nearest group (or its own record) in review, so the warning is a pointer for the reviewer, not a lost offer.
+
+**Brand (H3).** A descriptor segment before the pack size is a brand only when it is a known brand (the lexicon of brands in `src/data/catalog.json`, read-only) or the same words head the product name. A capitalised descriptor alone ("Brez kofeina", "Hladno stiskano") is not a brand.
+
 ## Validators (S6)
 
-`price_present`, `price_positive`, `name_present`, `regular_above_price`, `discount_arithmetic` (printed % vs regular→price), `lowest30_above_regular`, `unit_price_inconsistent`, `single_label_value`, `unique_association`, `unique_satellite`, `validity_present` / `validity_order` / `validity_inconsistent` / `validity_consistent` / `validity_scope_clear`, `loyalty_determined`, `price_unassigned`, `no_instruction_text`, `evidence_present`, `zero_price_template`, `duplicate`, `non_offer`. If any of them fails, the record cannot be verified.
+`price_present`, `price_positive`, `name_present`, `regular_above_price`, `discount_arithmetic` (printed % vs regular→price), `lowest30_above_regular`, `unit_price_inconsistent`, the 1.3.0 text-rule checks (`no_quantity_condition`, `no_from_marker`, `headline_not_unit_price`, `unit_price_consistent`, `no_deposit`, `percent_in_tile`, `all_prices_parsed`, `regular_price_evidenced`), `single_label_value`, `unique_association`, `unique_satellite`, `validity_present` / `validity_order` / `validity_inconsistent` / `validity_consistent` / `validity_scope_clear`, `loyalty_determined`, `price_unassigned`, `no_instruction_text`, `evidence_present`, `zero_price_template`, `duplicate`, `non_offer`. If any of them fails, the record cannot be verified.
 
 ## Vision
 
