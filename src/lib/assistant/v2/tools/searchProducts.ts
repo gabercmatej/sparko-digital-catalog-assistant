@@ -303,6 +303,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     diversified = d.some((r, i) => r !== rows[i]);
     rows = d;
   }
+  rows = statusOrdered(rows);
 
   const page = rows.slice(input.offset, input.offset + input.limit);
   const results: SearchResult[] = [];
@@ -504,3 +505,31 @@ export const searchProductsSpec = {
 };
 
 export const createSearchProducts = (repo?: CatalogRepository) => defineTool(searchProductsSpec, repo);
+
+const STATUS_RANK: Record<OfferView["status"], number> = { current: 0, upcoming: 1, expired: 2 };
+
+/**
+ * Within one match band (same variant match, number of matched, typo-matched and directly matched query terms: see
+ * SearchHit.directWords) a current offer never ranks below an
+ * upcoming or a retained expired one. Rows keep the positions their band already holds and only reorder among
+ * themselves, stably, so relevance, price sort and diversity between bands are untouched.
+ */
+export function statusOrdered<R extends { view: { status: OfferView["status"] }; hit: SearchHit }>(rows: R[]): R[] {
+  const bands = new Map<string, number[]>();
+  rows.forEach((r, i) => {
+    const key = matchBand(r.hit);
+    const at = bands.get(key);
+    if (at) at.push(i);
+    else bands.set(key, [i]);
+  });
+  const out = [...rows];
+  for (const positions of bands.values()) {
+    if (positions.length < 2) continue;
+    const members = positions.map((i) => rows[i]).sort((a, b) => STATUS_RANK[a.view.status] - STATUS_RANK[b.view.status]);
+    positions.forEach((pos, k) => (out[pos] = members[k]));
+  }
+  return out;
+}
+
+/** The match band of a hit: rows of one band are equally good matches, so only offer status orders them. */
+export const matchBand = (h: SearchHit) => `${h.variantMatch}|${h.matched.length}|${h.fuzzy.length}|${h.directWords ?? 0}`;

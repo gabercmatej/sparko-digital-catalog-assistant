@@ -3,7 +3,7 @@
  * catalog, and a reason to ask the user a clarifying question. Both are derived deterministically from the parsed
  * query and the ranked hits; neither invents a product.
  */
-import { editDistance, fold } from "./normalize";
+import { editDistance, fold, stem } from "./normalize";
 import type { ParsedQuery } from "./parser";
 import type { SearchHit } from "./ranker";
 import type { Product } from "@/lib/types";
@@ -49,10 +49,13 @@ function weakWords(q: ParsedQuery, hits: readonly SearchHit[]): { missing: WordT
   return { missing, fuzzyOnly };
 }
 
-/** Closest catalog word: distance ≤ 1 for 4-5 letters, ≤ 2 for 6+; ties go to the word on more products. */
+/**
+ * Closest catalog word: distance ≤ 1, ≤ 2 only for 9+ letters (a real word two edits from a catalog word, "špinača" /
+ * "pijača", "radenska" / "radgonska", is not a typo); ties go to the word on more products.
+ */
 function closest(word: string, vocab: Vocabulary): string | null {
   if (word.length < 4) return null;
-  const max = word.length >= 6 ? 2 : 1;
+  const max = word.length >= 9 ? 2 : 1;
   let best: { w: string; d: number; n: number } | null = null;
   for (const [w, e] of vocab) {
     if (Math.abs(w.length - word.length) > max) continue;
@@ -79,7 +82,8 @@ export function didYouMean(q: ParsedQuery, hits: readonly SearchHit[], vocab: Vo
     if (!missing.includes(t) && !fuzzyOnly.includes(t)) continue;
     if (t.noFuzzy || vocab.has(t.text)) continue;
     const fix = closest(t.text, vocab);
-    if (fix && fold(fix) !== t.text) fixes.set(t.text, fix);
+    // Another inflection of the same word ("toaletni" / "toaletna") is not a spelling fix.
+    if (fix && fold(fix) !== t.text && stem(fold(fix)) !== t.stem) fixes.set(t.text, fix);
   }
   if (fixes.size === 0) return null;
   let changed = false;
