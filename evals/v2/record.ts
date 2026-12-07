@@ -172,12 +172,12 @@ export async function recordCase(c: EvalCase, opts: RecordOptions): Promise<Tran
           // The handler's opts would let the engine build its own SDK client: ignore them, use ours.
           engine: () => engine,
         };
-        const res = await handleV2(new Request("http://eval.local/api/chat/v2", { method: "POST", headers: { "content-type": "application/json" }, body }), deps);
+        const res = await handleV2(new Request("http://eval.local/api/chat/v2", { method: "POST", headers: { "content-type": "application/json", host: "eval.local", origin: "http://eval.local" }, body }), deps);
         sse = res.status === 200 ? await res.text() : "";
         if (res.status !== 200) rec.error = { code: `http_${res.status}`, message: "route refused" };
       } else {
         if (!opts.baseUrl) throw new Error("--via http needs --base-url");
-        const res = await fetch(new URL("/api/chat/v2", opts.baseUrl), { method: "POST", headers: { "content-type": "application/json", ...(opts.cookie ? { cookie: opts.cookie } : {}) }, body });
+        const res = await fetch(new URL("/api/chat/v2", opts.baseUrl), { method: "POST", headers: { "content-type": "application/json", origin: new URL(opts.baseUrl).origin, ...(opts.cookie ? { cookie: opts.cookie } : {}) }, body });
         sse = res.status === 200 ? await res.text() : "";
         if (res.status !== 200) rec.error = { code: `http_${res.status}`, message: "server refused" };
       }
