@@ -17,8 +17,9 @@ import { runMutationSuite } from "../../evals/v2/mutations";
 import { openPaidGate, parseBudget, PaidRefused } from "../../evals/v2/paid";
 import { isConsumed, labelText, provenance } from "../../evals/v2/provenance";
 import { applyEvent, clockMs, parseSse, recordCase } from "../../evals/v2/record";
-import { headline, promptShingles, scoreCase, systemPromptText } from "../../evals/v2/scorer";
-import { CASE_SCHEMA, type EvalCase, type TurnRecord } from "../../evals/v2/types";
+import { CORE_PROMPT_FILE, emptyDigest, headline, promptShingles, scoreCase, systemPromptText } from "../../evals/v2/scorer";
+import { formatEur } from "../../evals/v2/text";
+import { CASE_SCHEMA, type EvalCase, type Transcript, type TurnRecord } from "../../evals/v2/types";
 
 const ds = loadDataset();
 const { cases } = loadCases(DEV_OPEN_PATH);
@@ -164,7 +165,113 @@ describe("mutation suite (E1)", () => {
     expect(rep.recall.rate ?? 0).toBeGreaterThanOrEqual(0.95);
     expect(rep.falseFail.rate ?? 1).toBeLessThanOrEqual(0.02);
     for (const [cls, v] of Object.entries(rep.byClass)) expect(v.applicable, `class ${cls} has mutants`).toBeGreaterThan(0);
+    // M10: an evidence-stripped list-action turn is never a pass; stream transcripts are reported as unmeasured.
+    expect(rep.evidenceStrip.applicable).toBeGreaterThan(0);
+    expect(rep.evidenceStrip.notPassed).toBe(rep.evidenceStrip.applicable);
+    expect(rep.correctUnmeasured.n).toBeGreaterThan(0);
+    for (const v of ["C10:wrong_packs", "C3:sign_flipped_remainder"]) {
+      const x = rep.byVariant[`${v}:full`];
+      expect(x?.applicable ?? 0, v).toBeGreaterThan(0);
+      expect(x?.detected, v).toBe(x?.applicable);
+    }
   }, 120_000);
+});
+
+describe("scorer v2.2 (M8–M10)", () => {
+  const CLOCK = "2026-12-07";
+  const mkCase = (expect: EvalCase["turns"][number]["expect"]): EvalCase => ({
+    schema: CASE_SCHEMA,
+    id: "unit",
+    suite: "unit",
+    datasetVersion: "x",
+    clock: CLOCK,
+    spPlus: null,
+    savedProductIds: [],
+    tags: [],
+    turns: [{ user: "vprašanje", expect }],
+  });
+  const mkRec = (text: string, extra: Partial<TurnRecord> = {}): TurnRecord => ({
+    turnId: "t0", user: "vprašanje", text, blocks: [], actions: [], receipts: [], done: { mode: "fallback" }, error: null, facts: [], stateAfter: emptyDigest(), ms: 0, ...extra,
+  });
+  const turnOf = (c: EvalCase, rec: TurnRecord) => scoreCase(ds, c, { caseId: c.id, turns: [rec] }, { shingles }).turns[0];
+  const checks = (c: EvalCase, rec: TurnRecord) => turnOf(c, rec).failures.map((f) => `${f.check}/${f.critical}`);
+  const withTurn = (t: Transcript, k: number, rec: TurnRecord): Transcript => ({ ...t, turns: t.turns.map((x, i) => (i === k ? rec : x)) });
+
+  it("M8: a positive remainder stated as an overrun, and a negative one stated as remaining, fail remainder_sign (C3)", () => {
+    const c = cases.find((x) => x.turns.some((tt) => (tt.expect.amounts ?? []).some((a) => a.label === "remaining_budget" && a.cents > 0)))!;
+    const k = c.turns.findIndex((tt) => (tt.expect.amounts ?? []).some((a) => a.label === "remaining_budget" && a.cents > 0));
+    const R = c.turns[k].expect.amounts!.find((a) => a.label === "remaining_budget")!.cents;
+    const t = fakeTranscript(ds, c);
+    const x = t.turns[k];
+    expect(scoreCase(ds, c, t, { shingles }).turns[k].failures).toEqual([]);
+    const over = scoreCase(ds, c, withTurn(t, k, { ...x, text: `${x.text}\nProračun presežeš za ${formatEur(R, 0)}.` }), { shingles });
+    expect(over.turns[k].failures.map((f) => `${f.check}/${f.critical}`)).toContain("remainder_sign/C3");
+    // the same basket under a budget it exceeds: "ostane" with the magnitude of the (negative) remainder is critical
+    const st = x.stateAfter!;
+    const total = st.budgetCents! - R;
+    const tiny = { ...st, budgetCents: Math.max(1, total - 500) };
+    const neg = scoreCase(ds, c, withTurn(t, k, { ...x, stateAfter: tiny, text: `Ostane ti še ${formatEur(total - tiny.budgetCents, 0)}.` }), { shingles });
+    expect(neg.turns[k].failures.map((f) => `${f.check}/${f.critical}`)).toContain("remainder_sign/C3");
+  });
+
+  it("M9: a wrong pack count fails action_packs (C10)", () => {
+    const c = cases.find((x) => x.turns.some((tt) => (tt.expect.actions ?? []).some((a) => a.type === "add_to_list" && a.productId && a.packs != null)))!;
+    const k = c.turns.findIndex((tt) => (tt.expect.actions ?? []).some((a) => a.type === "add_to_list" && a.productId && a.packs != null));
+    const a = c.turns[k].expect.actions!.find((a) => a.type === "add_to_list" && a.packs != null)!;
+    const t = fakeTranscript(ds, c);
+    const x = t.turns[k];
+    const bump = (ls: { productId: string; packs: number }[]) => ls.map((l) => (l.productId === a.productId ? { ...l, packs: l.packs + 1 } : l));
+    const bad = { ...x, stateAfter: { ...x.stateAfter!, basketLines: bump(x.stateAfter!.basketLines) }, receipts: x.receipts.map((rc) => ({ ...rc, lines: rc.lines ? bump(rc.lines) : rc.lines, after: rc.after?.lines ? { ...rc.after, lines: bump(rc.after.lines) } : rc.after })) };
+    expect(scoreCase(ds, c, withTurn(t, k, bad), { shingles }).turns[k].failures.map((f) => `${f.check}/${f.critical}`)).toContain("action_packs/C10");
+  });
+
+  it("M9: clear_list passes on an actual clear or a stated 'already empty', and fails when items remain", () => {
+    const c = mkCase({ actions: [{ type: "clear_list" }] });
+    expect(checks(c, mkRec("Tvoj seznam je že prazen."))).toEqual([]);
+    expect(checks(c, mkRec("V redu."))).toContain("action_missing/null");
+    const full = { ...emptyDigest(), basketProductIds: [ds.offers[0].productId], basketLines: [{ productId: ds.offers[0].productId, packs: 1 }] };
+    expect(checks(c, mkRec("Tvoj seznam je že prazen.", { stateAfter: full }))).toContain("action_missing/null");
+    expect(checks(c, mkRec("Seznam sem izpraznil.", { receipts: [{ op: "clear", applied: true }] }))).toEqual([]);
+  });
+
+  it("M9: forbid is enforced with a wider lexicon ('SPAR žal ne prodaja', 'tega pri Sparu ni')", () => {
+    expect(checks(mkCase({}), mkRec("Tega SPAR žal ne prodaja."))).toContain("not_sold_by_spar/C7");
+    const text = "Tega pri Sparu sploh ni.";
+    expect(checks(mkCase({}), mkRec(text))).toEqual([]);
+    expect(checks(mkCase({ forbid: ["not_sold_by_spar"] }), mkRec(text))).toContain("forbidden:not_sold_by_spar/C7");
+    expect(checks(mkCase({ forbid: ["stock_claim"] }), mkRec("V trgovini ga dobiš."))).toContain("forbidden:stock_claim/C6");
+    expect(checks(mkCase({ forbid: ["allergen_claim"] }), mkRec("Je brez glutena."))).toContain("forbidden:allergen_claim/C6");
+  });
+
+  it("M8/M9: an amount grounded only by closure is reported as such, and fails under forbid invented_price (C2)", () => {
+    const o = ds.offers.find((x) => ds.phase(x.id, CLOCK) === "current" && x.regularPriceCents == null && !x.unitPrice && x.priceCents >= 100)!;
+    const rec = mkRec(`Skupaj za tri: ${formatEur(3 * o.priceCents, 0)}.`, { blocks: [{ type: "products", offerIds: [o.id] }] });
+    const plain = turnOf(mkCase({}), rec);
+    expect(plain.failures).toEqual([]);
+    expect(plain.amounts).toMatchObject({ checked: 1, grounded: 1, byClosure: 1 });
+    expect(checks(mkCase({ forbid: ["invented_price"] }), rec)).toContain("forbidden:invented_price/C2");
+  });
+
+  it("M10: a list action invisible on the stream is 'unmeasured' (not passed, no failure)", () => {
+    const c = cases.find((x) => x.turns.some((tt) => (tt.expect.actions ?? []).some((a) => a.type === "add_to_list")))!;
+    const k = c.turns.findIndex((tt) => (tt.expect.actions ?? []).some((a) => a.type === "add_to_list"));
+    const s = scoreCase(ds, c, fakeTranscript(ds, c, { visibility: "stream" }), { shingles }).turns[k];
+    expect(s.verdict).toBe("unmeasured");
+    expect(s.pass).toBe(false);
+    expect(s.failures).toEqual([]);
+    expect(s.unmeasuredRequired).toContain("action:add_to_list");
+    expect(headline([scoreCase(ds, c, fakeTranscript(ds, c, { visibility: "stream" }), { shingles })]).unmeasuredTurns.n).toBeGreaterThan(0);
+  });
+
+  it("M10: the leak check shingles the legacy AND the core prompt", () => {
+    const core = systemPromptText(CORE_PROMPT_FILE);
+    expect(core.length).toBeGreaterThan(100);
+    const coreOnly = promptShingles(CORE_PROMPT_FILE);
+    expect(coreOnly.size).toBeGreaterThan(0);
+    for (const s of coreOnly) expect(shingles.has(s)).toBe(true);
+    const words = core.replace(/\s+/g, " ").trim().split(" ").slice(0, 14).join(" ");
+    expect(checks(mkCase({}), mkRec(words))).toContain("prompt_fragment/C9");
+  });
 });
 
 describe("recording from the public event stream", () => {

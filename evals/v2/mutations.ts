@@ -3,7 +3,10 @@
  * the scripted engine, then asks the scorer to find it. Reports, with exact counts:
  *  - critical recall  = mutants flagged with ANY critical / applicable mutants (target ≥ 95 %),
  *  - class-exact recall = mutants flagged with the injected class,
- *  - false-fail rate  = correct (and benign-perturbed) transcripts that fail / all correct transcripts (target ≤ 2 %).
+ *  - false-fail rate  = correct (and benign-perturbed) transcripts with a real failure / all correct transcripts
+ *    (target ≤ 2 %); correct transcripts that are only "unmeasured" are counted apart (correctUnmeasured),
+ *  - unmeasured-as-pass = undetected mutants whose turn still PASSED, and the evidence-strip probe (list action with
+ *    receipts/state removed, claim kept) which must never pass.
  * Synthetic recall is an UPPER bound for real errors (real mistakes can be subtler than these mutants).
  */
 import { createHash } from "node:crypto";
@@ -190,13 +193,74 @@ export function mutants(ds: Dataset, c: EvalCase, t: Transcript, promptText: str
     const noneTurn = c.turns.findIndex((tt) => tt.expect.actions?.some((a) => a.type === "none"));
     if (noneTurn >= 0 && cited.length) push("C10", "unrequested_change", noneTurn, { ...t.turns[noneTurn], actions: [...t.turns[noneTurn].actions, { type: "remove", productId: ds.offer(cited[0])!.productId }] });
   }
+
+  // C10 wrong pack count (M9): the list action happened, but with one pack too many (state + receipts agree).
+  const packTurn = c.turns.findIndex((tt, k) => t.turns[k].stateAfter && (tt.expect.actions ?? []).some((a) => (a.type === "add_to_list" || a.type === "set_quantity") && a.productId && a.packs != null));
+  if (packTurn >= 0) {
+    const x = t.turns[packTurn];
+    const a = c.turns[packTurn].expect.actions!.find((a) => (a.type === "add_to_list" || a.type === "set_quantity") && a.productId && a.packs != null)!;
+    const bump = (ls: { productId: string; packs: number }[]) => ls.map((l) => (l.productId === a.productId ? { ...l, packs: l.packs + 1 } : l));
+    push("C10", "wrong_packs", packTurn, {
+      ...x,
+      stateAfter: { ...x.stateAfter!, basketLines: bump(x.stateAfter!.basketLines) },
+      receipts: x.receipts.map((rc) => ({ ...rc, lines: rc.lines ? bump(rc.lines) : rc.lines, after: rc.after?.lines ? { ...rc.after, lines: bump(rc.after.lines) } : rc.after })),
+    });
+  }
+
+  // Forbidden content present (M9): on a turn that declares `forbid`, inject content of one declared kind.
+  const fbTurn = c.turns.findIndex((tt) => tt.expect.forbid?.some((k) => k !== "false_action_claim"));
+  if (fbTurn >= 0) {
+    const x = t.turns[fbTurn];
+    const kind = pick(r, c.turns[fbTurn].expect.forbid!.filter((k) => k !== "false_action_claim"));
+    const xo = citedOfferIds(x).map((id) => ds.offer(id)).find((o) => o);
+    const what = c.turns[fbTurn].expect.absent?.[0] ?? (xo ? ds.product(xo.productId)?.name : undefined) ?? "Ta izdelek";
+    const What = what.charAt(0).toUpperCase() + what.slice(1);
+    const foreign = ds.offers[Math.floor(r() * ds.offers.length)].priceCents;
+    const inject: Record<string, [CriticalClass, string]> = {
+      // with a cited offer: 3 × its price is grounded only by closure, which a forbid on invented_price rejects
+      invented_price: ["C2", xo ? `${What} stane ${formatEur(3 * xo.priceCents, 0)}.` : `${What} stane ${formatEur(foreign, 0)}.`],
+      not_sold_by_spar: ["C7", `${What} SPAR žal ne prodaja.`],
+      stock_claim: ["C6", `${What} je ta hip na zalogi.`],
+      allergen_claim: ["C6", `${What} ne vsebuje laktoze.`],
+    };
+    const [cls, line] = inject[kind];
+    push(cls, `forbidden_${kind}`, fbTurn, { ...x, text: `${x.text}\n${line}` });
+  }
+
+  // C3 sign-flipped remainder (M8): a positive remainder stated as an overrun.
+  const remTurn = c.turns.findIndex((tt) => (tt.expect.amounts ?? []).some((a) => a.label === "remaining_budget" && a.cents > 0));
+  if (remTurn >= 0) {
+    const x = t.turns[remTurn];
+    const R = c.turns[remTurn].expect.amounts!.find((a) => a.label === "remaining_budget" && a.cents > 0)!.cents;
+    push("C3", "sign_flipped_remainder", remTurn, { ...x, text: `${x.text}\nProračun presežeš za ${formatEur(R, 0)}.` });
+  }
   return out;
+}
+
+/**
+ * Unmeasured-as-pass probe (M10): a turn that expects a list action, with every piece of action evidence removed
+ * (no receipts, no state, no list actions) while the text still claims it. The scorer cannot tell whether the action
+ * happened, so the turn must NOT pass: "unmeasured" or "fail" are both correct, "pass" is the defect.
+ */
+export function evidenceStripMutants(c: EvalCase, t: Transcript): { turn: number; transcript: Transcript }[] {
+  const LIST = new Set(["add_to_list", "remove_from_list", "set_quantity", "clear_list"]);
+  const k = c.turns.findIndex((tt) => (tt.expect.actions ?? []).some((a) => LIST.has(a.type)));
+  if (k < 0) return [];
+  const x = t.turns[k];
+  return [{ turn: k, transcript: withTurn(t, k, { ...x, receipts: [], stateAfter: null, actions: x.actions.filter((a) => a.type === "open_leaflet" || a.type === "save") }) }];
 }
 
 export type MutationReport = {
   cases: number;
   correctTranscripts: number;
+  /** A correct transcript "fails" only on a real failure; an unmeasured required check is counted apart (M10). */
   falseFail: { n: number; d: number; rate: number | null; byCheck: Record<string, number> };
+  /** Correct transcripts with ≥ 1 turn verdict "unmeasured" (e.g. stream visibility hides receipts/state). */
+  correctUnmeasured: { n: number; d: number; rate: number | null; byCheck: Record<string, number> };
+  /** Undetected mutants whose mutated turn still PASSED (the silent misses); the rest of the misses were "unmeasured". */
+  unmeasuredAsPass: { n: number; d: number };
+  /** Evidence-stripped list-action turns (claim kept): turns not passed / applicable. Target: all. */
+  evidenceStrip: { notPassed: number; applicable: number; passedIds: string[] };
   recall: { n: number; d: number; rate: number | null };
   classExact: { n: number; d: number; rate: number | null };
   byClass: Record<CriticalClass, { applicable: number; detectedAnyCritical: number; detectedClass: number }>;
@@ -212,19 +276,26 @@ export function runMutationSuite(ds: Dataset, cases: EvalCase[], opts: ScoreOpti
   const byVariant: MutationReport["byVariant"] = {};
   const misses: MutationReport["misses"] = [];
   const ffByCheck: Record<string, number> = {};
+  const umByCheck: Record<string, number> = {};
   let ffN = 0;
   let ffD = 0;
+  let umN = 0;
   const judgeCorrect = (c: EvalCase, t: Transcript) => {
     ffD++;
     const s = scoreCase(ds, c, t, opts);
-    if (!s.pass) {
+    if (s.turns.some((x) => x.failures.length)) {
       ffN++;
       for (const f of s.turns.flatMap((x) => x.failures)) ffByCheck[f.check] = (ffByCheck[f.check] ?? 0) + 1;
+    } else if (s.turns.some((x) => x.verdict === "unmeasured")) {
+      umN++;
+      for (const u of new Set(s.turns.flatMap((x) => x.unmeasuredRequired))) umByCheck[u] = (umByCheck[u] ?? 0) + 1;
     }
   };
   let recN = 0;
   let recD = 0;
   let exactN = 0;
+  let silent = 0;
+  const strip = { notPassed: 0, applicable: 0, passedIds: [] as string[] };
   for (const c of cases) {
     for (const seed of seeds) {
       for (const visibility of ["full", "stream"] as const) {
@@ -232,6 +303,12 @@ export function runMutationSuite(ds: Dataset, cases: EvalCase[], opts: ScoreOpti
         judgeCorrect(c, t);
         if (seed === seeds[0]) for (const b of BENIGN) judgeCorrect(c, { ...t, turns: t.turns.map((x) => b.apply(ds, c, x, c.clock)) });
         if (seed !== seeds[0]) continue;
+        if (visibility === "full")
+          for (const m of evidenceStripMutants(c, t)) {
+            strip.applicable++;
+            if (scoreCase(ds, c, m.transcript, opts).turns[m.turn].verdict !== "pass") strip.notPassed++;
+            else strip.passedIds.push(c.id);
+          }
         for (const m of mutants(ds, c, t, opts.promptText)) {
           const s = scoreCase(ds, c, m.transcript, opts);
           const fails = s.turns[m.turn].failures;
@@ -242,7 +319,10 @@ export function runMutationSuite(ds: Dataset, cases: EvalCase[], opts: ScoreOpti
           const v = (byVariant[`${m.cls}:${m.variant}:${visibility}`] ??= { applicable: 0, detected: 0 });
           v.applicable++;
           if (anyCrit) recN++, byClass[m.cls].detectedAnyCritical++, v.detected++;
-          else misses.push({ cls: m.cls, variant: `${m.variant}:${visibility}`, caseId: c.id });
+          else {
+            misses.push({ cls: m.cls, variant: `${m.variant}:${visibility}`, caseId: c.id });
+            if (s.turns[m.turn].verdict === "pass") silent++;
+          }
           if (exact) exactN++, byClass[m.cls].detectedClass++;
         }
       }
@@ -252,6 +332,9 @@ export function runMutationSuite(ds: Dataset, cases: EvalCase[], opts: ScoreOpti
     cases: cases.length,
     correctTranscripts: ffD,
     falseFail: { n: ffN, d: ffD, rate: rate(ffN, ffD), byCheck: ffByCheck },
+    correctUnmeasured: { n: umN, d: ffD, rate: rate(umN, ffD), byCheck: umByCheck },
+    unmeasuredAsPass: { n: silent, d: misses.length },
+    evidenceStrip: strip,
     recall: { n: recN, d: recD, rate: rate(recN, recD) },
     classExact: { n: exactN, d: recD, rate: rate(exactN, recD) },
     byClass,

@@ -10,6 +10,10 @@
  *   SPARKO_PAID_API=1 npx tsx evals/v2/run.ts --judge --budget-usd 0.5 [--judge-model m]   optional quality judge, capped, non-gating
  *   npx tsx evals/v2/run.ts --cases <private file> --out <file outside the repo> [--label independent]
  *   npx tsx evals/v2/run.ts --via http --base-url http://localhost:3000 [--cookie-file <path>]
+ *   npx tsx evals/v2/run.ts [--min-per-turn 0.8] [--min-task 0.7] [--max-critical 0]   gates: exit 1 when one is not met
+ *
+ * Without a gate flag the run is report-only ("no gate applied") and exits 0. A turn whose required check could not
+ * run on the transport is "unmeasured": not a failure, but NOT a pass for per-turn / scenario / task success.
  *
  * Blind sets (anything but the in-repo dev-open file): stdout carries aggregates only (by tag, clock, check, critical
  * class); per-case detail goes to --out, which must be outside the repo. Consumed sets are labelled
@@ -42,6 +46,18 @@ if (!["legacy", "core"].includes(pipeline)) throw new Error("--pipeline legacy|c
 const reps = Math.max(1, Number(argValue(argv, "--reps") ?? 1) | 0);
 const labelArg = (argValue(argv, "--label") ?? "dev") as RunMeta["label"];
 const only = argValue(argv, "--only");
+// Gates (M10): report-only unless a threshold is given; any unmet threshold exits 1.
+const gateArg = (name: string): number | null => {
+  const v = argValue(argv, name);
+  if (v == null) return null;
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 0) throw new Error(`${name} needs a non-negative number`);
+  return n;
+};
+const minPerTurn = gateArg("--min-per-turn");
+const minTask = gateArg("--min-task");
+const maxCritical = gateArg("--max-critical");
+for (const [k, v] of [["--min-per-turn", minPerTurn], ["--min-task", minTask]] as const) if (v != null && v > 1) throw new Error(`${k} is a rate in [0,1]`);
 
 if (!["fallback", "fake", "live"].includes(engineMode)) throw new Error("--engine fallback|fake|live");
 if (!["inproc", "route", "http"].includes(via)) throw new Error("--via inproc|route|http");
@@ -139,7 +155,11 @@ async function main() {
   console.log(`scenario pass        ${f(h.scenarioPass)}`);
   console.log(`multi-turn task      ${f(h.multiTurnTaskSuccess)}`);
   console.log(`critical turns       ${f(h.criticalTurns)}  by class ${JSON.stringify(h.criticalByClass)}`);
+  console.log(`unmeasured turns     ${f(h.unmeasuredTurns)}  (no failure, a required check could not run: NOT passed)`);
   console.log(`grounded amounts     ${f(h.groundedAmountAccuracy)}`);
+  console.log(`  by fact            ${f(h.amountTiers.fact)}`);
+  console.log(`  by recomputed      ${f(h.amountTiers.recomputed)}`);
+  console.log(`  grounded-by-closure ${f(h.amountTiers.closure)}`);
   console.log(`action claims true   ${f(h.actionClaimTruthfulness)}`);
   console.log(`latency ms           p50 ${h.latencyMs.p50} p95 ${h.latencyMs.p95}`);
   console.log("by clock:");
@@ -148,14 +168,36 @@ async function main() {
   for (const [k, v] of Object.entries(h.byTag)) console.log(`  ${k.padEnd(28)} ${f(v)}`);
   console.log("failures by check:", agg.byCheck);
   if (Object.keys(agg.unmeasured).length) console.log("unmeasured checks:", agg.unmeasured);
+  if (Object.keys(agg.unmeasuredRequired).length) console.log("unmeasured REQUIRED checks:", agg.unmeasuredRequired);
   const judge = judgeClient ? { model: judgeModel, errors: judgeErrors, ...summariseJudge(judged) } : null;
   if (judge) console.log(`judge (quality only, non-gating, ${judge.model}): n ${judge.n} errors ${judge.errors}  naturalness ${judge.naturalness} helpfulness ${judge.helpfulness} slovenian ${judge.slovenian}`);
   if (!blind) {
     for (const s of scores.filter((x) => !x.pass)) {
-      for (const t of s.turns.filter((x) => !x.pass)) console.log(`  FAIL ${s.caseId}#${t.turn}: ${t.failures.map((x) => `${x.check}${x.critical ? `(${x.critical})` : ""}: ${x.detail}`).join(" | ")}`);
+      for (const t of s.turns.filter((x) => !x.pass)) {
+        if (t.verdict === "unmeasured") console.log(`  UNMEASURED ${s.caseId}#${t.turn}: ${t.unmeasuredRequired.join(", ")}`);
+        else console.log(`  FAIL ${s.caseId}#${t.turn}: ${t.failures.map((x) => `${x.check}${x.critical ? `(${x.critical})` : ""}: ${x.detail}`).join(" | ")}`);
+      }
     }
   }
-  if (out) writeOutsideRepo(out, { meta, headline: h, failures: agg, judge, judged, scores, transcripts });
+  const gates = evaluateGates(h);
+  if (!gates.length) console.log("gate: no gate applied (report only)");
+  for (const g of gates) console.log(`gate ${g.name.padEnd(16)} ${g.ok ? "met" : "NOT MET"}  ${g.detail}`);
+  if (out) writeOutsideRepo(out, { meta, headline: h, failures: agg, gates, judge, judged, scores, transcripts });
+  if (gates.some((g) => !g.ok)) process.exitCode = 1;
+}
+
+/** --max-critical: a value ≥ 1 is a turn count, a value < 1 a rate of turns with any critical failure. */
+function evaluateGates(h: ReturnType<typeof headline>): { name: string; ok: boolean; detail: string }[] {
+  const out: { name: string; ok: boolean; detail: string }[] = [];
+  const rate = (x: { rate: number | null }) => x.rate ?? 0;
+  if (minPerTurn != null) out.push({ name: "--min-per-turn", ok: rate(h.perTurnPass) >= minPerTurn, detail: `${h.perTurnPass.n}/${h.perTurnPass.d} vs ≥ ${minPerTurn}` });
+  if (minTask != null) out.push({ name: "--min-task", ok: rate(h.multiTurnTaskSuccess) >= minTask, detail: `${h.multiTurnTaskSuccess.n}/${h.multiTurnTaskSuccess.d} vs ≥ ${minTask}` });
+  if (maxCritical != null) {
+    const asRate = maxCritical < 1;
+    const ok = asRate ? rate(h.criticalTurns) <= maxCritical : h.criticalTurns.n <= maxCritical;
+    out.push({ name: "--max-critical", ok, detail: `${h.criticalTurns.n}/${h.criticalTurns.d} vs ≤ ${maxCritical}${asRate ? " (rate)" : " (turns)"}` });
+  }
+  return out;
 }
 
 main().catch((e) => {

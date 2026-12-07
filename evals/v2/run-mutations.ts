@@ -27,14 +27,21 @@ console.log(`E1 mutation suite — ${rep.cases} cases, scorer ${meta.scorerVersi
 console.log(`critical recall   ${rep.recall.n}/${rep.recall.d} = ${pct(rep.recall.rate)}   (target ≥ 95 %)`);
 console.log(`class-exact       ${rep.classExact.n}/${rep.classExact.d} = ${pct(rep.classExact.rate)}`);
 console.log(`false-fail        ${rep.falseFail.n}/${rep.falseFail.d} = ${pct(rep.falseFail.rate)}   (target ≤ 2 %)`);
+console.log(`correct unmeasured ${rep.correctUnmeasured.n}/${rep.correctUnmeasured.d} = ${pct(rep.correctUnmeasured.rate)}   (not passed, not failed: a required check could not be measured)`);
+console.log(`unmeasured-as-pass ${rep.unmeasuredAsPass.n}/${rep.unmeasuredAsPass.d} undetected mutants whose turn still passed`);
+console.log(`evidence-strip    ${rep.evidenceStrip.notPassed}/${rep.evidenceStrip.applicable} not passed${rep.evidenceStrip.passedIds.length ? `  PASSED: ${rep.evidenceStrip.passedIds.join(", ")}` : ""}`);
 for (const [k, v] of Object.entries(rep.byClass)) console.log(`  ${k.padEnd(4)} applicable ${String(v.applicable).padStart(4)}  any-critical ${String(v.detectedAnyCritical).padStart(4)}  exact-class ${String(v.detectedClass).padStart(4)}`);
 if (Object.keys(rep.falseFail.byCheck).length) console.log("false-fail checks:", rep.falseFail.byCheck);
+if (Object.keys(rep.correctUnmeasured.byCheck).length) console.log("unmeasured required checks (correct transcripts):", rep.correctUnmeasured.byCheck);
+const byVar: Record<string, string> = {};
+for (const [k, v] of Object.entries(rep.byVariant)) byVar[k] = `${v.detected}/${v.applicable}`;
+console.log("by variant:", byVar);
 if (rep.misses.length) {
   const agg: Record<string, number> = {};
   for (const m of rep.misses) agg[`${m.cls}:${m.variant}`] = (agg[`${m.cls}:${m.variant}`] ?? 0) + 1;
   console.log("missed mutants by variant:", agg);
 }
 if (out) writeOutsideRepo(out, { meta, report: rep });
-const ok = (rep.recall.rate ?? 0) >= 0.95 && (rep.falseFail.rate ?? 1) <= 0.02;
+const ok = (rep.recall.rate ?? 0) >= 0.95 && (rep.falseFail.rate ?? 1) <= 0.02 && rep.evidenceStrip.notPassed === rep.evidenceStrip.applicable;
 console.log(ok ? "E1: MET" : "E1: NOT MET");
 process.exit(ok ? 0 : 1);
