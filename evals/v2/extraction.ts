@@ -2,10 +2,13 @@
  * Extraction benchmark scorer (Lead 5, S7). Scores Lead 2's `sparko.extract.record/1` output (CONTRACTS §3) against
  * a gold set the extractor never saw. Offline, no network, no paid API, 0 USD.
  *
- *   npx tsx evals/v2/extraction.ts --pred <run dir | records.jsonl> [--pred …] --gold <gold> [--catalogs a,b] [--out <file outside repo>]
+ *   npx tsx evals/v2/extraction.ts --pred <run dir | records.jsonl> [--pred …] --gold <gold> [--gold-kinds priced]
+ *                                  [--catalogs a,b] [--out <file outside repo>]
  *
  *   --gold dataset            dev gold: the published src/data/catalog.json (763 hand-verified offers; NOT independent,
  *                             the extractor was tuned on these catalogs — label "dev")
+ *   --gold <dir>              record-shaped gold: <dir>/<catalogId>/{records.jsonl,pages.json,catalog.json} (see
+ *                             goldFromDir); `--gold-kinds priced` scores only priced_offer, from_price, multibuy gold
  *   --gold <path>.jsonl       isolated gold in `sparko.extract.gold/1` (schema below; e.g. the held-out annotations in
  *                             C:/Users/Maj/.sparko-holdout/extract-gold/, run once by the coordinator)
  *   --gold <path>.json        any catalog.json-shaped file (catalogs/products/offers/placements)
@@ -21,20 +24,22 @@
  * gold file without "page" lines scopes to the pages that carry gold offers.
  *
  * Matching is by page and layout (bbox overlap), with name similarity as a tie-break and fallback; prices are never
- * used to match, so a wrong price shows up as a wrong price, not as a miss. Output: coverage (any state / not
- * rejected / verified), per-critical-field accuracy among verified matched records, wrong and unsupported prices
- * among verified records, state distribution (by state, reason, kind). Gold content is never printed: stdout carries
- * aggregates only; per-item detail goes to --out (outside the repo).
+ * used to match, so a wrong price shows up as a wrong price, not as a miss. Prediction `source.pageSize` may be `[w, h]`
+ * or `{width, height}`; a record with a box but no usable page size is a counted, printed warning. Output: coverage
+ * (any state / not rejected / verified), per-critical-field accuracy among verified matched records split into
+ * stated-wrong and not-stated, prices stated-wrong / printed-but-omitted / combined, unsupported prices, a per-catalog
+ * breakdown, state distribution (by state, reason, kind). Gold content is never printed: stdout carries aggregates
+ * only; per-item detail goes to --out (outside the repo).
  */
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
 import { DATASET_PATH, fold, loadDataset, REPO_ROOT } from "./dataset";
 import { writeOutsideRepo } from "./io";
 import { ratio } from "./scorer";
 import type { Ratio } from "./types";
 
-export const EXTRACTION_SCORER_VERSION = "1.0.0";
+export const EXTRACTION_SCORER_VERSION = "1.1.0";
 export const GOLD_SCHEMA = "sparko.extract.gold/1";
 
 export const CRITICAL_FIELDS = ["name", "brand", "pack", "priceCents", "regularPriceCents", "discountPercent", "loyaltyRequired", "validFrom", "validTo"] as const;
@@ -52,13 +57,29 @@ export type GoldFields = {
   validFrom?: string | null;
   validTo?: string | null;
 };
-export type GoldOffer = { id: string; catalogId: string; pdfPageIndex: number; bbox: [number, number, number, number] | null; fields: GoldFields };
-export type Gold = { offers: GoldOffer[]; pages: Set<string>; sha256: string; source: "dataset" | "gold-jsonl" | "catalog-json" };
+export type GoldOffer = {
+  id: string;
+  catalogId: string;
+  pdfPageIndex: number;
+  /** Page fractions, origin top-left. For record-shaped gold this is filled at scoring time from bboxPt. */
+  bbox: [number, number, number, number] | null;
+  fields: GoldFields & { packCount?: number | null };
+  /** Record-shaped gold only: the record kind and its box in PDF points (top-left origin) with its own page size. */
+  kind?: string;
+  bboxPt?: [number, number, number, number] | null;
+  pageSize?: [number, number] | null;
+};
+export type Gold = { offers: GoldOffer[]; pages: Set<string>; sha256: string; source: "dataset" | "gold-jsonl" | "catalog-json" | "gold-dir" };
+
+/** `--gold-kinds priced`: the kinds that carry a price a shopper acts on. */
+export const PRICED_KINDS = ["priced_offer", "from_price", "multibuy"] as const;
 
 type Field = { value: unknown; evidence?: { text?: string; method?: string; bbox?: number[] }[] };
+/** L2 writes `{width, height}` (538b4db); older runs wrote `[w, h]`. Both are accepted. */
+export type PageSize = number[] | { width?: number; height?: number } | null;
 export type PredRecord = {
   schema?: string;
-  source: { catalogId: string; pdfPageIndex: number; groupId: string; groupBbox?: number[] | null; pageSize?: number[] | null; pipelineVersion?: string };
+  source: { catalogId: string; pdfPageIndex: number; groupId: string; groupBbox?: number[] | null; pageSize?: PageSize; pipelineVersion?: string };
   kind: string;
   state: string;
   stateReason?: string | null;
@@ -149,8 +170,140 @@ export function goldFromJsonl(raw: string): Gold {
   return { offers, pages, sha256: sha256(raw), source: "gold-jsonl" };
 }
 
+/** `[w, h]` or `{width, height}` → `[w, h]` with both > 0, else null. */
+export function pageSizeOf(s: unknown): [number, number] | null {
+  let w: unknown;
+  let h: unknown;
+  if (Array.isArray(s)) [w, h] = s.length === 2 ? s : [];
+  else if (s && typeof s === "object") ({ width: w, height: h } = s as { width?: unknown; height?: unknown });
+  return typeof w === "number" && typeof h === "number" && w > 0 && h > 0 && Number.isFinite(w) && Number.isFinite(h) ? [w, h] : null;
+}
+
+const box4 = (b: unknown): [number, number, number, number] | null =>
+  Array.isArray(b) && b.length === 4 && b.every((v) => typeof v === "number" && Number.isFinite(v)) ? (b as [number, number, number, number]) : null;
+
+/** pages.json: `[3, 4]`, `[{"pdfPageIndex":3}, …]` or `{"pages": …}` of either; an entry with `annotated: false` is skipped. */
+function pagesFromJson(raw: unknown, where: string): number[] {
+  const list = Array.isArray(raw) ? raw : raw && typeof raw === "object" && Array.isArray((raw as { pages?: unknown }).pages) ? (raw as { pages: unknown[] }).pages : null;
+  if (!list) throw new GoldFormatError(`${where}: expected an array of page indices or {"pages": [...]}`);
+  const out: number[] = [];
+  list.forEach((p, i) => {
+    if (Number.isInteger(p)) out.push(p as number);
+    else if (p && typeof p === "object") {
+      const o = p as { pdfPageIndex?: unknown; pageIndex?: unknown; annotated?: unknown };
+      if (o.annotated === false) return;
+      const idx = Number.isInteger(o.pdfPageIndex) ? o.pdfPageIndex : o.pageIndex;
+      if (!Number.isInteger(idx)) throw new GoldFormatError(`${where}: entry ${i + 1} has no pdfPageIndex`);
+      out.push(idx as number);
+    } else throw new GoldFormatError(`${where}: entry ${i + 1} is not a page index`);
+  });
+  return out;
+}
+
+/**
+ * Record-shaped gold (CONTRACTS §3 record shape, as annotated by the coordinator):
+ *   <dir>/<catalogId>/records.jsonl   one record per line: fields.<f>.value, source.{catalogId,pdfPageIndex,groupBbox
+ *                                     (PDF points, origin top-left), pageSize?}, kind, state
+ *   <dir>/<catalogId>/pages.json      annotated pages (scope); absent → the pages that carry records
+ *   <dir>/<catalogId>/catalog.json    catalog metadata (only its id is used, as a fallback catalogId)
+ * A `<dir>` that itself holds records.jsonl is read as a single catalog. Gold offers are the records whose kind is
+ * not `non_offer`. A field the record does not state is not scored. Errors name the file and line, never content.
+ */
+export function goldFromDir(dir: string): Gold {
+  const catDirs = existsSync(join(dir, "records.jsonl"))
+    ? [dir]
+    : readdirSync(dir, { withFileTypes: true })
+        .filter((e) => e.isDirectory() && existsSync(join(dir, e.name, "records.jsonl")))
+        .map((e) => join(dir, e.name))
+        .sort();
+  if (!catDirs.length) throw new GoldFormatError("gold dir: no <catalogId>/records.jsonl found");
+  const offers: GoldOffer[] = [];
+  const pages = new Set<string>();
+  const hash = createHash("sha256");
+  for (const cd of catDirs) {
+    const name = basename(cd);
+    let catalogId = name;
+    let catalogIdFromFile: string | null = null;
+    const catPath = join(cd, "catalog.json");
+    if (existsSync(catPath)) {
+      const raw = readFileSync(catPath);
+      hash.update(`catalog.json\u0000${name}\u0000`).update(raw);
+      try {
+        const c = JSON.parse(raw.toString("utf8")) as { id?: unknown; catalogId?: unknown };
+        const id = typeof c.catalogId === "string" ? c.catalogId : typeof c.id === "string" ? c.id : null;
+        if (id) catalogId = catalogIdFromFile = id;
+      } catch {
+        throw new GoldFormatError(`gold ${name}/catalog.json: not JSON`);
+      }
+    }
+    const recRaw = readFileSync(join(cd, "records.jsonl"), "utf8");
+    hash.update(`records.jsonl\u0000${name}\u0000`).update(recRaw);
+    const recPages = new Set<string>();
+    recRaw.split(/\r?\n/).forEach((line, i) => {
+      if (!line.trim()) return;
+      const where = `gold ${name}/records.jsonl line ${i + 1}`;
+      let o: { kind?: unknown; state?: unknown; source?: Record<string, unknown>; fields?: Record<string, { value?: unknown } | undefined>; id?: unknown };
+      try {
+        o = JSON.parse(line);
+      } catch {
+        throw new GoldFormatError(`${where}: not JSON`);
+      }
+      const src = o.source ?? {};
+      const cid = typeof src.catalogId === "string" ? src.catalogId : catalogId;
+      if (!Number.isInteger(src.pdfPageIndex)) throw new GoldFormatError(`${where}: source.pdfPageIndex missing`);
+      if (typeof o.kind !== "string") throw new GoldFormatError(`${where}: kind missing`);
+      const page = src.pdfPageIndex as number;
+      recPages.add(pageKey(cid, page));
+      if (o.kind === "non_offer") return;
+      const v = (f: string) => o.fields?.[f]?.value ?? null;
+      const str = (x: unknown) => (typeof x === "string" && x.trim() ? x : null);
+      const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
+      const nm = [str(v("name")), str(v("variant"))].filter(Boolean).join(" ");
+      offers.push({
+        id: String(o.id ?? src.groupId ?? `${name}:${i + 1}`),
+        catalogId: cid,
+        pdfPageIndex: page,
+        bbox: null,
+        bboxPt: box4(src.groupBbox),
+        pageSize: pageSizeOf(src.pageSize),
+        kind: o.kind,
+        fields: {
+          name: nm || null,
+          brand: str(v("brand")),
+          packQuantity: num(v("packQuantity")),
+          packUnit: str(v("packUnit")),
+          packCount: num(v("packCount")),
+          priceCents: num(v("priceCents")),
+          regularPriceCents: num(v("regularPriceCents")),
+          discountPercent: num(v("discountPercent")),
+          loyaltyRequired: str(v("loyaltyRequired")),
+          validFrom: str(v("validFrom")),
+          validTo: str(v("validTo")),
+        },
+      });
+    });
+    const pagesPath = join(cd, "pages.json");
+    if (existsSync(pagesPath)) {
+      const raw = readFileSync(pagesPath);
+      hash.update(`pages.json\u0000${name}\u0000`).update(raw);
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw.toString("utf8"));
+      } catch {
+        throw new GoldFormatError(`gold ${name}/pages.json: not JSON`);
+      }
+      // pages.json is keyed by the catalog's id: catalog.json, else the records' own catalogId when unanimous, else the dir name.
+      const recCats = new Set([...recPages].map((k) => k.slice(0, k.lastIndexOf("#"))));
+      const pid = catalogIdFromFile ?? (recCats.size === 1 ? [...recCats][0] : catalogId);
+      for (const p of pagesFromJson(parsed, `gold ${name}/pages.json`)) pages.add(pageKey(pid, p));
+    } else for (const k of recPages) pages.add(k);
+  }
+  return { offers, pages, sha256: hash.digest("hex"), source: "gold-dir" };
+}
+
 export function loadGold(arg: string): Gold {
   if (arg === "dataset") return goldFromDataset();
+  if (existsSync(arg) && statSync(arg).isDirectory()) return goldFromDir(arg);
   const raw = readFileSync(arg, "utf8");
   if (raw.trimStart().startsWith("{\"schema\"") || /\.jsonl$/i.test(arg)) return goldFromJsonl(raw);
   return { ...goldFromDataset(arg), source: "catalog-json" };
@@ -183,11 +336,40 @@ export function nameSimilarity(a: string | null | undefined, b: string | null | 
   return (2 * n) / (A.size + B.size);
 }
 
+const toFrac = (b: [number, number, number, number], s: [number, number]): [number, number, number, number] => [b[0] / s[0], b[1] / s[1], b[2] / s[0], b[3] / s[1]];
+
 function predBboxFrac(r: PredRecord): [number, number, number, number] | null {
-  const b = r.source.groupBbox;
-  const s = r.source.pageSize;
-  if (!b || b.length !== 4 || !s || s.length !== 2 || !(s[0] > 0) || !(s[1] > 0)) return null;
-  return [b[0] / s[0], b[1] / s[1], b[2] / s[0], b[3] / s[1]];
+  const b = box4(r.source.groupBbox);
+  const s = pageSizeOf(r.source.pageSize);
+  return b && s ? toFrac(b, s) : null;
+}
+
+/** A record with a box but no usable page size cannot be placed on the page: it matches by name only. */
+const bboxWithoutPageSize = (r: PredRecord) => box4(r.source.groupBbox) != null && pageSizeOf(r.source.pageSize) == null;
+
+/**
+ * Converts record-shaped gold boxes (PDF points) to page fractions: the gold record's own page size, else the page
+ * size the prediction records report for the same page. Returns the gold with boxes resolved and the number of gold
+ * boxes that could not be converted (those match by name only).
+ */
+export function resolveGoldBoxes(gold: GoldOffer[], preds: PredRecord[]): { offers: GoldOffer[]; unresolved: number } {
+  const predSize = new Map<string, [number, number]>();
+  for (const r of preds) {
+    const s = pageSizeOf(r.source.pageSize);
+    const k = pageKey(r.source.catalogId, r.source.pdfPageIndex);
+    if (s && !predSize.has(k)) predSize.set(k, s);
+  }
+  let unresolved = 0;
+  const offers = gold.map((g) => {
+    if (g.bbox || !g.bboxPt) return g;
+    const s = g.pageSize ?? predSize.get(pageKey(g.catalogId, g.pdfPageIndex)) ?? null;
+    if (!s) {
+      unresolved++;
+      return g;
+    }
+    return { ...g, bbox: toFrac(g.bboxPt, s) };
+  });
+  return { offers, unresolved };
 }
 
 /** Intersection over the smaller box: a product box inside a larger offer group still counts as one place. */
@@ -275,8 +457,10 @@ export function compareField(f: CriticalField, g: GoldFields, r: PredRecord): bo
     }
     case "pack": {
       const gp = goldPack(g);
+      if (gp == null) return null;
       // A multipack matches either its unit pack or its total (dataset stores the total, e.g. 6 × 0,5 l = 3 l).
-      return gp == null ? null : gp === packNorm(val(r, "packQuantity"), val(r, "packUnit")) || gp === packNorm(val(r, "packQuantity"), val(r, "packUnit"), val(r, "packCount"));
+      const gs = new Set([gp, packNorm(g.packQuantity, g.packUnit, (g as { packCount?: unknown }).packCount)]);
+      return gs.has(packNorm(val(r, "packQuantity"), val(r, "packUnit"))) || gs.has(packNorm(val(r, "packQuantity"), val(r, "packUnit"), val(r, "packCount")));
     }
     case "priceCents":
       return g.priceCents == null ? null : val(r, "priceCents") === g.priceCents;
@@ -318,14 +502,23 @@ export function priceSupported(r: PredRecord, f: "priceCents" | "regularPriceCen
 
 // ---------------------------------------------------------------- report
 
+/** Errors on one field among verified matches where the gold prints it: the record states a wrong value, or omits it. */
+export type FieldErrors = { statedWrong: Ratio; notStated: Ratio; combined: Ratio };
+/** Prices (priceCents, regularPriceCents) over all verified matches; a record can be in both parts, so combined ≤ sum. */
+export type PriceErrors = { statedWrong: Ratio; omittedPrinted: Ratio; combined: Ratio };
+export type CatalogBreakdown = { goldOffers: number; verified: Ratio; allCriticalCorrect: Ratio; fields: Record<CriticalField, Ratio> };
+
 export type ExtractionReport = {
-  scope: { goldOffers: number; annotatedPages: number; predRecordsInScope: number; predRecordsOutOfScope: number };
+  scope: { goldOffers: number; annotatedPages: number; predRecordsInScope: number; predRecordsOutOfScope: number; goldKinds: string[] | "all"; goldExcludedByKind: number };
   coverage: { anyState: Ratio; notRejected: Ratio; verified: Ratio };
   autoVerifiedShareOfMatched: Ratio;
   fieldAccuracyAmongVerified: Record<CriticalField, Ratio>;
   /** Correct among verified matched records that state the field (wrong value rate = 1 − this; omissions excluded). */
   fieldPrecisionAmongVerified: Record<CriticalField, Ratio>;
+  fieldErrorsAmongVerified: Record<CriticalField, FieldErrors>;
   allCriticalCorrectAmongVerified: Ratio;
+  priceErrorsAmongVerified: PriceErrors;
+  /** = priceErrorsAmongVerified.combined (kept for older readers of --out). */
   wrongPriceAmongVerified: Ratio;
   unsupportedPriceAmongVerified: Ratio;
   unmatchedVerifiedPriced: number;
@@ -333,7 +526,18 @@ export type ExtractionReport = {
   stateReasons: Record<string, number>;
   kinds: Record<string, number>;
   missedGoldByCatalog: Record<string, number>;
+  byCatalog: Record<string, CatalogBreakdown>;
+  warnings: { predBboxWithoutPageSize: number; goldBboxWithoutPageSize: number };
 };
+
+/** Whether the record states the field for the stated-wrong / not-stated split (loyalty: an explicit value). */
+const statesField = (f: CriticalField, r: PredRecord) => (f === "loyaltyRequired" ? val(r, "loyaltyRequired") != null : predHasField(f, r));
+
+export function parseGoldKinds(arg: string | undefined): string[] | undefined {
+  if (!arg) return undefined;
+  const kinds = arg.split(",").flatMap((k) => (k.trim() === "priced" ? [...PRICED_KINDS] : k.trim() ? [k.trim()] : []));
+  return kinds.length ? [...new Set(kinds)] : undefined;
+}
 
 const inc = (m: Record<string, number>, k: string) => (m[k] = (m[k] ?? 0) + 1);
 
@@ -342,20 +546,33 @@ const inc = (m: Record<string, number>, k: string) => (m[k] = (m[k] ?? 0) + 1);
  * published catalog) the catalogs present in the predictions; for an annotated gold file, all annotated pages (a
  * catalog missing from the predictions then counts as missed).
  */
-export function scoreExtraction(gold: Gold, preds: PredRecord[], opts: { catalogs?: string[] } = {}): { report: ExtractionReport; detail: unknown } {
-  const cats = opts.catalogs?.length ? new Set(opts.catalogs) : gold.source === "gold-jsonl" ? null : new Set(preds.map((r) => r.source.catalogId));
+export function scoreExtraction(gold: Gold, preds: PredRecord[], opts: { catalogs?: string[]; goldKinds?: string[] } = {}): { report: ExtractionReport; detail: unknown } {
+  const annotated = gold.source === "gold-jsonl" || gold.source === "gold-dir";
+  const cats = opts.catalogs?.length ? new Set(opts.catalogs) : annotated ? null : new Set(preds.map((r) => r.source.catalogId));
   const pages = new Set([...gold.pages].filter((k) => !cats || cats.has(k.slice(0, k.lastIndexOf("#")))));
   gold = { ...gold, pages };
   const inScope = preds.filter((r) => gold.pages.has(pageKey(r.source.catalogId, r.source.pdfPageIndex)));
-  const goldIn = gold.offers.filter((g) => gold.pages.has(pageKey(g.catalogId, g.pdfPageIndex)));
-  const { matches, unmatchedGold, unmatchedPred } = matchRecords(goldIn, inScope);
+  const resolved = resolveGoldBoxes(
+    gold.offers.filter((g) => gold.pages.has(pageKey(g.catalogId, g.pdfPageIndex))),
+    preds,
+  );
+  // Every gold offer takes part in matching (so a record is not counted as unmatched because its gold kind is
+  // filtered out); the kind filter then restricts what is scored. Gold without a kind (jsonl, dataset) is kept.
+  const kindSet = opts.goldKinds?.length ? new Set(opts.goldKinds) : null;
+  const scored = (g: GoldOffer) => !kindSet || g.kind == null || kindSet.has(g.kind);
+  const all = matchRecords(resolved.offers, inScope);
+  const goldIn = resolved.offers.filter(scored);
+  const matches = all.matches.filter((m) => scored(m.gold));
+  const unmatchedGold = all.unmatchedGold.filter(scored);
+  const unmatchedPred = all.unmatchedPred;
   const G = goldIn.length;
   const notRej = matches.filter((m) => m.pred.state !== "rejected");
   const ver = matches.filter((m) => m.pred.state === "verified");
 
   const fieldAcc = {} as Record<CriticalField, Ratio>;
   const fieldPrec = {} as Record<CriticalField, Ratio>;
-  const perRecordAllOk: boolean[] = [];
+  const fieldErr = {} as Record<CriticalField, FieldErrors>;
+  const perRecordAllOk = new Map<Match, boolean>();
   const fieldResults = new Map<Match, Partial<Record<CriticalField, boolean>>>();
   for (const m of ver) fieldResults.set(m, {});
   for (const f of CRITICAL_FIELDS) {
@@ -363,11 +580,15 @@ export function scoreExtraction(gold: Gold, preds: PredRecord[], opts: { catalog
     let d = 0;
     let pn = 0;
     let pd = 0;
+    let sw = 0;
+    let ns = 0;
     for (const m of ver) {
       const ok = compareField(f, m.gold.fields, m.pred);
       if (ok == null) continue;
       d++;
       if (ok) n++;
+      else if (statesField(f, m.pred)) sw++;
+      else ns++;
       if (predHasField(f, m.pred)) {
         pd++;
         if (ok) pn++;
@@ -376,11 +597,31 @@ export function scoreExtraction(gold: Gold, preds: PredRecord[], opts: { catalog
     }
     fieldAcc[f] = ratio(n, d);
     fieldPrec[f] = ratio(pn, pd);
+    fieldErr[f] = { statedWrong: ratio(sw, d), notStated: ratio(ns, d), combined: ratio(sw + ns, d) };
   }
-  for (const m of ver) perRecordAllOk.push(Object.values(fieldResults.get(m)!).every(Boolean));
+  for (const m of ver) perRecordAllOk.set(m, Object.values(fieldResults.get(m)!).every(Boolean));
 
   const priceFields = ["priceCents", "regularPriceCents"] as const;
-  const wrongPrice = ver.filter((m) => priceFields.some((f) => compareField(f, m.gold.fields, m.pred) === false)).length;
+  const priceWrong = (m: Match, stated: boolean) => priceFields.some((f) => compareField(f, m.gold.fields, m.pred) === false && predHasField(f, m.pred) === stated);
+  const priceStatedWrong = ver.filter((m) => priceWrong(m, true)).length;
+  const priceOmitted = ver.filter((m) => priceWrong(m, false)).length;
+  const wrongPrice = ver.filter((m) => priceWrong(m, true) || priceWrong(m, false)).length;
+
+  const byCatalog: Record<string, CatalogBreakdown> = {};
+  for (const c of [...new Set(goldIn.map((g) => g.catalogId))].sort()) {
+    const cv = ver.filter((m) => m.gold.catalogId === c);
+    const fields = {} as Record<CriticalField, Ratio>;
+    for (const f of CRITICAL_FIELDS) {
+      const rs = cv.map((m) => fieldResults.get(m)![f]).filter((x): x is boolean => x != null);
+      fields[f] = ratio(rs.filter(Boolean).length, rs.length);
+    }
+    byCatalog[c] = {
+      goldOffers: goldIn.filter((g) => g.catalogId === c).length,
+      verified: ratio(cv.length, goldIn.filter((g) => g.catalogId === c).length),
+      allCriticalCorrect: ratio(cv.filter((m) => perRecordAllOk.get(m)).length, cv.length),
+      fields,
+    };
+  }
   const allVerified = inScope.filter((r) => r.state === "verified");
   const priced = allVerified.filter((r) => typeof val(r, "priceCents") === "number" || typeof val(r, "regularPriceCents") === "number" || typeof val(r, "loyaltyPriceCents") === "number");
   const unsupported = priced.filter((r) => (["priceCents", "regularPriceCents", "loyaltyPriceCents"] as const).some((f) => priceSupported(r, f) === false)).length;
@@ -399,12 +640,21 @@ export function scoreExtraction(gold: Gold, preds: PredRecord[], opts: { catalog
   for (const g of unmatchedGold) inc(missedGoldByCatalog, g.catalogId);
 
   const report: ExtractionReport = {
-    scope: { goldOffers: G, annotatedPages: gold.pages.size, predRecordsInScope: inScope.length, predRecordsOutOfScope: preds.length - inScope.length },
+    scope: {
+      goldOffers: G,
+      annotatedPages: gold.pages.size,
+      predRecordsInScope: inScope.length,
+      predRecordsOutOfScope: preds.length - inScope.length,
+      goldKinds: kindSet ? [...kindSet].sort() : "all",
+      goldExcludedByKind: resolved.offers.length - G,
+    },
     coverage: { anyState: ratio(matches.length, G), notRejected: ratio(notRej.length, G), verified: ratio(ver.length, G) },
     autoVerifiedShareOfMatched: ratio(ver.length, notRej.length),
     fieldAccuracyAmongVerified: fieldAcc,
     fieldPrecisionAmongVerified: fieldPrec,
-    allCriticalCorrectAmongVerified: ratio(perRecordAllOk.filter(Boolean).length, perRecordAllOk.length),
+    fieldErrorsAmongVerified: fieldErr,
+    allCriticalCorrectAmongVerified: ratio([...perRecordAllOk.values()].filter(Boolean).length, perRecordAllOk.size),
+    priceErrorsAmongVerified: { statedWrong: ratio(priceStatedWrong, ver.length), omittedPrinted: ratio(priceOmitted, ver.length), combined: ratio(wrongPrice, ver.length) },
     wrongPriceAmongVerified: ratio(wrongPrice, ver.length),
     unsupportedPriceAmongVerified: ratio(unsupported, priced.length),
     unmatchedVerifiedPriced: unmatchedPred.filter((r) => r.state === "verified" && r.kind !== "non_offer" && typeof val(r, "priceCents") === "number").length,
@@ -412,6 +662,8 @@ export function scoreExtraction(gold: Gold, preds: PredRecord[], opts: { catalog
     stateReasons,
     kinds,
     missedGoldByCatalog,
+    byCatalog,
+    warnings: { predBboxWithoutPageSize: inScope.filter(bboxWithoutPageSize).length, goldBboxWithoutPageSize: resolved.unresolved },
   };
   const detail = {
     matches: matches.map((m) => ({ gold: m.gold.id, groupId: m.pred.source.groupId, page: m.pred.source.pdfPageIndex, catalogId: m.pred.source.catalogId, state: m.pred.state, overlap: m.overlap, nameSim: Math.round(m.nameSim * 100) / 100, fields: fieldResults.get(m) ?? null })),
@@ -428,19 +680,22 @@ function main(argv: string[]) {
   let goldArg: string | null = null;
   let out: string | null = null;
   let catalogs: string[] | undefined;
+  let goldKinds: string[] | undefined;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--pred") preds.push(argv[++i]);
     else if (argv[i] === "--gold") goldArg = argv[++i];
     else if (argv[i] === "--out") out = argv[++i];
     else if (argv[i] === "--catalogs") catalogs = argv[++i].split(",").filter(Boolean);
+    else if (argv[i] === "--gold-kinds") goldKinds = parseGoldKinds(argv[++i]);
   }
   if (!preds.length || !goldArg) {
-    console.error("usage: npx tsx evals/v2/extraction.ts --pred <run dir|records.jsonl> [--pred …] --gold dataset|<gold.jsonl>|<catalog.json> [--catalogs a,b] [--out <file outside repo>]");
+    console.error("usage: npx tsx evals/v2/extraction.ts --pred <run dir|records.jsonl> [--pred …] --gold dataset|<gold dir>|<gold.jsonl>|<catalog.json> [--gold-kinds priced|k1,k2] [--catalogs a,b] [--out <file outside repo>]");
     process.exit(2);
   }
   const gold = loadGold(goldArg);
   const pred = loadPred(preds);
-  const { report: r, detail } = scoreExtraction(gold, pred.records, { catalogs });
+  if (goldKinds && gold.source !== "gold-dir") console.log("note: --gold-kinds only filters record-shaped gold (--gold <dir>); this gold carries no kinds");
+  const { report: r, detail } = scoreExtraction(gold, pred.records, { catalogs, goldKinds });
   const dev = goldArg === "dataset" || resolve(goldArg).toLowerCase().startsWith(resolve(REPO_ROOT).toLowerCase());
   const label = dev ? "dev (extractor tuned on these catalogs)" : "independent (isolated gold; first scoring only)";
   const f = (x: Ratio) => `${x.n}/${x.d} = ${x.rate == null ? "n/a" : (x.rate * 100).toFixed(2) + " %"}${x.ci95 ? ` [${(x.ci95[0] * 100).toFixed(1)}–${(x.ci95[1] * 100).toFixed(1)}]` : ""}`;
@@ -457,16 +712,27 @@ function main(argv: string[]) {
   };
   console.log(`extraction benchmark — ${label}`);
   console.log(`scorer ${meta.scorer} (${meta.scorerSha256.slice(0, 12)})  gold ${gold.sha256.slice(0, 12)} [${gold.source}]  pred ${pred.sha256.slice(0, 12)}  pipeline ${pred.pipelineVersions.join(",")}  usd 0`);
-  console.log(`scope                gold offers ${r.scope.goldOffers} on ${r.scope.annotatedPages} pages; records in scope ${r.scope.predRecordsInScope} (out of scope ${r.scope.predRecordsOutOfScope})`);
+  console.log(`scope                gold offers ${r.scope.goldOffers} on ${r.scope.annotatedPages} pages; records in scope ${r.scope.predRecordsInScope} (out of scope ${r.scope.predRecordsOutOfScope}); gold kinds ${r.scope.goldKinds === "all" ? "all" : r.scope.goldKinds.join(",")} (excluded ${r.scope.goldExcludedByKind})`);
+  const w = r.warnings;
+  if (w.predBboxWithoutPageSize || w.goldBboxWithoutPageSize)
+    console.log(`WARNING layout: ${w.predBboxWithoutPageSize} in-scope records have a bbox but no usable source.pageSize; ${w.goldBboxWithoutPageSize} gold boxes have no page size (gold or prediction) — those match by name only`);
   console.log(`coverage any state   ${f(r.coverage.anyState)}`);
   console.log(`coverage not rejected ${f(r.coverage.notRejected)}   (X2 target ≥ 98 %, counting needs_review)`);
   console.log(`coverage verified    ${f(r.coverage.verified)}`);
   console.log(`auto-verified share  ${f(r.autoVerifiedShareOfMatched)}   (X2 target ≥ 85 %)`);
-  console.log(`wrong price | verified       ${f(r.wrongPriceAmongVerified)}   (X2 target 0)`);
+  const pe = r.priceErrorsAmongVerified;
+  console.log(`price stated and wrong | verified   ${f(pe.statedWrong)}   (X2 target 0)`);
+  console.log(`printed price omitted | verified    ${f(pe.omittedPrinted)}`);
+  console.log(`price wrong or omitted | verified   ${f(pe.combined)}   (combined; a record may be in both parts)`);
   console.log(`unsupported price | verified ${f(r.unsupportedPriceAmongVerified)}   (evidence text lacks the price digits)`);
   console.log(`all critical fields correct | verified ${f(r.allCriticalCorrectAmongVerified)}`);
-  console.log("  field              accuracy (gold prints it)            precision (record states it)");
-  for (const k of CRITICAL_FIELDS) console.log(`  ${k.padEnd(18)} ${f(r.fieldAccuracyAmongVerified[k]).padEnd(36)} ${f(r.fieldPrecisionAmongVerified[k])}`);
+  console.log("  field              accuracy (gold prints it)            precision (record states it)        stated wrong      not stated");
+  const nd = (x: Ratio) => `${x.n}/${x.d}`;
+  for (const k of CRITICAL_FIELDS)
+    console.log(`  ${k.padEnd(18)} ${f(r.fieldAccuracyAmongVerified[k]).padEnd(36)} ${f(r.fieldPrecisionAmongVerified[k]).padEnd(35)} ${nd(r.fieldErrorsAmongVerified[k].statedWrong).padEnd(17)} ${nd(r.fieldErrorsAmongVerified[k].notStated)}`);
+  console.log("per catalog (verified records): verified/gold, all critical correct, then field correct n/d");
+  for (const [c, b] of Object.entries(r.byCatalog))
+    console.log(`  ${c}  verified ${nd(b.verified)}  all-critical ${nd(b.allCriticalCorrect)}  ${CRITICAL_FIELDS.map((k) => `${k} ${nd(b.fields[k])}`).join("  ")}`);
   console.log(`verified priced records with no gold match: ${r.unmatchedVerifiedPriced}`);
   console.log("states:", JSON.stringify(r.states));
   console.log("non-verified reasons:", JSON.stringify(r.stateReasons));

@@ -131,7 +131,20 @@ The legacy instrument, `evals/cases/*.json`, `evals/results/**` and the v3.1 pin
 
 ## 8. Extraction benchmark (L7)
 
-`npx tsx evals/v2/extraction.ts --pred <dir|records.jsonl> --gold <gold.jsonl | dataset> [--catalogs a,b] [--out <outside repo>]`
+`npx tsx evals/v2/extraction.ts --pred <dir|records.jsonl> --gold <gold.jsonl | gold-dir | dataset> [--gold-kinds priced|k1,k2] [--catalogs a,b] [--out <outside repo>]`
+
+Scorer version `EXTRACTION_SCORER_VERSION = 1.1.0`. Stdout is aggregate-only; per-offer detail goes only to `--out`, which must be outside the repo.
+
+**Record-shaped gold directory (`--gold <dir>`).** The layout is `<dir>/<catalogId>/{records.jsonl, pages.json, catalog.json}`. A single-catalog directory with `records.jsonl` at the top also works.
+
+- Each record carries `kind` and `fields.<f>.value`. Records with `kind = non_offer` are not gold offers.
+- `pages.json` scopes the denominators. It may be `[3,4]`, `[{pdfPageIndex}]` or `{pages:[...]}`. Entries with `annotated:false` are skipped. Without pages.json, the pages that carry records are the scope.
+- `catalog.json` `catalogId` (or `id`) names the catalog. Otherwise the records' unanimous catalogId is used, else the directory name.
+- Boxes (`source.groupBbox`) are PDF points with a top-left origin. They are converted with the gold's own `pageSize`, else with the prediction's page size for the same page.
+- `--gold-kinds priced` scores only `priced_offer`, `from_price` and `multibuy`. A comma list is also accepted. All gold still takes part in matching, so a prediction matched to an excluded kind is not counted as unmatched.
+- A multibuy pack is correct as either the unit pack or pack × packCount.
+
+**Page size.** `source.pageSize` may be `{width,height}` or `[w,h]`. A predicted or gold box without a usable page size cannot be compared. It is counted and printed as a layout WARNING (`predBboxWithoutPageSize`, `goldBboxWithoutPageSize`), and such pairs fall back to name matching.
 
 **Gold format `sparko.extract.gold/1`.** The file is JSONL, one object per line:
 
@@ -154,13 +167,43 @@ Matching is greedy and prefers non-rejected records. **Prices are never used for
 - the auto-verified share of matched records;
 - per critical field among verified records: accuracy (gold prints the field) and precision (the record states the field);
 - all critical fields correct;
-- **wrong price** (priceCents or regularPriceCents);
+- **price errors among verified records**, split three ways, each over the verified denominator:
+  - *stated-wrong*: the record states a price (priceCents or regularPriceCents) that differs from gold (X2 target 0);
+  - *omitted-printed*: gold prints the price but the record leaves it out;
+  - *combined*: either of the above. `wrongPriceAmongVerified` equals the combined figure, as in 1.0.x.
+- the same stated-wrong / not-stated / combined split for every field, including validTo and loyaltyRequired. Loyalty counts as stated only when it is explicit (not null);
 - **unsupported price**: the record's evidence text lacks the price;
 - verified priced records with no gold match;
 - state and reason distribution;
-- misses by catalog.
+- misses by catalog;
+- a per-catalog breakdown: gold offers, verified, all-critical-correct and per-field accuracy among verified.
 
 `--gold dataset` scores against the live dataset. This is **dev** (the extractor was tuned on it) and is labelled so. Only a private gold run is independent.
+
+**Results so far.**
+
+*Dev* (dataset gold, 763 offers on 108 pages; pipeline 1.0.0 and 1.0.2 give identical numbers):
+
+| Metric | Result |
+|---|---|
+| Coverage, not rejected | 760/763 (99.61 %) |
+| Auto-verified share | 566/760 (74.47 %); target ≥85 % not met |
+| Price stated-wrong / omitted / combined | 0/566 each |
+| All critical fields correct | 232/566 |
+
+*Independent* (coordinator run on private gold set A, pipeline 1.0.2, 17 pages, 149 gold units):
+
+| Metric | Result |
+|---|---|
+| Coverage, any state | 146/149 |
+| Coverage, not rejected | 138/149 |
+| Coverage, verified | 92/149 |
+| Auto-verified share | 92/138 |
+| Stated prices correct among verified | 54/54, so 0 stated-wrong |
+| Verified records omitting a printed price | 27/92 |
+| All critical fields correct | 24/92 |
+
+The 24/92 is driven by validTo (53/92 correct), loyaltyRequired (54/92) and the 27 omitted prices. The 1.0.x combined figure reported this as 27/92 "wrong price", which hid that none was stated wrong. Set A is now consumed. Set B (19 pages, four never-ingested PDFs) is reserved for after the L2 fix round.
 
 ## 9. Optional judge (quality only)
 

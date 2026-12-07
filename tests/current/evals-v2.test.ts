@@ -4,12 +4,12 @@
  */
 import { describe, it, expect } from "vitest";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { DEV_OPEN_PATH, buildDevOpen, serialise } from "../../evals/v2/build-dev-open";
 import { loadDataset, REPO_ROOT } from "../../evals/v2/dataset";
-import { GoldFormatError, goldFromJsonl, scoreExtraction, type PredRecord } from "../../evals/v2/extraction";
+import { GoldFormatError, goldFromJsonl, loadGold, pageSizeOf, parseGoldKinds, scoreExtraction, type PredRecord } from "../../evals/v2/extraction";
 import { fakeTranscript } from "../../evals/v2/fake-engine";
 import { DEFAULT_JUDGE_MODEL, judgeTurn, summariseJudge, type JudgeClient } from "../../evals/v2/judge";
 import { isInsideRepo, loadCases, writeOutsideRepo } from "../../evals/v2/io";
@@ -261,6 +261,129 @@ describe("extraction benchmark scorer (synthetic gold)", () => {
     expect([r.fieldAccuracyAmongVerified.brand.n, r.fieldAccuracyAmongVerified.brand.d]).toEqual([1, 2]);
     expect([r.fieldAccuracyAmongVerified.loyaltyRequired.n, r.fieldAccuracyAmongVerified.loyaltyRequired.d]).toEqual([1, 2]);
     expect(r.fieldAccuracyAmongVerified.validTo.d).toBe(0);
+  });
+
+  it("splits price and field errors into stated-wrong and omitted", () => {
+    const pe = r.priceErrorsAmongVerified;
+    expect([pe.statedWrong.n, pe.omittedPrinted.n, pe.combined.n, pe.combined.d]).toEqual([1, 0, 1, 2]);
+    // b: gold spar_plus, record states nothing → not stated (absent means "none", which is wrong here).
+    const ly = r.fieldErrorsAmongVerified.loyaltyRequired;
+    expect([ly.statedWrong.n, ly.notStated.n, ly.combined.n, ly.combined.d]).toEqual([0, 1, 1, 2]);
+    const pc = r.fieldErrorsAmongVerified.priceCents;
+    expect([pc.statedWrong.n, pc.notStated.n]).toEqual([1, 0]);
+    const br = r.fieldErrorsAmongVerified.brand;
+    expect([br.statedWrong.n, br.notStated.n, br.combined.d]).toEqual([0, 1, 2]);
+    expect(r.byCatalog["cat-x"]).toMatchObject({ goldOffers: 4 });
+    expect([r.byCatalog["cat-x"].verified.n, r.byCatalog["cat-x"].allCriticalCorrect.n, r.byCatalog["cat-x"].allCriticalCorrect.d]).toEqual([2, 1, 2]);
+    expect(r.warnings).toEqual({ predBboxWithoutPageSize: 0, goldBboxWithoutPageSize: 0 });
+  });
+
+  it("omitted printed price, wrong validTo and stated loyalty are counted apart", () => {
+    const g2 = goldFromJsonl(G({ type: "offer", id: "z", pdfPageIndex: 0, bbox: [0, 0, 1, 1], fields: { name: "Sir Gauda", priceCents: 599, regularPriceCents: 799, loyaltyRequired: "spar_plus", validTo: "2026-12-08" } }));
+    const p = (fields: PredRecord["fields"]) => [rec("q", 0, [0.1, 0.1, 0.9, 0.9], "verified", { name: field("Sir Gauda"), ...fields })];
+    const omit = scoreExtraction(g2, p({ priceCents: field(599, "5,99") })).report;
+    expect([omit.priceErrorsAmongVerified.statedWrong.n, omit.priceErrorsAmongVerified.omittedPrinted.n, omit.priceErrorsAmongVerified.combined.n]).toEqual([0, 1, 1]);
+    expect([omit.fieldErrorsAmongVerified.validTo.notStated.n, omit.fieldErrorsAmongVerified.validTo.statedWrong.n]).toEqual([1, 0]);
+    const both = scoreExtraction(g2, p({ priceCents: field(699, "6,99"), loyaltyRequired: field("none"), validTo: field("2026-12-09") })).report;
+    expect([both.priceErrorsAmongVerified.statedWrong.n, both.priceErrorsAmongVerified.omittedPrinted.n, both.priceErrorsAmongVerified.combined.n]).toEqual([1, 1, 1]);
+    expect([both.fieldErrorsAmongVerified.loyaltyRequired.statedWrong.n, both.fieldErrorsAmongVerified.loyaltyRequired.notStated.n]).toEqual([1, 0]);
+    expect([both.fieldErrorsAmongVerified.validTo.statedWrong.n, both.fieldErrorsAmongVerified.validTo.notStated.n]).toEqual([1, 0]);
+  });
+
+  it("accepts pageSize as [w, h] or {width, height}; a box without a page size is a counted warning", () => {
+    expect(pageSizeOf([595, 842])).toEqual([595, 842]);
+    expect(pageSizeOf({ width: 595, height: 842 })).toEqual([595, 842]);
+    expect(pageSizeOf({ width: 0, height: 842 })).toBeNull();
+    expect(pageSizeOf([595])).toBeNull();
+    expect(pageSizeOf(null)).toBeNull();
+    const asObj = preds.map((p) => ({ ...p, source: { ...p.source, pageSize: { width: 1000, height: 1000 } } }));
+    const ro = scoreExtraction(gold, asObj).report;
+    expect([ro.coverage.anyState.n, ro.coverage.verified.n, ro.wrongPriceAmongVerified.n]).toEqual([3, 2, 1]);
+    expect(ro.warnings.predBboxWithoutPageSize).toBe(0);
+    const withLayout = (scoreExtraction(gold, asObj).detail as { matches: { overlap: number | null }[] }).matches;
+    expect(withLayout.every((m) => m.overlap != null && m.overlap > 0.5)).toBe(true);
+    // Without a page size the layout is unusable: matching falls back to names, and the run says so.
+    const noSize = preds.map((p) => ({ ...p, source: { ...p.source, pageSize: null } }));
+    const sn = scoreExtraction(gold, noSize);
+    expect(sn.report.warnings.predBboxWithoutPageSize).toBe(4);
+    expect((sn.detail as { matches: { overlap: number | null }[] }).matches.every((m) => m.overlap == null)).toBe(true);
+  });
+
+  it("reads record-shaped gold dirs: pages.json scope, non_offer excluded, PDF points, --gold-kinds priced", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "sparko-l5-golddir-"));
+    try {
+      const R = (o: object) => JSON.stringify({ schema: "sparko.extract.record/1", state: "verified", ...o });
+      const F = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { value: v }]));
+      mkdirSync(path.join(dir, "cat-a"));
+      writeFileSync(path.join(dir, "cat-a", "catalog.json"), JSON.stringify({ id: "cat-a" }));
+      writeFileSync(path.join(dir, "cat-a", "pages.json"), JSON.stringify([{ pdfPageIndex: 0 }, { pdfPageIndex: 1, annotated: false }]));
+      const src = (page: number, b: number[]) => ({ catalogId: "cat-a", pdfPageIndex: page, groupId: `a${page}-${b[0]}-${b[1]}`, groupBbox: b, pageSize: { width: 600, height: 800 } });
+      writeFileSync(
+        path.join(dir, "cat-a", "records.jsonl"),
+        [
+          R({ kind: "priced_offer", source: src(0, [0, 0, 300, 400]), fields: F({ name: "Mleko", priceCents: 99, validTo: "2026-12-08" }) }),
+          R({ kind: "multibuy", source: src(0, [300, 0, 600, 400]), fields: F({ name: "Čokolada Milka", priceCents: 199, packQuantity: 100, packUnit: "g", packCount: 3 }) }),
+          R({ kind: "non_offer", source: src(0, [300, 400, 600, 800]), fields: F({ name: "Recept" }) }),
+          R({ kind: "bundle", source: src(0, [0, 400, 300, 800]), fields: F({ name: "Darilni paket", priceCents: 999 }) }),
+          R({ kind: "priced_offer", source: src(1, [0, 0, 600, 800]), fields: F({ name: "Izven obsega", priceCents: 1 }) }),
+        ].join("\n"),
+      );
+      // cat-b: no catalog.json, no pages.json, gold boxes without a page size (taken from the predictions).
+      mkdirSync(path.join(dir, "cat-b"));
+      writeFileSync(path.join(dir, "cat-b", "records.jsonl"), R({ kind: "priced_offer", source: { catalogId: "cat-b", pdfPageIndex: 2, groupId: "b1", groupBbox: [0, 0, 500, 500] }, fields: F({ name: "Banane", priceCents: 119 }) }) + "\n");
+      const g = loadGold(dir);
+      expect(g.source).toBe("gold-dir");
+      expect([...g.pages].sort()).toEqual(["cat-a#0", "cat-b#2"]);
+      expect(g.offers.map((o) => o.kind).sort()).toEqual(["bundle", "multibuy", "priced_offer", "priced_offer", "priced_offer"]);
+
+      const pr = (cat: string, page: number, b: number[], size: PredRecord["source"]["pageSize"], fields: PredRecord["fields"]): PredRecord => ({
+        source: { catalogId: cat, pdfPageIndex: page, groupId: `p-${cat}-${b.join("-")}`, groupBbox: b, pageSize: size, pipelineVersion: "t" },
+        kind: "priced_offer",
+        state: "verified",
+        fields,
+      });
+      const P = [
+        pr("cat-a", 0, [10, 10, 290, 390], [600, 800], { name: field("Mleko"), priceCents: field(99, "0,99"), validTo: field("2026-12-08") }),
+        pr("cat-a", 0, [310, 10, 590, 390], [600, 800], { name: field("Milka čokolada"), packQuantity: field(300), packUnit: field("g"), priceCents: field(199, "1,99") }),
+        pr("cat-a", 0, [10, 410, 290, 790], [600, 800], { name: field("Darilni paket"), priceCents: field(999, "9,99") }),
+        pr("cat-b", 2, [10, 10, 490, 490], { width: 1000, height: 1000 }, { name: field("Banane"), priceCents: field(129, "1,29") }),
+      ];
+      const all = scoreExtraction(g, P);
+      const ra = all.report;
+      expect(ra.scope).toMatchObject({ goldOffers: 4, annotatedPages: 2, predRecordsInScope: 4, goldKinds: "all", goldExcludedByKind: 0 });
+      expect([ra.coverage.verified.n, ra.coverage.verified.d]).toEqual([4, 4]);
+      expect([ra.priceErrorsAmongVerified.statedWrong.n, ra.priceErrorsAmongVerified.omittedPrinted.n, ra.priceErrorsAmongVerified.combined.d]).toEqual([1, 0, 4]);
+      expect([ra.fieldAccuracyAmongVerified.pack.n, ra.fieldAccuracyAmongVerified.pack.d]).toEqual([1, 1]);
+      expect(ra.warnings).toEqual({ predBboxWithoutPageSize: 0, goldBboxWithoutPageSize: 0 });
+      expect((all.detail as { matches: { overlap: number | null }[] }).matches.every((m) => m.overlap != null && m.overlap > 0.5)).toBe(true);
+      expect([ra.byCatalog["cat-a"].verified.n, ra.byCatalog["cat-a"].verified.d, ra.byCatalog["cat-a"].allCriticalCorrect.n]).toEqual([3, 3, 3]);
+      expect([ra.byCatalog["cat-b"].allCriticalCorrect.n, ra.byCatalog["cat-b"].allCriticalCorrect.d, ra.byCatalog["cat-b"].fields.priceCents.n]).toEqual([0, 1, 0]);
+
+      expect(parseGoldKinds("priced")).toEqual(["priced_offer", "from_price", "multibuy"]);
+      const rp = scoreExtraction(g, P, { goldKinds: parseGoldKinds("priced") }).report;
+      expect(rp.scope).toMatchObject({ goldOffers: 3, goldExcludedByKind: 1 });
+      expect([rp.coverage.verified.n, rp.coverage.verified.d]).toEqual([3, 3]);
+      expect(rp.unmatchedVerifiedPriced).toBe(0); // the record on the excluded bundle is neither scored nor "unmatched"
+      expect(rp.byCatalog["cat-a"].verified.d).toBe(2);
+
+      // No page size on either side for cat-b: both warnings count, matching falls back to names.
+      const rw = scoreExtraction(g, P.map((p) => (p.source.catalogId === "cat-b" ? { ...p, source: { ...p.source, pageSize: null } } : p))).report;
+      expect(rw.warnings).toEqual({ predBboxWithoutPageSize: 1, goldBboxWithoutPageSize: 1 });
+      expect(rw.coverage.verified.n).toBe(4);
+
+      writeFileSync(path.join(dir, "cat-b", "records.jsonl"), `{"kind":"priced_offer","fields":{"name":{"value":"TAJNI-IZDELEK-9"}}}\n`);
+      let msg = "";
+      try {
+        loadGold(dir);
+      } catch (e) {
+        expect(e).toBeInstanceOf(GoldFormatError);
+        msg = String((e as Error).message);
+      }
+      expect(msg).toMatch(/cat-b\/records\.jsonl line 1/);
+      expect(msg).not.toContain("TAJNI");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("refuses malformed gold without echoing its content", () => {
