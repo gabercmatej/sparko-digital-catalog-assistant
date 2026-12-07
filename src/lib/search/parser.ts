@@ -48,6 +48,8 @@ export type QueryTerm =
       correction?: string;
       /** The word is both a colloquial synonym and a brand / line word ("jogi" = jogurt, or the Rubin Jogi line). */
       ambiguous?: boolean;
+      /** The word follows "brez" ("brez laktoze"): a product printing "brez <word>" answers it; one containing it does not. */
+      negated?: boolean;
     }
   | { kind: "percent"; text: string; value: number }
   | { kind: "size"; text: string; base: number; dim: "mass" | "volume" }
@@ -177,6 +179,7 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
   let sawHead = false;
   let afterFor = false;
   let inPurpose = false;
+  let afterWithout = false;
   for (const typed of wordTokens(text)) {
     // A misspelt brand word is matched as the brand word; text stays what the user typed, correction says the fix.
     const brandCorrection = brandFix.get(typed) ?? null;
@@ -218,6 +221,8 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
       [s, w, ...synStems, ...dim].map((k) => INTENT_CATEGORIES[k] ?? (CATEGORY_WORDS[k] ? [CATEGORY_WORDS[k]] : null)).find(Boolean) ??
       [];
     const category = categories[0] ?? null;
+    const negated = afterWithout;
+    afterWithout = w === "brez";
     if (terms.some((t) => t.kind === "word" && t.stem === s)) continue;
     const variant = VARIANT_STEMS.has(s) || VARIANT_STEMS.has(w);
     const requiredCategory = PRODUCE_STEMS[s] ?? synStems.map((k) => PRODUCE_STEMS[k]).find(Boolean) ?? null;
@@ -246,6 +251,7 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
       ...(occ.length > 0 ? { occasion: true } : {}),
       ...(correction ? { correction } : {}),
       ...(ambiguous ? { ambiguous } : {}),
+      ...(negated ? { negated } : {}),
     });
   }
 
