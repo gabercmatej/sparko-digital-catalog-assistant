@@ -1,0 +1,3820 @@
+{
+ "schema": "sparko.images.legacy/1",
+ "images": {
+  "suhe-fige-200g-p01-4926": {
+   "src": "/products/suhe-fige-200g-p01-4926.webp",
+   "width": 400,
+   "height": 386
+  },
+  "zito-parkelj-100g-p01-4926": {
+   "src": "/products/zito-parkelj-100g-p01-4926.webp",
+   "width": 217,
+   "height": 400
+  },
+  "pomarance-1kg-p01-4926": {
+   "src": "/products/pomarance-1kg-p01-4926.webp",
+   "width": 389,
+   "height": 400
+  },
+  "dobble-connect-power-up-p01-4926": {
+   "src": "/products/dobble-connect-power-up-p01-4926.webp",
+   "width": 396,
+   "height": 400
+  },
+  "svinjska-rebra-eu-p01-4926": {
+   "src": "/products/svinjska-rebra-eu-p01-4926.webp",
+   "width": 400,
+   "height": 224
+  },
+  "barcaffe-classic-100g-p01-4926": {
+   "src": "/products/barcaffe-classic-100g-p01-4926.webp",
+   "width": 254,
+   "height": 400
+  },
+  "craft-kruh-mlinotest-400g-p01-4926": {
+   "src": "/products/craft-kruh-mlinotest-400g-p01-4926.webp",
+   "width": 400,
+   "height": 236
+  },
+  "kislo-zelje-spar-500g-p02-4926": {
+   "src": "/products/kislo-zelje-spar-500g-p02-4926.webp",
+   "width": 256,
+   "height": 400
+  },
+  "kisla-repa-pozar-1kg-p02-4926": {
+   "src": "/products/kisla-repa-pozar-1kg-p02-4926.webp",
+   "width": 362,
+   "height": 400
+  },
+  "jabolka-gala-1kg-p02-4926": {
+   "src": "/products/jabolka-gala-1kg-p02-4926.webp",
+   "width": 400,
+   "height": 355
+  },
+  "bio-limone-500g-p02-4926": {
+   "src": "/products/bio-limone-500g-p02-4926.webp",
+   "width": 400,
+   "height": 305
+  },
+  "borovnice-budget-300g-p02-4926": {
+   "src": "/products/borovnice-budget-300g-p02-4926.webp",
+   "width": 345,
+   "height": 400
+  },
+  "bozicna-zvezda-p12-p02-4926": {
+   "src": "/products/bozicna-zvezda-p12-p02-4926.webp",
+   "width": 400,
+   "height": 400
+  },
+  "vrtnica-lonc-105cm-p02-4926": {
+   "src": "/products/vrtnica-lonc-105cm-p02-4926.webp",
+   "width": 400,
+   "height": 299
+  },
+  "amarilis-vejica-p02-4926": {
+   "src": "/products/amarilis-vejica-p02-4926.webp",
+   "width": 400,
+   "height": 285
+  },
+  "krompir-za-kuhanje-pecenje-25kg-p03-4926": {
+   "src": "/products/krompir-za-kuhanje-pecenje-25kg-p03-4926.webp",
+   "width": 400,
+   "height": 300
+  },
+  "klementine-1kg-p03-4926": {
+   "src": "/products/klementine-1kg-p03-4926.webp",
+   "width": 400,
+   "height": 381
+  },
+  "paprika-redeca-dolga-500g-p03-4926": {
+   "src": "/products/paprika-redeca-dolga-500g-p03-4926.webp",
+   "width": 400,
+   "height": 244
+  },
+  "kaki-persimon-1kg-p03-4926": {
+   "src": "/products/kaki-persimon-1kg-p03-4926.webp",
+   "width": 400,
+   "height": 313
+  },
+  "klementine-darilno-15kg-p03-4926": {
+   "src": "/products/klementine-darilno-15kg-p03-4926.webp",
+   "width": 283,
+   "height": 400
+  },
+  "sampinjoni-250g-p03-4926": {
+   "src": "/products/sampinjoni-250g-p03-4926.webp",
+   "width": 400,
+   "height": 290
+  },
+  "suhe-slive-brez-koscic-250g-p03-4926": {
+   "src": "/products/suhe-slive-brez-koscic-250g-p03-4926.webp",
+   "width": 300,
+   "height": 400
+  },
+  "mesanica-mango-colada-150g-p03-4926": {
+   "src": "/products/mesanica-mango-colada-150g-p03-4926.webp",
+   "width": 272,
+   "height": 400
+  },
+  "rozine-sultana-500g-p03-4926": {
+   "src": "/products/rozine-sultana-500g-p03-4926.webp",
+   "width": 242,
+   "height": 400
+  },
+  "indijski-oreski-150g-p03-4926": {
+   "src": "/products/indijski-oreski-150g-p03-4926.webp",
+   "width": 185,
+   "height": 400
+  },
+  "mesanica-arasidov-oreskov-bucnih-semen-125g-p03-4926": {
+   "src": "/products/mesanica-arasidov-oreskov-bucnih-semen-125g-p03-4926.webp",
+   "width": 286,
+   "height": 400
+  },
+  "govedje-podplecje-vrat-ik-p04-4926": {
+   "src": "/products/govedje-podplecje-vrat-ik-p04-4926.webp",
+   "width": 400,
+   "height": 195
+  },
+  "piscancje-krace-stegna-ik-p04-4926": {
+   "src": "/products/piscancje-krace-stegna-ik-p04-4926.webp",
+   "width": 400,
+   "height": 259
+  },
+  "mladi-goveji-bocnik-eu-p04-4926": {
+   "src": "/products/mladi-goveji-bocnik-eu-p04-4926.webp",
+   "width": 400,
+   "height": 319
+  },
+  "stefani-pecenka-meso-kamnik-600g-p04-4926": {
+   "src": "/products/stefani-pecenka-meso-kamnik-600g-p04-4926.webp",
+   "width": 400,
+   "height": 276
+  },
+  "piscancji-polpeti-pivka-400g-p04-4926": {
+   "src": "/products/piscancji-polpeti-pivka-400g-p04-4926.webp",
+   "width": 400,
+   "height": 315
+  },
+  "teleci-zrezki-budget-350g-p04-4926": {
+   "src": "/products/teleci-zrezki-budget-350g-p04-4926.webp",
+   "width": 400,
+   "height": 314
+  },
+  "piscancji-curry-ik-natur-premium-500g-p04-4926": {
+   "src": "/products/piscancji-curry-ik-natur-premium-500g-p04-4926.webp",
+   "width": 400,
+   "height": 312
+  },
+  "piscancji-file-zrezki-ik-natur-premium-500g-p04-4926": {
+   "src": "/products/piscancji-file-zrezki-ik-natur-premium-500g-p04-4926.webp",
+   "width": 400,
+   "height": 314
+  },
+  "mleto-mesano-meso-ave-1kg-p04-4926": {
+   "src": "/products/mleto-mesano-meso-ave-1kg-p04-4926.webp",
+   "width": 400,
+   "height": 213
+  },
+  "stajerske-krvavice-ave-p04-4926": {
+   "src": "/products/stajerske-krvavice-ave-p04-4926.webp",
+   "width": 400,
+   "height": 359
+  },
+  "hrenovke-v-naravnem-ovoju-ave-p04-4926": {
+   "src": "/products/hrenovke-v-naravnem-ovoju-ave-p04-4926.webp",
+   "width": 400,
+   "height": 259
+  },
+  "klobasa-radost-ave-p04-4926": {
+   "src": "/products/klobasa-radost-ave-p04-4926.webp",
+   "width": 400,
+   "height": 327
+  },
+  "grajska-salama-ave-p04-4926": {
+   "src": "/products/grajska-salama-ave-p04-4926.webp",
+   "width": 400,
+   "height": 272
+  },
+  "leskovacki-cevapcici-ave-480g-p04-4926": {
+   "src": "/products/leskovacki-cevapcici-ave-480g-p04-4926.webp",
+   "width": 400,
+   "height": 323
+  },
+  "mortadela-z-olivami-despar-p05-4926": {
+   "src": "/products/mortadela-z-olivami-despar-p05-4926.webp",
+   "width": 400,
+   "height": 243
+  },
+  "kuhan-prsut-extra-kras-p05-4926": {
+   "src": "/products/kuhan-prsut-extra-kras-p05-4926.webp",
+   "width": 400,
+   "height": 344
+  },
+  "ght-salama-meso-kamnik-p05-4926": {
+   "src": "/products/ght-salama-meso-kamnik-p05-4926.webp",
+   "width": 400,
+   "height": 294
+  },
+  "ogrska-salama-lucana-salumi-p05-4926": {
+   "src": "/products/ogrska-salama-lucana-salumi-p05-4926.webp",
+   "width": 400,
+   "height": 279
+  },
+  "piscancje-prsi-narezek-spar-100g-p05-4926": {
+   "src": "/products/piscancje-prsi-narezek-spar-100g-p05-4926.webp",
+   "width": 228,
+   "height": 400
+  },
+  "tirolska-salama-meso-kamnik-400g-p05-4926": {
+   "src": "/products/tirolska-salama-meso-kamnik-400g-p05-4926.webp",
+   "width": 134,
+   "height": 400
+  },
+  "kraski-prsut-narezek-kras-250g-p05-4926": {
+   "src": "/products/kraski-prsut-narezek-kras-250g-p05-4926.webp",
+   "width": 315,
+   "height": 400
+  },
+  "piscancje-hrenovke-hot-dog-ave-1kg-p05-4926": {
+   "src": "/products/piscancje-hrenovke-hot-dog-ave-1kg-p05-4926.webp",
+   "width": 400,
+   "height": 399
+  },
+  "ocisceena-orada-300-500g-p06-4926": {
+   "src": "/products/ocisceena-orada-300-500g-p06-4926.webp",
+   "width": 400,
+   "height": 253
+  },
+  "sarenka-ocisceena-p06-4926": {
+   "src": "/products/sarenka-ocisceena-p06-4926.webp",
+   "width": 400,
+   "height": 234
+  },
+  "losos-v-marinadi-p06-4926": {
+   "src": "/products/losos-v-marinadi-p06-4926.webp",
+   "width": 400,
+   "height": 331
+  },
+  "oslic-file-coolhouse-p06-4926": {
+   "src": "/products/oslic-file-coolhouse-p06-4926.webp",
+   "width": 400,
+   "height": 281
+  },
+  "kozice-repi-10-20-coolhouse-p06-4926": {
+   "src": "/products/kozice-repi-10-20-coolhouse-p06-4926.webp",
+   "width": 399,
+   "height": 400
+  },
+  "lovke-orjaskega-lignja-coolhouse-p06-4926": {
+   "src": "/products/lovke-orjaskega-lignja-coolhouse-p06-4926.webp",
+   "width": 399,
+   "height": 400
+  },
+  "sardela-brez-glave-coolhouse-p06-4926": {
+   "src": "/products/sardela-brez-glave-coolhouse-p06-4926.webp",
+   "width": 400,
+   "height": 279
+  },
+  "ekstra-devisko-oljcno-olje-monini-750ml-p06-4926": {
+   "src": "/products/ekstra-devisko-oljcno-olje-monini-750ml-p06-4926.webp",
+   "width": 245,
+   "height": 400
+  },
+  "soncnicno-olje-spar-1l-p06-4926": {
+   "src": "/products/soncnicno-olje-spar-1l-p06-4926.webp",
+   "width": 107,
+   "height": 400
+  },
+  "bio-dimljen-losos-naturpur-100g-p06-4926": {
+   "src": "/products/bio-dimljen-losos-naturpur-100g-p06-4926.webp",
+   "width": 334,
+   "height": 400
+  },
+  "ribja-pasteta-jadranske-kozice-spar-premium-165g-p07-4926": {
+   "src": "/products/ribja-pasteta-jadranske-kozice-spar-premium-165g-p07-4926.webp",
+   "width": 399,
+   "height": 400
+  },
+  "omaka-pesto-bazilika-despar-premium-190g-p07-4926": {
+   "src": "/products/omaka-pesto-bazilika-despar-premium-190g-p07-4926.webp",
+   "width": 230,
+   "height": 400
+  },
+  "marmelada-limona-mandarina-despar-premium-350g-p07-4926": {
+   "src": "/products/marmelada-limona-mandarina-despar-premium-350g-p07-4926.webp",
+   "width": 400,
+   "height": 284
+  },
+  "tartufata-black-zigante-80g-p07-4926": {
+   "src": "/products/tartufata-black-zigante-80g-p07-4926.webp",
+   "width": 333,
+   "height": 400
+  },
+  "tolminski-zelodec-spar-premium-80g-p07-4926": {
+   "src": "/products/tolminski-zelodec-spar-premium-80g-p07-4926.webp",
+   "width": 316,
+   "height": 400
+  },
+  "goveje-suseno-stegno-kras-spar-premium-80g-p07-4926": {
+   "src": "/products/goveje-suseno-stegno-kras-spar-premium-80g-p07-4926.webp",
+   "width": 216,
+   "height": 400
+  },
+  "proteinski-kruh-zito-350g-p08-4926": {
+   "src": "/products/proteinski-kruh-zito-350g-p08-4926.webp",
+   "width": 400,
+   "height": 315
+  },
+  "kajzerice-spar-325g-p08-4926": {
+   "src": "/products/kajzerice-spar-325g-p08-4926.webp",
+   "width": 283,
+   "height": 400
+  },
+  "francoska-strucka-s-cesnovim-maslom-185g-p08-4926": {
+   "src": "/products/francoska-strucka-s-cesnovim-maslom-185g-p08-4926.webp",
+   "width": 400,
+   "height": 158
+  },
+  "beli-hlebec-don-don-500g-p08-4926": {
+   "src": "/products/beli-hlebec-don-don-500g-p08-4926.webp",
+   "width": 400,
+   "height": 267
+  },
+  "cokoladna-torta-slascice-spar-900g-p08-4926": {
+   "src": "/products/cokoladna-torta-slascice-spar-900g-p08-4926.webp",
+   "width": 400,
+   "height": 272
+  },
+  "kruh-droznik-zito-400g-p08-4926": {
+   "src": "/products/kruh-droznik-zito-400g-p08-4926.webp",
+   "width": 400,
+   "height": 218
+  },
+  "rustikalna-pogacica-50g-p08-4926": {
+   "src": "/products/rustikalna-pogacica-50g-p08-4926.webp",
+   "width": 400,
+   "height": 328
+  },
+  "kruh-s-semeni-brez-kvasa-400g-p08-4926": {
+   "src": "/products/kruh-s-semeni-brez-kvasa-400g-p08-4926.webp",
+   "width": 400,
+   "height": 260
+  },
+  "pecivo-z-bucnimi-semeni-80g-p08-4926": {
+   "src": "/products/pecivo-z-bucnimi-semeni-80g-p08-4926.webp",
+   "width": 400,
+   "height": 272
+  },
+  "klasicni-toast-500g-p08-4926": {
+   "src": "/products/klasicni-toast-500g-p08-4926.webp",
+   "width": 400,
+   "height": 185
+  },
+  "krof-cokolada-vanilija-lesnik-75g-p08-4926": {
+   "src": "/products/krof-cokolada-vanilija-lesnik-75g-p08-4926.webp",
+   "width": 400,
+   "height": 236
+  },
+  "prazen-krompir-spar-to-go-1kg-p08-4926": {
+   "src": "/products/prazen-krompir-spar-to-go-1kg-p08-4926.webp",
+   "width": 400,
+   "height": 243
+  },
+  "pecena-piscancja-bedra-spar-to-go-1kg-p08-4926": {
+   "src": "/products/pecena-piscancja-bedra-spar-to-go-1kg-p08-4926.webp",
+   "width": 400,
+   "height": 258
+  },
+  "smoothie-breskev-jagoda-s-budget-250g-p08-4926": {
+   "src": "/products/smoothie-breskev-jagoda-s-budget-250g-p08-4926.webp",
+   "width": 303,
+   "height": 400
+  },
+  "sir-mascarpone-zanetti-250g-p09-4926": {
+   "src": "/products/sir-mascarpone-zanetti-250g-p09-4926.webp",
+   "width": 400,
+   "height": 360
+  },
+  "sladkorne-mini-penice-100g-p09-4926": {
+   "src": "/products/sladkorne-mini-penice-100g-p09-4926.webp",
+   "width": 303,
+   "height": 400
+  },
+  "cokoladni-napitek-spar-350g-p09-4926": {
+   "src": "/products/cokoladni-napitek-spar-350g-p09-4926.webp",
+   "width": 351,
+   "height": 400
+  },
+  "smetana-v-spreju-spar-250ml-p09-4926": {
+   "src": "/products/smetana-v-spreju-spar-250ml-p09-4926.webp",
+   "width": 104,
+   "height": 400
+  },
+  "alpsko-mleko-barista-1l-p09-4926": {
+   "src": "/products/alpsko-mleko-barista-1l-p09-4926.webp",
+   "width": 177,
+   "height": 400
+  },
+  "cokoladni-preliv-spar-250g-p09-4926": {
+   "src": "/products/cokoladni-preliv-spar-250g-p09-4926.webp",
+   "width": 241,
+   "height": 400
+  },
+  "margarina-pro-activ-225g-p10-4926": {
+   "src": "/products/margarina-pro-activ-225g-p10-4926.webp",
+   "width": 400,
+   "height": 283
+  },
+  "maslo-spar-250g-p10-4926": {
+   "src": "/products/maslo-spar-250g-p10-4926.webp",
+   "width": 400,
+   "height": 347
+  },
+  "mileram-zelene-doline-400g-p10-4926": {
+   "src": "/products/mileram-zelene-doline-400g-p10-4926.webp",
+   "width": 298,
+   "height": 400
+  },
+  "navadni-jogurt-mu-1kg-p10-4926": {
+   "src": "/products/navadni-jogurt-mu-1kg-p10-4926.webp",
+   "width": 215,
+   "height": 400
+  },
+  "sadni-jogurt-lca-500g-p10-4926": {
+   "src": "/products/sadni-jogurt-lca-500g-p10-4926.webp",
+   "width": 270,
+   "height": 400
+  },
+  "skyr-mu-2x140g-p10-4926": {
+   "src": "/products/skyr-mu-2x140g-p10-4926.webp",
+   "width": 400,
+   "height": 310
+  },
+  "puding-vindija-125g-p10-4926": {
+   "src": "/products/puding-vindija-125g-p10-4926.webp",
+   "width": 400,
+   "height": 326
+  },
+  "jogurt-oki-doki-150g-p10-4926": {
+   "src": "/products/jogurt-oki-doki-150g-p10-4926.webp",
+   "width": 400,
+   "height": 339
+  },
+  "smetana-za-stepanje-pomurske-500ml-p10-4926": {
+   "src": "/products/smetana-za-stepanje-pomurske-500ml-p10-4926.webp",
+   "width": 325,
+   "height": 400
+  },
+  "trajno-pomursko-mleko-1l-p10-4926": {
+   "src": "/products/trajno-pomursko-mleko-1l-p10-4926.webp",
+   "width": 166,
+   "height": 400
+  },
+  "domaca-prekmurska-skuta-1kg-p10-4926": {
+   "src": "/products/domaca-prekmurska-skuta-1kg-p10-4926.webp",
+   "width": 328,
+   "height": 400
+  },
+  "sir-livada-postrezno-1kg-p10-4926": {
+   "src": "/products/sir-livada-postrezno-1kg-p10-4926.webp",
+   "width": 400,
+   "height": 299
+  },
+  "sir-ementalec-300g-p10-4926": {
+   "src": "/products/sir-ementalec-300g-p10-4926.webp",
+   "width": 210,
+   "height": 400
+  },
+  "ekstra-devisko-oljcno-olje-750ml-p11-4926": {
+   "src": "/products/ekstra-devisko-oljcno-olje-750ml-p11-4926.webp",
+   "width": 188,
+   "height": 400
+  },
+  "tradicionalna-majoneza-620g-p11-4926": {
+   "src": "/products/tradicionalna-majoneza-620g-p11-4926.webp",
+   "width": 282,
+   "height": 400
+  },
+  "piscancji-medaljoni-750g-p11-4926": {
+   "src": "/products/piscancji-medaljoni-750g-p11-4926.webp",
+   "width": 400,
+   "height": 391
+  },
+  "jajca-hlevske-reje-18-kosov-p11-4926": {
+   "src": "/products/jajca-hlevske-reje-18-kosov-p11-4926.webp",
+   "width": 400,
+   "height": 158
+  },
+  "sir-v-rezinah-250g-p11-4926": {
+   "src": "/products/sir-v-rezinah-250g-p11-4926.webp",
+   "width": 312,
+   "height": 400
+  },
+  "sir-edamec-postrezno-1kg-p11-4926": {
+   "src": "/products/sir-edamec-postrezno-1kg-p11-4926.webp",
+   "width": 400,
+   "height": 256
+  },
+  "sir-jost-350g-370g-p11-4926": {
+   "src": "/products/sir-jost-350g-370g-p11-4926.webp",
+   "width": 400,
+   "height": 329
+  },
+  "pirina-moka-zito-1kg-p12-4926": {
+   "src": "/products/pirina-moka-zito-1kg-p12-4926.webp",
+   "width": 330,
+   "height": 400
+  },
+  "posebna-bela-moka-zito-1kg-p12-4926": {
+   "src": "/products/posebna-bela-moka-zito-1kg-p12-4926.webp",
+   "width": 379,
+   "height": 400
+  },
+  "ravioli-rana-250g-p12-4926": {
+   "src": "/products/ravioli-rana-250g-p12-4926.webp",
+   "width": 400,
+   "height": 277
+  },
+  "lososova-solata-delamaris-170g-p12-4926": {
+   "src": "/products/lososova-solata-delamaris-170g-p12-4926.webp",
+   "width": 400,
+   "height": 355
+  },
+  "jetrna-pasteta-gavrilovic-50g-p12-4926": {
+   "src": "/products/jetrna-pasteta-gavrilovic-50g-p12-4926.webp",
+   "width": 400,
+   "height": 190
+  },
+  "tuna-ekstra-devisko-olje-rio-mare-4x65g-p12-4926": {
+   "src": "/products/tuna-ekstra-devisko-olje-rio-mare-4x65g-p12-4926.webp",
+   "width": 400,
+   "height": 165
+  },
+  "rogljicki-midi-7-days-70g-80g-p12-4926": {
+   "src": "/products/rogljicki-midi-7-days-70g-80g-p12-4926.webp",
+   "width": 400,
+   "height": 324
+  },
+  "sadna-blazinica-hipp-100ml-120ml-p12-4926": {
+   "src": "/products/sadna-blazinica-hipp-100ml-120ml-p12-4926.webp",
+   "width": 400,
+   "height": 296
+  },
+  "zelatina-v-listicih-dr-oetker-10g-p12-4926": {
+   "src": "/products/zelatina-v-listicih-dr-oetker-10g-p12-4926.webp",
+   "width": 247,
+   "height": 400
+  },
+  "zelatina-fix-dr-oetker-20g-p12-4926": {
+   "src": "/products/zelatina-fix-dr-oetker-20g-p12-4926.webp",
+   "width": 298,
+   "height": 400
+  },
+  "gustiin-dr-oetker-200g-p12-4926": {
+   "src": "/products/gustiin-dr-oetker-200g-p12-4926.webp",
+   "width": 318,
+   "height": 400
+  },
+  "sladkor-v-prahu-dr-oetker-200g-p12-4926": {
+   "src": "/products/sladkor-v-prahu-dr-oetker-200g-p12-4926.webp",
+   "width": 287,
+   "height": 400
+  },
+  "spageti-capellini-barilla-500g-p13-4926": {
+   "src": "/products/spageti-capellini-barilla-500g-p13-4926.webp",
+   "width": 400,
+   "height": 141
+  },
+  "rezanci-yakisoba-saikebon-93g-p13-4926": {
+   "src": "/products/rezanci-yakisoba-saikebon-93g-p13-4926.webp",
+   "width": 400,
+   "height": 282
+  },
+  "bistre-juhe-knorr-36g-105g-p13-4926": {
+   "src": "/products/bistre-juhe-knorr-36g-105g-p13-4926.webp",
+   "width": 400,
+   "height": 267
+  },
+  "gorcica-thomy-700g-p13-4926": {
+   "src": "/products/gorcica-thomy-700g-p13-4926.webp",
+   "width": 249,
+   "height": 400
+  },
+  "bio-lesnikov-namaz-20-chocolate-200g-p13-4926": {
+   "src": "/products/bio-lesnikov-namaz-20-chocolate-200g-p13-4926.webp",
+   "width": 324,
+   "height": 400
+  },
+  "ketchup-zvijezda-500g-p13-4926": {
+   "src": "/products/ketchup-zvijezda-500g-p13-4926.webp",
+   "width": 356,
+   "height": 400
+  },
+  "psenicna-moka-manitoba-tip-00-mlinotest-1kg-p13-4926": {
+   "src": "/products/psenicna-moka-manitoba-tip-00-mlinotest-1kg-p13-4926.webp",
+   "width": 253,
+   "height": 400
+  },
+  "psenicna-moka-tip-500-mlinotest-1kg-p13-4926": {
+   "src": "/products/psenicna-moka-tip-500-mlinotest-1kg-p13-4926.webp",
+   "width": 241,
+   "height": 400
+  },
+  "jesprenj-special-mlinotest-1kg-p13-4926": {
+   "src": "/products/jesprenj-special-mlinotest-1kg-p13-4926.webp",
+   "width": 187,
+   "height": 400
+  },
+  "ajdovi-njoki-divita-500g-p13-4926": {
+   "src": "/products/ajdovi-njoki-divita-500g-p13-4926.webp",
+   "width": 380,
+   "height": 400
+  },
+  "testenine-pujsa-pepa-500g-p13-4926": {
+   "src": "/products/testenine-pujsa-pepa-500g-p13-4926.webp",
+   "width": 211,
+   "height": 400
+  },
+  "bio-paradiznikova-kasa-natur-pur-680g-p14-4926": {
+   "src": "/products/bio-paradiznikova-kasa-natur-pur-680g-p14-4926.webp",
+   "width": 369,
+   "height": 400
+  },
+  "paradiznikovi-koscki-s-budget-400g-p14-4926": {
+   "src": "/products/paradiznikovi-koscki-s-budget-400g-p14-4926.webp",
+   "width": 369,
+   "height": 400
+  },
+  "cebulice-despar-300g-p14-4926": {
+   "src": "/products/cebulice-despar-300g-p14-4926.webp",
+   "width": 361,
+   "height": 400
+  },
+  "jetrna-pasteta-gavrilovic-30g-p14-4926": {
+   "src": "/products/jetrna-pasteta-gavrilovic-30g-p14-4926.webp",
+   "width": 400,
+   "height": 291
+  },
+  "sadna-granola-sante-350g-p14-4926": {
+   "src": "/products/sadna-granola-sante-350g-p14-4926.webp",
+   "width": 393,
+   "height": 400
+  },
+  "kosmici-nestle-kit-kat-nesquik-325-375g-p14-4926": {
+   "src": "/products/kosmici-nestle-kit-kat-nesquik-325-375g-p14-4926.webp",
+   "width": 400,
+   "height": 290
+  },
+  "cokoladni-koscki-spar-100g-p14-4926": {
+   "src": "/products/cokoladni-koscki-spar-100g-p14-4926.webp",
+   "width": 400,
+   "height": 378
+  },
+  "jedilna-cokolada-spar-250g-p14-4926": {
+   "src": "/products/jedilna-cokolada-spar-250g-p14-4926.webp",
+   "width": 400,
+   "height": 216
+  },
+  "mandlji-listici-spar-100g-p14-4926": {
+   "src": "/products/mandlji-listici-spar-100g-p14-4926.webp",
+   "width": 400,
+   "height": 392
+  },
+  "pecen-prsut-kras-100g-p15-4926": {
+   "src": "/products/pecen-prsut-kras-100g-p15-4926.webp",
+   "width": 393,
+   "height": 400
+  },
+  "francoski-rogljicki-z-marelicnim-nadevom-pecjak-900g-p15-4926": {
+   "src": "/products/francoski-rogljicki-z-marelicnim-nadevom-pecjak-900g-p15-4926.webp",
+   "width": 400,
+   "height": 328
+  },
+  "nutella-ferrero-1kg-p15-4926": {
+   "src": "/products/nutella-ferrero-1kg-p15-4926.webp",
+   "width": 343,
+   "height": 400
+  },
+  "instant-bela-kava-benquick-300g-p15-4926": {
+   "src": "/products/instant-bela-kava-benquick-300g-p15-4926.webp",
+   "width": 368,
+   "height": 400
+  },
+  "flips-smokice-85g-p15-4926": {
+   "src": "/products/flips-smokice-85g-p15-4926.webp",
+   "width": 400,
+   "height": 254
+  },
+  "keksi-milka-150-156g-p15-4926": {
+   "src": "/products/keksi-milka-150-156g-p15-4926.webp",
+   "width": 400,
+   "height": 271
+  },
+  "lego-technic-modri-chevrolet-corvette-stingray-p16-4926": {
+   "src": "/products/lego-technic-modri-chevrolet-corvette-stingray-p16-4926.webp",
+   "width": 400,
+   "height": 319
+  },
+  "lego-duplo-z-dedkom-pujsom-na-vlaku-p16-4926": {
+   "src": "/products/lego-duplo-z-dedkom-pujsom-na-vlaku-p16-4926.webp",
+   "width": 400,
+   "height": 320
+  },
+  "lego-classic-ustvarjalna-skatla-sestavi-in-se-igraj-p16-4926": {
+   "src": "/products/lego-classic-ustvarjalna-skatla-sestavi-in-se-igraj-p16-4926.webp",
+   "width": 400,
+   "height": 318
+  },
+  "lego-city-tovorni-vlak-z-zerjavom-in-tovornjakom-p17-4926": {
+   "src": "/products/lego-city-tovorni-vlak-z-zerjavom-in-tovornjakom-p17-4926.webp",
+   "width": 400,
+   "height": 259
+  },
+  "lego-ninjago-spopad-za-ninja-zmaja-riyuja-p17-4926": {
+   "src": "/products/lego-ninjago-spopad-za-ninja-zmaja-riyuja-p17-4926.webp",
+   "width": 400,
+   "height": 378
+  },
+  "lego-friends-center-za-koale-p17-4926": {
+   "src": "/products/lego-friends-center-za-koale-p17-4926.webp",
+   "width": 400,
+   "height": 305
+  },
+  "lego-disney-pujskova-zabava-za-rojstni-dan-p17-4926": {
+   "src": "/products/lego-disney-pujskova-zabava-za-rojstni-dan-p17-4926.webp",
+   "width": 322,
+   "height": 400
+  },
+  "lego-botanicals-cvetlicna-stena-p17-4926": {
+   "src": "/products/lego-botanicals-cvetlicna-stena-p17-4926.webp",
+   "width": 267,
+   "height": 400
+  },
+  "lego-minecraft-dungeons-ii-p17-4926": {
+   "src": "/products/lego-minecraft-dungeons-ii-p17-4926.webp",
+   "width": 400,
+   "height": 379
+  },
+  "lego-shrek-donkey-puss-in-boots-p17-4926": {
+   "src": "/products/lego-shrek-donkey-puss-in-boots-p17-4926.webp",
+   "width": 273,
+   "height": 400
+  },
+  "lego-star-wars-zvezdni-lovec-nove-republike-x-wing-p17-4926": {
+   "src": "/products/lego-star-wars-zvezdni-lovec-nove-republike-x-wing-p17-4926.webp",
+   "width": 400,
+   "height": 321
+  },
+  "lego-speed-champions-2-fast-2-furious-honda-s2000-p17-4926": {
+   "src": "/products/lego-speed-champions-2-fast-2-furious-honda-s2000-p17-4926.webp",
+   "width": 400,
+   "height": 265
+  },
+  "lego-city-tovornjak-za-reciklazo-p17-4926": {
+   "src": "/products/lego-city-tovornjak-za-reciklazo-p17-4926.webp",
+   "width": 394,
+   "height": 400
+  },
+  "biskvitno-pecivo-lasta-p18-4926": {
+   "src": "/products/biskvitno-pecivo-lasta-p18-4926.webp",
+   "width": 400,
+   "height": 272
+  },
+  "piskoti-baiocchi-mulino-bianco-p18-4926": {
+   "src": "/products/piskoti-baiocchi-mulino-bianco-p18-4926.webp",
+   "width": 400,
+   "height": 262
+  },
+  "bonboniera-toffifee-125g-p18-4926": {
+   "src": "/products/bonboniera-toffifee-125g-p18-4926.webp",
+   "width": 400,
+   "height": 197
+  },
+  "bonboniera-bajadera-kras-300g-p18-4926": {
+   "src": "/products/bonboniera-bajadera-kras-300g-p18-4926.webp",
+   "width": 400,
+   "height": 352
+  },
+  "ledene-kocke-fontana-194g-p18-4926": {
+   "src": "/products/ledene-kocke-fontana-194g-p18-4926.webp",
+   "width": 400,
+   "height": 398
+  },
+  "keksi-karolina-moto-192g-p18-4926": {
+   "src": "/products/keksi-karolina-moto-192g-p18-4926.webp",
+   "width": 400,
+   "height": 272
+  },
+  "cokolada-dorina-100g-p18-4926": {
+   "src": "/products/cokolada-dorina-100g-p18-4926.webp",
+   "width": 400,
+   "height": 356
+  },
+  "collection-172g-p18-4926": {
+   "src": "/products/collection-172g-p18-4926.webp",
+   "width": 400,
+   "height": 352
+  },
+  "prestige-166g-p18-4926": {
+   "src": "/products/prestige-166g-p18-4926.webp",
+   "width": 400,
+   "height": 287
+  },
+  "pocket-coffee-400g-p18-4926": {
+   "src": "/products/pocket-coffee-400g-p18-4926.webp",
+   "width": 260,
+   "height": 400
+  },
+  "mon-cheri-315g-p18-4926": {
+   "src": "/products/mon-cheri-315g-p18-4926.webp",
+   "width": 400,
+   "height": 332
+  },
+  "raffaello-cubo-xmas-70g-p18-4926": {
+   "src": "/products/raffaello-cubo-xmas-70g-p18-4926.webp",
+   "width": 320,
+   "height": 400
+  },
+  "pecivo-barni-150g-p18-4926": {
+   "src": "/products/pecivo-barni-150g-p18-4926.webp",
+   "width": 400,
+   "height": 383
+  },
+  "bonboniera-milka-i-love-p18-4926": {
+   "src": "/products/bonboniera-milka-i-love-p18-4926.webp",
+   "width": 400,
+   "height": 352
+  },
+  "biskvitno-pecivo-milka-p18-4926": {
+   "src": "/products/biskvitno-pecivo-milka-p18-4926.webp",
+   "width": 400,
+   "height": 347
+  },
+  "bozicni-mix-milka-plisasta-igraca-96g-p18-4926": {
+   "src": "/products/bozicni-mix-milka-plisasta-igraca-96g-p18-4926.webp",
+   "width": 400,
+   "height": 362
+  },
+  "cokoladna-torta-spar-slascice-900g-p19-4926": {
+   "src": "/products/cokoladna-torta-spar-slascice-900g-p19-4926.webp",
+   "width": 400,
+   "height": 293
+  },
+  "visnjeva-torta-spar-slascice-1000g-p19-4926": {
+   "src": "/products/visnjeva-torta-spar-slascice-1000g-p19-4926.webp",
+   "width": 400,
+   "height": 254
+  },
+  "karamelna-torta-spar-slascice-800g-p19-4926": {
+   "src": "/products/karamelna-torta-spar-slascice-800g-p19-4926.webp",
+   "width": 400,
+   "height": 237
+  },
+  "coko-banana-torta-spar-slascice-940g-p19-4926": {
+   "src": "/products/coko-banana-torta-spar-slascice-940g-p19-4926.webp",
+   "width": 400,
+   "height": 254
+  },
+  "jagodna-torta-spar-slascice-1000g-p19-4926": {
+   "src": "/products/jagodna-torta-spar-slascice-1000g-p19-4926.webp",
+   "width": 400,
+   "height": 349
+  },
+  "ledeni-caj-sola-breskev-15l-p20-4926": {
+   "src": "/products/ledeni-caj-sola-breskev-15l-p20-4926.webp",
+   "width": 162,
+   "height": 400
+  },
+  "napitek-kombuca-belife-330ml-p20-4926": {
+   "src": "/products/napitek-kombuca-belife-330ml-p20-4926.webp",
+   "width": 400,
+   "height": 271
+  },
+  "energijski-napitek-red-bull-250ml-p20-4926": {
+   "src": "/products/energijski-napitek-red-bull-250ml-p20-4926.webp",
+   "width": 400,
+   "height": 345
+  },
+  "gazirana-voda-jamnica-15l-p20-4926": {
+   "src": "/products/gazirana-voda-jamnica-15l-p20-4926.webp",
+   "width": 148,
+   "height": 400
+  },
+  "coca-cola-15l-p20-4926": {
+   "src": "/products/coca-cola-15l-p20-4926.webp",
+   "width": 400,
+   "height": 322
+  },
+  "cappuccino-jacobs-milka-p20-4926": {
+   "src": "/products/cappuccino-jacobs-milka-p20-4926.webp",
+   "width": 400,
+   "height": 292
+  },
+  "kava-zlatna-dzezva-mleta-300g-p20-4926": {
+   "src": "/products/kava-zlatna-dzezva-mleta-300g-p20-4926.webp",
+   "width": 243,
+   "height": 400
+  },
+  "kava-illy-iperespresso-kapsule-p20-4926": {
+   "src": "/products/kava-illy-iperespresso-kapsule-p20-4926.webp",
+   "width": 400,
+   "height": 94
+  },
+  "union-svetlo-pivo-6x05l-p21-4926": {
+   "src": "/products/union-svetlo-pivo-6x05l-p21-4926.webp",
+   "width": 400,
+   "height": 393
+  },
+  "union-ipa-premium-05l-p21-4926": {
+   "src": "/products/union-ipa-premium-05l-p21-4926.webp",
+   "width": 152,
+   "height": 400
+  },
+  "ludgers-brezalkoholno-pivo-6x025l-p21-4926": {
+   "src": "/products/ludgers-brezalkoholno-pivo-6x025l-p21-4926.webp",
+   "width": 400,
+   "height": 370
+  },
+  "union-radler-bezeg-05l-p21-4926": {
+   "src": "/products/union-radler-bezeg-05l-p21-4926.webp",
+   "width": 152,
+   "height": 400
+  },
+  "johan-freitag-gin-koktajl-p21-4926": {
+   "src": "/products/johan-freitag-gin-koktajl-p21-4926.webp",
+   "width": 321,
+   "height": 400
+  },
+  "ozujsko-pivo-4x05l-p21-4926": {
+   "src": "/products/ozujsko-pivo-4x05l-p21-4926.webp",
+   "width": 316,
+   "height": 400
+  },
+  "corona-extra-pivo-033l-p21-4926": {
+   "src": "/products/corona-extra-pivo-033l-p21-4926.webp",
+   "width": 102,
+   "height": 400
+  },
+  "staropramen-pivo-4x05l-p21-4926": {
+   "src": "/products/staropramen-pivo-4x05l-p21-4926.webp",
+   "width": 311,
+   "height": 400
+  },
+  "pom-bar-ketchup-100g-p21-4926": {
+   "src": "/products/pom-bar-ketchup-100g-p21-4926.webp",
+   "width": 249,
+   "height": 400
+  },
+  "clipsy-prigrizek-30g-p21-4926": {
+   "src": "/products/clipsy-prigrizek-30g-p21-4926.webp",
+   "width": 400,
+   "height": 250
+  },
+  "lays-cips-130g-p21-4926": {
+   "src": "/products/lays-cips-130g-p21-4926.webp",
+   "width": 400,
+   "height": 290
+  },
+  "dg-light-blue-25ml-p22-4926": {
+   "src": "/products/dg-light-blue-25ml-p22-4926.webp",
+   "width": 155,
+   "height": 400
+  },
+  "ck-eternity-flame-zenske-50ml-p22-4926": {
+   "src": "/products/ck-eternity-flame-zenske-50ml-p22-4926.webp",
+   "width": 168,
+   "height": 400
+  },
+  "karl-lagerfeld-for-her-85ml-p22-4926": {
+   "src": "/products/karl-lagerfeld-for-her-85ml-p22-4926.webp",
+   "width": 283,
+   "height": 400
+  },
+  "guess-seductive-blue-50ml-p22-4926": {
+   "src": "/products/guess-seductive-blue-50ml-p22-4926.webp",
+   "width": 278,
+   "height": 400
+  },
+  "cafemio-kavni-napitek-250ml-p22-4926": {
+   "src": "/products/cafemio-kavni-napitek-250ml-p22-4926.webp",
+   "width": 400,
+   "height": 285
+  },
+  "manner-napolitanke-400g-p22-4926": {
+   "src": "/products/manner-napolitanke-400g-p22-4926.webp",
+   "width": 265,
+   "height": 400
+  },
+  "krepko-kefir-750g-p22-4926": {
+   "src": "/products/krepko-kefir-750g-p22-4926.webp",
+   "width": 307,
+   "height": 400
+  },
+  "somat-excellence-tablete-p22-4926": {
+   "src": "/products/somat-excellence-tablete-p22-4926.webp",
+   "width": 400,
+   "height": 293
+  },
+  "lattafa-eclaire-100ml-p23-4926": {
+   "src": "/products/lattafa-eclaire-100ml-p23-4926.webp",
+   "width": 167,
+   "height": 400
+  },
+  "lattafa-fakhar-100ml-p23-4926": {
+   "src": "/products/lattafa-fakhar-100ml-p23-4926.webp",
+   "width": 239,
+   "height": 400
+  },
+  "lattafa-yara-candy-100ml-p23-4926": {
+   "src": "/products/lattafa-yara-candy-100ml-p23-4926.webp",
+   "width": 210,
+   "height": 400
+  },
+  "lacoste-pour-femme-90ml-p23-4926": {
+   "src": "/products/lacoste-pour-femme-90ml-p23-4926.webp",
+   "width": 135,
+   "height": 400
+  },
+  "hugo-boss-ma-vie-75ml-p23-4926": {
+   "src": "/products/hugo-boss-ma-vie-75ml-p23-4926.webp",
+   "width": 109,
+   "height": 400
+  },
+  "lattafa-yara-100ml-p23-4926": {
+   "src": "/products/lattafa-yara-100ml-p23-4926.webp",
+   "width": 204,
+   "height": 400
+  },
+  "cavalli-just-cavalli-him-30ml-p23-4926": {
+   "src": "/products/cavalli-just-cavalli-him-30ml-p23-4926.webp",
+   "width": 190,
+   "height": 400
+  },
+  "ck-eternity-flame-moski-100ml-p23-4926": {
+   "src": "/products/ck-eternity-flame-moski-100ml-p23-4926.webp",
+   "width": 275,
+   "height": 400
+  },
+  "hugo-boss-in-motion-100ml-p23-4926": {
+   "src": "/products/hugo-boss-in-motion-100ml-p23-4926.webp",
+   "width": 256,
+   "height": 400
+  },
+  "lattafa-khamrah-100ml-p23-4926": {
+   "src": "/products/lattafa-khamrah-100ml-p23-4926.webp",
+   "width": 296,
+   "height": 400
+  },
+  "lattafa-asad-100ml-p23-4926": {
+   "src": "/products/lattafa-asad-100ml-p23-4926.webp",
+   "width": 191,
+   "height": 400
+  },
+  "armaf-club-de-nuit-intense-105ml-p23-4926": {
+   "src": "/products/armaf-club-de-nuit-intense-105ml-p23-4926.webp",
+   "width": 224,
+   "height": 400
+  },
+  "langelica-gel-za-prhanje-500ml-p23-4926": {
+   "src": "/products/langelica-gel-za-prhanje-500ml-p23-4926.webp",
+   "width": 400,
+   "height": 362
+  },
+  "palmolive-tekoce-milo-p23-4926": {
+   "src": "/products/palmolive-tekoce-milo-p23-4926.webp",
+   "width": 400,
+   "height": 339
+  },
+  "nescafe-dolce-gusto-kavne-kapsule-p23-4926": {
+   "src": "/products/nescafe-dolce-gusto-kavne-kapsule-p23-4926.webp",
+   "width": 400,
+   "height": 240
+  },
+  "vino-tga-za-jug-075l-p24-4926": {
+   "src": "/products/vino-tga-za-jug-075l-p24-4926.webp",
+   "width": 89,
+   "height": 400
+  },
+  "vino-refosk-vinakoper-1l-p24-4926": {
+   "src": "/products/vino-refosk-vinakoper-1l-p24-4926.webp",
+   "width": 104,
+   "height": 400
+  },
+  "vino-sivi-pinot-tilia-075l-p24-4926": {
+   "src": "/products/vino-sivi-pinot-tilia-075l-p24-4926.webp",
+   "width": 99,
+   "height": 400
+  },
+  "vino-teran-colja-075l-p24-4926": {
+   "src": "/products/vino-teran-colja-075l-p24-4926.webp",
+   "width": 91,
+   "height": 400
+  },
+  "vino-rumeni-muskat-verduc-quercus-p24-4926": {
+   "src": "/products/vino-rumeni-muskat-verduc-quercus-p24-4926.webp",
+   "width": 88,
+   "height": 400
+  },
+  "vino-rumeni-muskat-pullus-075l-p24-4926": {
+   "src": "/products/vino-rumeni-muskat-pullus-075l-p24-4926.webp",
+   "width": 91,
+   "height": 400
+  },
+  "whiskas-temptations-60g-p24-4926": {
+   "src": "/products/whiskas-temptations-60g-p24-4926.webp",
+   "width": 358,
+   "height": 400
+  },
+  "felix-party-mix-40-60g-p24-4926": {
+   "src": "/products/felix-party-mix-40-60g-p24-4926.webp",
+   "width": 400,
+   "height": 323
+  },
+  "scotty-briketi-za-pse-10kg-p24-4926": {
+   "src": "/products/scotty-briketi-za-pse-10kg-p24-4926.webp",
+   "width": 264,
+   "height": 400
+  },
+  "neutrogena-balzam-losjon-telo-p25-4926": {
+   "src": "/products/neutrogena-balzam-losjon-telo-p25-4926.webp",
+   "width": 400,
+   "height": 356
+  },
+  "neutrogena-krema-za-noge-p25-4926": {
+   "src": "/products/neutrogena-krema-za-noge-p25-4926.webp",
+   "width": 400,
+   "height": 380
+  },
+  "neutrogena-balzam-za-ustnice-spf4-p25-4926": {
+   "src": "/products/neutrogena-balzam-za-ustnice-spf4-p25-4926.webp",
+   "width": 295,
+   "height": 400
+  },
+  "neutrogena-krema-za-roke-visibly-renew-75ml-p25-4926": {
+   "src": "/products/neutrogena-krema-za-roke-visibly-renew-75ml-p25-4926.webp",
+   "width": 231,
+   "height": 400
+  },
+  "neutrogena-krema-za-roke-suha-koza-75ml-p25-4926": {
+   "src": "/products/neutrogena-krema-za-roke-suha-koza-75ml-p25-4926.webp",
+   "width": 393,
+   "height": 400
+  },
+  "nivea-q10-krema-za-obraz-p26-4926": {
+   "src": "/products/nivea-q10-krema-za-obraz-p26-4926.webp",
+   "width": 400,
+   "height": 375
+  },
+  "gliss-sampon-ali-balzam-p26-4926": {
+   "src": "/products/gliss-sampon-ali-balzam-p26-4926.webp",
+   "width": 319,
+   "height": 400
+  },
+  "head-shoulders-sampon-800ml-p26-4926": {
+   "src": "/products/head-shoulders-sampon-800ml-p26-4926.webp",
+   "width": 201,
+   "height": 400
+  },
+  "palette-deluxe-barva-za-lase-p26-4926": {
+   "src": "/products/palette-deluxe-barva-za-lase-p26-4926.webp",
+   "width": 400,
+   "height": 361
+  },
+  "corega-tablete-krema-p26-4926": {
+   "src": "/products/corega-tablete-krema-p26-4926.webp",
+   "width": 400,
+   "height": 294
+  },
+  "colgate-pasta-advanced-white-75ml-p26-4926": {
+   "src": "/products/colgate-pasta-advanced-white-75ml-p26-4926.webp",
+   "width": 400,
+   "height": 265
+  },
+  "colgate-pasta-max-white-total-p26-4926": {
+   "src": "/products/colgate-pasta-max-white-total-p26-4926.webp",
+   "width": 400,
+   "height": 254
+  },
+  "colgate-pasta-max-white-ultra-50ml-p26-4926": {
+   "src": "/products/colgate-pasta-max-white-ultra-50ml-p26-4926.webp",
+   "width": 304,
+   "height": 400
+  },
+  "colgate-zobna-scetka-ultra-soft-2kos-p26-4926": {
+   "src": "/products/colgate-zobna-scetka-ultra-soft-2kos-p26-4926.webp",
+   "width": 123,
+   "height": 400
+  },
+  "colgate-ustna-voda-plax-500ml-p26-4926": {
+   "src": "/products/colgate-ustna-voda-plax-500ml-p26-4926.webp",
+   "width": 360,
+   "height": 400
+  },
+  "pampers-plenice-premium-active-baby-p27-4926": {
+   "src": "/products/pampers-plenice-premium-active-baby-p27-4926.webp",
+   "width": 400,
+   "height": 295
+  },
+  "carefree-scitniki-perila-p27-4926": {
+   "src": "/products/carefree-scitniki-perila-p27-4926.webp",
+   "width": 400,
+   "height": 369
+  },
+  "lenor-mehcalec-perlice-p27-4926": {
+   "src": "/products/lenor-mehcalec-perlice-p27-4926.webp",
+   "width": 268,
+   "height": 400
+  },
+  "persil-pranje-perila-p27-4926": {
+   "src": "/products/persil-pranje-perila-p27-4926.webp",
+   "width": 400,
+   "height": 258
+  },
+  "bref-wc-obesanke-p27-4926": {
+   "src": "/products/bref-wc-obesanke-p27-4926.webp",
+   "width": 400,
+   "height": 345
+  },
+  "mr-muscle-cistilo-za-odtoke-1l-p27-4926": {
+   "src": "/products/mr-muscle-cistilo-za-odtoke-1l-p27-4926.webp",
+   "width": 172,
+   "height": 400
+  },
+  "pril-detergent-pomivanje-12l-p27-4926": {
+   "src": "/products/pril-detergent-pomivanje-12l-p27-4926.webp",
+   "width": 173,
+   "height": 400
+  },
+  "finish-tekocina-za-sijaj-800ml-p27-4926": {
+   "src": "/products/finish-tekocina-za-sijaj-800ml-p27-4926.webp",
+   "width": 125,
+   "height": 400
+  },
+  "woolite-detergent-36l-p27-4926": {
+   "src": "/products/woolite-detergent-36l-p27-4926.webp",
+   "width": 369,
+   "height": 400
+  },
+  "vanish-oxi-action-p27-4926": {
+   "src": "/products/vanish-oxi-action-p27-4926.webp",
+   "width": 316,
+   "height": 400
+  },
+  "airwick-fm-osvezilec-refill-250ml-p27-4926": {
+   "src": "/products/airwick-fm-osvezilec-refill-250ml-p27-4926.webp",
+   "width": 340,
+   "height": 400
+  },
+  "4kidsandus-sampon-balzam-za-lase-250ml-p28-4926": {
+   "src": "/products/4kidsandus-sampon-balzam-za-lase-250ml-p28-4926.webp",
+   "width": 400,
+   "height": 336
+  },
+  "cera-di-cupra-krema-za-obraz-50ml-p28-4926": {
+   "src": "/products/cera-di-cupra-krema-za-obraz-50ml-p28-4926.webp",
+   "width": 400,
+   "height": 176
+  },
+  "medihelp-pomirjevalno-mazilo-75ml-p28-4926": {
+   "src": "/products/medihelp-pomirjevalno-mazilo-75ml-p28-4926.webp",
+   "width": 400,
+   "height": 352
+  },
+  "beauty-kiss-gel-za-prhanje-300ml-p28-4926": {
+   "src": "/products/beauty-kiss-gel-za-prhanje-300ml-p28-4926.webp",
+   "width": 400,
+   "height": 379
+  },
+  "biobaza-losjon-za-telo-250ml-p28-4926": {
+   "src": "/products/biobaza-losjon-za-telo-250ml-p28-4926.webp",
+   "width": 400,
+   "height": 362
+  },
+  "beauty-kiss-tekoce-milo-300ml-p28-4926": {
+   "src": "/products/beauty-kiss-tekoce-milo-300ml-p28-4926.webp",
+   "width": 400,
+   "height": 367
+  },
+  "borotalco-gel-za-prhanje-500ml-p28-4926": {
+   "src": "/products/borotalco-gel-za-prhanje-500ml-p28-4926.webp",
+   "width": 400,
+   "height": 396
+  },
+  "langelica-zobna-pasta-75ml-p28-4926": {
+   "src": "/products/langelica-zobna-pasta-75ml-p28-4926.webp",
+   "width": 400,
+   "height": 378
+  },
+  "parodontax-zobna-pasta-75ml-p28-4926": {
+   "src": "/products/parodontax-zobna-pasta-75ml-p28-4926.webp",
+   "width": 400,
+   "height": 185
+  },
+  "himalaya-zobna-pasta-p28-4926": {
+   "src": "/products/himalaya-zobna-pasta-p28-4926.webp",
+   "width": 400,
+   "height": 370
+  },
+  "dash-pranje-perila-p29-4926": {
+   "src": "/products/dash-pranje-perila-p29-4926.webp",
+   "width": 400,
+   "height": 378
+  },
+  "ekonom-lonec-6l-p30-4926": {
+   "src": "/products/ekonom-lonec-6l-p30-4926.webp",
+   "width": 400,
+   "height": 365
+  },
+  "termo-menazna-posoda-3-delna-p30-4926": {
+   "src": "/products/termo-menazna-posoda-3-delna-p30-4926.webp",
+   "width": 400,
+   "height": 365
+  },
+  "milano-8-delni-set-posode-p30-4926": {
+   "src": "/products/milano-8-delni-set-posode-p30-4926.webp",
+   "width": 400,
+   "height": 147
+  },
+  "jedilni-pribor-30-delni-p30-4926": {
+   "src": "/products/jedilni-pribor-30-delni-p30-4926.webp",
+   "width": 400,
+   "height": 373
+  },
+  "brita-maxtra-pro-pure-6-delni-p30-4926": {
+   "src": "/products/brita-maxtra-pro-pure-6-delni-p30-4926.webp",
+   "width": 400,
+   "height": 360
+  },
+  "brita-maxtra-pro-limescale-6-delni-p30-4926": {
+   "src": "/products/brita-maxtra-pro-limescale-6-delni-p30-4926.webp",
+   "width": 400,
+   "height": 381
+  },
+  "brita-vrc-style-p30-4926": {
+   "src": "/products/brita-vrc-style-p30-4926.webp",
+   "width": 400,
+   "height": 365
+  },
+  "set-nozev-simpex-5-delni-p31-4926": {
+   "src": "/products/set-nozev-simpex-5-delni-p31-4926.webp",
+   "width": 333,
+   "height": 400
+  },
+  "brusilec-za-noze-simpex-p31-4926": {
+   "src": "/products/brusilec-za-noze-simpex-p31-4926.webp",
+   "width": 400,
+   "height": 225
+  },
+  "set-posod-za-shranjevanje-5-delni-p31-4926": {
+   "src": "/products/set-posod-za-shranjevanje-5-delni-p31-4926.webp",
+   "width": 346,
+   "height": 400
+  },
+  "pekac-s-pokrovom-spar-p31-4926": {
+   "src": "/products/pekac-s-pokrovom-spar-p31-4926.webp",
+   "width": 400,
+   "height": 199
+  },
+  "gorenje-mikrovalovna-pecica-mo20e1b5-p32-4926": {
+   "src": "/products/gorenje-mikrovalovna-pecica-mo20e1b5-p32-4926.webp",
+   "width": 400,
+   "height": 238
+  },
+  "gorenje-zracni-cvrtnik-af1750lb-p32-4926": {
+   "src": "/products/gorenje-zracni-cvrtnik-af1750lb-p32-4926.webp",
+   "width": 383,
+   "height": 400
+  },
+  "gorenje-salamoreznica-r506e-p32-4926": {
+   "src": "/products/gorenje-salamoreznica-r506e-p32-4926.webp",
+   "width": 400,
+   "height": 260
+  },
+  "gorenje-kuhinjski-robot-mmc1500lb-p32-4926": {
+   "src": "/products/gorenje-kuhinjski-robot-mmc1500lb-p32-4926.webp",
+   "width": 400,
+   "height": 268
+  },
+  "gorenje-palicasti-mesalnik-hb800lb-p32-4926": {
+   "src": "/products/gorenje-palicasti-mesalnik-hb800lb-p32-4926.webp",
+   "width": 400,
+   "height": 322
+  },
+  "gorenje-rocni-mesalnik-m450lb-p32-4926": {
+   "src": "/products/gorenje-rocni-mesalnik-m450lb-p32-4926.webp",
+   "width": 400,
+   "height": 324
+  },
+  "gorenje-grelnik-vode-k17plb-p32-4926": {
+   "src": "/products/gorenje-grelnik-vode-k17plb-p32-4926.webp",
+   "width": 400,
+   "height": 292
+  },
+  "gorenje-opekac-kruha-t850lpb-p32-4926": {
+   "src": "/products/gorenje-opekac-kruha-t850lpb-p32-4926.webp",
+   "width": 400,
+   "height": 296
+  },
+  "gorenje-kontaktni-zar-gcg2000m-p32-4926": {
+   "src": "/products/gorenje-kontaktni-zar-gcg2000m-p32-4926.webp",
+   "width": 400,
+   "height": 238
+  },
+  "tefal-zracni-cvrtnik-ey245ge0-p33-4926": {
+   "src": "/products/tefal-zracni-cvrtnik-ey245ge0-p33-4926.webp",
+   "width": 400,
+   "height": 349
+  },
+  "simpex-kontaktni-zar-p33-4926": {
+   "src": "/products/simpex-kontaktni-zar-p33-4926.webp",
+   "width": 400,
+   "height": 315
+  },
+  "profi-cook-zracni-cvrtnik-pc-fr-1287h-p33-4926": {
+   "src": "/products/profi-cook-zracni-cvrtnik-pc-fr-1287h-p33-4926.webp",
+   "width": 400,
+   "height": 289
+  },
+  "schneider-aparat-za-sladkorno-peno-p33-4926": {
+   "src": "/products/schneider-aparat-za-sladkorno-peno-p33-4926.webp",
+   "width": 354,
+   "height": 400
+  },
+  "vorner-opekac-kruha-vst-0591-p33-4926": {
+   "src": "/products/vorner-opekac-kruha-vst-0591-p33-4926.webp",
+   "width": 378,
+   "height": 400
+  },
+  "kenwood-pekac-za-pico-kp010-000gy-p33-4926": {
+   "src": "/products/kenwood-pekac-za-pico-kp010-000gy-p33-4926.webp",
+   "width": 400,
+   "height": 236
+  },
+  "de-longhi-aparat-za-jogurt-p33-4926": {
+   "src": "/products/de-longhi-aparat-za-jogurt-p33-4926.webp",
+   "width": 400,
+   "height": 250
+  },
+  "simpex-ledomat-p33-4926": {
+   "src": "/products/simpex-ledomat-p33-4926.webp",
+   "width": 370,
+   "height": 400
+  },
+  "linea-kavni-aparat-lecm0661-p33-4926": {
+   "src": "/products/linea-kavni-aparat-lecm0661-p33-4926.webp",
+   "width": 393,
+   "height": 400
+  },
+  "love-letter-druzabna-igra-p34-4926": {
+   "src": "/products/love-letter-druzabna-igra-p34-4926.webp",
+   "width": 246,
+   "height": 400
+  },
+  "nestabilni-samorogi-druzabna-igra-p34-4926": {
+   "src": "/products/nestabilni-samorogi-druzabna-igra-p34-4926.webp",
+   "width": 400,
+   "height": 353
+  },
+  "codenames-pictures-druzabna-igra-p34-4926": {
+   "src": "/products/codenames-pictures-druzabna-igra-p34-4926.webp",
+   "width": 255,
+   "height": 400
+  },
+  "art-society-druzabna-igra-p34-4926": {
+   "src": "/products/art-society-druzabna-igra-p34-4926.webp",
+   "width": 328,
+   "height": 400
+  },
+  "werewolves-druzabna-igra-p34-4926": {
+   "src": "/products/werewolves-druzabna-igra-p34-4926.webp",
+   "width": 400,
+   "height": 188
+  },
+  "take-time-druzabna-igra-p34-4926": {
+   "src": "/products/take-time-druzabna-igra-p34-4926.webp",
+   "width": 400,
+   "height": 390
+  },
+  "the-royal-game-druzabna-igra-p35-4926": {
+   "src": "/products/the-royal-game-druzabna-igra-p35-4926.webp",
+   "width": 400,
+   "height": 392
+  },
+  "aqua-druzabna-igra-p35-4926": {
+   "src": "/products/aqua-druzabna-igra-p35-4926.webp",
+   "width": 368,
+   "height": 400
+  },
+  "perudo-pack-druzabna-igra-p35-4926": {
+   "src": "/products/perudo-pack-druzabna-igra-p35-4926.webp",
+   "width": 237,
+   "height": 400
+  },
+  "spicy-druzabna-igra-p35-4926": {
+   "src": "/products/spicy-druzabna-igra-p35-4926.webp",
+   "width": 259,
+   "height": 400
+  },
+  "dixit-odyssey-druzabna-igra-p35-4926": {
+   "src": "/products/dixit-odyssey-druzabna-igra-p35-4926.webp",
+   "width": 373,
+   "height": 400
+  },
+  "lego-ninjago-druzabna-igra-p35-4926": {
+   "src": "/products/lego-ninjago-druzabna-igra-p35-4926.webp",
+   "width": 376,
+   "height": 400
+  },
+  "lego-76424-letec-ford-anglia-p36-4926": {
+   "src": "/products/lego-76424-letec-ford-anglia-p36-4926.webp",
+   "width": 400,
+   "height": 261
+  },
+  "lego-76469-osvobojeni-hisni-vilinec-trapets-p36-4926": {
+   "src": "/products/lego-76469-osvobojeni-hisni-vilinec-trapets-p36-4926.webp",
+   "width": 248,
+   "height": 400
+  },
+  "lego-76442-grad-bradavicarka-uroki-p36-4926": {
+   "src": "/products/lego-76442-grad-bradavicarka-uroki-p36-4926.webp",
+   "width": 400,
+   "height": 229
+  },
+  "codenames-harry-potter-druzabna-igra-p36-4926": {
+   "src": "/products/codenames-harry-potter-druzabna-igra-p36-4926.webp",
+   "width": 273,
+   "height": 400
+  },
+  "bitzee-harry-potter-interaktivni-ljubljencek-p36-4926": {
+   "src": "/products/bitzee-harry-potter-interaktivni-ljubljencek-p36-4926.webp",
+   "width": 393,
+   "height": 400
+  },
+  "mandolat-100g-p38-4926": {
+   "src": "/products/mandolat-100g-p38-4926.webp",
+   "width": 400,
+   "height": 228
+  },
+  "keksi-leibniz-s-pisanimi-bonboni-100g-p38-4926": {
+   "src": "/products/keksi-leibniz-s-pisanimi-bonboni-100g-p38-4926.webp",
+   "width": 400,
+   "height": 375
+  },
+  "kit-kat-cokolada-99g-p38-4926": {
+   "src": "/products/kit-kat-cokolada-99g-p38-4926.webp",
+   "width": 400,
+   "height": 306
+  },
+  "trdi-bonboni-pionir-karamela-lesnik-100g-p38-4926": {
+   "src": "/products/trdi-bonboni-pionir-karamela-lesnik-100g-p38-4926.webp",
+   "width": 344,
+   "height": 400
+  },
+  "vafelj-knoppers-40g-p38-4926": {
+   "src": "/products/vafelj-knoppers-40g-p38-4926.webp",
+   "width": 400,
+   "height": 298
+  },
+  "druzabna-igra-otroci-proti-starsem-p39-4926": {
+   "src": "/products/druzabna-igra-otroci-proti-starsem-p39-4926.webp",
+   "width": 400,
+   "height": 311
+  },
+  "activity-junior-p39-4926": {
+   "src": "/products/activity-junior-p39-4926.webp",
+   "width": 400,
+   "height": 290
+  },
+  "klepetavi-medvedek-poe-p39-4926": {
+   "src": "/products/klepetavi-medvedek-poe-p39-4926.webp",
+   "width": 400,
+   "height": 345
+  },
+  "interaktivni-korencek-p39-4926": {
+   "src": "/products/interaktivni-korencek-p39-4926.webp",
+   "width": 400,
+   "height": 320
+  },
+  "interaktivna-tablica-kiddigit-p39-4926": {
+   "src": "/products/interaktivna-tablica-kiddigit-p39-4926.webp",
+   "width": 399,
+   "height": 400
+  },
+  "set-za-ustvarjanje-figuric-p39-4926": {
+   "src": "/products/set-za-ustvarjanje-figuric-p39-4926.webp",
+   "width": 400,
+   "height": 399
+  },
+  "bonboniera-toffifee-125g-p40-4926": {
+   "src": "/products/bonboniera-toffifee-125g-p40-4926.webp",
+   "width": 400,
+   "height": 316
+  },
+  "bonboniera-bajadera-300g-p40-4926": {
+   "src": "/products/bonboniera-bajadera-300g-p40-4926.webp",
+   "width": 400,
+   "height": 325
+  },
+  "govoreca-sovica-3v1-p40-4926": {
+   "src": "/products/govoreca-sovica-3v1-p40-4926.webp",
+   "width": 400,
+   "height": 296
+  },
+  "slovenske-pravljice-pesmice-uganke-p40-4926": {
+   "src": "/products/slovenske-pravljice-pesmice-uganke-p40-4926.webp",
+   "width": 400,
+   "height": 264
+  },
+  "modelcki-za-piskote-p41-4926": {
+   "src": "/products/modelcki-za-piskote-p41-4926.webp",
+   "width": 335,
+   "height": 400
+  },
+  "free-from-maslo-brez-laktoze-250g-p41-4926": {
+   "src": "/products/free-from-maslo-brez-laktoze-250g-p41-4926.webp",
+   "width": 400,
+   "height": 370
+  },
+  "free-from-sladka-smetana-brez-laktoze-250ml-p41-4926": {
+   "src": "/products/free-from-sladka-smetana-brez-laktoze-250ml-p41-4926.webp",
+   "width": 210,
+   "height": 400
+  },
+  "alpsko-mleko-brez-laktoze-1l-p41-4926": {
+   "src": "/products/alpsko-mleko-brez-laktoze-1l-p41-4926.webp",
+   "width": 331,
+   "height": 400
+  },
+  "veggie-veganska-cokolada-75g-p41-4926": {
+   "src": "/products/veggie-veganska-cokolada-75g-p41-4926.webp",
+   "width": 361,
+   "height": 400
+  },
+  "kivi-1kg-p46-4926": {
+   "src": "/products/kivi-1kg-p46-4926.webp",
+   "width": 400,
+   "height": 265
+  },
+  "cvetaca-1kg-p46-4926": {
+   "src": "/products/cvetaca-1kg-p46-4926.webp",
+   "width": 400,
+   "height": 251
+  },
+  "bio-motovilec-100g-p46-4926": {
+   "src": "/products/bio-motovilec-100g-p46-4926.webp",
+   "width": 400,
+   "height": 282
+  },
+  "prsut-san-daniele-ali-parma-s-kostjo-p01-spec2026": {
+   "src": "/products/prsut-san-daniele-ali-parma-s-kostjo-p01-spec2026.webp",
+   "width": 329,
+   "height": 400
+  },
+  "tann-suho-zorjeni-steak-p01-spec2026": {
+   "src": "/products/tann-suho-zorjeni-steak-p01-spec2026.webp",
+   "width": 395,
+   "height": 400
+  },
+  "drozeni-kruh-hise-denk-400g-p01-spec2026": {
+   "src": "/products/drozeni-kruh-hise-denk-400g-p01-spec2026.webp",
+   "width": 400,
+   "height": 362
+  },
+  "sampanjec-brut-moet-chandon-075l-p01-spec2026": {
+   "src": "/products/sampanjec-brut-moet-chandon-075l-p01-spec2026.webp",
+   "width": 111,
+   "height": 400
+  },
+  "sir-brie-president-1kg-p01-spec2026": {
+   "src": "/products/sir-brie-president-1kg-p01-spec2026.webp",
+   "width": 400,
+   "height": 263
+  },
+  "prazni-pisancja-sunka-pp-1kg-p02-spec2026": {
+   "src": "/products/prazni-pisancja-sunka-pp-1kg-p02-spec2026.webp",
+   "width": 294,
+   "height": 400
+  },
+  "domaca-salama-alpija-230g-p02-spec2026": {
+   "src": "/products/domaca-salama-alpija-230g-p02-spec2026.webp",
+   "width": 236,
+   "height": 400
+  },
+  "tolminski-zelodec-narezek-80g-p02-spec2026": {
+   "src": "/products/tolminski-zelodec-narezek-80g-p02-spec2026.webp",
+   "width": 330,
+   "height": 400
+  },
+  "domaca-salama-narezek-80g-p02-spec2026": {
+   "src": "/products/domaca-salama-narezek-80g-p02-spec2026.webp",
+   "width": 219,
+   "height": 400
+  },
+  "prsut-parma-narezek-100g-p02-spec2026": {
+   "src": "/products/prsut-parma-narezek-100g-p02-spec2026.webp",
+   "width": 400,
+   "height": 349
+  },
+  "cesnjeve-paprike-polnjene-s-sirom-140g-p02-spec2026": {
+   "src": "/products/cesnjeve-paprike-polnjene-s-sirom-140g-p02-spec2026.webp",
+   "width": 372,
+   "height": 400
+  },
+  "rozbif-pecena-govedina-1kg-p02-spec2026": {
+   "src": "/products/rozbif-pecena-govedina-1kg-p02-spec2026.webp",
+   "width": 400,
+   "height": 272
+  },
+  "prsut-s-kostjo-prsutarna-lokev-1kg-p02-spec2026": {
+   "src": "/products/prsut-s-kostjo-prsutarna-lokev-1kg-p02-spec2026.webp",
+   "width": 400,
+   "height": 221
+  },
+  "pastrami-90g-p03-spec2026": {
+   "src": "/products/pastrami-90g-p03-spec2026.webp",
+   "width": 400,
+   "height": 194
+  },
+  "kuhan-prsut-s-celim-tartufom-1kg-p03-spec2026": {
+   "src": "/products/kuhan-prsut-s-celim-tartufom-1kg-p03-spec2026.webp",
+   "width": 400,
+   "height": 201
+  },
+  "krasky-prsut-selection-v-kosu-p03-spec2026": {
+   "src": "/products/krasky-prsut-selection-v-kosu-p03-spec2026.webp",
+   "width": 400,
+   "height": 261
+  },
+  "prsut-s-kostjo-jamon-serrano-6kg-p03-spec2026": {
+   "src": "/products/prsut-s-kostjo-jamon-serrano-6kg-p03-spec2026.webp",
+   "width": 400,
+   "height": 337
+  },
+  "rustikalna-baguetta-500g-p03-spec2026": {
+   "src": "/products/rustikalna-baguetta-500g-p03-spec2026.webp",
+   "width": 400,
+   "height": 352
+  },
+  "hrustljavi-hrski-iz-kislega-testa-130g-p04-spec2026": {
+   "src": "/products/hrustljavi-hrski-iz-kislega-testa-130g-p04-spec2026.webp",
+   "width": 284,
+   "height": 400
+  },
+  "hrustljavi-kruhki-sardinijski-200g-p04-spec2026": {
+   "src": "/products/hrustljavi-kruhki-sardinijski-200g-p04-spec2026.webp",
+   "width": 163,
+   "height": 400
+  },
+  "antipasti-gusto-mix-400g-p04-spec2026": {
+   "src": "/products/antipasti-gusto-mix-400g-p04-spec2026.webp",
+   "width": 383,
+   "height": 400
+  },
+  "oljcno-olje-istra-olium-075l-p04-spec2026": {
+   "src": "/products/oljcno-olje-istra-olium-075l-p04-spec2026.webp",
+   "width": 104,
+   "height": 400
+  },
+  "balzamicni-kis-oro-due-vittorie-250ml-p04-spec2026": {
+   "src": "/products/balzamicni-kis-oro-due-vittorie-250ml-p04-spec2026.webp",
+   "width": 203,
+   "height": 400
+  },
+  "ovcji-sir-pecorino-p05-spec2026": {
+   "src": "/products/ovcji-sir-pecorino-p05-spec2026.webp",
+   "width": 400,
+   "height": 296
+  },
+  "sir-cambozola-p05-spec2026": {
+   "src": "/products/sir-cambozola-p05-spec2026.webp",
+   "width": 400,
+   "height": 204
+  },
+  "sir-raclette-p05-spec2026": {
+   "src": "/products/sir-raclette-p05-spec2026.webp",
+   "width": 400,
+   "height": 342
+  },
+  "sir-camembert-president-250g-p05-spec2026": {
+   "src": "/products/sir-camembert-president-250g-p05-spec2026.webp",
+   "width": 400,
+   "height": 360
+  },
+  "kozji-sir-chevrette-frico-p05-spec2026": {
+   "src": "/products/kozji-sir-chevrette-frico-p05-spec2026.webp",
+   "width": 387,
+   "height": 400
+  },
+  "kozji-sir-tincl-180g-p05-spec2026": {
+   "src": "/products/kozji-sir-tincl-180g-p05-spec2026.webp",
+   "width": 400,
+   "height": 368
+  },
+  "darilno-pakiranje-sir-kosec-kozovc-600g-p05-spec2026": {
+   "src": "/products/darilno-pakiranje-sir-kosec-kozovc-600g-p05-spec2026.webp",
+   "width": 385,
+   "height": 400
+  },
+  "darilno-pakiranje-sir-tolminc-zemljanka-p05-spec2026": {
+   "src": "/products/darilno-pakiranje-sir-tolminc-zemljanka-p05-spec2026.webp",
+   "width": 182,
+   "height": 400
+  },
+  "burata-despar-premium-p05-spec2026": {
+   "src": "/products/burata-despar-premium-p05-spec2026.webp",
+   "width": 336,
+   "height": 400
+  },
+  "ovcji-sir-mladi-sveziv-p05-spec2026": {
+   "src": "/products/ovcji-sir-mladi-sveziv-p05-spec2026.webp",
+   "width": 361,
+   "height": 400
+  },
+  "ovcji-sir-castellano-spar-premium-p05-spec2026": {
+   "src": "/products/ovcji-sir-castellano-spar-premium-p05-spec2026.webp",
+   "width": 145,
+   "height": 366
+  },
+  "sir-kober-planika-p05-spec2026": {
+   "src": "/products/sir-kober-planika-p05-spec2026.webp",
+   "width": 222,
+   "height": 400
+  },
+  "sir-s-tartufi-spar-premium-p05-spec2026": {
+   "src": "/products/sir-s-tartufi-spar-premium-p05-spec2026.webp",
+   "width": 400,
+   "height": 136
+  },
+  "mrezna-pecenka-vrat-p06-spec2026": {
+   "src": "/products/mrezna-pecenka-vrat-p06-spec2026.webp",
+   "width": 400,
+   "height": 254
+  },
+  "telecja-pecenka-spar-premium-p06-spec2026": {
+   "src": "/products/telecja-pecenka-spar-premium-p06-spec2026.webp",
+   "width": 282,
+   "height": 400
+  },
+  "svinjski-file-eu-p06-spec2026": {
+   "src": "/products/svinjski-file-eu-p06-spec2026.webp",
+   "width": 400,
+   "height": 176
+  },
+  "chefov-piscanec-spar-premium-p06-spec2026": {
+   "src": "/products/chefov-piscanec-spar-premium-p06-spec2026.webp",
+   "width": 306,
+   "height": 400
+  },
+  "odojkovo-meso-eu-p06-spec2026": {
+   "src": "/products/odojkovo-meso-eu-p06-spec2026.webp",
+   "width": 400,
+   "height": 296
+  },
+  "telecje-stegno-eu-brez-kosti-p06-spec2026": {
+   "src": "/products/telecje-stegno-eu-brez-kosti-p06-spec2026.webp",
+   "width": 400,
+   "height": 285
+  },
+  "seseklana-pecenka-p07-spec2026": {
+   "src": "/products/seseklana-pecenka-p07-spec2026.webp",
+   "width": 400,
+   "height": 229
+  },
+  "goveji-ribeye-wagyu-p07-spec2026": {
+   "src": "/products/goveji-ribeye-wagyu-p07-spec2026.webp",
+   "width": 400,
+   "height": 176
+  },
+  "marinirana-svinjska-kraca-spar-premium-p07-spec2026": {
+   "src": "/products/marinirana-svinjska-kraca-spar-premium-p07-spec2026.webp",
+   "width": 400,
+   "height": 172
+  },
+  "slovenski-piscanci-file-ik-p07-spec2026": {
+   "src": "/products/slovenski-piscanci-file-ik-p07-spec2026.webp",
+   "width": 400,
+   "height": 237
+  },
+  "goveja-pljucna-pecenka-p07-spec2026": {
+   "src": "/products/goveja-pljucna-pecenka-p07-spec2026.webp",
+   "width": 400,
+   "height": 381
+  },
+  "goveji-polpet-red-angus-bbq-p07-spec2026": {
+   "src": "/products/goveji-polpet-red-angus-bbq-p07-spec2026.webp",
+   "width": 400,
+   "height": 247
+  },
+  "solata-z-morskimi-sadezi-tomato-p08-spec2026": {
+   "src": "/products/solata-z-morskimi-sadezi-tomato-p08-spec2026.webp",
+   "width": 400,
+   "height": 372
+  },
+  "kuhana-hobotnica-coolhouse-p08-spec2026": {
+   "src": "/products/kuhana-hobotnica-coolhouse-p08-spec2026.webp",
+   "width": 400,
+   "height": 342
+  },
+  "file-brancina-hrvaska-p08-spec2026": {
+   "src": "/products/file-brancina-hrvaska-p08-spec2026.webp",
+   "width": 400,
+   "height": 264
+  },
+  "fileti-slanih-incunov-spar-premium-212g-p08-spec2026": {
+   "src": "/products/fileti-slanih-incunov-spar-premium-212g-p08-spec2026.webp",
+   "width": 246,
+   "height": 400
+  },
+  "kaviar-kapelina-vodnyi-svit-100g-p08-spec2026": {
+   "src": "/products/kaviar-kapelina-vodnyi-svit-100g-p08-spec2026.webp",
+   "width": 400,
+   "height": 290
+  },
+  "bakalar-iz-polenovke-p08-spec2026": {
+   "src": "/products/bakalar-iz-polenovke-p08-spec2026.webp",
+   "width": 397,
+   "height": 400
+  },
+  "dimljeni-losos-despar-premium-80g-p08-spec2026": {
+   "src": "/products/dimljeni-losos-despar-premium-80g-p08-spec2026.webp",
+   "width": 400,
+   "height": 330
+  },
+  "atlantski-losos-file-p09-spec2026": {
+   "src": "/products/atlantski-losos-file-p09-spec2026.webp",
+   "width": 400,
+   "height": 274
+  },
+  "rumenoplavuti-tun-file-p09-spec2026": {
+   "src": "/products/rumenoplavuti-tun-file-p09-spec2026.webp",
+   "width": 400,
+   "height": 337
+  },
+  "fonda-orada-p09-spec2026": {
+   "src": "/products/fonda-orada-p09-spec2026.webp",
+   "width": 346,
+   "height": 400
+  },
+  "namaz-z-incuni-rakci-p09-spec2026": {
+   "src": "/products/namaz-z-incuni-rakci-p09-spec2026.webp",
+   "width": 400,
+   "height": 322
+  },
+  "hobotnica-cela-lovka-p09-spec2026": {
+   "src": "/products/hobotnica-cela-lovka-p09-spec2026.webp",
+   "width": 400,
+   "height": 256
+  },
+  "grebenasta-pokrovaca-p09-spec2026": {
+   "src": "/products/grebenasta-pokrovaca-p09-spec2026.webp",
+   "width": 400,
+   "height": 383
+  },
+  "panettone-pistacija-800g-p10-spec2026": {
+   "src": "/products/panettone-pistacija-800g-p10-spec2026.webp",
+   "width": 341,
+   "height": 400
+  },
+  "novoletni-cake-pops-60g-p10-spec2026": {
+   "src": "/products/novoletni-cake-pops-60g-p10-spec2026.webp",
+   "width": 400,
+   "height": 194
+  },
+  "zlata-potica-600g-p10-spec2026": {
+   "src": "/products/zlata-potica-600g-p10-spec2026.webp",
+   "width": 400,
+   "height": 300
+  },
+  "lindt-swiss-luxury-selection-143g-p10-spec2026": {
+   "src": "/products/lindt-swiss-luxury-selection-143g-p10-spec2026.webp",
+   "width": 400,
+   "height": 294
+  },
+  "ferrero-prestige-319g-p10-spec2026": {
+   "src": "/products/ferrero-prestige-319g-p10-spec2026.webp",
+   "width": 400,
+   "height": 254
+  },
+  "bozicni-kruh-z-brusnicami-340g-p11-spec2026": {
+   "src": "/products/bozicni-kruh-z-brusnicami-340g-p11-spec2026.webp",
+   "width": 369,
+   "height": 400
+  },
+  "potica-orehova-pehtranova-rozinova-500g-p11-spec2026": {
+   "src": "/products/potica-orehova-pehtranova-rozinova-500g-p11-spec2026.webp",
+   "width": 400,
+   "height": 387
+  },
+  "piskoti-vec-vrst-p11-spec2026": {
+   "src": "/products/piskoti-vec-vrst-p11-spec2026.webp",
+   "width": 400,
+   "height": 314
+  },
+  "bozicna-pletenica-400g-p11-spec2026": {
+   "src": "/products/bozicna-pletenica-400g-p11-spec2026.webp",
+   "width": 384,
+   "height": 400
+  },
+  "lindt-mlecna-cokolada-100g-p11-spec2026": {
+   "src": "/products/lindt-mlecna-cokolada-100g-p11-spec2026.webp",
+   "width": 400,
+   "height": 161
+  },
+  "stara-brajda-zgp-belo-p12-spec2026": {
+   "src": "/products/stara-brajda-zgp-belo-p12-spec2026.webp",
+   "width": 112,
+   "height": 400
+  },
+  "bagueri-merlot-rebula-p12-spec2026": {
+   "src": "/products/bagueri-merlot-rebula-p12-spec2026.webp",
+   "width": 131,
+   "height": 400
+  },
+  "mumm-cordon-rouge-brut-p12-spec2026": {
+   "src": "/products/mumm-cordon-rouge-brut-p12-spec2026.webp",
+   "width": 98,
+   "height": 400
+  },
+  "prosecco-polsuho-fantinel-p13-spec2026": {
+   "src": "/products/prosecco-polsuho-fantinel-p13-spec2026.webp",
+   "width": 117,
+   "height": 400
+  },
+  "brda-bjana-brut-rose-p13-spec2026": {
+   "src": "/products/brda-bjana-brut-rose-p13-spec2026.webp",
+   "width": 112,
+   "height": 400
+  },
+  "radgonske-gorice-zero-p13-spec2026": {
+   "src": "/products/radgonske-gorice-zero-p13-spec2026.webp",
+   "width": 114,
+   "height": 400
+  },
+  "simcic-chardonnay-merlot-p13-spec2026": {
+   "src": "/products/simcic-chardonnay-merlot-p13-spec2026.webp",
+   "width": 219,
+   "height": 400
+  },
+  "veuve-bonneval-rose-p13-spec2026": {
+   "src": "/products/veuve-bonneval-rose-p13-spec2026.webp",
+   "width": 116,
+   "height": 400
+  },
+  "jeruzalem-traminec-rumeni-muskat-p13-spec2026": {
+   "src": "/products/jeruzalem-traminec-rumeni-muskat-p13-spec2026.webp",
+   "width": 99,
+   "height": 400
+  },
+  "nebo-chardonnay-extra-brut-p13-spec2026": {
+   "src": "/products/nebo-chardonnay-extra-brut-p13-spec2026.webp",
+   "width": 78,
+   "height": 400
+  },
+  "vinakras-teranton-p13-spec2026": {
+   "src": "/products/vinakras-teranton-p13-spec2026.webp",
+   "width": 114,
+   "height": 400
+  },
+  "salamin-teran-classic-300g-p14-spec2026": {
+   "src": "/products/salamin-teran-classic-300g-p14-spec2026.webp",
+   "width": 307,
+   "height": 400
+  },
+  "ribeye-mariniran-1kg-p14-spec2026": {
+   "src": "/products/ribeye-mariniran-1kg-p14-spec2026.webp",
+   "width": 400,
+   "height": 310
+  },
+  "svinjska-rebra-bbq-1kg-p14-spec2026": {
+   "src": "/products/svinjska-rebra-bbq-1kg-p14-spec2026.webp",
+   "width": 400,
+   "height": 384
+  },
+  "svinjska-potrebusina-med-1kg-p14-spec2026": {
+   "src": "/products/svinjska-potrebusina-med-1kg-p14-spec2026.webp",
+   "width": 386,
+   "height": 400
+  },
+  "chefova-torta-cheesecake-mango-1kg-p15-spec2026": {
+   "src": "/products/chefova-torta-cheesecake-mango-1kg-p15-spec2026.webp",
+   "width": 400,
+   "height": 256
+  },
+  "bakala-s-tartufi-130g-p15-spec2026": {
+   "src": "/products/bakala-s-tartufi-130g-p15-spec2026.webp",
+   "width": 295,
+   "height": 400
+  },
+  "rzeni-kruh-z-orehi-in-drozmi-500g-p15-spec2026": {
+   "src": "/products/rzeni-kruh-z-orehi-in-drozmi-500g-p15-spec2026.webp",
+   "width": 400,
+   "height": 238
+  },
+  "morska-solata-z-lovkami-150g-p15-spec2026": {
+   "src": "/products/morska-solata-z-lovkami-150g-p15-spec2026.webp",
+   "width": 400,
+   "height": 395
+  },
+  "chefov-sladoled-520g-p15-spec2026": {
+   "src": "/products/chefov-sladoled-520g-p15-spec2026.webp",
+   "width": 400,
+   "height": 399
+  },
+  "chefov-tatarski-biftek-220g-p15-spec2026": {
+   "src": "/products/chefov-tatarski-biftek-220g-p15-spec2026.webp",
+   "width": 400,
+   "height": 356
+  },
+  "chefov-panettone-rozine-pomaranca-700g-p15-spec2026": {
+   "src": "/products/chefov-panettone-rozine-pomaranca-700g-p15-spec2026.webp",
+   "width": 317,
+   "height": 400
+  },
+  "sirup-jabolko-cimet-05l-p15-spec2026": {
+   "src": "/products/sirup-jabolko-cimet-05l-p15-spec2026.webp",
+   "width": 101,
+   "height": 400
+  },
+  "francoska-solata-400g-p15-spec2026": {
+   "src": "/products/francoska-solata-400g-p15-spec2026.webp",
+   "width": 400,
+   "height": 272
+  },
+  "borbone-kava-v-zrnu-p01-despar1926": {
+   "src": "/products/borbone-kava-v-zrnu-p01-despar1926.webp",
+   "width": 215,
+   "height": 400
+  },
+  "olive-taggiasche-denocciolate-despar1926": {
+   "src": "/products/olive-taggiasche-denocciolate-despar1926.webp",
+   "width": 276,
+   "height": 400
+  },
+  "delizia-desert-p01-despar1926": {
+   "src": "/products/delizia-desert-p01-despar1926.webp",
+   "width": 400,
+   "height": 257
+  },
+  "mesna-lazanja-despar1926": {
+   "src": "/products/mesna-lazanja-despar1926.webp",
+   "width": 400,
+   "height": 212
+  },
+  "riz-originario-despar1926": {
+   "src": "/products/riz-originario-despar1926.webp",
+   "width": 251,
+   "height": 400
+  },
+  "zelenjavna-enolonscnica-bio-logico-despar1926": {
+   "src": "/products/zelenjavna-enolonscnica-bio-logico-despar1926.webp",
+   "width": 362,
+   "height": 400
+  },
+  "enjoy-piscancja-tortilja-despar1926": {
+   "src": "/products/enjoy-piscancja-tortilja-despar1926.webp",
+   "width": 309,
+   "height": 400
+  },
+  "paradiznikova-omaka-datterino-despar1926": {
+   "src": "/products/paradiznikova-omaka-datterino-despar1926.webp",
+   "width": 166,
+   "height": 400
+  },
+  "sir-montasio-despar1926": {
+   "src": "/products/sir-montasio-despar1926.webp",
+   "width": 400,
+   "height": 345
+  },
+  "sir-feta-despar1926": {
+   "src": "/products/sir-feta-despar1926.webp",
+   "width": 347,
+   "height": 400
+  },
+  "mozzarella-bufala-despar1926": {
+   "src": "/products/mozzarella-bufala-despar1926.webp",
+   "width": 392,
+   "height": 400
+  },
+  "speck-kaisergut-despar1926": {
+   "src": "/products/speck-kaisergut-despar1926.webp",
+   "width": 400,
+   "height": 259
+  },
+  "narezek-bresaola-s-parmezanom-despar1926": {
+   "src": "/products/narezek-bresaola-s-parmezanom-despar1926.webp",
+   "width": 400,
+   "height": 291
+  },
+  "tris-narezkov-coupage-despar1926": {
+   "src": "/products/tris-narezkov-coupage-despar1926.webp",
+   "width": 318,
+   "height": 400
+  },
+  "kozice-black-tiger-despar1926": {
+   "src": "/products/kozice-black-tiger-despar1926.webp",
+   "width": 400,
+   "height": 297
+  },
+  "trska-file-despar1926": {
+   "src": "/products/trska-file-despar1926.webp",
+   "width": 400,
+   "height": 291
+  },
+  "ocisccen-pagar-despar1926": {
+   "src": "/products/ocisccen-pagar-despar1926.webp",
+   "width": 400,
+   "height": 289
+  },
+  "cips-patatine-despar1926": {
+   "src": "/products/cips-patatine-despar1926.webp",
+   "width": 400,
+   "height": 274
+  },
+  "rukola-100g-despar1926": {
+   "src": "/products/rukola-100g-despar1926.webp",
+   "width": 391,
+   "height": 400
+  },
+  "bucke-despar1926": {
+   "src": "/products/bucke-despar1926.webp",
+   "width": 400,
+   "height": 269
+  },
+  "mesana-solata-tris-despar1926": {
+   "src": "/products/mesana-solata-tris-despar1926.webp",
+   "width": 342,
+   "height": 400
+  },
+  "milka-cokoladni-miklavz-90g-p01-4826": {
+   "src": "/products/milka-cokoladni-miklavz-90g-p01-4826.webp",
+   "width": 157,
+   "height": 400
+  },
+  "pokovka-s-tartufi-70g-p01-4826": {
+   "src": "/products/pokovka-s-tartufi-70g-p01-4826.webp",
+   "width": 400,
+   "height": 373
+  },
+  "milka-velike-tablice-p01-4826": {
+   "src": "/products/milka-velike-tablice-p01-4826.webp",
+   "width": 400,
+   "height": 300
+  },
+  "hauswirth-cokoladni-parkelj-100g-p01-4826": {
+   "src": "/products/hauswirth-cokoladni-parkelj-100g-p01-4826.webp",
+   "width": 157,
+   "height": 400
+  },
+  "plisasti-medved-100cm-p01-4826": {
+   "src": "/products/plisasti-medved-100cm-p01-4826.webp",
+   "width": 271,
+   "height": 400
+  },
+  "slovenski-piscancji-file-ik-p01-4826": {
+   "src": "/products/slovenski-piscancji-file-ik-p01-4826.webp",
+   "width": 400,
+   "height": 234
+  },
+  "srebrna-radgonska-penina-p01-4826": {
+   "src": "/products/srebrna-radgonska-penina-p01-4826.webp",
+   "width": 313,
+   "height": 400
+  },
+  "bozicna-zvezda-12cm-p01-4826": {
+   "src": "/products/bozicna-zvezda-12cm-p01-4826.webp",
+   "width": 399,
+   "height": 400
+  },
+  "matjazev-hlebec-p01-4826": {
+   "src": "/products/matjazev-hlebec-p01-4826.webp",
+   "width": 400,
+   "height": 358
+  },
+  "merci-bonboniera-400g-p01-4826": {
+   "src": "/products/merci-bonboniera-400g-p01-4826.webp",
+   "width": 400,
+   "height": 245
+  },
+  "puncka-cherie-p02-4826": {
+   "src": "/products/puncka-cherie-p02-4826.webp",
+   "width": 294,
+   "height": 400
+  },
+  "hauswirth-cokoladni-miklavz-100g-p02-4826": {
+   "src": "/products/hauswirth-cokoladni-miklavz-100g-p02-4826.webp",
+   "width": 124,
+   "height": 400
+  },
+  "celebrations-bonboniera-269g-p02-4826": {
+   "src": "/products/celebrations-bonboniera-269g-p02-4826.webp",
+   "width": 139,
+   "height": 400
+  },
+  "hauswirth-cokoladni-miklavz-50g-p02-4826": {
+   "src": "/products/hauswirth-cokoladni-miklavz-50g-p02-4826.webp",
+   "width": 134,
+   "height": 400
+  },
+  "mms-adventni-koledar-361g-p02-4826": {
+   "src": "/products/mms-adventni-koledar-361g-p02-4826.webp",
+   "width": 331,
+   "height": 400
+  },
+  "rovelli-kakavove-praline-hello-santa-200g-p02-4826": {
+   "src": "/products/rovelli-kakavove-praline-hello-santa-200g-p02-4826.webp",
+   "width": 338,
+   "height": 400
+  },
+  "weiss-miks-medenjakov-600g-p02-4826": {
+   "src": "/products/weiss-miks-medenjakov-600g-p02-4826.webp",
+   "width": 394,
+   "height": 400
+  },
+  "stark-darilni-set-smoki-xmas-455g-p02-4826": {
+   "src": "/products/stark-darilni-set-smoki-xmas-455g-p02-4826.webp",
+   "width": 261,
+   "height": 400
+  },
+  "codenames-pictures-p02-4826": {
+   "src": "/products/codenames-pictures-p02-4826.webp",
+   "width": 272,
+   "height": 400
+  },
+  "b-ball-bounce-p02-4826": {
+   "src": "/products/b-ball-bounce-p02-4826.webp",
+   "width": 400,
+   "height": 344
+  },
+  "kinder-cokoladni-jajcek-20g-p03-4826": {
+   "src": "/products/kinder-cokoladni-jajcek-20g-p03-4826.webp",
+   "width": 399,
+   "height": 400
+  },
+  "argeta-kokosja-pasteta-junior-95g-p03-4826": {
+   "src": "/products/argeta-kokosja-pasteta-junior-95g-p03-4826.webp",
+   "width": 400,
+   "height": 397
+  },
+  "knorr-jusna-kocka-120g-p03-4826": {
+   "src": "/products/knorr-jusna-kocka-120g-p03-4826.webp",
+   "width": 400,
+   "height": 236
+  },
+  "pomurske-slovensko-cajno-maslo-ik-250g-p03-4826": {
+   "src": "/products/pomurske-slovensko-cajno-maslo-ik-250g-p03-4826.webp",
+   "width": 400,
+   "height": 358
+  },
+  "gorenjka-mini-rolade-280g-p03-4826": {
+   "src": "/products/gorenjka-mini-rolade-280g-p03-4826.webp",
+   "width": 400,
+   "height": 265
+  },
+  "persil-pranje-perila-p03-4826": {
+   "src": "/products/persil-pranje-perila-p03-4826.webp",
+   "width": 400,
+   "height": 243
+  },
+  "lego-technic-modri-chevrolet-corvette-stingray-p04-4826": {
+   "src": "/products/lego-technic-modri-chevrolet-corvette-stingray-p04-4826.webp",
+   "width": 400,
+   "height": 320
+  },
+  "lego-duplo-z-dedkom-pujsom-na-vlaku-p04-4826": {
+   "src": "/products/lego-duplo-z-dedkom-pujsom-na-vlaku-p04-4826.webp",
+   "width": 400,
+   "height": 320
+  },
+  "lego-classic-ustvarjalna-skatla-sestavi-in-se-igraj-p04-4826": {
+   "src": "/products/lego-classic-ustvarjalna-skatla-sestavi-in-se-igraj-p04-4826.webp",
+   "width": 400,
+   "height": 318
+  },
+  "lego-city-tovorni-vlak-z-zerjavom-in-tovornjakom-p05-4826": {
+   "src": "/products/lego-city-tovorni-vlak-z-zerjavom-in-tovornjakom-p05-4826.webp",
+   "width": 400,
+   "height": 256
+  },
+  "lego-ninjago-spopad-za-ninja-zmaja-riyuja-p05-4826": {
+   "src": "/products/lego-ninjago-spopad-za-ninja-zmaja-riyuja-p05-4826.webp",
+   "width": 400,
+   "height": 380
+  },
+  "lego-friends-center-za-koale-p05-4826": {
+   "src": "/products/lego-friends-center-za-koale-p05-4826.webp",
+   "width": 400,
+   "height": 308
+  },
+  "lego-disney-pujskova-zabava-za-rojstni-dan-p05-4826": {
+   "src": "/products/lego-disney-pujskova-zabava-za-rojstni-dan-p05-4826.webp",
+   "width": 320,
+   "height": 400
+  },
+  "lego-botanicals-cvetlicna-stena-p05-4826": {
+   "src": "/products/lego-botanicals-cvetlicna-stena-p05-4826.webp",
+   "width": 267,
+   "height": 400
+  },
+  "lego-minecraft-dungeons-ii-p05-4826": {
+   "src": "/products/lego-minecraft-dungeons-ii-p05-4826.webp",
+   "width": 400,
+   "height": 377
+  },
+  "lego-shrek-shrek-donkey-puss-in-boots-p05-4826": {
+   "src": "/products/lego-shrek-shrek-donkey-puss-in-boots-p05-4826.webp",
+   "width": 272,
+   "height": 400
+  },
+  "lego-star-wars-zvezdni-lovec-nove-republike-x-wing-p05-4826": {
+   "src": "/products/lego-star-wars-zvezdni-lovec-nove-republike-x-wing-p05-4826.webp",
+   "width": 400,
+   "height": 321
+  },
+  "lego-speed-champions-2-fast-2-furious-honda-s2000-p05-4826": {
+   "src": "/products/lego-speed-champions-2-fast-2-furious-honda-s2000-p05-4826.webp",
+   "width": 400,
+   "height": 264
+  },
+  "lego-city-tovornjak-za-reciklazo-p05-4826": {
+   "src": "/products/lego-city-tovornjak-za-reciklazo-p05-4826.webp",
+   "width": 392,
+   "height": 400
+  },
+  "dolce-gabbana-light-blue-toaletna-voda-25ml-p06-4826": {
+   "src": "/products/dolce-gabbana-light-blue-toaletna-voda-25ml-p06-4826.webp",
+   "width": 155,
+   "height": 400
+  },
+  "calvin-klein-eternity-flame-parfumska-voda-50ml-p06-4826": {
+   "src": "/products/calvin-klein-eternity-flame-parfumska-voda-50ml-p06-4826.webp",
+   "width": 168,
+   "height": 400
+  },
+  "karl-lagerfeld-for-her-parfumska-voda-85ml-p06-4826": {
+   "src": "/products/karl-lagerfeld-for-her-parfumska-voda-85ml-p06-4826.webp",
+   "width": 283,
+   "height": 400
+  },
+  "guess-seductive-blue-toaletna-voda-50ml-p06-4826": {
+   "src": "/products/guess-seductive-blue-toaletna-voda-50ml-p06-4826.webp",
+   "width": 277,
+   "height": 400
+  },
+  "becel-margarina-400g-p06-4826": {
+   "src": "/products/becel-margarina-400g-p06-4826.webp",
+   "width": 400,
+   "height": 317
+  },
+  "orbit-zvecilni-gumi-loncki-64g-p06-4826": {
+   "src": "/products/orbit-zvecilni-gumi-loncki-64g-p06-4826.webp",
+   "width": 400,
+   "height": 301
+  },
+  "minis-cokolada-snickers-twix-227g-p06-4826": {
+   "src": "/products/minis-cokolada-snickers-twix-227g-p06-4826.webp",
+   "width": 400,
+   "height": 398
+  },
+  "lattafa-eclaire-parfumska-100ml-p07-4826": {
+   "src": "/products/lattafa-eclaire-parfumska-100ml-p07-4826.webp",
+   "width": 166,
+   "height": 400
+  },
+  "lattafa-fakhar-lattafa-parfumska-100ml-p07-4826": {
+   "src": "/products/lattafa-fakhar-lattafa-parfumska-100ml-p07-4826.webp",
+   "width": 239,
+   "height": 400
+  },
+  "lattafa-yara-candy-parfumska-100ml-p07-4826": {
+   "src": "/products/lattafa-yara-candy-parfumska-100ml-p07-4826.webp",
+   "width": 210,
+   "height": 400
+  },
+  "lacoste-pour-femme-parfumska-90ml-p07-4826": {
+   "src": "/products/lacoste-pour-femme-parfumska-90ml-p07-4826.webp",
+   "width": 136,
+   "height": 400
+  },
+  "hugo-boss-ma-vie-parfumska-75ml-p07-4826": {
+   "src": "/products/hugo-boss-ma-vie-parfumska-75ml-p07-4826.webp",
+   "width": 109,
+   "height": 400
+  },
+  "lattafa-yara-parfumska-100ml-p07-4826": {
+   "src": "/products/lattafa-yara-parfumska-100ml-p07-4826.webp",
+   "width": 205,
+   "height": 400
+  },
+  "roberto-cavalli-just-cavalli-for-him-toaletna-30ml-p07-4826": {
+   "src": "/products/roberto-cavalli-just-cavalli-for-him-toaletna-30ml-p07-4826.webp",
+   "width": 190,
+   "height": 400
+  },
+  "calvin-klein-eternity-flame-toaletna-100ml-p07-4826": {
+   "src": "/products/calvin-klein-eternity-flame-toaletna-100ml-p07-4826.webp",
+   "width": 275,
+   "height": 400
+  },
+  "hugo-boss-in-motion-toaletna-100ml-p07-4826": {
+   "src": "/products/hugo-boss-in-motion-toaletna-100ml-p07-4826.webp",
+   "width": 256,
+   "height": 400
+  },
+  "lattafa-khamrah-parfumska-100ml-p07-4826": {
+   "src": "/products/lattafa-khamrah-parfumska-100ml-p07-4826.webp",
+   "width": 296,
+   "height": 400
+  },
+  "lattafa-asad-parfumska-100ml-p07-4826": {
+   "src": "/products/lattafa-asad-parfumska-100ml-p07-4826.webp",
+   "width": 191,
+   "height": 400
+  },
+  "armaf-club-de-nuit-intense-toaletna-105ml-p07-4826": {
+   "src": "/products/armaf-club-de-nuit-intense-toaletna-105ml-p07-4826.webp",
+   "width": 224,
+   "height": 400
+  },
+  "gliss-sampon-in-balzam-400-200ml-p07-4826": {
+   "src": "/products/gliss-sampon-in-balzam-400-200ml-p07-4826.webp",
+   "width": 342,
+   "height": 400
+  },
+  "taft-lak-ali-pena-za-lase-250ml-p07-4826": {
+   "src": "/products/taft-lak-ali-pena-za-lase-250ml-p07-4826.webp",
+   "width": 191,
+   "height": 400
+  },
+  "cuba-gold-losjon-po-britju-100ml-p07-4826": {
+   "src": "/products/cuba-gold-losjon-po-britju-100ml-p07-4826.webp",
+   "width": 171,
+   "height": 400
+  },
+  "sampy-mehcalec-2l-80-pranj-p07-4826": {
+   "src": "/products/sampy-mehcalec-2l-80-pranj-p07-4826.webp",
+   "width": 344,
+   "height": 400
+  },
+  "finish-za-strojno-pomivanje-posode-2x900ml-p07-4826": {
+   "src": "/products/finish-za-strojno-pomivanje-posode-2x900ml-p07-4826.webp",
+   "width": 400,
+   "height": 370
+  },
+  "zmagovalni-koznik-sous-vide-racka-900g-p08-4826": {
+   "src": "/products/zmagovalni-koznik-sous-vide-racka-900g-p08-4826.webp",
+   "width": 361,
+   "height": 400
+  },
+  "spar-premium-drozeni-kruh-hise-denk-400g-p09-4826": {
+   "src": "/products/spar-premium-drozeni-kruh-hise-denk-400g-p09-4826.webp",
+   "width": 400,
+   "height": 196
+  },
+  "spar-premium-danski-keksi-454g-p09-4826": {
+   "src": "/products/spar-premium-danski-keksi-454g-p09-4826.webp",
+   "width": 400,
+   "height": 377
+  },
+  "spar-premium-piskoti-lingue-di-gatto-100g-p09-4826": {
+   "src": "/products/spar-premium-piskoti-lingue-di-gatto-100g-p09-4826.webp",
+   "width": 400,
+   "height": 179
+  },
+  "spar-premium-linske-oci-z-marelicnim-polnilom-250g-p09-4826": {
+   "src": "/products/spar-premium-linske-oci-z-marelicnim-polnilom-250g-p09-4826.webp",
+   "width": 400,
+   "height": 283
+  },
+  "spar-premium-cokoladne-praline-morski-sadezi-250g-p09-4826": {
+   "src": "/products/spar-premium-cokoladne-praline-morski-sadezi-250g-p09-4826.webp",
+   "width": 400,
+   "height": 386
+  },
+  "spar-premium-temna-cokolada-z-lesniki-180g-p09-4826": {
+   "src": "/products/spar-premium-temna-cokolada-z-lesniki-180g-p09-4826.webp",
+   "width": 212,
+   "height": 400
+  },
+  "spar-premium-sir-parmezan-parmigiano-reggiano-200g-p09-4826": {
+   "src": "/products/spar-premium-sir-parmezan-parmigiano-reggiano-200g-p09-4826.webp",
+   "width": 190,
+   "height": 400
+  },
+  "slovenske-hruske-sweet-sensation-1kg-p10-4826": {
+   "src": "/products/slovenske-hruske-sweet-sensation-1kg-p10-4826.webp",
+   "width": 400,
+   "height": 265
+  },
+  "limone-1kg-p10-4826": {
+   "src": "/products/limone-1kg-p10-4826.webp",
+   "width": 400,
+   "height": 305
+  },
+  "slovenska-jabolka-kiku-1kg-p10-4826": {
+   "src": "/products/slovenska-jabolka-kiku-1kg-p10-4826.webp",
+   "width": 400,
+   "height": 219
+  },
+  "belo-grozdje-brez-pecek-500g-p10-4826": {
+   "src": "/products/belo-grozdje-brez-pecek-500g-p10-4826.webp",
+   "width": 352,
+   "height": 400
+  },
+  "slovenske-solate-ziva-1kos-p10-4826": {
+   "src": "/products/slovenske-solate-ziva-1kos-p10-4826.webp",
+   "width": 400,
+   "height": 317
+  },
+  "mesana-solata-150g-p10-4826": {
+   "src": "/products/mesana-solata-150g-p10-4826.webp",
+   "width": 400,
+   "height": 368
+  },
+  "orhideja-brez-lonccka-p10-4826": {
+   "src": "/products/orhideja-brez-lonccka-p10-4826.webp",
+   "width": 107,
+   "height": 400
+  },
+  "bozicni-kaktus-10-5cm-p10-4826": {
+   "src": "/products/bozicni-kaktus-10-5cm-p10-4826.webp",
+   "width": 400,
+   "height": 341
+  },
+  "mesani-sopek-p10-4826": {
+   "src": "/products/mesani-sopek-p10-4826.webp",
+   "width": 400,
+   "height": 325
+  },
+  "kisla-repa-v-vrecki-500g-p11-4826": {
+   "src": "/products/kisla-repa-v-vrecki-500g-p11-4826.webp",
+   "width": 259,
+   "height": 400
+  },
+  "kislo-zelje-1kg-p11-4826": {
+   "src": "/products/kislo-zelje-1kg-p11-4826.webp",
+   "width": 364,
+   "height": 400
+  },
+  "philips-mesalnik-hr2040-00-p11-4826": {
+   "src": "/products/philips-mesalnik-hr2040-00-p11-4826.webp",
+   "width": 264,
+   "height": 400
+  },
+  "bio-banane-1kg-p11-4826": {
+   "src": "/products/bio-banane-1kg-p11-4826.webp",
+   "width": 400,
+   "height": 254
+  },
+  "rjavi-sampinjoni-400g-p11-4826": {
+   "src": "/products/rjavi-sampinjoni-400g-p11-4826.webp",
+   "width": 400,
+   "height": 297
+  },
+  "cvetaca-1kg-p11-4826": {
+   "src": "/products/cvetaca-1kg-p11-4826.webp",
+   "width": 400,
+   "height": 251
+  },
+  "slovensko-sveze-zelje-1kg-p11-4826": {
+   "src": "/products/slovensko-sveze-zelje-1kg-p11-4826.webp",
+   "width": 400,
+   "height": 310
+  },
+  "tortilje-la-fiesta-245g-p11-4826": {
+   "src": "/products/tortilje-la-fiesta-245g-p11-4826.webp",
+   "width": 400,
+   "height": 236
+  },
+  "chio-tortilla-cips-300g-omaka-s-sirom-200ml-p11-4826": {
+   "src": "/products/chio-tortilla-cips-300g-omaka-s-sirom-200ml-p11-4826.webp",
+   "width": 334,
+   "height": 400
+  },
+  "mexiqana-svetlo-pivo-6x033l-p11-4826": {
+   "src": "/products/mexiqana-svetlo-pivo-6x033l-p11-4826.webp",
+   "width": 337,
+   "height": 400
+  },
+  "ingver-1kg-p12-4826": {
+   "src": "/products/ingver-1kg-p12-4826.webp",
+   "width": 400,
+   "height": 248
+  },
+  "granatno-jabolko-1kg-p12-4826": {
+   "src": "/products/granatno-jabolko-1kg-p12-4826.webp",
+   "width": 400,
+   "height": 310
+  },
+  "slovenski-kaki-1kg-p12-4826": {
+   "src": "/products/slovenski-kaki-1kg-p12-4826.webp",
+   "width": 400,
+   "height": 209
+  },
+  "zeleni-kivi-1kg-p12-4826": {
+   "src": "/products/zeleni-kivi-1kg-p12-4826.webp",
+   "width": 400,
+   "height": 260
+  },
+  "bio-pomaranc-1kg-p12-4826": {
+   "src": "/products/bio-pomaranc-1kg-p12-4826.webp",
+   "width": 400,
+   "height": 320
+  },
+  "bio-klementine-1kg-p12-4826": {
+   "src": "/products/bio-klementine-1kg-p12-4826.webp",
+   "width": 400,
+   "height": 340
+  },
+  "spar-ramen-rezanci-300g-p13-4826": {
+   "src": "/products/spar-ramen-rezanci-300g-p13-4826.webp",
+   "width": 400,
+   "height": 358
+  },
+  "por-1kg-p13-4826": {
+   "src": "/products/por-1kg-p13-4826.webp",
+   "width": 380,
+   "height": 400
+  },
+  "kitajsko-zelje-1kg-p13-4826": {
+   "src": "/products/kitajsko-zelje-1kg-p13-4826.webp",
+   "width": 400,
+   "height": 253
+  },
+  "jajca-prosto-reje-m-humek-10-p13-4826": {
+   "src": "/products/jajca-prosto-reje-m-humek-10-p13-4826.webp",
+   "width": 400,
+   "height": 225
+  },
+  "kikkoman-sezamovo-olje-125ml-p13-4826": {
+   "src": "/products/kikkoman-sezamovo-olje-125ml-p13-4826.webp",
+   "width": 112,
+   "height": 400
+  },
+  "asiana-bio-sojina-omaka-150ml-p13-4826": {
+   "src": "/products/asiana-bio-sojina-omaka-150ml-p13-4826.webp",
+   "width": 109,
+   "height": 400
+  },
+  "svinjsko-stegno-eu-1kg-p14-4826": {
+   "src": "/products/svinjsko-stegno-eu-1kg-p14-4826.webp",
+   "width": 400,
+   "height": 272
+  },
+  "mleto-mesano-meso-1kg-p14-4826": {
+   "src": "/products/mleto-mesano-meso-1kg-p14-4826.webp",
+   "width": 400,
+   "height": 256
+  },
+  "slovensko-mlado-goveje-stegno-ik-1kg-p14-4826": {
+   "src": "/products/slovensko-mlado-goveje-stegno-ik-1kg-p14-4826.webp",
+   "width": 400,
+   "height": 267
+  },
+  "piscancja-klobasa-za-pecenje-pivka-400g-p14-4826": {
+   "src": "/products/piscancja-klobasa-za-pecenje-pivka-400g-p14-4826.webp",
+   "width": 400,
+   "height": 310
+  },
+  "piscancja-nabodala-ik-pivka-400g-p14-4826": {
+   "src": "/products/piscancja-nabodala-ik-pivka-400g-p14-4826.webp",
+   "width": 400,
+   "height": 305
+  },
+  "piscancje-meso-ik-italijansko-natur-premium-800g-p14-4826": {
+   "src": "/products/piscancje-meso-ik-italijansko-natur-premium-800g-p14-4826.webp",
+   "width": 400,
+   "height": 235
+  },
+  "piscancji-kebab-ik-natur-premium-500g-p14-4826": {
+   "src": "/products/piscancji-kebab-ik-natur-premium-500g-p14-4826.webp",
+   "width": 400,
+   "height": 303
+  },
+  "anton-krvavice-1kg-p14-4826": {
+   "src": "/products/anton-krvavice-1kg-p14-4826.webp",
+   "width": 400,
+   "height": 288
+  },
+  "anton-pecenice-1kg-p14-4826": {
+   "src": "/products/anton-pecenice-1kg-p14-4826.webp",
+   "width": 400,
+   "height": 300
+  },
+  "pecen-prsut-100g-p14-4826": {
+   "src": "/products/pecen-prsut-100g-p14-4826.webp",
+   "width": 400,
+   "height": 367
+  },
+  "mortadela-100g-p14-4826": {
+   "src": "/products/mortadela-100g-p14-4826.webp",
+   "width": 400,
+   "height": 383
+  },
+  "kuhana-mesnata-slanina-100g-p14-4826": {
+   "src": "/products/kuhana-mesnata-slanina-100g-p14-4826.webp",
+   "width": 400,
+   "height": 399
+  },
+  "delikatesni-kraski-prsut-kras-1kg-p15-4826": {
+   "src": "/products/delikatesni-kraski-prsut-kras-1kg-p15-4826.webp",
+   "width": 400,
+   "height": 279
+  },
+  "tirolska-klobasa-gavrilovic-1kg-p15-4826": {
+   "src": "/products/tirolska-klobasa-gavrilovic-1kg-p15-4826.webp",
+   "width": 400,
+   "height": 329
+  },
+  "milanska-salama-alpija-80g-p15-4826": {
+   "src": "/products/milanska-salama-alpija-80g-p15-4826.webp",
+   "width": 242,
+   "height": 400
+  },
+  "piscancje-prsi-slim-fit-250g-p15-4826": {
+   "src": "/products/piscancje-prsi-slim-fit-250g-p15-4826.webp",
+   "width": 400,
+   "height": 348
+  },
+  "despar-panceta-v-koscih-2x70g-p15-4826": {
+   "src": "/products/despar-panceta-v-koscih-2x70g-p15-4826.webp",
+   "width": 400,
+   "height": 220
+  },
+  "bloska-klobasa-kras-230g-p15-4826": {
+   "src": "/products/bloska-klobasa-kras-230g-p15-4826.webp",
+   "width": 228,
+   "height": 400
+  },
+  "spar-ocvirkova-mast-450g-p15-4826": {
+   "src": "/products/spar-ocvirkova-mast-450g-p15-4826.webp",
+   "width": 400,
+   "height": 300
+  },
+  "ave-sarajevski-cevapcici-480g-p15-4826": {
+   "src": "/products/ave-sarajevski-cevapcici-480g-p15-4826.webp",
+   "width": 400,
+   "height": 232
+  },
+  "ave-pleskavice-xxl-720g-p15-4826": {
+   "src": "/products/ave-pleskavice-xxl-720g-p15-4826.webp",
+   "width": 400,
+   "height": 321
+  },
+  "ave-mariniran-steak-400g-p15-4826": {
+   "src": "/products/ave-mariniran-steak-400g-p15-4826.webp",
+   "width": 400,
+   "height": 292
+  },
+  "frankfurter-xxl-100g-p15-4826": {
+   "src": "/products/frankfurter-xxl-100g-p15-4826.webp",
+   "width": 400,
+   "height": 267
+  },
+  "kmecka-salama-100g-p15-4826": {
+   "src": "/products/kmecka-salama-100g-p15-4826.webp",
+   "width": 400,
+   "height": 295
+  },
+  "ocisceni-brancin-1kg-p16-4826": {
+   "src": "/products/ocisceni-brancin-1kg-p16-4826.webp",
+   "width": 400,
+   "height": 250
+  },
+  "atlantski-losos-kosi-100g-p16-4826": {
+   "src": "/products/atlantski-losos-kosi-100g-p16-4826.webp",
+   "width": 400,
+   "height": 294
+  },
+  "postrv-sarenka-file-1kg-p16-4826": {
+   "src": "/products/postrv-sarenka-file-1kg-p16-4826.webp",
+   "width": 400,
+   "height": 368
+  },
+  "redeci-okun-brez-glave-coolhouse-1kg-p16-4826": {
+   "src": "/products/redeci-okun-brez-glave-coolhouse-1kg-p16-4826.webp",
+   "width": 400,
+   "height": 295
+  },
+  "vitki-som-file-coolhouse-1kg-p16-4826": {
+   "src": "/products/vitki-som-file-coolhouse-1kg-p16-4826.webp",
+   "width": 400,
+   "height": 263
+  },
+  "kuhane-klapavice-coolhouse-1kg-p16-4826": {
+   "src": "/products/kuhane-klapavice-coolhouse-1kg-p16-4826.webp",
+   "width": 400,
+   "height": 376
+  },
+  "tun-file-zrezek-coolhouse-200g-p16-4826": {
+   "src": "/products/tun-file-zrezek-coolhouse-200g-p16-4826.webp",
+   "width": 400,
+   "height": 263
+  },
+  "oslic-brez-glave-coolhouse-1kg-p16-4826": {
+   "src": "/products/oslic-brez-glave-coolhouse-1kg-p16-4826.webp",
+   "width": 400,
+   "height": 260
+  },
+  "jeruzalem-bucno-olje-500ml-p16-4826": {
+   "src": "/products/jeruzalem-bucno-olje-500ml-p16-4826.webp",
+   "width": 116,
+   "height": 400
+  },
+  "spar-rastlinsko-olje-2l-p16-4826": {
+   "src": "/products/spar-rastlinsko-olje-2l-p16-4826.webp",
+   "width": 145,
+   "height": 400
+  },
+  "zvijezda-soncnicno-olje-1-2l-p16-4826": {
+   "src": "/products/zvijezda-soncnicno-olje-1-2l-p16-4826.webp",
+   "width": 123,
+   "height": 400
+  },
+  "despar-lazanja-bolognese-500g-p17-4826": {
+   "src": "/products/despar-lazanja-bolognese-500g-p17-4826.webp",
+   "width": 400,
+   "height": 269
+  },
+  "despar-pizza-zamrznjena-p17-4826": {
+   "src": "/products/despar-pizza-zamrznjena-p17-4826.webp",
+   "width": 400,
+   "height": 314
+  },
+  "despar-delno-kuhane-testenine-550g-p17-4826": {
+   "src": "/products/despar-delno-kuhane-testenine-550g-p17-4826.webp",
+   "width": 400,
+   "height": 379
+  },
+  "natur-pur-bio-studentska-hrana-300g-p17-4826": {
+   "src": "/products/natur-pur-bio-studentska-hrana-300g-p17-4826.webp",
+   "width": 281,
+   "height": 400
+  },
+  "spar-to-go-piscancja-tortilja-p17-4826": {
+   "src": "/products/spar-to-go-piscancja-tortilja-p17-4826.webp",
+   "width": 400,
+   "height": 263
+  },
+  "spar-to-go-piscancji-kebab-bovla-p17-4826": {
+   "src": "/products/spar-to-go-piscancji-kebab-bovla-p17-4826.webp",
+   "width": 400,
+   "height": 337
+  },
+  "zito-kruh-hribovc-1kg-p18-4826": {
+   "src": "/products/zito-kruh-hribovc-1kg-p18-4826.webp",
+   "width": 400,
+   "height": 269
+  },
+  "brezkvasni-kruh-s-semeni-400g-p18-4826": {
+   "src": "/products/brezkvasni-kruh-s-semeni-400g-p18-4826.webp",
+   "width": 400,
+   "height": 188
+  },
+  "pecivo-z-ajdo-80g-p18-4826": {
+   "src": "/products/pecivo-z-ajdo-80g-p18-4826.webp",
+   "width": 400,
+   "height": 238
+  },
+  "slani-donut-pizza-margerita-100g-p18-4826": {
+   "src": "/products/slani-donut-pizza-margerita-100g-p18-4826.webp",
+   "width": 400,
+   "height": 254
+  },
+  "svedski-vozel-s-cimetom-103g-p18-4826": {
+   "src": "/products/svedski-vozel-s-cimetom-103g-p18-4826.webp",
+   "width": 400,
+   "height": 336
+  },
+  "slascice-visnjeva-torta-1000g-p18-4826": {
+   "src": "/products/slascice-visnjeva-torta-1000g-p18-4826.webp",
+   "width": 400,
+   "height": 216
+  },
+  "tomato-solata-z-morskimi-sadezi-1kg-p18-4826": {
+   "src": "/products/tomato-solata-z-morskimi-sadezi-1kg-p18-4826.webp",
+   "width": 400,
+   "height": 252
+  },
+  "spar-to-go-pecena-piscancja-bedra-1kg-p18-4826": {
+   "src": "/products/spar-to-go-pecena-piscancja-bedra-1kg-p18-4826.webp",
+   "width": 400,
+   "height": 272
+  },
+  "boom-box-smoothie-200g-p18-4826": {
+   "src": "/products/boom-box-smoothie-200g-p18-4826.webp",
+   "width": 400,
+   "height": 320
+  },
+  "pogrej-in-pojej-pripravljene-jedi-400g-p18-4826": {
+   "src": "/products/pogrej-in-pojej-pripravljene-jedi-400g-p18-4826.webp",
+   "width": 400,
+   "height": 282
+  },
+  "brezkvasni-kruh-s-semeni-400g-p19-4826": {
+   "src": "/products/brezkvasni-kruh-s-semeni-400g-p19-4826.webp",
+   "width": 400,
+   "height": 245
+  },
+  "zito-stoletni-kruh-750g-p19-4826": {
+   "src": "/products/zito-stoletni-kruh-750g-p19-4826.webp",
+   "width": 400,
+   "height": 295
+  },
+  "spar-premium-polnozrnati-rogljic-s-semeni-95g-p19-4826": {
+   "src": "/products/spar-premium-polnozrnati-rogljic-s-semeni-95g-p19-4826.webp",
+   "width": 400,
+   "height": 274
+  },
+  "don-don-pecivo-z-bucnimi-semeni-80g-p19-4826": {
+   "src": "/products/don-don-pecivo-z-bucnimi-semeni-80g-p19-4826.webp",
+   "width": 400,
+   "height": 293
+  },
+  "pekarna-pecivo-viktor-65g-p19-4826": {
+   "src": "/products/pekarna-pecivo-viktor-65g-p19-4826.webp",
+   "width": 400,
+   "height": 209
+  },
+  "spar-trajno-mleko-1-5-1l-p20-4826": {
+   "src": "/products/spar-trajno-mleko-1-5-1l-p20-4826.webp",
+   "width": 236,
+   "height": 400
+  },
+  "zelene-doline-navadni-jogurt-1kg-p20-4826": {
+   "src": "/products/zelene-doline-navadni-jogurt-1kg-p20-4826.webp",
+   "width": 213,
+   "height": 400
+  },
+  "danone-napitek-actimel-6x100g-p20-4826": {
+   "src": "/products/danone-napitek-actimel-6x100g-p20-4826.webp",
+   "width": 400,
+   "height": 315
+  },
+  "mu-sadni-jogurti-500g-p20-4826": {
+   "src": "/products/mu-sadni-jogurti-500g-p20-4826.webp",
+   "width": 400,
+   "height": 342
+  },
+  "vindija-kefir-z-bregov-1kg-p20-4826": {
+   "src": "/products/vindija-kefir-z-bregov-1kg-p20-4826.webp",
+   "width": 152,
+   "height": 400
+  },
+  "mileram-mu-cuisine-400g-p20-4826": {
+   "src": "/products/mileram-mu-cuisine-400g-p20-4826.webp",
+   "width": 307,
+   "height": 400
+  },
+  "natur-pur-bio-maslo-250g-p20-4826": {
+   "src": "/products/natur-pur-bio-maslo-250g-p20-4826.webp",
+   "width": 400,
+   "height": 312
+  },
+  "ferrero-kinder-maxi-king-3x35g-p20-4826": {
+   "src": "/products/ferrero-kinder-maxi-king-3x35g-p20-4826.webp",
+   "width": 267,
+   "height": 400
+  },
+  "dr-oetker-proteinski-puding-400g-p20-4826": {
+   "src": "/products/dr-oetker-proteinski-puding-400g-p20-4826.webp",
+   "width": 400,
+   "height": 354
+  },
+  "muller-mlecni-riz-200g-p20-4826": {
+   "src": "/products/muller-mlecni-riz-200g-p20-4826.webp",
+   "width": 400,
+   "height": 325
+  },
+  "dr-oetker-puding-paula-4x125g-p20-4826": {
+   "src": "/products/dr-oetker-puding-paula-4x125g-p20-4826.webp",
+   "width": 400,
+   "height": 317
+  },
+  "zanetti-sir-grana-padano-200g-p20-4826": {
+   "src": "/products/zanetti-sir-grana-padano-200g-p20-4826.webp",
+   "width": 356,
+   "height": 400
+  },
+  "daily-dairy-sir-maasdam-1kg-p20-4826": {
+   "src": "/products/daily-dairy-sir-maasdam-1kg-p20-4826.webp",
+   "width": 400,
+   "height": 218
+  },
+  "spar-skuta-nepasirana-500g-p21-4826": {
+   "src": "/products/spar-skuta-nepasirana-500g-p21-4826.webp",
+   "width": 400,
+   "height": 331
+  },
+  "sir-jost-navadni-1kg-p21-4826": {
+   "src": "/products/sir-jost-navadni-1kg-p21-4826.webp",
+   "width": 400,
+   "height": 358
+  },
+  "perutnina-ptuj-piscancji-fingersi-750g-p21-4826": {
+   "src": "/products/perutnina-ptuj-piscancji-fingersi-750g-p21-4826.webp",
+   "width": 288,
+   "height": 400
+  },
+  "akadia-danish-beli-sir-800g-p21-4826": {
+   "src": "/products/akadia-danish-beli-sir-800g-p21-4826.webp",
+   "width": 200,
+   "height": 400
+  },
+  "despar-sir-v-rezinah-150g-p21-4826": {
+   "src": "/products/despar-sir-v-rezinah-150g-p21-4826.webp",
+   "width": 400,
+   "height": 313
+  },
+  "galbani-mozzarella-400g-p21-4826": {
+   "src": "/products/galbani-mozzarella-400g-p21-4826.webp",
+   "width": 400,
+   "height": 188
+  },
+  "tamburro-sir-burrata-250g-p21-4826": {
+   "src": "/products/tamburro-sir-burrata-250g-p21-4826.webp",
+   "width": 400,
+   "height": 286
+  },
+  "pecjak-navihanci-1kg-p21-4826": {
+   "src": "/products/pecjak-navihanci-1kg-p21-4826.webp",
+   "width": 400,
+   "height": 376
+  },
+  "ljubljanske-mlekarne-sir-mozzarella-ribana-330g-p21-4826": {
+   "src": "/products/ljubljanske-mlekarne-sir-mozzarella-ribana-330g-p21-4826.webp",
+   "width": 315,
+   "height": 400
+  },
+  "nutella-muffin-croissant-264g-340g-p21-4826": {
+   "src": "/products/nutella-muffin-croissant-264g-340g-p21-4826.webp",
+   "width": 400,
+   "height": 267
+  },
+  "intes-stajerska-moka-1kg-p22-4826": {
+   "src": "/products/intes-stajerska-moka-1kg-p22-4826.webp",
+   "width": 400,
+   "height": 321
+  },
+  "scotti-riz-arborio-1kg-p22-4826": {
+   "src": "/products/scotti-riz-arborio-1kg-p22-4826.webp",
+   "width": 269,
+   "height": 400
+  },
+  "zlato-polje-instant-polenta-450g-p22-4826": {
+   "src": "/products/zlato-polje-instant-polenta-450g-p22-4826.webp",
+   "width": 247,
+   "height": 400
+  },
+  "rio-mare-tunina-v-oljcnem-olju-3x60g-p22-4826": {
+   "src": "/products/rio-mare-tunina-v-oljcnem-olju-3x60g-p22-4826.webp",
+   "width": 400,
+   "height": 288
+  },
+  "delamaris-skusa-z-zelenjavo-izola-brand-125g-p22-4826": {
+   "src": "/products/delamaris-skusa-z-zelenjavo-izola-brand-125g-p22-4826.webp",
+   "width": 400,
+   "height": 281
+  },
+  "barilla-paradiznikova-omaka-z-olivami-400g-p22-4826": {
+   "src": "/products/barilla-paradiznikova-omaka-z-olivami-400g-p22-4826.webp",
+   "width": 230,
+   "height": 400
+  },
+  "thomy-majoneza-790g-p22-4826": {
+   "src": "/products/thomy-majoneza-790g-p22-4826.webp",
+   "width": 238,
+   "height": 400
+  },
+  "thomy-gorcica-v-tubi-200g-190g-p22-4826": {
+   "src": "/products/thomy-gorcica-v-tubi-200g-190g-p22-4826.webp",
+   "width": 155,
+   "height": 400
+  },
+  "maggi-mesanice-zacimb-27g-50g-p22-4826": {
+   "src": "/products/maggi-mesanice-zacimb-27g-50g-p22-4826.webp",
+   "width": 400,
+   "height": 377
+  },
+  "maggi-instant-rezanci-63g-75g-p22-4826": {
+   "src": "/products/maggi-instant-rezanci-63g-75g-p22-4826.webp",
+   "width": 400,
+   "height": 392
+  },
+  "saikebon-instant-juha-p23-4826": {
+   "src": "/products/saikebon-instant-juha-p23-4826.webp",
+   "width": 400,
+   "height": 292
+  },
+  "sladkor-v-prahu-agragold-p23-4826": {
+   "src": "/products/sladkor-v-prahu-agragold-p23-4826.webp",
+   "width": 268,
+   "height": 400
+  },
+  "cokolino-zitarice-p23-4826": {
+   "src": "/products/cokolino-zitarice-p23-4826.webp",
+   "width": 400,
+   "height": 313
+  },
+  "balzamicni-kis-ponti-p23-4826": {
+   "src": "/products/balzamicni-kis-ponti-p23-4826.webp",
+   "width": 324,
+   "height": 400
+  },
+  "marmeladni-namaz-belsad-p23-4826": {
+   "src": "/products/marmeladni-namaz-belsad-p23-4826.webp",
+   "width": 400,
+   "height": 289
+  },
+  "rogljic-milka-choco-croissant-p23-4826": {
+   "src": "/products/rogljic-milka-choco-croissant-p23-4826.webp",
+   "width": 400,
+   "height": 276
+  },
+  "kruh-brez-glutena-schar-p23-4826": {
+   "src": "/products/kruh-brez-glutena-schar-p23-4826.webp",
+   "width": 400,
+   "height": 368
+  },
+  "moka-mesanica-schar-p23-4826": {
+   "src": "/products/moka-mesanica-schar-p23-4826.webp",
+   "width": 214,
+   "height": 400
+  },
+  "bio-zacimba-sonnentor-p23-4826": {
+   "src": "/products/bio-zacimba-sonnentor-p23-4826.webp",
+   "width": 386,
+   "height": 400
+  },
+  "nutella-peanut-371g-p24-4826": {
+   "src": "/products/nutella-peanut-371g-p24-4826.webp",
+   "width": 287,
+   "height": 400
+  },
+  "zmleti-piskoti-s-budget-p24-4826": {
+   "src": "/products/zmleti-piskoti-s-budget-p24-4826.webp",
+   "width": 245,
+   "height": 400
+  },
+  "mlecni-karamelni-namaz-spar-premium-p24-4826": {
+   "src": "/products/mlecni-karamelni-namaz-spar-premium-p24-4826.webp",
+   "width": 297,
+   "height": 400
+  },
+  "mesni-narezek-gavrilovic-150g-p24-4826": {
+   "src": "/products/mesni-narezek-gavrilovic-150g-p24-4826.webp",
+   "width": 379,
+   "height": 400
+  },
+  "nepekoci-ajvar-spar-p24-4826": {
+   "src": "/products/nepekoci-ajvar-spar-p24-4826.webp",
+   "width": 230,
+   "height": 400
+  },
+  "spageti-alla-chitarra-p24-4826": {
+   "src": "/products/spageti-alla-chitarra-p24-4826.webp",
+   "width": 135,
+   "height": 400
+  },
+  "pinsa-spar-premium-p24-4826": {
+   "src": "/products/pinsa-spar-premium-p24-4826.webp",
+   "width": 225,
+   "height": 400
+  },
+  "omaka-passata-datterino-p24-4826": {
+   "src": "/products/omaka-passata-datterino-p24-4826.webp",
+   "width": 160,
+   "height": 400
+  },
+  "susen-paradiznik-spar-premium-p24-4826": {
+   "src": "/products/susen-paradiznik-spar-premium-p24-4826.webp",
+   "width": 321,
+   "height": 400
+  },
+  "cokoladne-praline-s-budget-1kg-p25-4826": {
+   "src": "/products/cokoladne-praline-s-budget-1kg-p25-4826.webp",
+   "width": 281,
+   "height": 400
+  },
+  "lindt-lindor-bonboniera-200g-p25-4826": {
+   "src": "/products/lindt-lindor-bonboniera-200g-p25-4826.webp",
+   "width": 400,
+   "height": 286
+  },
+  "mulino-bianco-keksi-krhko-testo-p25-4826": {
+   "src": "/products/mulino-bianco-keksi-krhko-testo-p25-4826.webp",
+   "width": 400,
+   "height": 297
+  },
+  "raffaello-bonboniera-150g-p25-4826": {
+   "src": "/products/raffaello-bonboniera-150g-p25-4826.webp",
+   "width": 400,
+   "height": 351
+  },
+  "haribo-bonboni-175g-p25-4826": {
+   "src": "/products/haribo-bonboni-175g-p25-4826.webp",
+   "width": 400,
+   "height": 310
+  },
+  "napolitanke-jadro-original-430g-p25-4826": {
+   "src": "/products/napolitanke-jadro-original-430g-p25-4826.webp",
+   "width": 400,
+   "height": 201
+  },
+  "cokoladne-napolitanke-kras-430g-p25-4826": {
+   "src": "/products/cokoladne-napolitanke-kras-430g-p25-4826.webp",
+   "width": 400,
+   "height": 266
+  },
+  "miks-medenjakov-weiss-600g-p26-4826": {
+   "src": "/products/miks-medenjakov-weiss-600g-p26-4826.webp",
+   "width": 228,
+   "height": 400
+  },
+  "cokoladni-miklavz-hauswirth-100g-p26-4826": {
+   "src": "/products/cokoladni-miklavz-hauswirth-100g-p26-4826.webp",
+   "width": 121,
+   "height": 400
+  },
+  "cokoladni-miklavz-hauswirth-50g-p26-4826": {
+   "src": "/products/cokoladni-miklavz-hauswirth-50g-p26-4826.webp",
+   "width": 134,
+   "height": 400
+  },
+  "darilni-set-smoki-stark-455g-p26-4826": {
+   "src": "/products/darilni-set-smoki-stark-455g-p26-4826.webp",
+   "width": 263,
+   "height": 400
+  },
+  "cokoladne-banane-obeski-casali-110g-p26-4826": {
+   "src": "/products/cokoladne-banane-obeski-casali-110g-p26-4826.webp",
+   "width": 400,
+   "height": 235
+  },
+  "adventni-koledar-mms-361g-p26-4826": {
+   "src": "/products/adventni-koledar-mms-361g-p26-4826.webp",
+   "width": 340,
+   "height": 400
+  },
+  "cokoladni-bozicek-crispy-mms-29g-p26-4826": {
+   "src": "/products/cokoladni-bozicek-crispy-mms-29g-p26-4826.webp",
+   "width": 143,
+   "height": 400
+  },
+  "kakavove-praline-hello-santa-rovelli-200g-p26-4826": {
+   "src": "/products/kakavove-praline-hello-santa-rovelli-200g-p26-4826.webp",
+   "width": 324,
+   "height": 400
+  },
+  "bonboniera-centerpiece-celebrations-173g-p26-4826": {
+   "src": "/products/bonboniera-centerpiece-celebrations-173g-p26-4826.webp",
+   "width": 400,
+   "height": 355
+  },
+  "zitna-plosckica-nesquik-fitness-p26-4826": {
+   "src": "/products/zitna-plosckica-nesquik-fitness-p26-4826.webp",
+   "width": 400,
+   "height": 263
+  },
+  "mehki-nougat-dolce-vita-100g-p26-4826": {
+   "src": "/products/mehki-nougat-dolce-vita-100g-p26-4826.webp",
+   "width": 91,
+   "height": 400
+  },
+  "kava-barcaffe-classic-300g-p27-4826": {
+   "src": "/products/kava-barcaffe-classic-300g-p27-4826.webp",
+   "width": 228,
+   "height": 400
+  },
+  "energijski-napitek-monster-500ml-p27-4826": {
+   "src": "/products/energijski-napitek-monster-500ml-p27-4826.webp",
+   "width": 400,
+   "height": 300
+  },
+  "instant-kava-nescafe-gold-190g-p27-4826": {
+   "src": "/products/instant-kava-nescafe-gold-190g-p27-4826.webp",
+   "width": 271,
+   "height": 400
+  },
+  "napitek-fruc-multivitamin-1-5l-p27-4826": {
+   "src": "/products/napitek-fruc-multivitamin-1-5l-p27-4826.webp",
+   "width": 105,
+   "height": 400
+  },
+  "ledeni-caj-sola-1-5l-p27-4826": {
+   "src": "/products/ledeni-caj-sola-1-5l-p27-4826.webp",
+   "width": 174,
+   "height": 400
+  },
+  "vroca-cokolada-benquick-8x30g-p27-4826": {
+   "src": "/products/vroca-cokolada-benquick-8x30g-p27-4826.webp",
+   "width": 286,
+   "height": 400
+  },
+  "negazirana-mineralna-voda-jana-1-5l-p27-4826": {
+   "src": "/products/negazirana-mineralna-voda-jana-1-5l-p27-4826.webp",
+   "width": 106,
+   "height": 400
+  },
+  "sok-juice-bar-rauch-800ml-p27-4826": {
+   "src": "/products/sok-juice-bar-rauch-800ml-p27-4826.webp",
+   "width": 400,
+   "height": 347
+  },
+  "temno-pivo-zlatorog-lasko-0-5l-p28-4826": {
+   "src": "/products/temno-pivo-zlatorog-lasko-0-5l-p28-4826.webp",
+   "width": 152,
+   "height": 400
+  },
+  "pivo-maerzen-pittinger-0-5l-p28-4826": {
+   "src": "/products/pivo-maerzen-pittinger-0-5l-p28-4826.webp",
+   "width": 151,
+   "height": 400
+  },
+  "pivo-ale-s-budget-0-5l-p28-4826": {
+   "src": "/products/pivo-ale-s-budget-0-5l-p28-4826.webp",
+   "width": 152,
+   "height": 400
+  },
+  "brezalkoholno-pivo-heineken-4x0-33l-p28-4826": {
+   "src": "/products/brezalkoholno-pivo-heineken-4x0-33l-p28-4826.webp",
+   "width": 303,
+   "height": 400
+  },
+  "radler-be-cool-0-5l-p28-4826": {
+   "src": "/products/radler-be-cool-0-5l-p28-4826.webp",
+   "width": 394,
+   "height": 400
+  },
+  "koktajl-mojito-dana-0-33l-p28-4826": {
+   "src": "/products/koktajl-mojito-dana-0-33l-p28-4826.webp",
+   "width": 153,
+   "height": 400
+  },
+  "slane-palcke-prima-220g-p28-4826": {
+   "src": "/products/slane-palcke-prima-220g-p28-4826.webp",
+   "width": 239,
+   "height": 400
+  },
+  "cips-x-cut-crunchips-130g-p28-4826": {
+   "src": "/products/cips-x-cut-crunchips-130g-p28-4826.webp",
+   "width": 400,
+   "height": 314
+  },
+  "krekerji-despar-500g-p28-4826": {
+   "src": "/products/krekerji-despar-500g-p28-4826.webp",
+   "width": 250,
+   "height": 400
+  },
+  "cips-slani-chio-200g-p28-4826": {
+   "src": "/products/cips-slani-chio-200g-p28-4826.webp",
+   "width": 263,
+   "height": 400
+  },
+  "prigrizek-iz-lece-chio-120g-p28-4826": {
+   "src": "/products/prigrizek-iz-lece-chio-120g-p28-4826.webp",
+   "width": 400,
+   "height": 386
+  },
+  "slana-pokovka-kellys-90g-p28-4826": {
+   "src": "/products/slana-pokovka-kellys-90g-p28-4826.webp",
+   "width": 272,
+   "height": 400
+  },
+  "krompirjev-prigrizek-crizzlies-pom-bar-150g-p28-4826": {
+   "src": "/products/krompirjev-prigrizek-crizzlies-pom-bar-150g-p28-4826.webp",
+   "width": 280,
+   "height": 400
+  },
+  "slane-ribice-goldfish-100g-p28-4826": {
+   "src": "/products/slane-ribice-goldfish-100g-p28-4826.webp",
+   "width": 393,
+   "height": 400
+  },
+  "vino-refosk-vinakoper-0-75l-p29-4826": {
+   "src": "/products/vino-refosk-vinakoper-0-75l-p29-4826.webp",
+   "width": 88,
+   "height": 400
+  },
+  "vino-merlot-quercus-klet-brda-0-75l-p29-4826": {
+   "src": "/products/vino-merlot-quercus-klet-brda-0-75l-p29-4826.webp",
+   "width": 94,
+   "height": 400
+  },
+  "vino-jeruzalemcan-jeruzalem-ormoz-1l-p29-4826": {
+   "src": "/products/vino-jeruzalemcan-jeruzalem-ormoz-1l-p29-4826.webp",
+   "width": 107,
+   "height": 400
+  },
+  "vermut-martini-bianco-fiero-0-75l-p29-4826": {
+   "src": "/products/vermut-martini-bianco-fiero-0-75l-p29-4826.webp",
+   "width": 219,
+   "height": 400
+  },
+  "hrana-za-macke-felix-4x80g-p29-4826": {
+   "src": "/products/hrana-za-macke-felix-4x80g-p29-4826.webp",
+   "width": 400,
+   "height": 244
+  },
+  "briketi-za-macke-purina-one-750g-p29-4826": {
+   "src": "/products/briketi-za-macke-purina-one-750g-p29-4826.webp",
+   "width": 400,
+   "height": 232
+  },
+  "hrana-za-macke-gourmet-gold-85g-p29-4826": {
+   "src": "/products/hrana-za-macke-gourmet-gold-85g-p29-4826.webp",
+   "width": 400,
+   "height": 239
+  },
+  "prigrizek-s-presenecenjem-joy-toy-20g-p29-4826": {
+   "src": "/products/prigrizek-s-presenecenjem-joy-toy-20g-p29-4826.webp",
+   "width": 400,
+   "height": 313
+  },
+  "deodorant-roll-on-borotalco-50ml-p30-4826": {
+   "src": "/products/deodorant-roll-on-borotalco-50ml-p30-4826.webp",
+   "width": 240,
+   "height": 400
+  },
+  "gel-za-prhanje-isana-300ml-p30-4826": {
+   "src": "/products/gel-za-prhanje-isana-300ml-p30-4826.webp",
+   "width": 271,
+   "height": 400
+  },
+  "sampon-ali-balzam-schauma-400ml-p30-4826": {
+   "src": "/products/sampon-ali-balzam-schauma-400ml-p30-4826.webp",
+   "width": 400,
+   "height": 317
+  },
+  "zobna-pasta-aquafresh-125ml-p30-4826": {
+   "src": "/products/zobna-pasta-aquafresh-125ml-p30-4826.webp",
+   "width": 400,
+   "height": 268
+  },
+  "sampon-za-lase-head-shoulders-400ml-p30-4826": {
+   "src": "/products/sampon-za-lase-head-shoulders-400ml-p30-4826.webp",
+   "width": 324,
+   "height": 400
+  },
+  "sampon-ali-balzam-pantene-400ml-p30-4826": {
+   "src": "/products/sampon-ali-balzam-pantene-400ml-p30-4826.webp",
+   "width": 310,
+   "height": 400
+  },
+  "old-spice-xxl-gel-deo-p30-4826": {
+   "src": "/products/old-spice-xxl-gel-deo-p30-4826.webp",
+   "width": 300,
+   "height": 400
+  },
+  "zobna-pasta-elmex-complete-care-75ml-p30-4826": {
+   "src": "/products/zobna-pasta-elmex-complete-care-75ml-p30-4826.webp",
+   "width": 400,
+   "height": 388
+  },
+  "zobna-pasta-elmex-professional-75ml-p30-4826": {
+   "src": "/products/zobna-pasta-elmex-professional-75ml-p30-4826.webp",
+   "width": 400,
+   "height": 262
+  },
+  "zobna-pasta-elmex-repair-prevent-75ml-p30-4826": {
+   "src": "/products/zobna-pasta-elmex-repair-prevent-75ml-p30-4826.webp",
+   "width": 400,
+   "height": 140
+  },
+  "otroska-zobna-pasta-elmex-junior-75ml-p30-4826": {
+   "src": "/products/otroska-zobna-pasta-elmex-junior-75ml-p30-4826.webp",
+   "width": 400,
+   "height": 140
+  },
+  "ariel-za-pranje-perila-p31-4826": {
+   "src": "/products/ariel-za-pranje-perila-p31-4826.webp",
+   "width": 400,
+   "height": 369
+  },
+  "vanish-oxi-action-madezi-p31-4826": {
+   "src": "/products/vanish-oxi-action-madezi-p31-4826.webp",
+   "width": 202,
+   "height": 400
+  },
+  "somat-excellence-strojno-pomivanje-p31-4826": {
+   "src": "/products/somat-excellence-strojno-pomivanje-p31-4826.webp",
+   "width": 242,
+   "height": 400
+  },
+  "cistilo-za-steklo-stelex-750ml-p31-4826": {
+   "src": "/products/cistilo-za-steklo-stelex-750ml-p31-4826.webp",
+   "width": 214,
+   "height": 400
+  },
+  "detergent-jar-rocno-pomivanje-p31-4826": {
+   "src": "/products/detergent-jar-rocno-pomivanje-p31-4826.webp",
+   "width": 253,
+   "height": 400
+  },
+  "higienski-vlozki-always-p31-4826": {
+   "src": "/products/higienski-vlozki-always-p31-4826.webp",
+   "width": 400,
+   "height": 309
+  },
+  "detergent-perwoll-gel-3l-p31-4826": {
+   "src": "/products/detergent-perwoll-gel-3l-p31-4826.webp",
+   "width": 339,
+   "height": 400
+  },
+  "mehcalec-silan-znizani-favoriti-p31-4826": {
+   "src": "/products/mehcalec-silan-znizani-favoriti-p31-4826.webp",
+   "width": 219,
+   "height": 400
+  },
+  "detergent-pril-rocno-pomivanje-450ml-p31-4826": {
+   "src": "/products/detergent-pril-rocno-pomivanje-450ml-p31-4826.webp",
+   "width": 162,
+   "height": 400
+  },
+  "gel-za-prhanje-ilirija-230ml-p32-4826": {
+   "src": "/products/gel-za-prhanje-ilirija-230ml-p32-4826.webp",
+   "width": 268,
+   "height": 400
+  },
+  "brivnik-bic-sensitive-pure-lady-p32-4826": {
+   "src": "/products/brivnik-bic-sensitive-pure-lady-p32-4826.webp",
+   "width": 358,
+   "height": 400
+  },
+  "serum-vlazilna-meglica-clariteca-telo-p32-4826": {
+   "src": "/products/serum-vlazilna-meglica-clariteca-telo-p32-4826.webp",
+   "width": 380,
+   "height": 400
+  },
+  "zobna-pasta-vademecum-2v1-75ml-p32-4826": {
+   "src": "/products/zobna-pasta-vademecum-2v1-75ml-p32-4826.webp",
+   "width": 376,
+   "height": 400
+  },
+  "sampon-za-lase-ilirija-230ml-p32-4826": {
+   "src": "/products/sampon-za-lase-ilirija-230ml-p32-4826.webp",
+   "width": 282,
+   "height": 400
+  },
+  "zobna-pasta-lacalut-75ml-gratis-p32-4826": {
+   "src": "/products/zobna-pasta-lacalut-75ml-gratis-p32-4826.webp",
+   "width": 400,
+   "height": 296
+  },
+  "frosch-detergent-posoda-500ml-p33-4826": {
+   "src": "/products/frosch-detergent-posoda-500ml-p33-4826.webp",
+   "width": 380,
+   "height": 400
+  },
+  "serena-cistilo-steklokeramika-250ml-p33-4826": {
+   "src": "/products/serena-cistilo-steklokeramika-250ml-p33-4826.webp",
+   "width": 161,
+   "height": 400
+  },
+  "orphea-diseci-listici-12-p33-4826": {
+   "src": "/products/orphea-diseci-listici-12-p33-4826.webp",
+   "width": 400,
+   "height": 360
+  },
+  "becutan-otroska-krema-100ml-p33-4826": {
+   "src": "/products/becutan-otroska-krema-100ml-p33-4826.webp",
+   "width": 383,
+   "height": 400
+  },
+  "silan-mehcalec-p33-4826": {
+   "src": "/products/silan-mehcalec-p33-4826.webp",
+   "width": 378,
+   "height": 400
+  },
+  "jar-kapsule-pomivalni-stroj-p33-4826": {
+   "src": "/products/jar-kapsule-pomivalni-stroj-p33-4826.webp",
+   "width": 400,
+   "height": 248
+  },
+  "lego-40813-srecna-macka-p34-4826": {
+   "src": "/products/lego-40813-srecna-macka-p34-4826.webp",
+   "width": 305,
+   "height": 400
+  },
+  "lego-80118-ognjemet-za-sreco-p34-4826": {
+   "src": "/products/lego-80118-ognjemet-za-sreco-p34-4826.webp",
+   "width": 263,
+   "height": 400
+  },
+  "lego-80120-krap-skace-cez-zmajska-vrata-p34-4826": {
+   "src": "/products/lego-80120-krap-skace-cez-zmajska-vrata-p34-4826.webp",
+   "width": 400,
+   "height": 260
+  },
+  "lego-11381-jaguar-e-type-p34-4826": {
+   "src": "/products/lego-11381-jaguar-e-type-p34-4826.webp",
+   "width": 400,
+   "height": 283
+  },
+  "lego-11380-cestno-kolo-p34-4826": {
+   "src": "/products/lego-11380-cestno-kolo-p34-4826.webp",
+   "width": 400,
+   "height": 328
+  },
+  "lego-11376-ford-model-t-p34-4826": {
+   "src": "/products/lego-11376-ford-model-t-p34-4826.webp",
+   "width": 400,
+   "height": 302
+  },
+  "lego-21361-gremlini-gizmo-p35-4826": {
+   "src": "/products/lego-21361-gremlini-gizmo-p35-4826.webp",
+   "width": 258,
+   "height": 400
+  },
+  "lego-21370-et-p35-4826": {
+   "src": "/products/lego-21370-et-p35-4826.webp",
+   "width": 260,
+   "height": 400
+  },
+  "lego-21368-snoopyjeva-pasja-uta-p35-4826": {
+   "src": "/products/lego-21368-snoopyjeva-pasja-uta-p35-4826.webp",
+   "width": 258,
+   "height": 400
+  },
+  "lego-10344-bambus-za-streco-p35-4826": {
+   "src": "/products/lego-10344-bambus-za-streco-p35-4826.webp",
+   "width": 273,
+   "height": 400
+  },
+  "lego-31218-pokrajina-japonske-cesnje-p35-4826": {
+   "src": "/products/lego-31218-pokrajina-japonske-cesnje-p35-4826.webp",
+   "width": 400,
+   "height": 341
+  },
+  "molly-priboljsek-blazinice-150g-p37-4826": {
+   "src": "/products/molly-priboljsek-blazinice-150g-p37-4826.webp",
+   "width": 295,
+   "height": 400
+  },
+  "molly-poslastica-macke-70g-p37-4826": {
+   "src": "/products/molly-poslastica-macke-70g-p37-4826.webp",
+   "width": 400,
+   "height": 376
+  },
+  "molly-priboljsek-macja-trava-70g-p37-4826": {
+   "src": "/products/molly-priboljsek-macja-trava-70g-p37-4826.webp",
+   "width": 251,
+   "height": 400
+  },
+  "molly-priboljsek-palcke-50g-p37-4826": {
+   "src": "/products/molly-priboljsek-palcke-50g-p37-4826.webp",
+   "width": 400,
+   "height": 247
+  },
+  "vitakraft-brusilec-krempljev-50cm-p37-4826": {
+   "src": "/products/vitakraft-brusilec-krempljev-50cm-p37-4826.webp",
+   "width": 247,
+   "height": 400
+  },
+  "vitakraft-miska-9cm-2-kosa-p37-4826": {
+   "src": "/products/vitakraft-miska-9cm-2-kosa-p37-4826.webp",
+   "width": 246,
+   "height": 400
+  },
+  "gorenje-opekac-kruha-t700xg-p41-4826": {
+   "src": "/products/gorenje-opekac-kruha-t700xg-p41-4826.webp",
+   "width": 394,
+   "height": 400
+  },
+  "krups-kavni-aparat-kp123810-dolce-gusto-p41-4826": {
+   "src": "/products/krups-kavni-aparat-kp123810-dolce-gusto-p41-4826.webp",
+   "width": 368,
+   "height": 400
+  },
+  "simpex-dvojni-zracni-cvrtnik-36637-emerio-p41-4826": {
+   "src": "/products/simpex-dvojni-zracni-cvrtnik-36637-emerio-p41-4826.webp",
+   "width": 400,
+   "height": 327
+  },
+  "philips-lumea-ipl-bri977-00-p41-4826": {
+   "src": "/products/philips-lumea-ipl-bri977-00-p41-4826.webp",
+   "width": 400,
+   "height": 370
+  },
+  "philips-lumea-ipl-bri973-00-p41-4826": {
+   "src": "/products/philips-lumea-ipl-bri973-00-p41-4826.webp",
+   "width": 400,
+   "height": 370
+  },
+  "curaprox-hydrosonic-pro-zobna-scetka-p41-4826": {
+   "src": "/products/curaprox-hydrosonic-pro-zobna-scetka-p41-4826.webp",
+   "width": 85,
+   "height": 400
+  },
+  "klementine-1kg-p42-4826": {
+   "src": "/products/klementine-1kg-p42-4826.webp",
+   "width": 400,
+   "height": 308
+  },
+  "solata-kristalka-gentile-1kg-p42-4826": {
+   "src": "/products/solata-kristalka-gentile-1kg-p42-4826.webp",
+   "width": 400,
+   "height": 257
+  }
+ }
+}

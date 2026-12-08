@@ -4,6 +4,7 @@ import { isSaved, useStore } from "@/lib/store/store";
 import { Icon } from "../ui/Icon";
 import { offerNotes } from "./offerNotes";
 import { RetailerBadge } from "./RetailerBadge";
+import { ProductImage } from "./ProductImage";
 import styles from "./ProductTile.module.css";
 
 type Size = "carousel" | "card" | "grid";
@@ -45,8 +46,7 @@ export function ProductTile({
   const inner = (
     <>
       <span className={styles.media}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={product.image.src} width={product.image.width} height={product.image.height} alt="" loading={size === "carousel" ? "eager" : "lazy"} decoding="async" draggable={false} />
+        <ProductImage product={product} size={size === "carousel" ? "carousel" : "card"} alt="" loading={size === "carousel" ? "eager" : "lazy"} />
       </span>
       {!minimal && !thumb && <span className={styles.name}>{product.name}</span>}
       {!thumb && (

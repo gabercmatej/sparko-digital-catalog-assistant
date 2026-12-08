@@ -4,6 +4,7 @@ import { Icon } from "../ui/Icon";
 import { PricePill } from "../product/PricePill";
 import { offerNotes } from "../product/offerNotes";
 import { PriceStack } from "../product/PriceStack";
+import { ProductImage } from "../product/ProductImage";
 import styles from "./SavedRow.module.css";
 
 /**
@@ -50,8 +51,7 @@ export function SavedRow({
       )}
       <button type="button" className={styles.hit} onClick={onOpen} aria-label={label}>
         <span className={styles.media}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={product.image.src} width={product.image.width} height={product.image.height} alt="" loading="lazy" decoding="async" draggable={false} />
+          <ProductImage product={product} size="row" alt="" />
         </span>
         <span className={styles.text}>
           <span className={styles.name}>{product.name}</span>

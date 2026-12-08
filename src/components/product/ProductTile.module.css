@@ -43,13 +43,7 @@ button.tile:active {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 9% 12% 2%;
-}
-.media img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  user-select: none;
+  padding: 0;
 }
 
 .meta {
@@ -164,7 +158,7 @@ button.tile:active {
   background: transparent;
 }
 .thumb .media {
-  padding: 4%;
+  padding: 0;
 }
 .retailer {
   align-self: flex-end;
