@@ -157,6 +157,21 @@ describe("S7 server clock (SPARKO_TEST_NOW, server-only)", () => {
     expect(serverToday({ ...env, VERCEL_ENV: "preview" })).toBe("2027-01-05");
   });
 
+  it("L5: a production build on any other host ignores it unless SPARKO_TEST_CLOCK=1 (E2E opt-in)", () => {
+    at("2026-12-01T10:00:00Z");
+    const prod = { SPARKO_TEST_NOW: "2027-01-05", NODE_ENV: "production" };
+    expect(isClockOverridden(prod)).toBe(false);
+    expect(serverToday(prod)).toBe("2026-12-01");
+    expect(testClockLabel(prod)).toBeNull();
+    expect(serverToday({ ...prod, SPARKO_TEST_CLOCK: "0" })).toBe("2026-12-01");
+    expect(serverToday({ ...prod, SPARKO_TEST_CLOCK: "1" })).toBe("2027-01-05");
+    // Vercel production stays closed even with the opt-in; Vercel previews keep working without it.
+    expect(serverToday({ ...prod, SPARKO_TEST_CLOCK: "1", VERCEL_ENV: "production" })).toBe("2026-12-01");
+    expect(serverToday({ ...prod, VERCEL_ENV: "preview" })).toBe("2027-01-05");
+    // dev / test builds keep honouring it.
+    expect(serverToday({ SPARKO_TEST_NOW: "2027-01-05", NODE_ENV: "development" })).toBe("2027-01-05");
+  });
+
   it("ignores invalid values", () => {
     at("2026-12-01T10:00:00Z");
     for (const bad of ["2026-02-30", "28.10.2026", "yes", "2026-13-01", "2026-12-09T25:00Z", "1733740800000"]) {

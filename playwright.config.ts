@@ -113,6 +113,8 @@ export default defineConfig({
             SPARKO_PAID_API: "",
             NODE_ENV: "production",
             SPARKO_TEST_NOW: TEST_NOW,
+            // L5: a production build honours SPARKO_TEST_NOW only with this explicit E2E opt-in (src/lib/clock.ts).
+            SPARKO_TEST_CLOCK: TEST_NOW ? "1" : "",
             CHAT_BURST_LIMIT: "200",
             // TEST-ONLY auth backend (applies only when Playwright starts the server itself).
             UPSTASH_REDIS_REST_URL: E2E_UPSTASH_URL,
