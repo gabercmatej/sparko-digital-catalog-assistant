@@ -24,6 +24,7 @@ import {
   stem,
   wordTokens,
 } from "./normalize";
+import { kindOf } from "./kinds";
 import type { ParsedQuery, QueryTerm } from "./parser";
 
 const FIELD_WEIGHTS = { name: 3, aliases: 3, brand: 1.5, line: 1.5, descriptor: 1 } as const;
@@ -287,7 +288,33 @@ function indexProduct(p: Product): IndexEntry {
   const k = getKnowledge(p.id);
   const headTokenStems = new Set((k?.headTokens ?? []).map(stem));
   const ingredientOnly = new Set((k?.ingredientTokens ?? []).map(stem).filter((t) => !headTokenStems.has(t)));
-  const headType = k && k.subType !== "unavailable" ? stem(k.subType.value) : null;
+  const nameToks = wordTokens(fold(p.name.replace(/\s*[&+]\s*|,(?!\d)|(?<=\p{L})-(?=\p{L})/gu, " ali ")));
+  // A kind of another aisle printed after the name's lead kind is its flavour, not what it is: "Panettone pistacija"
+  // is a panettone, "Jogurt jagoda" a jogurt, "Čips paprika" čips. Kinds of the same aisle stay heads ("Sir
+  // Mozzarella", "Pivo Radler"). The lead is the first known product noun before any preposition.
+  const flavourKinds = (() => {
+    const out = new Set<string>();
+    const cut = nameToks.findIndex((t) => ALIAS_BREAK.has(t));
+    const headZone = cut < 0 ? nameToks : nameToks.slice(0, cut);
+    // An adjective in front of a word ("Ribja pašteta", "Piščančja tortilja", "Energijski napitek") is not the lead.
+    const adjective = (t: string, i: number) => {
+      const next = nameToks[i + 1];
+      return (ADJECTIVE_FORM.test(t) || /cj[aeio]$/.test(t)) && next !== undefined && /^[a-z]/.test(next) && !ALIAS_BREAK.has(next);
+    };
+    const leadAt = headZone.findIndex((t, i) => !/\d/.test(t) && kindOf(t) !== undefined && !adjective(t, i));
+    if (leadAt < 0) return { lead: null as string | null, stems: out };
+    const lead = kindOf(nameToks[leadAt])!;
+    const leadStem = stem(nameToks[leadAt]);
+    nameToks.forEach((t, i) => {
+      const kind = i > leadAt ? kindOf(t) : undefined;
+      if (kind && kind.group !== lead.group && stem(t) !== leadStem) out.add(stem(t));
+    });
+    // A word also printed before the lead (or as the lead) is not only a flavour.
+    nameToks.slice(0, leadAt + 1).forEach((t) => out.delete(stem(t)));
+    return { lead: leadStem, stems: out };
+  })();
+  const knowledgeHead = k && k.subType !== "unavailable" ? stem(k.subType.value) : null;
+  const headType = knowledgeHead && flavourKinds.stems.has(knowledgeHead) ? flavourKinds.lead : knowledgeHead;
   for (const t of ingredientOnly) if ((weights.get(t) ?? 0) > INGREDIENT_CAP) weights.set(t, INGREDIENT_CAP);
   // "brez X" (brez soli, brez dodanega sladkorja): X is what the product lacks. Only stems never printed un-negated.
   const negated = new Set<string>();
@@ -327,7 +354,6 @@ function indexProduct(p: Product): IndexEntry {
   // lešnik", "Trdi bonboni karamela-lešnik", "Briketi … jagnjetina in riž"). "Persil gel ali prašek" (the
   // coordinator right after the head joins alternatives of the kind) and "Sir Burrata" / "Vino Prosecco" (no list)
   // keep their words.
-  const nameToks = wordTokens(fold(p.name.replace(/\s*[&+]\s*|,(?!\d)|(?<=\p{L})-(?=\p{L})/gu, " ali ")));
   const modifierOnly = (() => {
     const headAt = headType ? nameToks.findIndex((t) => stem(t) === headType) : -1;
     const after = headAt >= 0 ? nameToks.slice(headAt + 1) : [];
@@ -356,7 +382,7 @@ function indexProduct(p: Product): IndexEntry {
     : k
       ? [...headTokenStems, ...(headType ? [headType] : [])]
       : [...nameStems]
-  ).filter((t) => !/^\d/.test(t));
+  ).filter((t) => !/^\d/.test(t) && !flavourKinds.stems.has(t));
   // The base noun of a modifier is a modifier too ("riba" of "Ribja", "višnje" of "Višnjeva", "sezam" of "Sezamovo").
   const sameWord = (a: string, b: string) => {
     const [short, long] = a.length <= b.length ? [a, b] : [b, a];
@@ -677,6 +703,7 @@ export function rankProducts(products: readonly Product[], query: ParsedQuery, o
   const index = getIndex(products);
   const genus = terms.map((t) => isGenusWord(t, index));
   const singleHead = terms.filter(isHeadCapable).length < 2;
+  const namesKind = terms.some((t) => isHeadCapable(t) && !isModifier(t));
   const plain = terms.map((t) => (singleHead && isHeadCapable(t) ? plainDepartments(t, index) : null));
 
   for (const e of index) {
@@ -736,7 +763,9 @@ export function rankProducts(products: readonly Product[], query: ParsedQuery, o
         matched.push(t.text);
         if (r.fuzzy) fuzzy.push(t.text);
         if (t.kind === "word" && "direct" in r && r.direct) directWords++;
-        if (t.kind === "word" && !mod) {
+        // A variant word alone ("veganski" of "veganski sir") does not make a product a hit when the query also
+        // names a kind: vegan chocolate is no answer to "veganski sir".
+        if (t.kind === "word" && !mod && !(t.variant && namesKind)) {
           wordMatched = true;
           strength = Math.max(strength, r.value);
           if (!r.fuzzy) realWord = true;

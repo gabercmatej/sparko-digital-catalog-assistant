@@ -9,6 +9,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fold } from "../../src/lib/search/normalize";
+import { KNOWLEDGE_NOUNS, buildLemmaTable } from "../../src/lib/search/kinds";
 import type {
   Attr,
   Department,
@@ -191,42 +192,12 @@ export function ingredientTokensOf(name: string, descriptor: string | null): str
   return out;
 }
 
-/** Generic Slovenian product nouns: [lemma, ...roots]; the default root is the lemma without a final vowel. */
-const NOUNS: string[][] = [
-  // dairy, eggs
-  ["mleko"], ["jogurt"], ["sir", "sir"], ["smetana"], ["maslo", "masl"], ["margarina"], ["skuta"], ["kefir"], ["napitek", "napitk"], ["jajce", "jajc", "jajec"], ["sirota"], ["pudding", "puding"], ["puding"], ["desert"], ["sladoled"],
-  ["kajmak"], ["skyr"], ["mozzarella", "mozzarell"], ["parmezan"], ["edamec", "edamc"], ["gavda"], ["kremsir"], ["namaz"], ["vrhnje", "vrhnj"],
-  // drinks
-  ["sok"], ["voda"], ["pivo"], ["vino"], ["cola"], ["limonada"], ["caj"], ["kava"], ["kakav"], ["radler"], ["energijska", "energijsk"], ["smoothie"], ["shot"], ["sirup"], ["viski"], ["vodka"], ["gin"], ["rum"], ["liker"], ["zganje", "zganj"], ["penina"], ["sampanjec", "sampanjc"], ["brandy"], ["konjak"], ["pijaca", "pijac"], ["nektar"], ["tonik"],
-  // sweets, snacks, bakery
-  ["cokolada"], ["bonbon"], ["bonboniera"], ["piskot"], ["keks"], ["napolitanka"], ["torta"], ["krof"], ["kruh", "kruh", "kruha"], ["hlebec", "hlebc"], ["strucka", "strucke", "struck"], ["kifeljcek", "kifeljck"], ["kifelj"], ["pecivo", "peciv"], ["burek"], ["pica"], ["pizza"], ["rogljicek", "rogljick"], ["rogljic"], ["zemlja"], ["lizika"], ["guma", "gumi"], ["cips"], ["kokice", "kokic"], ["grisini", "grisin"], ["tortilja"], ["palacinka"], ["vafelj"], ["mafin"], ["rolada"], ["kolac"], ["potica"], ["bar"], ["cokoladica", "cokoladic"], ["bombon"], ["marmelada"], ["med", "med"], ["dzem"], ["nutella"], ["musli"], ["kosmici", "kosmic"], ["zitarice", "zitaric"], ["snack"], ["flips"], ["arasidi", "arasid"], ["orescki", "orescek", "oresck"], ["mandlji", "mandelj", "mandlj"], ["lesniki", "lesnik"], ["pistacije", "pistacij"], ["rozine", "rozin"], ["sezam"], ["krekerji", "kreker"], ["rizevci", "rizevc"],
-  // staples, sauces
-  ["moka"], ["sladkor"], ["sol", "sol"], ["olje", "olj"], ["kis"], ["kecap"], ["majoneza"], ["gorcica"], ["omaka"], ["zacimba"], ["mesanica"], ["juha"], ["kocka"], ["pasteta"], ["testenine", "testenin"], ["rezanci", "rezanc"], ["spageti", "spagetov"], ["makaroni", "makaron"], ["riz", "riz"], ["kus"], ["polenta"], ["ajvar"], ["pesto"], ["humus"], ["tofu"], ["fizol"], ["koruza"], ["ovseni", "ovsen"], ["pasata"], ["konzerva"], ["juhe"],
-  // meat, fish
-  ["meso"], ["file"], ["zrezek", "zrezk"], ["stegno", "stegn"], ["krilce", "krilc"], ["perut", "perut"], ["prsa", "prs"], ["rebro", "reb", "rebr"], ["kare"], ["pecenka", "pecenk"], ["piscanec", "piscanc", "piscan"], ["puran", "puran"], ["racka", "rack"], ["salama"], ["sunka", "sunk"], ["klobasa", "klobas"], ["hrenovka", "hrenovk"], ["prsut"], ["slanina"], ["mortadela"], ["pastrama"], ["kebab"], ["gyros"], ["burger"], ["polpeta", "polpet"], ["cevapcici", "cevapcic"], ["plescavica", "plescavic"], ["riba", "rib"], ["losos"], ["tuna"], ["sardela", "sardel"], ["skusa"], ["kozica", "kozic"], ["lignji", "lignj"], ["hobotnica", "hobotnic"], ["okun"], ["orada"], ["brancin"], ["postrv"], ["bakalar"], ["fingers", "fingers"], ["steak"], ["kosi", "kosov"], ["jetra", "jetr"], ["drobovina", "drobovin"], ["parkelj", "parklj"], ["rebrca", "rebrc"], ["kotlet"], ["gobice"],
-  // produce
-  ["zelenjava"], ["krompir"], ["paradiznik"], ["solata"], ["kumara", "kumar"], ["paprika"], ["cebula"], ["cesen"], ["korenje", "korenj"], ["zelje", "zelj"], ["cvetaca"], ["brokoli"], ["goba", "gob"], ["jabolko", "jabolk"], ["banana"], ["pomaranca", "pomaranc"], ["limona"], ["hruska", "hrusk"], ["grozdje", "grozdj"], ["jagoda"], ["malina"], ["borovnica", "borovnic"], ["marelica", "marelic"], ["breskev", "breskv"], ["kivi"], ["avokado"], ["buca"], ["radic"], ["motovilec", "motovilc"], ["rukola"], ["spinaca", "spinac"], ["bucke", "bucka", "buck"], ["jagode"], ["slive", "sliv"], ["fige", "fig"], ["datlji", "datelj"], ["kostanj"], ["ananas"], ["mango"], ["melona"], ["lubenica", "lubenic"], ["redkvica"], ["por"], ["zelena"], ["bazilika"], ["peteršilj", "petersilj"], ["ingver"], ["kumarice", "kumaric"], ["olive", "oliv"],
-  // personal care
-  ["sampon"], ["balzam"], ["milo"], ["gel"], ["krema"], ["losjon"], ["dezodorant"], ["pasta"], ["scetka", "scetk"], ["vlozek", "vlozk"], ["plenice", "plenic"], ["robcki", "robcek"], ["brisace", "brisac", "brisalec", "brisalc"], ["papir", "papir"], ["britvica", "britvic"], ["parfum"], ["lak"], ["barva"], ["maska"], ["serum"], ["tonik"], ["vata"], ["tampon"], ["kondom"], ["vodica", "vodic"], ["zobna"],
-  // household
-  ["detergent"], ["mehcalec", "mehcalc"], ["cistilo", "cistil"], ["praski", "prasek", "prask"], ["kapsula", "kapsul"], ["tableta", "tablet"], ["sveca", "svec"], ["vrecka", "vreck"], ["krpa", "krp"], ["gobica"], ["folija"], ["serviete", "serviet"], ["odstranjevalec", "odstranjevalc"], ["osvezilec", "osvezilc"], ["spirala"], ["baterija", "baterij"], ["zarnica", "zarnic"], ["svetilka", "svetilk"], ["zavesa"], ["kozarec", "kozarc", "kozarcki"], ["krožnik", "kroznik"], ["skodelica", "skodelic"], ["lonec", "lonc"], ["ponev", "ponv"], ["pekac"], ["nož", "noz"], ["noz", "noz", "nozi"], ["set"], ["posoda", "posod"], ["vrc", "vrc"], ["vrcek"], ["steklenica", "steklenic"], ["sesalnik"], ["cvrtnik"], ["mesalnik"], ["tehtnica", "tehtnic"], ["grelnik"], ["zar", "zar"], ["robot"], ["kuhalnik"], ["aparat"], ["toaster", "opekac"], ["likalnik"], ["sušilnik", "susilnik"], ["ventilator"], ["radiator"], ["detektor"], ["lestev", "lestv"], ["racunalnik"], ["telefon"], ["televizor"], ["slusalke", "slusalk"], ["polnilec", "polnilc"], ["kabel"], ["balon"], ["krinka", "krink"], ["kostum"], ["igraca", "igrac"], ["copati", "copat"], ["nogavice", "nogavic"], ["pajkice", "pajkic"], ["hlace", "hlac"], ["majica", "majic"], ["rjuha", "rjuh"], ["preproga", "preprog"], ["odeja"], ["vzglavnik"], ["pernica", "pernic"], ["brisaca"], ["ciklama"], ["sopek", "sopk"], ["cvetlica", "cvetlic"], ["roza"], ["cvet", "cvet"], ["zemlja"], ["gnojilo", "gnojil"], ["seme", "sem"], ["orodje", "orodj"], ["vreca", "vrec"], ["skatla", "skatl"], ["koš", "kos"],
-  // pets and baby
-  ["hrana"], ["priboljsek", "priboljsk"], ["pesek", "pesk"], ["ogrlica", "ogrlic"],
-];
-const NOUN_SUFFIXES = ["", "a", "e", "i", "o", "u", "om", "em", "ov", "ev", "ih", "im", "ami", "ima", "ah", "ja", "je", "ju", "ji", "jo", "ovi", "evi", "mi", "ma", "ega", "emu", "jem", "ove", "eve"];
-
+/** Generic Slovenian product nouns live in src/lib/search/kinds.ts (KNOWLEDGE_NOUNS, order is load-bearing). */
 let lemmaMap: Map<string, string> | null = null;
 function lemmaTable(): Map<string, string> {
   if (lemmaMap) return lemmaMap;
-  const map = new Map<string, string>();
-  for (const [lemmaRaw, ...extra] of NOUNS) {
-    const lemma = fold(lemmaRaw);
-    const defaultRoot = /[aeo]$/.test(lemma) && lemma.length > 3 ? lemma.slice(0, -1) : lemma;
-    const roots = new Set([defaultRoot, ...extra.map(fold)]);
-    for (const root of roots) for (const suf of NOUN_SUFFIXES) if (!map.has(root + suf)) map.set(root + suf, lemma);
-  }
-  lemmaMap = map;
-  return map;
+  lemmaMap = buildLemmaTable(KNOWLEDGE_NOUNS);
+  return lemmaMap;
 }
 
 const ADJ_SUFFIX = /(ni|na|no|ne|ski|ska|sko|ske|ji|ja|je|ova|ovo|ove|eva|evo|ina|ino|ine|ega|nih|ih|im)$/;

@@ -11,6 +11,7 @@
  * Pure: no catalog access except the lexicon passed in.
  */
 import { ADJECTIVE_FORM, CATEGORY_WORDS, IDIOMS, INTENT_CATEGORIES, KIND_NOUN_STEMS, NEGATED_ADJECTIVE, STRICT_NOUN_STEMS, OCCASIONS, PRODUCE_STEMS, PRODUCE_WORDS, STOPWORDS, SYNONYMS, VARIANT_STEMS, diminutiveBases, editDistance, fold, stem, wordTokens } from "./normalize";
+import { isKindWord } from "./kinds";
 
 export type QueryTerm =
   | {
@@ -210,7 +211,9 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
     // ("lomarance" → "pomarance"): it is read as the produce word, category restriction included, instead of
     // typo-matching a flavour ("pomaranča" in a juice). Same length only, so "jagodni" / "breskov" stay themselves.
     let correction: string | null = brandCorrection;
-    if (!known && !PRODUCE_STEMS[s] && !lexWords.has(w) && s.length >= 6) {
+    // A known product noun ("kumina", "ribez", "koper") is a real word, never a typo of another one.
+    const kindWord = !brandCorrection && isKindWord(w);
+    if (!known && !kindWord && !PRODUCE_STEMS[s] && !lexWords.has(w) && s.length >= 6) {
       const fix = Object.keys(PRODUCE_STEMS).find((k) => k.length === s.length && editDistance(k, s, 1) <= 1);
       if (fix) {
         correction = PRODUCE_WORDS[fix];
@@ -242,7 +245,7 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
     const requiredCategory = negated ? null : (PRODUCE_STEMS[s] ?? synStems.map((k) => PRODUCE_STEMS[k]).find(Boolean) ?? null);
     const strict = STRICT_NOUN_STEMS.has(s) && !brandWords.has(w) && !purpose && !negated;
     const kindNoun = strict && KIND_NOUN_STEMS.has(s);
-    const noFuzzy = strict || syn.length > 0 || occ.length > 0 || category !== null || brandWords.has(w) || requiredCategory !== null || brandCorrection !== null;
+    const noFuzzy = strict || syn.length > 0 || occ.length > 0 || category !== null || brandWords.has(w) || requiredCategory !== null || brandCorrection !== null || kindWord;
     const intentWord = categories.length > 1 || !!INTENT_CATEGORIES[s];
     const modifier = afterFor;
     afterFor = false;

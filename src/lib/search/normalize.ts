@@ -141,6 +141,9 @@ export const SYNONYMS: Record<string, string[]> = {
   mocarela: ["mozzarella"],
   mocarele: ["mozzarella"],
   mocarelo: ["mozzarella"],
+  pica: ["pizza"],
+  pice: ["pizza"],
+  pico: ["pizza"],
   // "kokice" is the everyday word for popcorn, sold as "pokovka"
   kokice: ["pokovka"],
   kokic: ["pokovka"],
@@ -203,6 +206,8 @@ export const IDIOMS: [RegExp, string][] = [
   [/\b(\d+)\s*pack\b/g, " $1 x "],
   // English appliance name: "air fryer" is sold as "zračni cvrtnik"
   [/\bair\s*fryer\w*\b/g, " zracni cvrtnik "],
+  // "mineralka" is the everyday word for mineral water, sold as "mineralna voda"
+  [/\bmineralk[aeiou]?\b/g, " mineralna voda "],
   // "žgane pijače" (spirits) are printed as "alkoholna pijača"; a bare "pijače" would match every drink
   [/\bzgan\w*\s+pijac\w*\b/g, " alkoholna pijaca "],
 ];
