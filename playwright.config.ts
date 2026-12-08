@@ -2,6 +2,7 @@ import { defineConfig, devices, type Project } from "@playwright/test";
 import {
   AUTH_STATE_FILE,
   E2E_CHAT_V2_MODE,
+  E2E_CHAT_V2_PIPELINE,
   E2E_PORT,
   E2E_SECRET,
   E2E_STORE_PREFIX,
@@ -124,6 +125,8 @@ export default defineConfig({
             // Chat V2 access (server-decided). Default "internal": admins + E2E_V2_INTERNAL_USER get V2, the shared
             // reviewer stays on V1, so the older specs keep testing V1. Re-run with E2E_CHAT_V2_MODE=off|all.
             CHAT_V2_MODE: E2E_CHAT_V2_MODE,
+            // Answer pipeline, set explicitly so an outer shell value cannot pick it (E2E_CHAT_V2_PIPELINE, default legacy).
+            CHAT_V2_PIPELINE: E2E_CHAT_V2_PIPELINE,
             CHAT_V2_INTERNAL: E2E_V2_INTERNAL_USER,
             CHAT_V2_ALLOWLIST: "",
             CHAT_V2_ENABLED: "",

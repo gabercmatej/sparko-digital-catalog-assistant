@@ -4,7 +4,9 @@
 //
 //   npm run test:e2e:release [-- <playwright args>]   release-*.spec.ts on 390/768/1440 at every clock in E2E_CLOCKS
 //                                                     (default 2026-12-07, 2026-12-09, 2027-01-05) x every CHAT_V2_MODE
-//                                                     in E2E_CHAT_V2_MODES (default internal, all; `off` is allowed too).
+//                                                     in E2E_CHAT_V2_MODES (default internal, all; `off` is allowed too)
+//                                                     x every CHAT_V2_PIPELINE in E2E_PIPELINES (default legacy;
+//                                                     `legacy,core` runs both answer pipelines).
 //   npm run test:e2e:legacy  [-- <playwright args>]   the older specs, written against the fixture catalog week, at
 //                                                     server clock 2026-10-28 (E2E_LEGACY_CLOCK).
 //
@@ -24,6 +26,7 @@ if (suite !== "legacy" && suite !== "release") {
 const list = (v, dflt) => (v ? v.split(",").map((s) => s.trim()).filter(Boolean) : dflt);
 const CLOCKS = list(process.env.E2E_CLOCKS, ["2026-12-07", "2026-12-09", "2027-01-05"]);
 const MODES = list(process.env.E2E_CHAT_V2_MODES ?? process.env.E2E_CHAT_V2_MODE, ["internal", "all"]);
+const PIPELINES = list(process.env.E2E_PIPELINES, ["legacy"]).map((p) => (p.toLowerCase() === "core" ? "core" : "legacy"));
 const LEGACY_CLOCK = process.env.E2E_LEGACY_CLOCK ?? "2026-10-28";
 const PORT = process.env.E2E_PORT ?? "3200";
 const UPSTASH_PORT = process.env.E2E_UPSTASH_PORT ?? String(Number(PORT) + 1);
@@ -51,23 +54,26 @@ if (!process.env.E2E_SKIP_BUILD && run("npm run build", base) !== 0) process.exi
 
 const quoted = args.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(" ");
 const results = [];
-const matrix = suite === "release" ? CLOCKS.flatMap((clock) => MODES.map((mode) => ({ clock, mode }))) : [{ clock: LEGACY_CLOCK, mode: "internal" }];
-for (const { clock, mode } of matrix) {
-  console.log(`\n[e2e] ${suite} suites, SPARKO_TEST_NOW=${clock}, CHAT_V2_MODE=${mode}`);
+const matrix =
+  suite === "release"
+    ? CLOCKS.flatMap((clock) => MODES.flatMap((mode) => PIPELINES.map((pipeline) => ({ clock, mode, pipeline }))))
+    : PIPELINES.map((pipeline) => ({ clock: LEGACY_CLOCK, mode: "internal", pipeline }));
+for (const { clock, mode, pipeline } of matrix) {
+  console.log(`\n[e2e] ${suite} suites, SPARKO_TEST_NOW=${clock}, CHAT_V2_MODE=${mode}, CHAT_V2_PIPELINE=${pipeline}`);
   // Every entry starts its own next + fake store. A server left on either port (an earlier run, another session) would
   // be shared, and its accounts or its clock would leak into this entry: refuse instead of producing a false result.
   const busy = [];
   for (const p of [PORT, UPSTASH_PORT]) if (await listening(p)) busy.push(p);
   if (busy.length) {
     console.error(`[e2e] port(s) ${busy.join(", ")} already in use: stop the leftover server(s) and re-run`);
-    results.push({ clock, mode, code: 1 });
+    results.push({ clock, mode, pipeline, code: 1 });
     continue;
   }
   // A fresh random fake-store token per entry: an ad-hoc run elsewhere that reuses the port cannot touch this store.
   const E2E_UPSTASH_TOKEN = randomBytes(16).toString("hex");
-  const code = run(`npx playwright test ${quoted}`.trim(), { ...base, E2E_SUITE: suite, E2E_TEST_NOW: clock, E2E_CHAT_V2_MODE: mode, E2E_UPSTASH_TOKEN });
-  results.push({ clock, mode, code });
+  const code = run(`npx playwright test ${quoted}`.trim(), { ...base, E2E_SUITE: suite, E2E_TEST_NOW: clock, E2E_CHAT_V2_MODE: mode, E2E_CHAT_V2_PIPELINE: pipeline, E2E_UPSTASH_TOKEN });
+  results.push({ clock, mode, pipeline, code });
 }
 console.log("\n[e2e] summary");
-for (const r of results) console.log(`[e2e] ${suite} clock=${r.clock} mode=${r.mode} exit=${r.code}`);
+for (const r of results) console.log(`[e2e] ${suite} clock=${r.clock} mode=${r.mode} pipeline=${r.pipeline} exit=${r.code}`);
 process.exit(results.some((r) => r.code !== 0) ? 1 : 0);

@@ -5,6 +5,7 @@ import {
   E2E_ADMIN,
   E2E_ADMIN_PASSWORD,
   E2E_CHAT_V2_MODE,
+  E2E_CHAT_V2_PIPELINE,
   E2E_V2_INTERNAL_PASSWORD,
   E2E_V2_INTERNAL_USER,
   V2_INTERNAL_STATE_FILE,
@@ -206,7 +207,11 @@ test.describe("eligible account (admin)", () => {
     const { posts } = await openChat(page);
     const response = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/api/chat/v2"));
     await ask(page, "Koliko stane mleko?");
-    expect((await response).status()).toBe(200);
+    const res = await response;
+    expect(res.status()).toBe(200);
+    // The pipeline header is set only by the core engine (legacy stays header-free).
+    if (E2E_CHAT_V2_PIPELINE === "core") expect(res.headers()["x-sparko-pipeline"]).toBe("core");
+    else expect(res.headers()["x-sparko-pipeline"]).toBeUndefined();
     expect(posts).toEqual(["/api/chat/v2"]);
     await expect(lastReply(page)).not.toBeEmpty();
     await expect(lastReply(page)).not.toContainText("Sparko trenutno ne more odgovoriti");
