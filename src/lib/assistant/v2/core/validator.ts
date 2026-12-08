@@ -41,8 +41,24 @@ export type ValidationResult = {
 };
 
 /** What the applied receipts of this turn did: op kind and the products it touched ([] = any product, e.g. clear). */
-export type TouchedOp = { op: ListOpKind; productIds: readonly string[] };
-export type ValidateOptions = { ledger: FactLedger; appliedOps: ReadonlySet<ListOpKind>; touched?: readonly TouchedOp[] };
+export type TouchedOp = { op: ListOpKind; productIds: readonly string[]; qty?: number };
+/** One catalog search of the turn (search_products data): absence claims are checked against it. */
+export type SearchEvidence = { matchQuality: "full" | "partial" | "fuzzy" | "none"; notInCatalog: boolean; unsatisfiedTerms: readonly string[] };
+/** Built by ./evidence buildValidateOptions (engine and harness alike); every field but ledger / appliedOps is optional. */
+export type ValidateOptions = {
+  ledger: FactLedger;
+  appliedOps: ReadonlySet<ListOpKind>;
+  touched?: readonly TouchedOp[];
+  /** To-buy lines after this turn's last receipt (or the stored list): state claims ("je na seznamu") are checked here. */
+  listLines?: readonly { productId: string; packs: number }[];
+  /** This turn's searches; when given, a catalog absence claim needs one with match_quality none / not_in_catalog. */
+  searches?: readonly SearchEvidence[];
+  /** Offers whose price needs the SPAR plus card. */
+  cardOffers?: ReadonlySet<string>;
+  /** Moj katalog saves the client confirmed in an earlier turn. */
+  savedProductIds?: ReadonlySet<string>;
+  spPlus?: boolean | null;
+};
 
 const QUANTITY_UNITS = new Set(["g", "kg", "dag", "mg", "ml", "l", "dl", "cl", "kos", "kosa", "kosov", "kosi", "pakiranje", "pakiranja", "pakiranj", "pakiranji", "x", "jajc", "rezin"]);
 /** L3: absence is stated only as "not in the supplied catalogs"; "SPAR does not sell / has no …" is never known. */
