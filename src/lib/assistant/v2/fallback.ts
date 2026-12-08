@@ -298,7 +298,9 @@ export function buildFallback(input: FallbackInput): FallbackAnswer {
     const terms = noMatchTerms(p.data);
     // Archive mode, a general question ("kaj je v akciji"): no product was named, so say why nothing is current.
     if (input.archive && !terms.length) return { text: ARCHIVE_UNAVAILABLE_TEXT, blocks: [], contextProductIds: [], notice };
-    const what = terms.length ? `»${terms.join(" ")}«` : "Tega izdelka";
+    // Name the asked product as a whole: dropped_terms may hold only its variant word, never the noun alone.
+    const asked = productWords(String((p.data as { query?: unknown } | null)?.query ?? ""));
+    const what = terms.length ? `»${(asked.length ? asked : terms).join(" ")}«` : "Tega izdelka";
     return { text: `${what} ni ${where}, ki jih imam – nisem našel ustrezne ponudbe. Poskusi z drugim izrazom ali bolj splošnim imenom izdelka.`, blocks: [], contextProductIds: [], notice };
   }
   const over = overBudgetInfo(p.data);
