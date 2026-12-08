@@ -1,13 +1,16 @@
 /**
- * Preferred store (C3): owned by Lead 4 (`src/lib/stores/index.ts`, key `sparko:v2:pref:{accountId}:store`).
- * Personalization only READS it and never stores a copy. Until Lead 4's module is merged this stub returns null
- * (no store preference known); at merge, replace the body with:
- *   `import { getPreferredStoreId as lead4 } from "@/lib/stores"; return (await lead4(account)) ?? null;`
- * See handover/s7-final/REQUESTS.md (Lead 3 → Lead 4).
+ * Preferred store (C3): owned by Lead 4 (`src/lib/stores/preferred.ts`, key `sparko:v2:pref:{accountId}:store`).
+ * Personalization only READS it and never stores a copy. Wired at S7 final integration (the Lead 3 stub returned
+ * null). While NEXT_PUBLIC_SPARKO_STORE_FINDER is off the preference cannot be set or read through the API
+ * (`/api/stores/preferred` is 404), so personalization ignores any key left over and returns null as before.
+ * Errors propagate; callers treat them as "no preferred store".
  */
+import { isStoreFinderEnabled } from "@/lib/features";
+import { getPreferredStoreId } from "@/lib/stores/preferred";
+
 export type AccountRef = { id: string };
 
 export async function getPreferredStoreIdForPersonalization(account: AccountRef): Promise<string | null> {
-  void account;
-  return null;
+  if (!isStoreFinderEnabled()) return null;
+  return (await getPreferredStoreId(account)) ?? null;
 }
