@@ -568,6 +568,8 @@ async function* coreTurn(
       log(`[chat-v2-core] degraded_text_rejected violations=${validation.violations.length}`);
       text = render(receipts);
       validation = validateAnswer(text, finalOptions);
+      // I-R6-3: the receipts-only render is the last resort; if it also fails, say so (counts only, no text).
+      if (validation.violations.length) log(`[chat-v2-core] receipts_render_rejected violations=${validation.violations.length}`);
     }
   } else if (!text.trim()) {
     text = render(receipts);
