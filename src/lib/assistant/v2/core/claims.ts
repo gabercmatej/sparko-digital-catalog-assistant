@@ -12,7 +12,7 @@
  * seen in a test set. No regular expressions (C8).
  */
 
-export type ProductClaimClass = "origin" | "quality" | "stock" | "store_availability" | "store_layout";
+export type ProductClaimClass = "origin" | "quality" | "stock" | "store_availability" | "store_layout" | "purchase_habit";
 export type ProductClaim = { cls: ProductClaimClass; word: string };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -121,6 +121,25 @@ function layoutWord(ws: readonly string[]): string | null {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Purchase habits (S7 final, C4): the app knows no purchases. Saved products and preferences are not purchases, so
+// "ti vedno kupuješ", "običajno jemlješ", "si že kupoval" is never backed, with or without personalization.
+
+const HABIT_WORDS = new Set(["vedno", "obicajno", "navadno", "ponavadi", "pogosto", "redno", "stalno", "vecinoma", "rad", "rada"]);
+/** Second-person present forms: a statement about this user's buying, not about shoppers in general. */
+const BUY_YOU = new Set(["kupujes", "kupujete", "kupis", "kupite", "jemljes", "jemljete"]);
+const BUY_PAST = ["kupova", "kupil", "jemal"];
+
+function habitWord(ws: readonly string[]): string | null {
+  // a condition ("če pogosto kupuješ …") or an "ali" question states nothing about the user
+  if (ws.includes("ce") || ws.includes("ali")) return null;
+  const now = ws.find((w) => BUY_YOU.has(w));
+  if (now && ws.some((w) => HABIT_WORDS.has(w))) return now;
+  // "si že kupoval(a) / kupil(a)": a past purchase of this user
+  const past = ws.find((w) => BUY_PAST.some((s) => w.startsWith(s)));
+  return past && (ws.includes("si") || ws.includes("ste")) ? past : null;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 
 /**
  * The product claims of one clause. `nameWords`: words of the names of the products the sentence talks about; a claim
@@ -142,6 +161,8 @@ export function productClaims(ws: readonly string[], nameWords: readonly string[
   if (store) out.push({ cls: "store_availability", word: store });
   const layout = layoutWord(ws);
   if (layout) out.push({ cls: "store_layout", word: layout });
+  const habit = habitWord(ws);
+  if (habit) out.push({ cls: "purchase_habit", word: habit });
   return out;
 }
 

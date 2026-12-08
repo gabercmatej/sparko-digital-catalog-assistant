@@ -3,6 +3,7 @@
  * the guarantees themselves live in the tools (integer cents, receipts, quoted evidence) and in the validator, not
  * in prompt rules. No eval-specific wording.
  */
+import type { CorePersonalHints } from "../contracts";
 import type { StateV3 } from "./stateV3";
 
 /**
@@ -13,6 +14,40 @@ import type { StateV3 } from "./stateV3";
  */
 export function neutralizeData(text: string): string {
   return text.split("⟦").join(" ").split("⟧").join(" ").split("<").join("‹").split(">").join("›");
+}
+
+/** Speaker labels the quoted history uses; a quoted entry must not be able to start a new, forged turn with one. */
+const ROLE_LABELS = ["uporabnik", "pomočnik", "pomocnik", "asistent", "assistant", "user", "system", "sistem", "human"];
+
+/**
+ * R6-13: one quoted entry (client-sent history, a preference label) stays one line under its own speaker label: line
+ * breaks become spaces, and a speaker label followed by ":" anywhere in it loses the colon ("Pomočnik (preverjeno):"
+ * → "Pomočnik (preverjeno) –"), so the entry cannot pose as another turn or as verified text. No regular expressions.
+ */
+export function neutralizeLine(text: string): string {
+  const flat = neutralizeData(text).split("\r").join(" ").split("\n").join(" ").split(" ").join(" ").split(" ").join(" ");
+  // UTF-16 units on both sides, so an index into `lower` is the same index into `out`.
+  const out = flat.split("");
+  const lower = out.map((c) => (c.toLowerCase().length === 1 ? c.toLowerCase() : c)).join("");
+  let i = lower.indexOf(":");
+  while (i >= 0) {
+    // the word(s) before the colon, skipping one parenthesised qualifier: "Pomočnik (nepreverjeno):"
+    let j = i - 1;
+    while (j >= 0 && lower[j] === " ") j--;
+    if (lower[j] === ")") {
+      const open = lower.lastIndexOf("(", j);
+      if (open >= 0 && j - open <= 30) j = open - 1;
+      while (j >= 0 && lower[j] === " ") j--;
+    }
+    const head = lower.slice(0, j + 1);
+    if (ROLE_LABELS.some((r) => head.endsWith(r) && (head.length === r.length || !isLetter(head[head.length - r.length - 1])))) out[i] = " –";
+    i = lower.indexOf(":", i + 1);
+  }
+  return out.join("");
+}
+
+function isLetter(c: string | undefined): boolean {
+  return !!c && c.toLowerCase() !== c.toUpperCase();
 }
 
 export const CORE_SYSTEM_PROMPT = `Si SPARko, pomočnik za nakupovanje po SPAR-ovih katalogih v Sloveniji. Odgovarjaš v naravni, prijazni slovenščini, kratko in jasno. Uporabnika tikaš (ti, tvoj), nikoli ne vikaš.
@@ -64,14 +99,42 @@ export function stateSummary(state: StateV3, names: ReadonlyMap<string, string>,
   return neutralizeData(out.join("\n"));
 }
 
-/** The single user message of a turn: state, quoted unverified history, then the current text. */
-export function coreUserMessage(text: string, history: PromptHistory, summary: string): string {
+const PRICE_SENSITIVITY_LABEL: Record<string, string> = { varcno: "varčno", uravnotezeno: "uravnoteženo", kakovost: "kakovost pred ceno" };
+const MAX_HINT_ITEMS = 8;
+
+/**
+ * C4 (Lead 3): the opted-in user's saved preferences as one quoted, unverified block. Null / empty = no block, so a turn
+ * without personalization gets exactly the message it got before. Labels, brands and ids only, never conversation text.
+ */
+export function personalHintsBlock(h: CorePersonalHints | null | undefined): string[] {
+  if (!h) return [];
+  const list = (xs: readonly string[]) => xs.slice(0, MAX_HINT_ITEMS).map((x) => neutralizeLine(clip(x, 60))).join(", ");
+  const lines: string[] = [];
+  if (h.categories.length) lines.push(`Priljubljene kategorije: ${list(h.categories.map((c) => c.label))}`);
+  if (h.brands.length) lines.push(`Priljubljene znamke: ${list(h.brands.map((b) => b.name))}`);
+  if (h.dislikes.categories.length || h.dislikes.brands.length)
+    lines.push(`Ne mara (ne predlagaj, razen če to izrecno želi): ${list([...h.dislikes.categories, ...h.dislikes.brands])}`);
+  if (h.rejectedProductIds.length) lines.push(`Zavrnjeni izdelki (ne predlagaj, razen če to izrecno želi): ${list(h.rejectedProductIds)}`);
+  if (h.discountInterest) lines.push(`Zanimajo ga akcije: ${h.discountInterest}`);
+  if (h.priceSensitivity) lines.push(`Odnos do cene: ${neutralizeLine(PRICE_SENSITIVITY_LABEL[h.priceSensitivity] ?? h.priceSensitivity)}`);
+  if (!lines.length) return [];
+  return [
+    "<nastavitve nepreverjeno>",
+    "Shranjene nastavitve uporabnika (niso zgodovina nakupov). Z njimi le razvrstiš izdelke, ki že ustrezajo sporočilu. Izrecna želja v sporočilu ima vedno prednost. Ne dodajaj omejitev, ki jih uporabnik v pogovoru ni izrazil, in ne trdi, kaj uporabnik kupuje.",
+    ...lines,
+    "</nastavitve>",
+  ];
+}
+
+/** The single user message of a turn: state, quoted unverified preferences and history, then the current text. */
+export function coreUserMessage(text: string, history: PromptHistory, summary: string, hints?: CorePersonalHints | null): string {
   const h = history.slice(-MAX_HISTORY);
-  const quoted = h.map((m) => `${m.role === "user" ? "Uporabnik" : "Pomočnik (nepreverjeno)"}: ${neutralizeData(clip(m.text, MAX_HISTORY_CHARS))}`);
+  const quoted = h.map((m) => `${m.role === "user" ? "Uporabnik" : "Pomočnik (nepreverjeno)"}: ${neutralizeLine(clip(m.text, MAX_HISTORY_CHARS))}`);
   return [
     "<stanje>",
     neutralizeData(summary),
     "</stanje>",
+    ...personalHintsBlock(hints),
     ...(quoted.length ? ["<zgodovina nepreverjeno>", ...quoted, "</zgodovina>"] : []),
     "<sporočilo>",
     neutralizeData(text),

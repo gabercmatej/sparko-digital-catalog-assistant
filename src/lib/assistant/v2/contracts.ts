@@ -187,6 +187,26 @@ export type EngineTurnInput = {
    * call, tool call and commit, and an aborted turn commits nothing. The frozen legacy engine never receives it.
    */
   signal?: AbortSignal;
+  /**
+   * S7 FINAL (C4): the opted-in user's saved preferences, core pipeline only, absent when personalization is off (build
+   * flag or user opt-in). Unverified context: it only orders products that already satisfy the message. The frozen
+   * legacy engine never receives it.
+   */
+  personalHints?: CorePersonalHints | null;
+};
+
+/**
+ * The part of Lead 3's `ChatPersonalizationHints` (src/lib/personalization/chatContext.ts) the core prompt uses; that
+ * type is structurally assignable to this one. Dietary and store hints are left out on purpose: the chat never adds a
+ * constraint the user did not state in the conversation, and the core makes no store claims.
+ */
+export type CorePersonalHints = {
+  categories: readonly { label: string; source: "explicit" | "inferred" }[];
+  brands: readonly { name: string; source: "explicit" | "inferred" }[];
+  dislikes: { categories: readonly string[]; brands: readonly string[] };
+  rejectedProductIds: readonly string[];
+  priceSensitivity: string | null;
+  discountInterest: "da" | "ne" | null;
 };
 
 /** Streamed events (SSE `event:` names). Blocks reuse the existing MessageBlock union of src/lib/types.ts. */
