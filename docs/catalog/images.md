@@ -46,6 +46,17 @@ python -m scripts.catalog.images apply --revert [--catalog PATH] [--dry]
 - `apply` records the original image objects in `scripts/catalog/images/legacy-images.json`.
 - `--revert` restores them and removes geometry. A round trip (apply, then revert) on catalog.json was verified to be byte-identical.
 - `--catalog` lets Lead 2 apply the migration to a staged dataset copy.
+- **Not wired into `npm run ingest` (S7 final, item 5).** The ingest pipeline gives new products the measured
+  class from `stageImages` (at most acceptable_source; `needs_review` until staged), and `validate` refuses new
+  products without `image.quality`. Running `apply --catalog <run>/dataset/catalog.json` between assemble and
+  validate is not done automatically because:
+  - `apply` only touches products in `manifest.json`, which `build` writes for the 4 pilot catalogues
+    (`source.PILOT`); a new catalogue needs a `build --catalogs <id>` step that reads the run's PDF and crops first;
+  - the reviewed states come from the visual review files in `<worktrees>/handover/s7-final/images/reviews`
+    (outside the repo); without them every product becomes needs_review;
+  - `apply` writes `scripts/catalog/images/legacy-images.json` in the repo, which an ingest run must not change.
+  To do it by hand: `build --catalogs <id>`, review, then `apply --catalog <run>/dataset/catalog.json`, then
+  `npm run ingest -- validate <run>`.
 
 ## Results (4 pilot catalogues, 763 products, 2 reviewers each, Sonnet visual reviewers)
 
@@ -54,5 +65,5 @@ python -m scripts.catalog.images apply --revert [--catalog PATH] [--dry]
 | Consensus pass | 57/763 | 491/763 (64 %) |
 | At least one reviewer passes | 178/763 | 638/763 |
 
-- **Final states:** verified_clean 399/763, acceptable_source 235/763, needs_review 129/763, missing 0/763. Geometry is on 763/763 placements.
+- **Final states:** verified_clean 399/763, acceptable_source 235/763, needs_review 129/763, missing 0/763 (Lead 1). After A-05 (builder flags `region_render` / `far_from_offer` force needs_review), the live data has verified_clean 171, acceptable_source 393, needs_review 199, missing 0. Geometry is on 763/763 placements.
 - **Target "≥95 % meet the standard" is NOT met.** Main remaining defects (flagged by at least one reviewer): coloured_background 143, neighbour_contamination 72, excess_empty_space 56, cut_off 27.
