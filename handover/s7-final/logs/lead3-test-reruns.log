@@ -1,9 +1,0 @@
-Isolated reruns after full npm test (lead3-test.log: 7 failed / 2520 passed, exit 1). Branch 0daf8a3.
-1) eval-leak-lint: new keys = 'brez laktoze' (product term) in 4 Lead 3 files -> 4 keys added to evals/v2/leak-baseline.json (0daf8a3); rerun:
-      Tests  3 passed (3)
-2) recommendations / v2-search / v2-search-probes (timeouts, 25ms>20ms perf bound under full-suite load), isolated:
-      Tests  46 passed (46)
-3) ingest-r3-verify (EPERM rename in %TEMP% under load), isolated: 17 passed, 4 skipped; P1 beforeAll hook timed out at 10000ms. No ingest/scripts file changed on this branch (git diff fdc4aaf..HEAD -- scripts empty).
-4) Lead 3 suites:
- Test Files  6 passed (6)
-      Tests  63 passed (63)
