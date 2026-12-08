@@ -1,0 +1,73 @@
+/* Personalization controls inside Nastavitve. Plain on purpose: final styling follows the Figma pass. */
+.subTitle {
+  margin: 12px 0 6px;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--c-ink-2);
+}
+.diet {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--c-border-strong);
+  background: transparent;
+  color: var(--c-ink-2);
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.chip[aria-pressed="true"] {
+  border-color: var(--c-green);
+  color: var(--c-green);
+  font-weight: 700;
+}
+.chip:disabled {
+  opacity: 0.6;
+}
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--c-border);
+}
+.rowText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.rowLabel {
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.rowMeta {
+  font-size: 12px;
+  color: var(--c-ink-3);
+}
+.rowActions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}

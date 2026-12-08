@@ -36,7 +36,7 @@ export async function PUT(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const g = await guard(request);
+  const g = await guard(request, { allowWhenOff: true });
   if (g.response) return g.response;
   try {
     await deleteAllPersonalization(g.account);

@@ -4,6 +4,7 @@ import { catalogs, formatPeriod } from "@/lib/catalog";
 import { deleteUserConversations, resetSelection, setSpPlus, showToast, useStore } from "@/lib/store/store";
 import type { SpPlusSetting } from "@/lib/types";
 import { Icon } from "../ui/Icon";
+import { PersonalizationSettings } from "../personalization/PersonalizationSettings";
 import styles from "./Sidebar.module.css";
 
 const SP_OPTIONS: { value: SpPlusSetting; label: string }[] = [
@@ -59,6 +60,8 @@ export function SettingsPanel({ onBack }: { onBack: () => void }) {
           </dl>
           <p className={styles.help}>Sparko ne uporablja zvezdic ali točk.</p>
         </section>
+
+        <PersonalizationSettings />
 
         <section className={styles.danger} aria-label="Ponastavitev">
           <ResetRow

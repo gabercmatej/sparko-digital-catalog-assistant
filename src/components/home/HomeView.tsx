@@ -9,6 +9,8 @@ import { ProductSheet } from "../collection/ProductSheet";
 import { NearestStoreCard } from "../chat/demo/NearestStoreCard";
 import { ProductCard } from "../product/ProductCard";
 import { ProductMiniCard } from "../product/ProductMiniCard";
+import { ForYouSection } from "../personalization/ForYouSection";
+import { useStore } from "@/lib/store/store";
 import { Icon, type IconName } from "../ui/Icon";
 import { CatalogCarousel } from "./CatalogCarousel";
 import { CategorySheet } from "./CategorySheet";
@@ -51,6 +53,7 @@ export function HomeView() {
   const retention = useRetentionNotice();
   const demoDate = useTestClockLabel();
   const storesOn = isDemoFeatureEnabled("stores");
+  const savedIds = useStore().saved.map((s) => s.productId);
 
   const setMode = (mode: TopMode) => dispatch({ type: "setTopMode", mode });
   const pickCategory = (category: CategoryKey) => {
@@ -157,6 +160,14 @@ export function HomeView() {
             ))}
           </ul>
         </section>
+
+        {/* S7 personalization: renders nothing unless the switch is on AND this user opted in. */}
+        <ForYouSection
+          surface={products && state.activeDiscovery === "discounts" ? "discounts" : products && state.activeDiscovery === "new" ? "new_catalogs" : "home"}
+          savedIds={savedIds}
+          excludeIds={rail}
+          onSelect={setSheetId}
+        />
       </div>
 
       <ProductSheet open={!!sheetProduct} onClose={closeSheet} label={sheetProduct ? `${sheetProduct.name}, ${sheetProduct.packSize}` : ""}>

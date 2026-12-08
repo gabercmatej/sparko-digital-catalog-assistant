@@ -10,6 +10,7 @@ import { BottomNav } from "./BottomNav";
 import { Header } from "./Header";
 import { Toasts } from "./Toasts";
 import { StorageWarning } from "./StorageWarning";
+import { PersonalizationTracker } from "../personalization/PersonalizationTracker";
 import styles from "./AppShell.module.css";
 
 type ShellCtx = {
@@ -190,6 +191,7 @@ export function AppShell({
         </main>
         {!keyboardOpen && <BottomNav />}
         <Toasts />
+        <PersonalizationTracker scope={storageScope} />
         <Sidebar open={sidebarOpen} onClose={closeSidebar} isAdmin={isAdmin} />
       </div>
     </Ctx.Provider>

@@ -1,0 +1,47 @@
+/* "Priporočila zate" band. Deliberately plain: final styling follows the Figma pass. */
+.section {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.title {
+  min-height: 24px;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--c-green);
+}
+.list {
+  list-style: none;
+  margin: 0 calc(-1 * var(--pad-x, 16px));
+  padding: 3px var(--pad-x, 16px) 6px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+}
+.list::-webkit-scrollbar {
+  display: none;
+}
+.item {
+  flex: none;
+  width: var(--rail-card-w, 83px);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  scroll-snap-align: start;
+}
+.reason {
+  margin: 0;
+  font-size: var(--text-xs, 12px);
+  line-height: 1.35;
+  color: var(--c-ink-3);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}

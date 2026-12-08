@@ -18,6 +18,7 @@ import { CollectionSummary } from "./CollectionSummary";
 import { ListMenu } from "./ListMenu";
 import { ProductSheet } from "./ProductSheet";
 import { SavedRow } from "./SavedRow";
+import { mergeRecommendations, usePersonalRecommendations } from "../personalization/usePersonalRecommendations";
 import styles from "./CollectionView.module.css";
 
 const FLASH_MS = 2200;
@@ -84,10 +85,13 @@ export function CollectionView() {
   const savedKey = saved.map((s) => s.productId).join("|");
   const items = useMemo(() => sortSaved(saved), [saved]);
   const count = items.length;
-  const freshRecs: Recommendation[] = useMemo(() => {
+  const localRecs: Recommendation[] = useMemo(() => {
     const ids = savedKey ? savedKey.split("|") : [];
     return getRecommendations(ids, { limit: EXPANDED_LIMIT, fillEditorial: true });
   }, [savedKey]);
+  // S7 personalization: for an opted-in user the server's list comes first (each with its verified reason); null = unchanged.
+  const serverRecs = usePersonalRecommendations("collection", useMemo(() => (savedKey ? savedKey.split("|") : []), [savedKey]), { limit: 12 });
+  const freshRecs: Recommendation[] = useMemo(() => mergeRecommendations(serverRecs, localRecs, EXPANDED_LIMIT), [serverRecs, localRecs]);
   // The expanded view freezes its list so a just-added item stays visible (with its check) until you leave.
   const [frozenRecs, setFrozenRecs] = useState<Recommendation[] | null>(null);
   const allRecs = tab === "priporocila" && frozenRecs ? frozenRecs : freshRecs;
@@ -101,7 +105,7 @@ export function CollectionView() {
     },
     [freshRecs],
   );
-  const personalised = count > 0;
+  const personalised = count > 0 || !!serverRecs?.some((r) => r.personalized);
 
   // The removal mode only makes sense with something to remove.
   const editing = editMode && count > 0;

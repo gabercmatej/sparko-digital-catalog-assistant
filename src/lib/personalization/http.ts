@@ -21,8 +21,9 @@ export const badRequest = () => json(400, { error: "Neveljavna zahteva.", code: 
 
 export type Guarded = { account: AccountRef; response: null } | { account: null; response: Response };
 
-export async function guard(request: Request): Promise<Guarded> {
-  if (!isPersonalizationAvailable()) return { account: null, response: json(404, { error: "Ni najdeno.", code: "disabled" }) };
+/** `allowWhenOff`: only for DELETE /api/personalization, so stored data can always be erased even after the switch is turned off. */
+export async function guard(request: Request, opts: { allowWhenOff?: boolean } = {}): Promise<Guarded> {
+  if (!opts.allowWhenOff && !isPersonalizationAvailable()) return { account: null, response: json(404, { error: "Ni najdeno.", code: "disabled" }) };
   const forbidden = requireSameOrigin(request);
   if (forbidden) return { account: null, response: forbidden };
   const session = await getSessionState();

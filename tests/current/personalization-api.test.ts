@@ -128,9 +128,10 @@ describe("controls end to end", () => {
     await events.POST(req("/api/personalization/events", "POST", { events: kava.map(save) }));
     const repo = state.repo!;
     expect(await repo.load("acc-api")).not.toBeNull();
-    const { deleteAllPersonalization } = await import("@/lib/personalization");
     vi.stubEnv("NEXT_PUBLIC_SPARKO_PERSONALIZATION", "");
-    await deleteAllPersonalization({ id: "acc-api" });
+    expect((await root.GET(req("/api/personalization", "GET"))).status).toBe(404);
+    expect((await root.DELETE(req("/api/personalization", "DELETE", undefined, { origin: "https://evil.example" }))).status).toBe(403);
+    expect((await root.DELETE(req("/api/personalization", "DELETE"))).status).toBe(200);
     expect(await repo.load("acc-api")).toBeNull();
   });
 
