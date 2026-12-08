@@ -49,7 +49,7 @@ export function ProductSummary({
         </span>
         {cond && <span className={styles.note}>{cond}</span>}
         {notes.status && <span className={`${styles.note} ${styles.status}`}>{notes.status}</span>}
-        {notes.availability && <span className={styles.note}>{notes.availability}</span>}
+        {(notes.availability ?? notes.scope) && <span className={styles.note}>{notes.availability ?? notes.scope}</span>}
         {note && <span className={styles.note}>{note}</span>}
       </span>
     </span>

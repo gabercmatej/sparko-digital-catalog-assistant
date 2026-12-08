@@ -60,7 +60,7 @@ export function SavedRow({
             {unit && <span className={styles.unit}> · {unit}</span>}
           </span>
           {notes.status && <span className={styles.status}>{notes.status}</span>}
-          {notes.availability && <span className={styles.avail}>{notes.availability}</span>}
+          {(notes.availability ?? notes.scope) && <span className={styles.avail}>{notes.availability ?? notes.scope}</span>}
           {regular != null && notes.current && (
             <span className={styles.regular}>
               Redna cena <s>{formatPrice(regular)}</s>

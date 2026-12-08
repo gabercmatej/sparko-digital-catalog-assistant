@@ -14,7 +14,8 @@ function Row({ productId, percent, onSelect }: { productId: string; percent?: nu
   const offer = getPrimaryOffer(productId);
   if (!product || !offer) return null;
   const regular = offer.regularPriceCents;
-  const label = `${product.brand ? product.brand + " " : ""}${product.name}, ${product.packSize}`;
+  const scope = offerNotes(offer).scope;
+  const label = `${product.brand ? product.brand + " " : ""}${product.name}, ${product.packSize}${scope ? `, ${scope}` : ""}`;
   return (
     <li>
       <button type="button" className={styles.row} onClick={() => onSelect(productId)} data-home-row data-product-id={productId} aria-label={label}>
@@ -28,6 +29,12 @@ function Row({ productId, percent, onSelect }: { productId: string; percent?: nu
               <>
                 <span aria-hidden="true"> · </span>
                 <s>{formatPrice(regular)}</s>
+              </>
+            )}
+            {scope && (
+              <>
+                <span aria-hidden="true"> · </span>
+                <span data-offer-scope>{scope}</span>
               </>
             )}
           </span>

@@ -68,11 +68,12 @@ export function ProductCard({
  */
 function OfferLines({ offer }: { offer: Offer }) {
   const n = offerNotes(offer);
-  if (!n.status && !n.availability) return null;
+  const where = n.availability ?? n.scope;
+  if (!n.status && !where) return null;
   return (
     <p className={styles.offerLines} data-offer-lines>
       {n.status && <span className={styles.status}>{n.status}</span>}
-      {n.availability && <span>{n.availability}</span>}
+      {where && <span>{where}</span>}
     </p>
   );
 }
