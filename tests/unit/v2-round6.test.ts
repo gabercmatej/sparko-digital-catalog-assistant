@@ -121,7 +121,7 @@ describe("round 6 / 4 + 6: missing variants and search fixes", () => {
     const d = await call("search_products", { query: "Coca Cola Zero" });
     expect(d.ok && d.data.results).toEqual([]);
     const t = await chat()("Coca Cola Zero");
-    expect(t.text).toMatch(/ni na voljo/);
+    expect(t.text).toMatch(/ni v trenutnih katalogih, ki jih imam/);
     expect(t.blocks).toEqual([]);
     expect(t.ctx.some((id) => /original/.test(id))).toBe(false);
   });
@@ -146,7 +146,7 @@ describe("round 6 / 4 + 6: missing variants and search fixes", () => {
     const d = await call("search_products", { query: "banane" });
     if (d.ok) expect(names(d.data.results).some((x) => x.includes("tort"))).toBe(false);
     const t = await chat()("banane");
-    expect(t.text).toMatch(/ni na voljo/);
+    expect(t.text).toMatch(/ni v trenutnih katalogih, ki jih imam/);
   });
 });
 
