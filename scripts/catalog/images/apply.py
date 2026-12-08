@@ -5,10 +5,12 @@
 
 Legacy assets are never rewritten; the previous product.image objects are kept in legacy-images.json and
 `apply --revert` restores them byte-for-byte and removes geometry. Final quality (never "clean" without review):
-  verified_clean     reviewers pass, source is a cutout / white packshot
+  verified_clean     reviewers pass, source is a cutout / white packshot, and the builder raised no hard flag
+                     (a hard flag caps the state at acceptable_source)
   acceptable_source  reviewers pass on a photo/region source, or only cosmetic defects were seen
   needs_review       any reviewer saw clipping, a partial/wrong product, a name mismatch, a price badge, flyer
-                     text or a neighbouring product; or the image was not reviewed twice
+                     text or a neighbouring product; or the image was not reviewed twice; or the builder flagged it
+                     region_render (page render, not a product crop) / far_from_offer (association is doubtful)
   missing            nothing usable was built (legacy src stays only so old links resolve; UI shows the fallback)
 """
 from __future__ import annotations
@@ -28,13 +30,20 @@ UNSAFE = {"cut_off", "partial_product", "wrong_product", "name_mismatch", "price
           "neighbour_contamination"}
 
 
+# Builder flags that always need a human look, whatever the reviewers said (A-05).
+REVIEW_FLAGS = frozenset({"region_render", "far_from_offer"})
+
+
 def final_quality(rec: dict, cons: dict | None) -> str:
     if not rec.get("sizes"):
         return "missing"
-    if not cons or cons["verdict"] == "unreviewed":
+    flags = set(rec.get("flags") or [])
+    if not cons or cons["verdict"] == "unreviewed" or REVIEW_FLAGS & flags:
         return "needs_review"
     if cons["verdict"] == "pass":
-        return "verified_clean" if rec["kind"] in ("cutout", "whitebg") else "acceptable_source"
+        clean = rec["kind"] in ("cutout", "whitebg") and not B.HARD_FLAGS & flags
+        return "verified_clean" if clean else "acceptable_source"
+    # A-06 (not applied): a cosmetic-only / meets_standard=false consensus failure stays acceptable_source.
     return "needs_review" if UNSAFE & set(cons["defects"]) else "acceptable_source"
 
 

@@ -35,6 +35,19 @@ class FinalQuality(unittest.TestCase):
         self.assertEqual(self.q("photo", ok), "acceptable_source")
         self.assertEqual(self.q("render", ok), "acceptable_source")
 
+    def test_builder_hard_flag_caps_clean(self):
+        ok = [rev("a", True), rev("b", True)]
+        for f in sorted(A.B.HARD_FLAGS - A.REVIEW_FLAGS):
+            got = A.final_quality({"kind": "cutout", "sizes": [160, 320], "flags": [f]}, R.consensus(ok))
+            self.assertEqual(got, "acceptable_source", f)
+
+    def test_region_render_and_far_from_offer_need_review(self):
+        ok = [rev("a", True), rev("b", True)]
+        for kind in ("cutout", "photo"):
+            for f in sorted(A.REVIEW_FLAGS):
+                got = A.final_quality({"kind": kind, "sizes": [160, 320], "flags": ["low_res", f]}, R.consensus(ok))
+                self.assertEqual(got, "needs_review", (kind, f))
+
     def test_unsafe_defect_from_one_reviewer_blocks(self):
         for d in sorted(A.UNSAFE):
             self.assertEqual(self.q("cutout", [rev("a", True), rev("b", False, d)]), "needs_review", d)

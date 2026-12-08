@@ -32,6 +32,9 @@ LOW_RES = 120         # content longest side in native pixels
 PRICE_RX = re.compile(r"\d+\s*[,.]\s*\d{2}|\d+\s*,\s*-|€|%")
 
 
+# Builder flags that rule out an automatic clean state; apply.py caps the final state with them too (A-05).
+HARD_FLAGS = frozenset({"edge_contact", "far_from_offer", "region_render", "empty_alpha", "off_page"})
+
 def nbox(r: pymupdf.Rect, page: pymupdf.Page) -> dict:
     W, H = page.rect.width, page.rect.height
     x0, y0 = max(0.0, r.x0 / W), max(0.0, r.y0 / H)
@@ -140,7 +143,7 @@ def build_one(pid: str, entry: dict, legacy_bbox: dict, docs: dict, shared: Coun
         geo["highlight"] = _union(visual, tap)
     rec["geometry"] = geo
     # automatic state (before independent visual review; verified_clean is only granted after review)
-    hard = {"edge_contact", "far_from_offer", "region_render", "empty_alpha", "off_page"}
+    hard = HARD_FLAGS
     if src.kind in ("cutout", "whitebg") and not hard & set(flags):
         auto = "candidate_clean"
     elif src.kind == "photo" and not hard & set(flags):
