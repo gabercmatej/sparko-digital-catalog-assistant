@@ -13,7 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { CODE_ROOT, extractorEnv, pythonBin } from "./adapters";
 import { renameRetry, sha256File, writeJson } from "./fsutil";
-import { cacheDir } from "./paths";
+import { assetFile, cacheDir } from "./paths";
 
 export type ImageQuality = "verified_clean" | "acceptable_source" | "needs_review" | "missing";
 export type ProductImageResult = { out: string; width: number; height: number; sha256: string; quality: ImageQuality; method: string; lumaStd: number };
@@ -45,6 +45,19 @@ function runAssets(args: string[]): Record<string, unknown> {
 
 type PagesManifest = { renderVersion: string; pdfSha256: string; pages: number; complete: boolean; files: Record<string, { w: number | null; h: number | null; sha256: string }> };
 
+/**
+ * Copies the manifest's files from the page cache to `dest`. Manifest keys are checked like any other untrusted
+ * public path (`assetFile`): a key with "..", ".", a backslash, ":" or NUL is refused before anything is copied, so a
+ * tampered cache manifest can never read or write outside the cache and the catalog directory.
+ */
+export function copyPageFiles(cache: string, dest: string, rels: string[]) {
+  const pairs = rels.map((rel) => [assetFile([cache], `/${rel}`), assetFile([dest], `/${rel}`)] as const);
+  for (const [from, to] of pairs) {
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.copyFileSync(from, to);
+  }
+}
+
 /** Renders (or reuses) the page assets of `pdf` and copies them to `<publicRoot>/catalog/<catalogId>/`. */
 export function stagePages(root: string, pdf: string, pdfSha256: string, catalogId: string, publicRoot: string) {
   const cache = cacheDir(root, "pages", pdfSha256.slice(0, 16));
@@ -52,12 +65,7 @@ export function stagePages(root: string, pdf: string, pdfSha256: string, catalog
   const r = runAssets(["pages", pdf, cache]);
   const man = JSON.parse(fs.readFileSync(path.join(cache, "manifest.json"), "utf8")) as PagesManifest;
   if (man.pdfSha256 !== pdfSha256) throw new Error(`page cache ${cache} belongs to another PDF`);
-  const dest = path.join(publicRoot, "catalog", catalogId);
-  for (const rel of Object.keys(man.files)) {
-    const to = path.join(dest, ...rel.split("/"));
-    fs.mkdirSync(path.dirname(to), { recursive: true });
-    fs.copyFileSync(path.join(cache, ...rel.split("/")), to);
-  }
+  copyPageFiles(cache, path.join(publicRoot, "catalog", catalogId), Object.keys(man.files));
   return { pages: man.pages, cached: !!r.cached, files: Object.keys(man.files).length, renderVersion: man.renderVersion, ms: Date.now() - t0 };
 }
 
