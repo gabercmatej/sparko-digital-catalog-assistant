@@ -317,10 +317,51 @@ export function numberWordValue(word: string): number | null {
   return null;
 }
 
+const ORDINAL_STEMS: Record<string, number> = { prv: 1, drug: 2, tretj: 3, cetrt: 4, pet: 5, sest: 6, sedm: 7, osm: 8, devet: 9, deset: 10 };
+
+/**
+ * Day of month (1-31) of a folded genitive ordinal word: "devetega" 9, "sestnajstega" 16, "dvajsetega" 20,
+ * "enaindvajsetega" 21; null otherwise ("enega" is a cardinal, not a day).
+ */
+export function ordinalDayValue(word: string): number | null {
+  if (!word.endsWith("ega")) return null;
+  const w = word.slice(0, -3);
+  const v = ORDINAL_STEMS[w] ?? (w.endsWith("najst") || w.endsWith("set") ? numberWordValue(w) : null);
+  return v !== null && v >= 1 && v <= 31 ? v : null;
+}
+
 /**
  * Number words followed by a money or percent unit ("dvanajst evrov", "petdeset odstotkov", "sto dvajset evrov"),
  * as number tokens (review H3). A number word without such a unit is not returned.
  */
+/** A run of number words starting at `i` ("dvajset pet", "sto dvajset"), or null. */
+function readNumberWords(text: string, i: number): { value: number; end: number } | null {
+  let value: number | null = null;
+  let j = i;
+  let end = i;
+  for (;;) {
+    const w = readWord(text, j);
+    const v = w.word ? numberWordValue(w.word) : null;
+    if (v === null || (value !== null && !(value % 100 === 0 && v < 100))) break;
+    value = (value ?? 0) + v;
+    end = w.end;
+    j = skipSpaces(text, w.end, 2);
+    if (!isLetter(text[j])) break;
+  }
+  return value === null ? null : { value, end };
+}
+
+/** "… evra (in) šestdeset centov" after a euro amount in words: the cents, and where the cent words end. */
+function centsAfter(text: string, unitEnd: number): { cents: number; end: number } | null {
+  let k = skipSpaces(text, unitEnd, 2);
+  const conj = readWord(text, k);
+  if (conj.word === "in") k = skipSpaces(text, conj.end, 2);
+  const n = readNumberWords(text, k);
+  if (!n || n.value >= 100) return null;
+  const u = readWord(text, skipSpaces(text, n.end, 2));
+  return u.word.startsWith("cent") ? { cents: n.value, end: n.end } : null;
+}
+
 export function scanNumberWords(text: string): NumberToken[] {
   const out: NumberToken[] = [];
   let i = 0;
@@ -329,26 +370,25 @@ export function scanNumberWords(text: string): NumberToken[] {
       i++;
       continue;
     }
-    let value: number | null = null;
-    let j = i;
-    let end = i;
-    for (;;) {
-      const w = readWord(text, j);
-      const v = w.word ? numberWordValue(w.word) : null;
-      if (v === null || (value !== null && !(value % 100 === 0 && v < 100))) break;
-      value = (value ?? 0) + v;
-      end = w.end;
-      j = skipSpaces(text, w.end, 2);
-      if (!isLetter(text[j])) break;
-    }
-    if (value === null) {
+    const n = readNumberWords(text, i);
+    if (!n) {
       i = readWord(text, i).end;
       continue;
     }
+    const { value, end } = n;
     const k = skipSpaces(text, end, 2);
-    const unit = isLetter(text[k]) ? readWord(text, k).word : "";
-    const money = unit.startsWith("evr") || unit.startsWith("eur") || unit.startsWith("cent");
+    const unitWord = isLetter(text[k]) ? readWord(text, k) : { word: "", end: k };
+    const unit = unitWord.word;
+    const euros = unit.startsWith("evr") || unit.startsWith("eur");
+    const money = euros || unit.startsWith("cent");
     const percent = unit.startsWith("odstot") || unit.startsWith("procent");
+    // "dva evra in šestdeset centov" is one amount: 2,60 €
+    const tail = euros ? centsAfter(text, unitWord.end) : null;
+    if (tail) {
+      out.push({ start: i, end: tail.end, raw: text.slice(i, tail.end), value: value + tail.cents / 100, decimals: 2, cents: value * 100 + tail.cents, negative: false, unit, euroBefore: false });
+      i = tail.end;
+      continue;
+    }
     if (money || percent)
       out.push({ start: i, end, raw: text.slice(i, end), value, decimals: 0, cents: value * 100, negative: false, unit: percent ? "%" : unit, euroBefore: false });
     i = end;

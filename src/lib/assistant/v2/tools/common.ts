@@ -208,8 +208,14 @@ export function derivedFor(v: OfferView): DerivedUnitPrice | null {
 const PER: Record<PriceUnit, "pack" | "kg" | "100g" | "kos"> = { pack: "pack", kg: "kg", "100g": "100g", kos: "kos" };
 
 export function offerFacts(v: OfferView, dto: OfferDto): LedgerFact[] {
-  const productId = v.product.id;
-  const offerId = v.offer.id;
+  return offerFactsFor({ productId: v.product.id, offerId: v.offer.id, quantity: v.product.quantity }, dto);
+}
+
+/** The ledger facts of one offer row (also used by the adversarial harness, so it builds facts like the tools do). */
+export function offerFactsFor(
+  { productId, offerId, quantity }: { productId: string; offerId: string; quantity: OfferView["product"]["quantity"] },
+  dto: OfferDto,
+): LedgerFact[] {
   const facts: LedgerFact[] = [{ kind: "price", productId, offerId, cents: dto.price_cents, label: "price", per: PER[dto.price_unit] }];
   if (dto.regular_price_cents !== null) facts.push({ kind: "price", productId, offerId, cents: dto.regular_price_cents, label: "regular", per: PER[dto.price_unit] });
   if (dto.unit_price) facts.push({ kind: "price", productId, offerId, cents: dto.unit_price.cents, label: "unit", per: dto.unit_price.per });
@@ -217,7 +223,7 @@ export function offerFacts(v: OfferView, dto: OfferDto): LedgerFact[] {
   if (dto.discount_percent !== null) facts.push({ kind: "percent", productId, offerId, value: dto.discount_percent });
   facts.push({ kind: "date", ref: offerId, iso: dto.valid_from, label: "valid_from" }, { kind: "date", ref: offerId, iso: dto.valid_to, label: "valid_to" });
   if (dto.source.page !== null) facts.push({ kind: "page", productId, catalogId: dto.catalog_id, pdfPageNumber: dto.source.page, printedPageLabel: dto.source.printed_page_label });
-  if (v.product.quantity) facts.push({ kind: "quantity", productId, amount: v.product.quantity.amount, unit: v.product.quantity.unit });
+  if (quantity) facts.push({ kind: "quantity", productId, amount: quantity.amount, unit: quantity.unit });
   return facts;
 }
 

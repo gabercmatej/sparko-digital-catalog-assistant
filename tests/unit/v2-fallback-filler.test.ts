@@ -65,7 +65,8 @@ describe("fallback: filler and sale words are never the missing product", () => 
   it("a real missing product word is still reported, without unrelated cards", () => {
     const fb = buildFallback({ ...base, prefetch: search("kokosovo mleko", ["kokosovo"], [TUBORG]) });
     expect(fb.text).toContain("»kokosovo«");
-    expect(fb.text).toMatch(/ni na voljo/);
+    expect(fb.text).toMatch(/ni v trenutnih katalogih, ki jih imam/);
+    expect(fb.text).not.toMatch(/ni na voljo/);
     expect(fb.blocks).toEqual([]);
   });
 

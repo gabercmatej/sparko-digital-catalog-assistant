@@ -11,6 +11,8 @@ import { allKnowledge, valueOf } from "@/lib/catalog/knowledge";
 import { packPrice, unitPrice } from "@/lib/pricing";
 import { offerWindow } from "@/lib/promoCalendar";
 import type { Referent, SessionState } from "./contracts";
+import { BUDGET, CHEAPER, contentWords, DIETS, EURO_WORDS, EXCLUDE, fold, SAME } from "./words";
+export { contentWords, fold, isSmallTalk, SMALL_TALK } from "./words";
 
 export type Constraints = SessionState["constraints"];
 export type Diet = NonNullable<Constraints["diet"]>[number];
@@ -139,21 +141,7 @@ const TOPIC_CONSTRAINTS = ["budgetCents", "servings", "preferLargerPack", "exclu
 /** Question words that do not name products ("do kdaj velja akcija?" is not a new topic). */
 const NOT_A_TOPIC = /^(kdaj|velj|akcij|ponudb|popust|trgovin|danes|jutri|teden|tedn|vikend|odprt|kje|zakaj|kako|lahko|imate|imas|imajo|ima|kaj)/;
 
-/** Greetings / thanks / meta questions (tested on folded text): nothing to look up. */
-export const SMALL_TALK = /^\s*(zivi?j+o+|zdravo+|hej+|hell?o+|hi+|ojla+|dober\s+(dan|vecer|jutro)|lep\s+pozdrav|hvala\w*|najlepsa\s+hvala|super|ok(ej)?|v\s+redu|adijo|nasvidenje|lp|kaj\s+(vse\s+)?znas|kdo\s+si|kaj\s+si|kako\s+si)\b[\s!?.,:;)(-]*(\w+[\s!?.,:;)(-]*){0,3}$/;
 
-/** True when the message is a greeting, thanks or a question about the assistant itself. */
-export function isSmallTalk(text: string): boolean {
-  return SMALL_TALK.test(fold(text).trim());
-}
-
-/** Lowercase + strip Slovenian diacritics (users often type "pokazi se druge"). */
-export function fold(text: string): string {
-  return text
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "");
-}
 
 const ORDINALS: [RegExp, number][] = [
   [/\bprv(i|a|o|ega|em|emu|ih|e)\b/, 1],
@@ -168,45 +156,17 @@ const ORDINALS: [RegExp, number][] = [
 const MORE = /\b(pokazi|prikazi|daj|nasteji|predlagaj)\b.*\b(se|vec|ostale|druge|naslednje)\b|\bse\s+(druge|drugih|kaj|vec|ostale|kak)|\b(druge|drugih|ostale|naslednje)\s+(izdelk|moznost|zadet|ponudb)|\bnaslednj\w*\s+stran|\bse\s+kaj\b/;
 /** "Kaj podobnega še imate?", "še kej podobnega" — more of the same kind; "podobno kot X" names its own anchor (alternatives). */
 const MORE_SIMILAR = /\b(?:kaj|kej|nekaj|se)\s+(?:kaj\s+|kej\s+)?podobn\w*\b(?!\s+(?:kot|od)\b)/;
-const CHEAPER = /\b(ceneje|cenejs\w*|cenejsi\w*|pocenej\w*|bolj\s+poceni|manj\s+drag\w*)\b/;
-const SAME = /\b(enak\w*|isto|podobn\w*|tak\w*\s+kot)\b/;
 const LARGER = /\b(vecj\w*|vec)\s+(pakiranj\w*|embalaz\w*|kolicin\w*)|\bvecj\w*\b/;
 const SMALLER = /\bmanjs\w*\s+(pakiranj\w*|embalaz\w*|kolicin\w*)/;
-/** Euro amounts in words ("do dveh evrov"), folded; the inflected forms a budget phrase takes. */
-const EURO_WORDS: Record<string, number> = {
-  en: 1, ena: 1, eno: 1, enega: 1, enem: 1,
-  dva: 2, dve: 2, dveh: 2, dvema: 2,
-  tri: 3, trije: 3, treh: 3, tremi: 3,
-  stiri: 4, stirih: 4, stirje: 4,
-  pet: 5, petih: 5, sest: 6, sestih: 6, sedem: 7, sedmih: 7, osem: 8, osmih: 8, devet: 9, devetih: 9,
-  deset: 10, desetih: 10, petnajst: 15, petnajstih: 15, dvajset: 20, dvajsetih: 20, trideset: 30, tridesetih: 30,
-  petdeset: 50, petdesetih: 50, sto: 100, stotih: 100,
-};
-const EURO_WORD_RE = Object.keys(EURO_WORDS).sort((a, b) => b.length - a.length).join("|");
-// Unit: €, eur*, evr*, and the slang "jurj" ("do 2 jurja" = 2 €). Leads: a limit ("do", "pod", "največ"), what the user
-// has ("imam (samo) 5 evrov", "z 5 evri") and a whole-euro "za" ("zajtrk za 5 jurjev"); "za 1,19 €" names a price.
-const EURO_UNIT = String.raw`\s*(?:€|eur\w*|evr\w*|jur(?:j\w*)?\b)`;
-const BUDGET = new RegExp(
-  String.raw`(?:(?:\bdo\b|\bnajvec\b|\bmax\w*\b|\bproracun\w*\b|\bbudget\b|\bpod\b|\bimam\b(?:\s+(?:samo|le|se|kvecjemu))?|\b[zs]\b)\s*(?:je\s+|od\s+)?(\d{1,4}(?:[.,]\d{1,2})?|(?:${EURO_WORD_RE})\b)|\bza\s+(\d{1,3}|(?:${EURO_WORD_RE})\b)(?![.,]\d))${EURO_UNIT}`,
-);
 /** The user lifts the price cap of the topic (R5-2): "cena ni pomembna", "ne glede na ceno", "lahko je dražje". */
 const LIFT_BUDGET =
   /\b(?:cena|proracun\w*|denar)\s+(?:mi\s+)?ni\s+(?:pomemb\w*|vazn\w*|problem)|\bne\s+glede\s+na\s+(?:ceno|proracun)|\bbrez\s+(?:cenovne\s+|denarne\s+)?omejit\w*|\bbrez\s+proracun\w*|\bni\s+(?:vazno|pomembno)\s*,?\s*koliko\s+stane|\blahko\s+(?:je\s+|so\s+)?(?:tudi\s+)?drazj\w*|\blahko\s+(?:tudi\s+)?stane(?:jo)?\s+(?:tudi\s+)?vec\b|\bpozabi\s+(?:na\s+)?(?:proracun|omejit\w*|ceno)|\b(?:odstrani|preklici|umakni)\s+(?:cenovno\s+)?omejit\w*/;
-const DIETS: [RegExp, Diet][] = [
-  [/\bbre[sz]\s+laktoz\w*|\blaktoz\w*\s+free|\bbre[sz]laktoz/, "lactose_free"],
-  [/\bbre[sz]\s+gluten\w*|\bbre[sz]gluten/, "gluten_free"],
-  [/\bvegan\w*/, "vegan"],
-  [/\bvegetarijan\w*|\bbrez\s+mes\w*/, "vegetarian"],
-  [/\bbio\b|\beko\b|\bekolos\w*|\bbiolos\w*/, "organic"],
-];
 /**
  * The user lets a diet go: "z laktozo", "ni treba brez laktoze", "potem pa navadno", "navadno mleko". "Navadno" alone
  * drops the "brez X" diets (lactose / gluten free) only; vegan, vegetarian and bio need their own words.
  */
 const NOT_NEEDED = String.raw`(?:ni\s+(?:treba|nujno|potrebno|pomembno)|ne\s+rabi\w*|ne\s+potrebuje\w*|ne\s+(?:rabim|potrebujem))\s+(?:da\s+je\s+|da\s+so\s+|biti\s+|bit\s+)?`;
 const PLAIN = /\b(?:potem\s+pa|pa\s+kar|kar|raje|vseeno|lahko\s+tudi|tudi|samo|pa)\s+navadn\w*|\bnavadn\w*\s+(?:mlek|jogurt|sir|skut|smetan|kruh|testenin|mok|kefir|maslo|pecivo)\w*|^\s*navadn\w*\s*[.!]?\s*$/;
-/** "(potem pa) navadno" that names no product ("… navadno." / "navadno, do 2 €"): not a product word for contentWords. */
-const PLAIN_BARE = /(?:^|\b(?:potem\s+pa|pa\s+kar|kar|raje|vseeno|lahko\s+tudi|tudi|samo|pa)\s+)navadn\w*(?=\s*(?:[.,;!?]|$))/g;
 const DIET_DROPS: [RegExp, Diet][] = [
   [new RegExp(String.raw`\bz\s+laktoz\w*|${NOT_NEEDED}brez\s+laktoz|${PLAIN.source}`), "lactose_free"],
   [new RegExp(String.raw`\bz\s+gluten\w*|${NOT_NEEDED}brez\s+gluten|${PLAIN.source}`), "gluten_free"],
@@ -214,8 +174,6 @@ const DIET_DROPS: [RegExp, Diet][] = [
   [new RegExp(String.raw`${NOT_NEEDED}vegan`), "vegan"],
   [new RegExp(String.raw`${NOT_NEEDED}(?:bio|eko)`), "organic"],
 ];
-/** "brez X" where X is not a diet word or a card/condition word → exclusion term. */
-const EXCLUDE = /\b(?:brez|ne\s+maram|nocem|ne\s+zelim|izkljuci)\s+([a-z]{3,})/g;
 const NOT_EXCLUDABLE = /^(laktoz|gluten|mes|kartic|spar|pogoj|kupon|popust)/;
 
 function parseEuroCents(raw: string): number {
@@ -229,45 +187,6 @@ const SAVE = /\b(shrani\w*|zapomni\w*|dodaj\w*)\b|\b(?:daj|dej|dajte|dejte|vrzi|
 const REMOVE = /\b(odstrani\w*|izbrisi\w*|zbrisi\w*)\b/;
 const LEAFLET = /\bletak\w*/;
 const REFERENT = /\b(tist\w*|tega|ta|to|ga|jo|ju|jih|onega|slednj\w*)\b|#\d/;
-/** Words that carry no product meaning (verbs of the chat, pronouns, ordinals, constraint vocabulary). */
-const FILLER = new Set(
-  (
-    "shrani shranis zapomni dodaj dodajte odstrani izbrisi zbrisi odpri pokazi prikazi daj najdi poisci isci iscem rad rada bi zelim hocem " +
-    "mi me ga jo ju jih ta to tisti tista tisto tistega tisto tega ono onega tole tale ki kar ker kaj kateri katera katero je so bo naj se sem si " +
-    "prosim hvala ok okej no pa in ali ampak raje vendar tudi samo le se vec manj bolj zelo kak kaksen kaksno nekaj neko " +
-    "v na za do od pod nad z s iz k h po pri med brez cez " +
-    "prvi prva prvo prvega drugi druga drugo drugega tretji tretja tretje tretjega cetrti peti sesti zadnji zadnja zadnje zadnjega stevilka st " +
-    "moj moja moje mojo moj katalog katalogu seznam seznamu shranjene shranjenih letak letaku izdelek izdelka izdelke " +
-    "eur evro evra evri evrov euro eura cena ceni ceneje cenejse cenejsi poceni budget proracun najvec max maksimalno " +
-    "enako enak enaka isto podobno podobnega druge drugih ostale ostalih naslednje naslednjo stran zadetke moznosti vecje manjse pakiranje " +
-    "koliko stane stanejo stal stala stalo stali skupaj skupno skupni znese znesek placam taksen taksna taksno taksni taksne taksnih takih " +
-    "teh tej bom bos bomo dodaj dodam kupi kupim vzemi vzamem rabim potrebujem ena eno dva dve tri stiri pet sest sedem osem devet deset " +
-    "kos kosa kosov komad komada kom moznost izbira izbiro alternativa alternativo alternative kaksna kaksne kaksnega kaksni kaksnih " +
-    "zdaj sedaj zdej cem pocem kej imate imas imajo imamo " +
-    // R7-5e: colloquial »(i)mate / maš / mam / rabim / kolko« and »al / oz.« are chat words, never product words.
-    "mate mas mam mamo maste rabis rabimo rabite kolko al oz " +
-    // "Which" (incl. colloquial kero/ktero) and "pays off most / best value": a ranking of what is shown, not a product.
-    "katere katerega kero kera keri kere kerega ktero ktera kteri ktere kterega najbolj najbol splaca splaci splacajo izplaca " +
-    "najugodnejse najugodnejsi najugodnejsa najugodnejso najcenejse najcenejsi najcenejsa najcenejso " +
-    // Letting a diet go ("v redu, potem pa navadno", "ni treba brez laktoze", "lahko tudi z laktozo").
-    // ("navadno" itself is stripped by contentWords only when it names no product: "navadni jogurt" is a product.)
-    "redu potem nato treba nujno potrebno pomembno laktozo laktoza glutenom " +
-    // Colloquial chat words ("dej ga v moj katalog", "Super, to bom kupil.", "kaj pa drug detergent?"): no product named.
-    "dej dejte dajte vrzi spravi super odlicno fajn kupil kupila kupili vzel vzela drug drugacen drugacna drugacno drugacnega " +
-    // List framing ("Delam seznam. Pokaži kave v akciji."): the product is what follows.
-    "delam delamo pripravljam"
-  ).split(/\s+/),
-);
-
-/** Product words of a message once constraints, referents and chat verbs are taken out ("vino do 5 €" → ["vino"]). */
-export function contentWords(text: string): string[] {
-  let f = fold(text).replace(BUDGET, " ").replace(new RegExp(CHEAPER.source, "g"), " ").replace(new RegExp(SAME.source, "g"), " ");
-  for (const [re] of DIETS) f = f.replace(new RegExp(re.source, "g"), " ");
-  f = f.replace(new RegExp(EXCLUDE.source, "g"), " ").replace(PLAIN_BARE, " ");
-  return f
-    .split(/[^a-z]+/)
-    .filter((w) => w.length >= 3 && !FILLER.has(w));
-}
 
 /** A diet, an intolerance or an allergy stated in the message ("brez glutena", "ima celiakijo", "alergičen na oreščke"). */
 const INTOLERANCE = /\bceliaki\w*|\bceliak\w*|\bintoleran\w*|\balergi\w*|\balergic\w*|\bne\s+prenes\w*/;

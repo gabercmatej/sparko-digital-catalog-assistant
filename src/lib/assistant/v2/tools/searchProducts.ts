@@ -355,7 +355,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     diversified = d.some((r, i) => r !== rows[i]);
     rows = d;
   }
-  rows = statusOrdered(rows);
+  rows = statusOrdered(rows, input.sort === "relevance");
 
   const page = rows.slice(input.offset, input.offset + input.limit);
   const results: SearchResult[] = [];
@@ -395,10 +395,11 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
       });
     }
   }
-  const missed = droppedTerms(
-    parsed,
-    rows.map((r) => r.hit),
-  );
+  // Hits dropped only for a missing variant word matched every other word: those words are in the catalogs, only the
+  // variant is not ("bio mleko": milk is there, Bio milk is not), so dropped_terms names the variant, never the noun.
+  const variantOnly =
+    rows.length || overRows.length ? [] : hits.filter((h) => h.matched.length > 0 && h.unmatched.length > 0 && h.unmatched.every((u) => variantTerms.includes(u)));
+  const missed = droppedTerms(parsed, [...rows.map((r) => r.hit), ...variantOnly]);
   const stillMissed = new Set(droppedTerms(parsed, overRows.map((r) => r.hit)));
   const shownHits = rows.length ? rows.map((r) => r.hit) : overRows.map((r) => r.hit);
   const clarification = clarificationFor(parsed, shownHits, { broad: isBroad(parsed), total: rows.length });
@@ -550,15 +551,15 @@ export const createSearchProducts = (repo?: CatalogRepository) => defineTool(sea
 const STATUS_RANK: Record<OfferView["status"], number> = { current: 0, upcoming: 1, expired: 2 };
 
 /**
- * Within one match band (same variant match, number of matched, typo-matched and directly matched query terms: see
+ * Within one match band (same confidence, variant match, number of matched, typo-matched and directly matched query terms: see
  * SearchHit.directWords) a current offer never ranks below an
  * upcoming or a retained expired one. Rows keep the positions their band already holds and only reorder among
  * themselves, stably, so relevance, price sort and diversity between bands are untouched.
  */
-export function statusOrdered<R extends { view: { status: OfferView["status"] }; hit: SearchHit }>(rows: R[]): R[] {
+export function statusOrdered<R extends { view: { status: OfferView["status"] }; hit: SearchHit }>(rows: R[], byConfidence = true): R[] {
   const bands = new Map<string, number[]>();
   rows.forEach((r, i) => {
-    const key = matchBand(r.hit);
+    const key = matchBand(r.hit, byConfidence);
     const at = bands.get(key);
     if (at) at.push(i);
     else bands.set(key, [i]);
@@ -572,5 +573,10 @@ export function statusOrdered<R extends { view: { status: OfferView["status"] };
   return out;
 }
 
-/** The match band of a hit: rows of one band are equally good matches, so only offer status orders them. */
-export const matchBand = (h: SearchHit) => `${h.variantMatch}|${h.matched.length}|${h.fuzzy.length}|${h.directWords ?? 0}`;
+/**
+ * The match band of a hit: rows of one band are equally good matches, so only offer status orders them. Under relevance
+ * order confidence leads the key, so a current related row (a pizza tray for "pica") never moves above an expired
+ * confident one; an explicit price/unit_price/discount sort keeps the bands without it, as before.
+ */
+export const matchBand = (h: SearchHit, byConfidence = true) =>
+  `${byConfidence ? h.confident : ""}|${h.variantMatch}|${h.matched.length}|${h.fuzzy.length}|${h.directWords ?? 0}`;

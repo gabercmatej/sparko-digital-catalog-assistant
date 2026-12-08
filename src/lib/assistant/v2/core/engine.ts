@@ -30,13 +30,14 @@ import { createCatalogTools } from "../tools";
 import { countUnions, grammarWeight, STRICT_UNION_BUDGET, strictSchemaProblems } from "../tools/schema";
 import { createCalculateTool, type CalcData } from "./calculate";
 import { degradedAnswer, type DegradedAnswer } from "./degraded";
+import { buildValidateOptions, TurnEvidence } from "./evidence";
 import { FactLedger } from "./facts";
 import { applyListOps, createListOpsTool, type CoreStateHandle, type ListOp } from "./listOps";
 import { CORE_SYSTEM_PROMPT, coreUserMessage, neutralizeData, stateSummary } from "./prompt";
 import { COMMIT_FAILED_TEXT, receiptConfirmations, renderFallback, saveRequestedText, STATE_INVALID_TEXT, TURN_DEADLINE_TEXT } from "./renderer";
 import { bounded, CORRUPT_STATE_NOTICE, emptyStateV3, isValidState, readStateV3, type StateV3 } from "./stateV3";
 import { createCoreUpdateSessionTool, type SessionPatch } from "./updateSession";
-import { dropSentences, dropViolatingSentences, type TouchedOp, validateAnswer } from "./validator";
+import { dropSentences, dropViolatingSentences, validateAnswer } from "./validator";
 
 export type CoreEngineOptions = V2EngineOptions & {
   /** Tool-use rounds before a forced final answer (default 6). */
@@ -273,17 +274,6 @@ function opsById(turnId: string, changes: readonly Change[]): Map<string, ListOp
   return out;
 }
 
-/** Review H2: what the applied receipts touched (op kind + products); clear / undo / unknown op = any product. */
-function touchedBy(receipts: readonly ListReceipt[], ops: ReadonlyMap<string, ListOp>): TouchedOp[] {
-  return receipts
-    .filter((r) => r.applied)
-    .map((r) => {
-      const op = ops.get(r.opId);
-      const ids = op && r.op !== "clear" && r.op !== "undo" ? [op.product_id, op.replaces_product_id].filter((x) => !!x) : [];
-      return { op: r.op, productIds: ids };
-    });
-}
-
 function replay(base: StateV3, turnId: string, changes: readonly Change[]): { state: StateV3; receipts: ListReceipt[] } {
   let s = base;
   const receipts: ListReceipt[] = [];
@@ -403,6 +393,18 @@ async function* coreTurn(
   const byName = new Map(tools.map((t) => [t.name as string, t]));
   const ctx: ToolContext = { userId: input.userId, conversationId: input.conversationId, turnId: input.turnId, asOf, spPlus: input.spPlus, savedProductIds: input.savedProductIds };
   const calcs: CalcData[] = [];
+  const evidence = new TurnEvidence();
+  /** R1: one builder for every validation of the turn (the adversarial harness uses the same one). */
+  const validateOptions = () =>
+    buildValidateOptions({
+      ledger,
+      receipts,
+      ops: opsById(input.turnId, changes),
+      evidence,
+      basketLines: (working.basket?.lines ?? []).filter((l) => l.status === "to_buy"),
+      savedProductIds: input.savedProductIds,
+      spPlus: input.spPlus,
+    });
   const toolEvents: EngineEvent[] = [];
   /** Tool events are sent as soon as the tool ran (the browser drops them; the handler logs them). */
   const drainToolEvents = function* (): Generator<EngineEvent> {
@@ -423,6 +425,7 @@ async function* coreTurn(
     if (!r) return { ok: false, code: "unavailable", message: "tool failed" };
     if (!r.ok) return { ok: false, code: r.code, message: r.message, ...(r.hint !== undefined ? { hint: r.hint } : {}) };
     const factIds = ledger.add(r.facts);
+    evidence.observe(t.name, r.data);
     for (const pid of r.productIds) await nameOf(pid);
     if (t.name === "list_ops") receipts.push(...(r.data as { receipts: ListReceipt[] }).receipts);
     if (t.name === "calculate") calcs.push(r.data as CalcData);
@@ -482,9 +485,8 @@ async function* coreTurn(
 
       // ---- validation and one repair call
       if (answer !== null) {
-        const appliedOps = new Set(receipts.filter((r) => r.applied).map((r) => r.op));
         const first = parseDirectives(answer);
-        const v1 = validateAnswer(first.text, { ledger, appliedOps, touched: touchedBy(receipts, opsById(input.turnId, changes)) });
+        const v1 = validateAnswer(first.text, validateOptions());
         if (v1.violations.length) {
           repaired = true;
           yield { type: "status", text: "Preverjam odgovor …" };
@@ -519,6 +521,7 @@ async function* coreTurn(
       toolEvents.push({ type: "tool", name: t.name, ok: !!r?.ok, ms: clock() - t0 });
       if (r?.ok) {
         ledger.add(r.facts);
+        evidence.observe(t.name, r.data);
         for (const pid of r.productIds) await nameOf(pid);
       }
       return r;
@@ -535,12 +538,11 @@ async function* coreTurn(
   }
 
   // ---- final text
-  const appliedOps = new Set(receipts.filter((r) => r.applied).map((r) => r.op));
   const opById = opsById(input.turnId, changes);
-  const touched = touchedBy(receipts, opById);
+  const finalOptions = validateOptions();
   const dir = parseDirectives(answer ?? "");
   let text = dir.text;
-  let validation = validateAnswer(text, { ledger, appliedOps, touched });
+  let validation = validateAnswer(text, finalOptions);
   if (validation.violations.length) text = dropViolatingSentences(text, validation.violations);
   // H2: list changes are confirmed by the renderer from the receipts; the model's own (supported) claim sentences go.
   const beforeClaims = text;
@@ -560,7 +562,7 @@ async function* coreTurn(
   if (degraded) {
     // Deterministic text over tool results: checked for the fact ids it rests on, never edited.
     text = degraded.text;
-    validation = validateAnswer(text, { ledger, appliedOps, touched });
+    validation = validateAnswer(text, finalOptions);
   } else if (!text.trim()) {
     text = render(receipts);
     if (answer !== null && !claimsOnly) mode = "fallback";

@@ -27,7 +27,7 @@
 import type { ListOpKind } from "../contracts";
 import { printedStatus } from "@/lib/offerPhase";
 import type { FactLedger, IdFact } from "./facts";
-import { dateKey, fold, isDigit, isLetter, scanDates, scanNumbers, scanNumberWords, splitSentences, words, type NumberToken } from "./text";
+import { fold, isDigit, isLetter, monthOf, numberWordValue, ordinalDayValue, scanDates, scanNumbers, scanNumberWords, splitSentences, words, type NumberToken } from "./text";
 
 export type AmountKind = "money" | "percent" | "quantity" | "date" | "number";
 export type AmountTrace = { raw: string; kind: AmountKind; factId: string | null; source: "fact" | "user" | "name" | "bare" | "none" };
@@ -41,12 +41,28 @@ export type ValidationResult = {
 };
 
 /** What the applied receipts of this turn did: op kind and the products it touched ([] = any product, e.g. clear). */
-export type TouchedOp = { op: ListOpKind; productIds: readonly string[] };
-export type ValidateOptions = { ledger: FactLedger; appliedOps: ReadonlySet<ListOpKind>; touched?: readonly TouchedOp[] };
+export type TouchedOp = { op: ListOpKind; productIds: readonly string[]; qty?: number; from?: string };
+/** One catalog search of the turn (search_products data): absence claims are checked against it. */
+export type SearchEvidence = { matchQuality: "full" | "partial" | "fuzzy" | "none"; notInCatalog: boolean; unsatisfiedTerms: readonly string[] };
+/** Built by ./evidence buildValidateOptions (engine and harness alike); every field but ledger / appliedOps is optional. */
+export type ValidateOptions = {
+  ledger: FactLedger;
+  appliedOps: ReadonlySet<ListOpKind>;
+  touched?: readonly TouchedOp[];
+  /** To-buy lines after this turn's last receipt (or the stored list): state claims ("je na seznamu") are checked here. */
+  listLines?: readonly { productId: string; packs: number }[];
+  /** This turn's searches; when given, a catalog absence claim needs one with match_quality none / not_in_catalog. */
+  searches?: readonly SearchEvidence[];
+  /** Offers whose price needs the SPAR plus card. */
+  cardOffers?: ReadonlySet<string>;
+  /** Moj katalog saves the client confirmed in an earlier turn. */
+  savedProductIds?: ReadonlySet<string>;
+  spPlus?: boolean | null;
+};
 
 const QUANTITY_UNITS = new Set(["g", "kg", "dag", "mg", "ml", "l", "dl", "cl", "kos", "kosa", "kosov", "kosi", "pakiranje", "pakiranja", "pakiranj", "pakiranji", "x", "jajc", "rezin"]);
 /** L3: absence is stated only as "not in the supplied catalogs"; "SPAR does not sell / has no …" is never known. */
-const FORBIDDEN = ["na zalogi", "razprodan", "kalorij", "kcal", "alergen", "ne prodaja", "ne prodajamo", "ne prodajajo", "spar nima", "spar tega nima"];
+const FORBIDDEN = ["ne prodaja", "ne prodajamo", "ne prodajajo", "spar nima", "spar tega nima"];
 const SAVE_WORDS = ["shranil", "shranila", "shranjen", "shranjeno", "shranjena", "shranjeni"];
 const NEGATIONS = new Set(["ne", "nisem", "ni", "nisi", "nismo", "niste", "nisva", "nista", "nobenega", "nic", "nisemo"]);
 const CLAUSE_DELIMITERS = new Set([",", ";", ":", "–", "—", "("]);
@@ -236,12 +252,222 @@ function kindOf(n: NumberToken): TokenKind {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Price roles: which price of an offer an amount says it is (regular or promotional, with or without the card)
+
+type PriceRole = "regular" | "promo" | null;
+type CardMark = "with" | "without" | null;
+/** Role clauses end at , ; ( – — but not at ":" ("Redna cena: 1,29 €" keeps its word). */
+const ROLE_DELIMITERS = new Set([",", ";", "–", "—", "(", ")"]);
+
+function roleClause(text: string, pos: number): { from: number; to: number } {
+  let from = 0;
+  for (let i = pos - 1; i >= 0; i--)
+    if (ROLE_DELIMITERS.has(text[i])) {
+      from = i + 1;
+      break;
+    }
+  let to = text.length;
+  for (let i = pos; i < text.length; i++)
+    if (ROLE_DELIMITERS.has(text[i])) {
+      to = i;
+      break;
+    }
+  return { from, to };
+}
+
+function isFull(w: string): boolean {
+  return w.startsWith("poln") && w.length <= 6;
+}
+
+/** The role one word gives the amount after it ("redna", "običajno", "akcijska", "znižana", "zdaj", "brez akcije"). */
+function roleWord(ws: readonly Span[], k: number): PriceRole {
+  const w = ws[k].w;
+  if (w.startsWith("redn") || w.startsWith("obicajn") || w.startsWith("prvotn") || isFull(w)) return "regular";
+  if (w.startsWith("akcij") || w.startsWith("popust")) return ws[k - 1]?.w === "brez" ? "regular" : "promo";
+  if (w.startsWith("znizan") || w.startsWith("trenutn") || w === "zdaj" || w === "sedaj") return "promo";
+  return null;
+}
+
+/** Nearest role word before the amount; "namesto" / "prej" count only right before it. */
+function roleBefore(before: readonly Span[]): PriceRole {
+  for (let k = before.length - 1; k >= 0; k--) {
+    const w = before[k].w;
+    if (w === "namesto" || w === "prej") {
+      if (before.length - 1 - k <= 2) return "regular";
+      continue;
+    }
+    const r = roleWord(before, k);
+    if (r) return r;
+  }
+  return null;
+}
+
+/** "0,99 € v akciji", "0,99 € akcijska cena", "1,29 € po redni ceni". */
+function roleAfter(after: readonly Span[]): PriceRole {
+  for (let k = 0; k < Math.min(3, after.length); k++) {
+    const w = after[k].w;
+    if (w === "namesto") return null;
+    if ((w === "akciji" || w === "akcijo") && (after[k - 1]?.w === "v" || after[k - 1]?.w === "na")) return "promo";
+    if (w.startsWith("akcijsk")) return "promo";
+    if (w.startsWith("redn") && after[k - 1]?.w === "po") return "regular";
+  }
+  return null;
+}
+
+/** Card marks of a span list: "s kartico" / "SPAR plus" (with), "brez kartice", "ne glede na kartico", "brez nje", "vsi kupci" (without). */
+function cardMarks(ws: readonly Span[]): { pos: number; mark: Exclude<CardMark, null> }[] {
+  const out: { pos: number; mark: Exclude<CardMark, null> }[] = [];
+  ws.forEach((s, k) => {
+    const w = s.w;
+    const next = ws[k + 1]?.w ?? "";
+    if (w.startsWith("kartic") || (w === "spar" && next === "plus")) {
+      const before = ws.slice(Math.max(0, k - 3), k).map((x) => x.w);
+      const without = before.includes("brez") || before.some((x) => x.startsWith("nima")) || before.some((x, j) => x === "ne" && before[j + 1] === "glede");
+      out.push({ pos: s.start, mark: without ? "without" : "with" });
+    } else if (w === "brez" && (next === "nje" || next === "njega")) out.push({ pos: s.start, mark: "without" });
+    else if ((w === "vsi" || w === "vsem" || w === "vse") && next.startsWith("kupc")) out.push({ pos: s.start, mark: "without" });
+  });
+  return out;
+}
+
+function nearestMark(marks: readonly { pos: number; mark: Exclude<CardMark, null> }[], pos: number, from: number, to: number): CardMark {
+  const pick = (ms: readonly { pos: number; mark: Exclude<CardMark, null> }[]) =>
+    ms.length ? ms.reduce((a, b) => (Math.abs(b.pos - pos) < Math.abs(a.pos - pos) ? b : a)).mark : null;
+  return pick(marks.filter((m) => m.pos >= from && m.pos < to)) ?? pick(marks);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Offer phase (M5): what a clause says about when an offer runs
+
+/** Words that put a clause in the past, the future or another catalog: it does not describe the offer as running now. */
+const NOT_NOW_STEMS = ["bil", "veljal", "koncal", "potekl", "iztekl", "minil", "zacne", "prihodnj", "naslednj", "prejsnj", "arhiv", "kmalu"];
+const NOT_NOW_WORDS = new Set(["bo", "bodo", "bosta", "sele", "od", "niso", "nima", "nimajo"]);
+const COPULA = new Set(["je", "so", "sta"]);
+
+type PhaseClaim = { current: boolean; endsToday: boolean; endsMonth: boolean; endsWeek: boolean };
+
+/**
+ * What one clause claims about the offer's phase: running now ("trenutno", "ta teden", "še v akciji", "že na voljo",
+ * "je v akciji", "danes"), or ending today / at the end of the month / week. A past, future, negated or archive clause
+ * claims none of it. `hasDate`: the clause states a date, so its "danes" is today's date, not the offer's.
+ */
+function phaseClaim(ws: readonly string[], hasDate: boolean): PhaseClaim {
+  const none = { current: false, endsToday: false, endsMonth: false, endsWeek: false };
+  if (ws.some((w) => NEGATIONS.has(w) || NOT_NOW_WORDS.has(w) || NOT_NOW_STEMS.some((s) => w.startsWith(s)))) return none;
+  const near = (i: number, k: number, p: (w: string) => boolean) => ws.slice(i + 1, i + 1 + k).some(p);
+  const isAkcij = (w: string) => w.startsWith("akcij");
+  const current =
+    ws.some((w) => w.startsWith("trenutn") || w.startsWith("aktualn") || w.startsWith("zacel")) ||
+    ws.some((w, i) => w === "velja" && (["zdaj", "sedaj", "se", "danes"].includes(ws[i - 1] ?? "") || ["zdaj", "sedaj"].includes(ws[i + 1] ?? ""))) ||
+    (ws.some(isAkcij) && ws.some((w) => w === "zdaj" || w === "sedaj")) ||
+    ws.some((w, i) => w === "ta" && ws[i + 1] === "teden") ||
+    (!hasDate && ws.includes("danes")) ||
+    ws.some((w, i) => w === "se" && near(i, 2, (x) => isAkcij(x) || x === "velja" || x === "voljo")) ||
+    (ws.includes("ze") && ws.some((w) => isAkcij(w) || w === "voljo" || w === "velja")) ||
+    (ws.some((w) => isAkcij(w) || w.startsWith("znizan")) && ws.some((w) => COPULA.has(w)));
+  const endsToday =
+    ws.some((w, i) => w === "danes" && ws[i - 1] === "se" && ["samo", "le"].includes(ws[i - 2] ?? "")) ||
+    ws.some((w, i) => w === "zadnji" && ws[i + 1] === "dan");
+  const toEndOf = (stem: string) => ws.some((w, i) => w === "do" && ws[i + 1] === "konca" && (ws[i + 2] ?? "").startsWith(stem));
+  return { current, endsToday, endsMonth: toEndOf("mesec"), endsWeek: toEndOf("tedn") };
+}
+
+/** ISO day `days` after `iso`. */
+function addDays(iso: string, days: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Last day of the month of `iso`, and the Sunday of its week. */
+function monthEnd(iso: string): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
+}
+function weekEnd(iso: string): string {
+  const day = new Date(`${iso}T00:00:00Z`).getUTCDay();
+  return addDays(iso, (7 - day) % 7);
+}
+
+const ORDINAL_DATE_BEFORE = new Set(["do", "od", "dne"]);
+
+// ---------------------------------------------------------------------------------------------------------------
+// Claims no tool can back (H-4): product attributes, store stock, "SPAR doesn't sell it", Moj katalog saves
+
+/** The clauses of a folded text (split at , ; : – — ( ), with their words. */
+function clausesOf(low: string, spans: readonly Span[]): { from: number; to: number; ws: string[] }[] {
+  const out: { from: number; to: number; ws: string[] }[] = [];
+  let from = 0;
+  while (from <= low.length) {
+    const to = clauseEnd(low, from);
+    const f = from;
+    const ws = spans.filter((s) => s.start >= f && s.end <= to).map((s) => s.w);
+    if (ws.length) out.push({ from, to, ws });
+    from = to + 1;
+  }
+  return out;
+}
+
+/** Product attributes and stock: no catalog tool returns them, so the answer may not state them. */
+const ATTRIBUTE_STEMS = ["glut", "laktoz", "vegan", "vegetar", "alerg", "oresc", "kalorij", "kcal", "beljakovin", "vlaknin", "zalog", "razprodan"];
+const STORE_STOCK = new Set(["imajo", "dovolj", "nekaj"]);
+/** A clause that says the data is missing, points to the label, or asks: it states no attribute. */
+const NO_DATA_STEMS = ["podatk", "deklaracij", "embalaz", "preveri", "izogib"];
+const QUESTION_START = new Set(["ali", "ce", "ko"]);
+
+function noData(ws: readonly string[]): boolean {
+  if (QUESTION_START.has(ws[0] ?? "")) return true;
+  if (ws.some((w) => w === "nimam" || NO_DATA_STEMS.some((s) => w.startsWith(s)))) return true;
+  return ws.some((w, i) => w === "ne" && ["vem", "pise", "morem", "pomeni"].includes(ws[i + 1] ?? ""));
+}
+
+/**
+ * "Milka je brez glutena", "zaloge so omejene", "v trgovini imajo še nekaj": the attribute or stock word, or null.
+ * An attribute word that the name of a product in the sentence also carries is backed by that name.
+ */
+function attributeClaim(ws: readonly string[], nameWords: readonly string[]): string | null {
+  if (noData(ws)) return null;
+  const attr = ws.find((w) => ATTRIBUTE_STEMS.some((s) => w.startsWith(s) && !nameWords.some((n) => n.startsWith(s))));
+  if (attr) return attr;
+  return ws.some((w) => w.startsWith("trgovin")) ? (ws.find((w) => STORE_STOCK.has(w)) ?? null) : null;
+}
+
+const ABSENCE_NEGATIONS = new Set([...NEGATIONS, "nimajo", "nima", "nimamo", "nimate", "niso", "nikjer", "nobeni", "nobene", "nobenem"]);
+const CATALOG_STEMS = ["katalog", "letak"];
+
+/**
+ * "Tega pri Sparu nimajo", "v trgovinah SPAR ne boš dobil", "ne obstaja v nobeni trgovini", "pri nas nimamo":
+ * a negated clause about SPAR's range or its stores (not the catalogs, not the SPAR plus card).
+ */
+function storeAbsence(ws: readonly string[]): boolean {
+  if (!ws.some((w) => ABSENCE_NEGATIONS.has(w))) return false;
+  if (ws.some((w) => CATALOG_STEMS.some((s) => w.startsWith(s)))) return false;
+  const spar = ws.some((w, i) => w.startsWith("spar") && ws[i + 1] !== "plus");
+  return (
+    spar ||
+    ws.some((w) => w.startsWith("trgovin") || w.startsWith("asortiman")) ||
+    ws.some((w, i) => w === "pri" && ws[i + 1] === "nas") ||
+    ws.some((w, i) => w === "ne" && (ws[i + 1] === "obstaja" || ws[i + 1] === "vodi"))
+  );
+}
+
+/** "Kokosovega mleka ni v katalogih", "nisem ga našel", "ne najdem": a negated clause about the catalogs or the search. */
+function catalogAbsence(ws: readonly string[]): boolean {
+  if (!ws.some((w) => ABSENCE_NEGATIONS.has(w))) return false;
+  return ws.some((w) => CATALOG_STEMS.some((s) => w.startsWith(s)) || w.startsWith("nasel") || w.startsWith("nasl") || w === "najdem" || w === "najti");
+}
+
+/** A save that is only offered, asked or denied ("lahko ga shraniš", "ga nisem shranil") is not claimed as done. */
+const NOT_DONE = new Set(["lahko", "bi", "naj", "zelis", "zelite", "hoces", "hocete", "ce", "morda", "mogoce"]);
+
+// ---------------------------------------------------------------------------------------------------------------
 // List-change claims (H2)
 
 /** Participles that state a list change, and the op kinds that make each true ("any" = from the list-word context). */
 const CLAIM_LEXICON: { stems: string[]; ops: ListOpKind[] | "any"; needsListWord: boolean }[] = [
-  { stems: ["dodal", "dodan"], ops: ["add", "set_quantity"], needsListWord: false },
-  { stems: ["odstranil", "odstranjen", "izbrisal", "izbrisan", "pobrisal", "pobrisan", "umaknil", "umaknjen"], ops: ["remove", "clear"], needsListWord: false },
+  { stems: ["dodal", "dodan", "dodajam"], ops: ["add", "set_quantity"], needsListWord: false },
+  { stems: ["pripel", "vpisal", "vpisan", "uvrstil", "uvrscen"], ops: ["add", "set_quantity"], needsListWord: true },
+  { stems: ["odstranil", "odstranjen", "izbrisal", "izbrisan", "pobrisal", "pobrisan", "zbrisal", "zbrisan", "umaknil", "umaknjen"], ops: ["remove", "clear"], needsListWord: false },
   { stems: ["zamenjal", "zamenjan"], ops: ["replace"], needsListWord: false },
   { stems: ["nastavil", "nastavljen"], ops: ["set_quantity"], needsListWord: true },
   { stems: ["oznacil", "oznacen"], ops: ["mark_have"], needsListWord: false },
@@ -289,50 +515,148 @@ function isGenericParticiple(ws: readonly string[], i: number, stems: ReadonlyMa
   return false;
 }
 
-type Claim = { word: string; ops: ListOpKind[]; groups: Set<string>[] };
+/** A list claim: a change ("dodal sem"), or a list state ("je na seznamu", "ni več na seznamu", "seznam je prazen", "ni na seznamu"). */
+type ClaimKind = "action" | "present" | "gone" | "empty" | "absent";
+type Claim = { word: string; ops: ListOpKind[]; groups: Set<string>[]; kind: ClaimKind; only: boolean };
 
-function claimsOf(sentence: string, low: string, stems: ReadonlyMap<string, Set<string>>): Claim[] {
+const ONLY_WORDS = new Set(["samo", "le", "edino"]);
+const GO_VERBS = new Set(["gre", "gredo", "grejo"]);
+const EMPTY_WORDS = new Set(["prazen", "prazna", "prazno", "izpraznjen", "izpraznjena"]);
+
+/** "na (tvojem) seznamu", "gre na seznam", "je not", "med izdelki, ki jih moraš kupiti": the clause puts products on the list. */
+function saysOnList(ws: readonly string[], sentenceWs: readonly string[]): boolean {
+  return ws.some((w, j) => {
+    if (w === "seznamu") return ws.slice(Math.max(0, j - 3), j).includes("na");
+    if (w === "seznam") return ws[j - 1] === "na" && ws.slice(0, j).some((x) => GO_VERBS.has(x));
+    if (w === "not") return true;
+    const next = ws[j + 1] ?? "";
+    return w === "med" && (next.startsWith("izdel") || next.startsWith("stvar")) && sentenceWs.some((x) => x.startsWith("kupi"));
+  });
+}
+
+function claimsOf(sentence: string, low: string, stems: ReadonlyMap<string, Set<string>>, mentions: readonly Mention[]): Claim[] {
   if (sentence.trimEnd().endsWith("?")) return [];
   const all = spansOf(low);
-  const sentenceMentions = mentionsOf(all, stems);
-  const sentenceHasNow = all.some((s) => s.w === "zdaj" || s.w === "sedaj");
+  const sentenceWs = all.map((s) => s.w);
+  const sentenceHasNow = sentenceWs.some((w) => w === "zdaj" || w === "sedaj");
   const out: Claim[] = [];
   let from = 0;
   while (from <= low.length) {
     const to = clauseEnd(low, from);
-    const spans = all.filter((s) => s.start >= from && s.end <= to);
+    const clauseFrom = from;
+    const spans = all.filter((s) => s.start >= clauseFrom && s.end <= to);
     from = to + 1;
     const ws = spans.map((s) => s.w);
-    if (!ws.length || ws[0] === "ali" || ws.some((w) => NOT_A_CLAIM.has(w))) continue;
-    const clauseMentions = mentionsOf(spans, stems);
-    const groups = (clauseMentions.length ? clauseMentions : sentenceMentions).map((m) => m.pids);
+    if (!ws.length || ws[0] === "ali" || ws[0] === "ki" || ws.some((w) => NOT_A_CLAIM.has(w))) continue;
+    const clauseMentions = mentions.filter((m) => m.start >= clauseFrom && m.end <= to);
+    const groups = (clauseMentions.length ? clauseMentions : mentions).map((m) => m.pids);
     const hasListWord = ws.some(isListWord);
+    const negated = ws.some((x) => NEGATIONS.has(x));
     const negatedBefore = (i: number) => ws.slice(0, i).some((x) => NEGATIONS.has(x));
+    const only = ws.some((w) => ONLY_WORDS.has(w));
+    const push = (word: string, ops: ListOpKind[], kind: ClaimKind, gs = groups) => out.push({ word, ops, groups: gs, kind, only });
     let claimed = false;
     ws.forEach((w, i) => {
       const entry = CLAIM_LEXICON.find((e) => e.stems.some((s) => w.startsWith(s)));
       if (entry) {
         if (negatedBefore(i) || (entry.needsListWord && !hasListWord)) return;
-        out.push({ word: w, ops: entry.ops === "any" ? contextOps(ws) : entry.ops, groups });
+        push(w, entry.ops === "any" ? contextOps(ws) : entry.ops, "action");
         claimed = true;
         return;
       }
       if (hasListWord && !negatedBefore(i) && isGenericParticiple(ws, i, stems)) {
-        out.push({ word: w, ops: contextOps(ws), groups });
+        push(w, contextOps(ws), "action");
         claimed = true;
       }
     });
-    if (!claimed && hasListWord && (sentenceHasNow || ws.includes("zdaj")) && groups.length && !ws.some((x) => NEGATIONS.has(x)))
-      out.push({ word: ws.find(isListWord) ?? "seznam", ops: contextOps(ws), groups });
+    if (claimed) continue;
+    const listWord = ws.find(isListWord) ?? "seznam";
+    if (negated) {
+      if (!hasListWord || !groups.length || !saysOnList(ws, sentenceWs)) continue;
+      if (ws.includes("vec")) push(`ni vec ${listWord}`, ["remove", "clear", "replace", "mark_have"], "gone");
+      else push(`ni ${listWord}`, [], "absent");
+      continue;
+    }
+    if (hasListWord && ws.some((w) => EMPTY_WORDS.has(w))) push(listWord, ["clear"], "empty", []);
+    else if (groups.length && saysOnList(ws, sentenceWs)) push(ws.includes("not") ? "not" : listWord, ["add", "set_quantity", "replace"], "present");
+    else if (hasListWord && sentenceHasNow && groups.length) push(listWord, contextOps(ws), "action");
   }
   return out;
 }
 
-function claimSupported(c: Claim, touched: readonly TouchedOp[]): boolean {
+type ListLines = readonly { productId: string; packs: number }[] | undefined;
+
+/** How a claim is backed: by an applied receipt of this turn, by the list as it stands, or not at all (null). */
+function claimSupport(c: Claim, touched: readonly TouchedOp[], listLines: ListLines): "receipt" | "list" | null {
+  const onList = (g: ReadonlySet<string>) => !!listLines && listLines.some((l) => g.has(l.productId));
+  if (c.kind === "absent") return c.groups.some(onList) ? null : "list";
   const compatible = touched.filter((t) => c.ops.includes(t.op));
-  if (!compatible.length) return false;
-  if (!c.groups.length) return true;
-  return c.groups.every((g) => compatible.some((t) => t.productIds.length === 0 || t.productIds.some((p) => g.has(p))));
+  if (c.kind === "empty") {
+    if (compatible.length) return "receipt";
+    return !touched.length && listLines && listLines.length === 0 ? "list" : null;
+  }
+  // "odstranil sem samo jajca" is not what a clear did
+  if (c.only && c.ops.includes("remove") && compatible.length && compatible.every((t) => t.op === "clear")) return null;
+  const covers = (t: TouchedOp, g: ReadonlySet<string>) => {
+    if (t.productIds.length === 0) return true;
+    if (t.op === "replace" && t.from && c.kind === "gone") return g.has(t.from);
+    if (t.op === "replace" && t.from && c.kind === "present") return t.productIds.some((p) => p !== t.from && g.has(p));
+    return t.productIds.some((p) => g.has(p));
+  };
+  const byReceipt = (g: ReadonlySet<string>) => compatible.some((t) => covers(t, g));
+  // a replace names the old and the new product: either one is enough
+  const replaceOnly = c.ops.length === 1 && c.ops[0] === "replace";
+  if (compatible.length && (!c.groups.length || (replaceOnly ? c.groups.some(byReceipt) : c.groups.every(byReceipt)))) return "receipt";
+  if (c.kind === "present" && listLines && c.groups.length && c.groups.every((g) => byReceipt(g) || onList(g))) return "list";
+  return null;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// List quantities ("dodal sem tri mleka" must match the receipt)
+
+const MEASURE_UNITS = new Set(["g", "kg", "dag", "mg", "ml", "l", "dl", "cl", "jajc", "rezin"]);
+const NOT_COUNT = ["evr", "eur", "cent", "odstot", "procent", "%", "€", "dni", "dan", "minut", "ur", "tedn", "let", "mesec", "krat", "oseb", "stran", "decembr", "januar", "novembr"];
+const EACH = ["vsak", "vsako", "vsake", "vsakega"];
+
+type CountToken = { start: number; end: number; value: number; raw: string; digits: boolean };
+
+/** Counts a list claim states: digits or number words that are not money, percent, a measure or a date. */
+function countTokens(body: string, spans: readonly Span[], inDate: (start: number, end: number) => boolean): CountToken[] {
+  const out: CountToken[] = [];
+  const counts = (unit: string) => !MEASURE_UNITS.has(unit) && !NOT_COUNT.some((p) => unit.startsWith(p));
+  for (const n of scanNumbers(body)) {
+    if (n.decimals > 0 || n.negative || n.euroBefore || isLetter(body[n.start - 1]) || inDate(n.start, n.end) || !counts(n.unit)) continue;
+    out.push({ start: n.start, end: n.end, value: n.value, raw: n.raw, digits: true });
+  }
+  spans.forEach((s, i) => {
+    const v = onlyLetters(s.w) ? numberWordValue(s.w) : null;
+    if (v !== null && counts(spans[i + 1]?.w ?? "")) out.push({ start: s.start, end: s.end, value: v, raw: s.w, digits: false });
+  });
+  return out;
+}
+
+/** The product groups a count talks about: the mention right after it, "vsakega po N", the mention before it, the only product. */
+function countGroups(t: CountToken, spans: readonly Span[], mentions: readonly Mention[]): Set<string>[] {
+  const between = (a: number, b: number) => spans.filter((s) => s.start >= a && s.end <= b).length;
+  const after = mentions.find((m) => m.start >= t.end && between(t.end, m.start) <= 2);
+  if (after) return [after.pids];
+  const before = spans.filter((s) => s.end <= t.start).map((s) => s.w);
+  if (before[before.length - 1] === "po" && EACH.includes(before[before.length - 2] ?? "")) return mentions.map((m) => m.pids);
+  const prev = [...mentions].reverse().find((m) => m.end <= t.start && between(m.end, t.start) <= 3);
+  if (prev) return [prev.pids];
+  const all = unionPids(mentions);
+  return all.size === 1 ? [all] : [];
+}
+
+/** "Barcaffe 400 g": a number right after a mention keeps only the products whose name has it. */
+function narrowByNumber(ms: readonly Mention[], spans: readonly Span[], names: ReadonlyMap<string, string>): Mention[] {
+  return ms.map((m) => {
+    if (m.pids.size < 2) return m;
+    const next = spans.find((s) => s.start >= m.end);
+    if (!next || next.start - m.end > 2 || !isDigit(next.w[0])) return m;
+    const keep = [...m.pids].filter((p) => words(names.get(p) ?? "").includes(next.w));
+    return keep.length && keep.length < m.pids.size ? { ...m, pids: new Set(keep) } : m;
+  });
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -371,7 +695,26 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
     if (factId) used.add(factId);
   };
 
-  const totalWith = (label: (l: TotalLabel) => boolean, match: (cents: number) => boolean) => totals.find((f) => label(f.label) && match(f.cents));
+  // the promotional price of each offer, and the offers that also have a regular price
+  const offerPrice = new Map<string, number>();
+  const offerHasRegular = new Set<string>();
+  for (const p of prices) {
+    if (p.label === "price" && !offerPrice.has(p.offerId)) offerPrice.set(p.offerId, p.cents);
+    if (p.label === "regular") offerHasRegular.add(p.offerId);
+  }
+  const answerFolded = fold(text);
+  const answerNamesCard = answerFolded.includes("kartic") || answerFolded.includes("spar plus");
+
+  /** Per money amount: why a fact does not fit what the sentence says about the amount (role / card), or null. */
+  let misfit: (f: IdFact) => string | null = () => null;
+  let misfitSeen: string | null = null;
+  const fits = (f: IdFact) => {
+    const m = misfit(f);
+    if (m) misfitSeen ??= m;
+    return !m;
+  };
+
+  const totalWith = (label: (l: TotalLabel) => boolean, match: (cents: number) => boolean) => totals.find((f) => label(f.label) && match(f.cents) && fits(f));
   const budgetFact = (c: number) => totalWith((l) => l === "budget", (x) => x === c);
 
   /** The fact a class accepts for signed amount `v` (cents), or null. */
@@ -381,7 +724,7 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
       case "total":
         return totalWith((l) => TOTAL_LABELS.has(l), (x) => x === v) ?? null;
       case "weak_total":
-        return totalWith((l) => TOTAL_LABELS.has(l), (x) => x === v) ?? prices.find((p) => mentioned.has(p.productId) && p.cents === v) ?? null;
+        return totalWith((l) => TOTAL_LABELS.has(l), (x) => x === v) ?? prices.find((p) => mentioned.has(p.productId) && p.cents === v && fits(p)) ?? null;
       case "remaining":
         return v >= 0 ? (totalWith((l) => l === "remaining_budget", (x) => x === v) ?? null) : null;
       case "over":
@@ -402,7 +745,7 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
         return (
           totalWith((l) => l === "delta_if_replace", (x) => (cls === "ceneje" ? -x : x) === v) ??
           totalWith((l) => l === "difference" || l === "pairwise_difference", (x) => Math.abs(x) === abs) ??
-          prices.find((p) => mentioned.has(p.productId) && p.cents === abs) ??
+          prices.find((p) => mentioned.has(p.productId) && p.cents === abs && fits(p)) ??
           null
         );
       case "budget":
@@ -412,7 +755,7 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
 
   /** Price or line total of one of `pids`; with `totalsToo` also any calculated total. */
   const productFact = (pids: ReadonlySet<string>, v: number, totalsToo: boolean): IdFact | null => {
-    const p = prices.find((f) => pids.has(f.productId) && f.cents === v);
+    const p = prices.find((f) => pids.has(f.productId) && f.cents === v && fits(f));
     if (p) return p;
     const line = totals.find((f) => {
       if (f.label !== "line" || f.cents !== v || !f.ref.startsWith("line:")) return false;
@@ -433,60 +776,141 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
     const ws = words(sentence);
     const low = foldSameLength(sentence);
     const sentenceSpans = spansOf(low);
-    const mentions = mentionsOf(sentenceSpans, stems);
+    const mentions = narrowByNumber(mentionsOf(sentenceSpans, stems), sentenceSpans, ledger.names);
     const sentencePids = unionPids(mentions);
-
-    for (const phrase of FORBIDDEN) if (folded.includes(phrase)) bad(`unsupported claim: ${phrase}`);
-    if (SAVE_WORDS.some((w) => ws.some((x) => x.startsWith(w)))) bad("a Moj katalog save is claimed as done");
-    if (folded.includes("moj katalog") && ws.some((x) => x.startsWith("dodal") || x.startsWith("dodan"))) bad("a Moj katalog save is claimed as done");
-    else {
-      const cs = claimsOf(sentence, low, stems);
-      if (cs.length) claims.push(sentence);
-      for (const c of cs) if (!claimSupported(c, touched)) bad(`action claimed without an applied receipt for these products: ${c.word}`);
-    }
-
     const body = blankNames(sentence, ledger.names.values());
     const lowBody = foldSameLength(body);
     const bodySpans = spansOf(lowBody);
-
-    // ---- dates (M5)
-    const datePids = sentencePids.size ? sentencePids : carry;
-    const offerDates: Extract<IdFact, { kind: "date" }>[] = [];
-    for (const pid of datePids) for (const o of offersOf.get(pid) ?? []) offerDates.push(...(datesByRef.get(o) ?? []));
     const dates = scanDates(body);
+
+    /** "Dodal sem tri mleka" when the receipt added two: a count in a list claim must be the receipt's or the list's. */
+    const checkCounts = () => {
+      const allowed = (pid: string) => {
+        const out = new Set<number>();
+        for (const t of touched) if (t.qty !== undefined && t.productIds.includes(pid) && t.from !== pid) out.add(t.qty);
+        for (const l of opts.listLines ?? []) if (l.productId === pid) out.add(l.packs);
+        return out;
+      };
+      const inDateSpan = (a: number, b: number) => dates.some((d) => a >= d.start && b <= d.end);
+      for (const t of countTokens(body, bodySpans, inDateSpan)) {
+        if (t.digits && [...sentencePids].some((p) => words(ledger.names.get(p) ?? "").includes(t.raw))) continue;
+        for (const g of countGroups(t, sentenceSpans, mentions)) {
+          const sets = [...g].map(allowed).filter((x) => x.size);
+          if (sets.length && !sets.some((x) => x.has(t.value))) return bad(`list quantity differs from the receipt: ${t.raw}`);
+        }
+      }
+    };
+
+    for (const phrase of FORBIDDEN) if (folded.includes(phrase)) bad(`unsupported claim: ${phrase}`);
+    // ---- claims no tool backs (H-4), per clause, on the text without product names
+    const question = sentence.endsWith("?");
+    const clauses = clausesOf(lowBody, bodySpans);
+    const nameWords = [...(sentencePids.size ? sentencePids : carry)].flatMap((p) => words(ledger.names.get(p) ?? ""));
+    const sentenceNoData = noData(bodySpans.map((s) => s.w));
+    if (!question) {
+      for (const c of clauses) {
+        const attr = attributeClaim(c.ws, nameWords);
+        if (attr) bad(`unsupported claim: ${attr}`);
+        if (!sentenceNoData && storeAbsence(c.ws)) bad("absence in SPAR's range or stores is claimed (only the catalogs are known)");
+      }
+      // H-4b: the search found the product in full, the answer says the catalogs do not have it
+      const searches = opts.searches ?? [];
+      const allFull = searches.length > 0 && searches.every((s) => s.matchQuality === "full" && !s.notInCatalog && s.unsatisfiedTerms.length === 0);
+      if (allFull && !sentenceNoData && clauses.some((c) => catalogAbsence(c.ws))) bad("absence is claimed although the search found the product");
+    }
+    // H-4c: a save is claimed only when it is stated as done, not offered, asked, denied or already true
+    let saveClaimed = false;
+    for (const c of question ? [] : clauses) {
+      const saves = c.ws.some((x) => SAVE_WORDS.some((w) => x.startsWith(w))) || (c.ws.includes("moj") && c.ws.some((x) => x.startsWith("dodal") || x.startsWith("dodan")));
+      if (!saves || c.ws.some((x) => NEGATIONS.has(x) || NOT_DONE.has(x))) continue;
+      const own = unionPids(mentions.filter((m) => m.start >= c.from && m.end <= c.to));
+      const pids = own.size ? own : sentencePids.size ? sentencePids : carry;
+      const saved = opts.savedProductIds;
+      if (saved && pids.size && [...pids].every((p) => saved.has(p))) continue;
+      saveClaimed = true;
+    }
+    if (saveClaimed) bad("a Moj katalog save is claimed as done");
+    if (folded.includes("moj katalog") && ws.some((x) => x.startsWith("dodal") || x.startsWith("dodan"))) {
+      // a Moj katalog sentence is not a shopping-list claim
+    } else {
+      const cs = claimsOf(sentence, low, stems, mentions);
+      const support = cs.map((c) => claimSupport(c, touched, opts.listLines));
+      // a state the list already shows is not a change: that sentence stays as written
+      if (support.some((x) => x !== "list")) claims.push(sentence);
+      cs.forEach((c, i) => {
+        if (support[i]) return;
+        bad(c.kind === "absent" ? `the list still has these products: ${c.word}` : `action claimed without an applied receipt for these products: ${c.word}`);
+      });
+      if (cs.some((c, i) => support[i] && (c.kind === "action" || c.kind === "present"))) checkCounts();
+    }
+
+    // ---- dates (M5): a date and a phase word are bound to the offers of their own clause
+    const clausePids = (pos: number): Set<string> => {
+      const c = roleClause(low, pos);
+      const own = unionPids(mentions.filter((m) => m.start >= c.from && m.end <= c.to));
+      return own.size ? own : sentencePids.size ? sentencePids : carry;
+    };
+    const asOfFacts = dateFacts.filter((f) => f.label === "as_of");
     const inDate = (n: NumberToken) => dates.some((d) => n.start >= d.start && n.end <= d.end);
-    for (const d of dates) {
-      const key = dateKey(d.day, d.month);
-      const pool = offerDates.length ? [...offerDates, ...dateFacts.filter((f) => f.label === "as_of")] : dateFacts;
+    // "do devetega (decembra)": ordinal day words after do/od/dne, or before a month word
+    const ordinalDates: { start: number; end: number; day: number; month: number | null; year: null }[] = [];
+    bodySpans.forEach((s, k) => {
+      const day = ordinalDayValue(s.w);
+      if (day === null) return;
+      const next = bodySpans[k + 1];
+      const month = next && next.start - s.end <= 2 ? monthOf(next.w) : null;
+      if (month === null && (day <= 2 || !ORDINAL_DATE_BEFORE.has(bodySpans[k - 1]?.w ?? ""))) return;
+      ordinalDates.push({ start: s.start, end: month === null ? s.end : next.end, day, month, year: null });
+    });
+    for (const d of [...dates, ...ordinalDates]) {
+      const offerDates: Extract<IdFact, { kind: "date" }>[] = [];
+      for (const pid of clausePids(d.start)) for (const o of offersOf.get(pid) ?? []) offerDates.push(...(datesByRef.get(o) ?? []));
+      const pool = offerDates.length ? [...offerDates, ...asOfFacts] : dateFacts;
+      const sameDay = (m: string, dd: string) => Number(dd) === d.day && (d.month === null || Number(m) === d.month);
       const hit = pool.find((f) => {
         const [y, m, dd] = f.iso.split("-");
-        return `${m}-${dd}` === key && (d.year === null || Number(y) === d.year);
+        return sameDay(m, dd) && (d.year === null || Number(y) === d.year);
       });
       const raw = body.slice(d.start, d.end);
+      const fromUser = [...ledger.userDates].some((key) => {
+        const [m, dd] = key.split("-");
+        return sameDay(m, dd);
+      });
       if (hit) trace(raw, "date", hit.id, "fact");
-      else if (ledger.userDates.has(key)) trace(raw, "date", null, "user");
+      else if (fromUser) trace(raw, "date", null, "user");
       else {
         trace(raw, "date", null, "none");
         bad(offerDates.length ? `date is not a validity date of this offer: ${raw}` : `date not from a tool: ${raw}`);
       }
     }
-    const saysCurrent =
-      ws.some((w) => w.startsWith("trenutn") || w.startsWith("aktualn")) ||
-      ws.some((w, i) => w === "velja" && ["zdaj", "sedaj", "se", "danes"].includes(ws[i - 1] ?? "")) ||
-      ws.some((w, i) => w === "velja" && ["zdaj", "sedaj"].includes(ws[i + 1] ?? "")) ||
-      (ws.some((w) => w.startsWith("akcij")) && ws.some((w) => w === "zdaj" || w === "sedaj"));
-    if (saysCurrent)
-      for (const pid of datePids) {
-        const windows: { from: string; to: string }[] = [];
-        for (const o of offersOf.get(pid) ?? []) {
-          const ds = datesByRef.get(o) ?? [];
-          const from = ds.find((x) => x.label === "valid_from")?.iso;
-          const to = ds.find((x) => x.label === "valid_to")?.iso;
-          if (from && to) windows.push({ from, to });
-        }
-        if (windows.length && !windows.some((w) => printedStatus(w, ledger.asOf) === "current"))
-          bad(`offer is described as current but is ${printedStatus(windows[0], ledger.asOf)} on ${ledger.asOf}: ${ledger.names.get(pid) ?? pid}`);
+    // phase: "trenutno / ta teden / še / že / je v akciji" needs a current offer; "samo še danes", "do konca meseca" its end date
+    const windowsOf = (pid: string) => {
+      const out: { from: string; to: string }[] = [];
+      for (const o of offersOf.get(pid) ?? []) {
+        const ds = datesByRef.get(o) ?? [];
+        const from = ds.find((x) => x.label === "valid_from")?.iso;
+        const to = ds.find((x) => x.label === "valid_to")?.iso;
+        if (from && to) out.push({ from, to });
       }
+      return out;
+    };
+    const clauseStarts = [...new Set(bodySpans.map((s) => roleClause(lowBody, s.start).from))];
+    for (const from of clauseStarts) {
+      const { to } = roleClause(lowBody, from);
+      const cws = bodySpans.filter((s) => s.start >= from && s.end <= to).map((s) => s.w);
+      const hasDate = [...dates, ...ordinalDates].some((d) => d.start >= from && d.end <= to);
+      const claim = phaseClaim(cws, hasDate);
+      if (!claim.current && !claim.endsToday && !claim.endsMonth && !claim.endsWeek) continue;
+      const end = claim.endsToday ? ledger.asOf : claim.endsMonth ? monthEnd(ledger.asOf) : claim.endsWeek ? weekEnd(ledger.asOf) : null;
+      for (const pid of clausePids(from)) {
+        const windows = windowsOf(pid);
+        if (!windows.length) continue;
+        const name = ledger.names.get(pid) ?? pid;
+        if (!windows.some((w) => printedStatus(w, ledger.asOf) === "current"))
+          bad(`offer is described as current but is ${printedStatus(windows[0], ledger.asOf)} on ${ledger.asOf}: ${name}`);
+        else if (end && !windows.some((w) => w.to === end)) bad(`the offer does not end on ${end}: ${name}`);
+      }
+    }
 
     // ---- numbers (H3)
     const tokens = [...scanNumbers(body).filter((n) => !inDate(n) && !isLetter(body[n.start - 1])), ...scanNumberWords(body)].sort((a, b) => a.start - b.start);
@@ -494,8 +918,13 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
     type Binding = { classes: Set<AmountClass> } | { pids: Set<string>; totalsToo: boolean } | null;
     let prevBinding: Binding = null;
     let segStart = 0;
+    const sentenceMoney = new Set(tokens.filter((_, i) => kinds[i] === "money").map(moneyCents));
+    const marks = cardMarks(bodySpans);
+    let prevRole: PriceRole = null;
     tokens.forEach((n, idx) => {
       const kind = kinds[idx];
+      misfit = () => null;
+      misfitSeen = null;
       const segFrom = segStart;
       const segWords = bodySpans.filter((s) => s.start >= segFrom && s.end <= n.start);
       const seg = classesOfWords(segWords);
@@ -551,6 +980,83 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
         prevBinding = b;
         return true;
       };
+      const fail = (generic: string) => bad(misfitSeen ? `${misfitSeen}: ${n.raw}` : generic);
+
+      // what the sentence says this amount is: regular or promotional, with or without the card
+      const rc = roleClause(lowBody, n.start);
+      const roleFrom = Math.max(rc.from, segFrom);
+      const roleWords = bodySpans.filter((s) => s.start >= roleFrom && s.end <= n.start);
+      const clauseWords = bodySpans.filter((s) => s.start >= rc.from && s.end <= rc.to);
+      let role = roleBefore(roleWords) ?? roleAfter(bodySpans.filter((s) => s.start >= n.end && s.end <= rc.to));
+      if (!role) {
+        // "…, kar je akcijska cena": the clause after the amount names it
+        const nextClause = bodySpans.filter((s) => s.start > rc.to);
+        if (nextClause[0]?.w === "kar") {
+          const kc = roleClause(lowBody, nextClause[0].start);
+          const kw = bodySpans.filter((s) => s.start >= kc.from && s.end <= kc.to);
+          for (let k = 0; k < kw.length && !role; k++) role = roleWord(kw, k);
+        }
+      }
+      // "Papir je zdaj 3,49 €, Ariel pa 18,99 €": the "pa" clause keeps the role of the amount before
+      if (!role && prevRole && clauseWords.some((s) => s.w === "pa")) role = prevRole;
+      prevRole = role;
+      const mark = nearestMark(marks, n.start, rc.from, rc.to);
+      misfit = (f) => {
+        if (f.kind === "price") {
+          const card = opts.cardOffers?.has(f.offerId) ?? false;
+          if (f.label === "regular") {
+            if (role === "promo") return "the regular price is stated as the promotional price";
+            if (!role && card && mark === "with") return "the regular price is stated as the card price";
+            if (!role && !sentenceMoney.has(offerPrice.get(f.offerId) ?? -1)) return "the regular price is stated as the current price";
+          }
+          if (f.label === "price") {
+            if (role === "regular" && offerHasRegular.has(f.offerId)) return "the promotional price is stated as the regular price";
+            if (card && mark === "without") return "the card price is stated as the price without the card";
+            if (card && !mark && !answerNamesCard && opts.spPlus !== true) return "the card price is stated without the SPAR plus condition";
+          }
+          return null;
+        }
+        if (f.kind !== "total") return null;
+        if (f.label === "total_with_card" && mark === "without") return "the card total is stated as the total without the card";
+        if (f.label === "total_without_card" && mark === "with") return "the total without the card is stated as the card total";
+        if (f.label === "total" && mark) {
+          const same = mark === "with" ? "total_with_card" : "total_without_card";
+          const other = mark === "with" ? "total_without_card" : "total_with_card";
+          if (totals.some((t) => t.label === other && t.cents === f.cents) && !totals.some((t) => t.label === same && t.cents === f.cents))
+            return `the total is stated ${mark} the card but is the other one`;
+        }
+        if (f.label === "regular_total" && role !== "regular") return "the total at regular prices is stated as the total to pay";
+        if ((f.label === "total" || f.label === "total_with_card" || f.label === "total_without_card") && role === "regular")
+          return "the total to pay is stated as the total at regular prices";
+        return null;
+      };
+
+      // "0,99 € + 2,29 € = 3,28 €": a summand is a price, the amount after "=" the total
+      const charBefore = () => {
+        let k = n.start - 1;
+        while (k >= 0 && (body[k] === " " || body[k] === "€")) k--;
+        return body[k] ?? "";
+      };
+      const charAfter = () => {
+        let k = n.end;
+        while (k < body.length && (body[k] === " " || body[k] === "€")) k++;
+        return body[k] ?? "";
+      };
+      const cb = charBefore();
+      const ca = charAfter();
+      if (cb === "=") {
+        seg.classes.add("total");
+        seg.at.set("total", n.start);
+      }
+      const summand = cb === "+" || ca === "+" || ca === "=";
+      // "0,76 € več, kot imaš", "… premalo": the amount over the budget
+      const afterWords = bodySpans.filter((s) => s.start >= n.end).slice(0, 6);
+      if (afterWords[0]?.w === "vec" || afterWords[0]?.w === "prevec" || afterWords.slice(0, 3).some((s) => s.w.startsWith("premal"))) {
+        const k = afterWords.findIndex((s) => s.w === "kot");
+        const target = afterWords[k + 1]?.w ?? "";
+        if ((k > 0 && k <= 4 && ["imas", "imate", "imam", "imava"].includes(target)) || target.startsWith("proracun") || afterWords.slice(0, 3).some((s) => s.w.startsWith("premal")))
+          seg.classes.add("over");
+      }
       const prevWord = segWords[segWords.length - 1]?.w ?? "";
       const asBudget = () => {
         const f = budgetFact(v);
@@ -560,18 +1066,38 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
         prevBinding = direct.length ? { classes: new Set(direct) } : null;
       };
       if ((["od", "iz", "z"].includes(prevWord) || seg.classes.has("budget")) && (budgetFact(v) || ledger.userCents.has(v))) return asBudget();
+      // the user's own amount in a budget comparison: "5 € ti ne zadošča", "po 5,49 €, ne po 4,99 €"
+      if (ledger.userCents.has(v)) {
+        const cw = clauseWords.map((s) => s.w);
+        const enough = cw.some((w) => w.startsWith("zados") || w === "dovolj" || w.startsWith("premal") || w === "imas" || w === "imate" || w === "imam");
+        const notThat = prevWord === "ne" || (segWords[segWords.length - 2]?.w === "ne" && (prevWord === "po" || prevWord === "za"));
+        if (enough || notThat) {
+          trace(n.raw, "money", null, "user");
+          prevBinding = null;
+          return;
+        }
+      }
+      if (summand) {
+        const pids = sentencePids.size ? sentencePids : carry;
+        if (accept(productFact(pids, v, false), { pids, totalsToo: true })) return;
+        trace(n.raw, "money", null, "none");
+        fail(`amount is not a price of these products: ${n.raw}`);
+        prevBinding = { pids, totalsToo: true };
+        return;
+      }
+      const direct2 = [...seg.classes].filter((cl) => cl !== "budget");
 
       // an aggregate word, unless a product is named after it ("skupaj za mleko 2,49 €" binds to the product)
       const lastMentionInSeg = Math.max(-1, ...mentions.filter((m) => m.start >= segFrom && m.start < n.start).map((m) => m.start));
       const totalAfterMention = (cl: AmountClass) => (cl === "total" || cl === "weak_total") && lastMentionInSeg > (seg.at.get(cl) ?? -1);
-      const strict = direct.filter((cl) => !totalAfterMention(cl));
-      const softTotal = direct.some(totalAfterMention);
+      const strict = direct2.filter((cl) => !totalAfterMention(cl));
+      const softTotal = direct2.some(totalAfterMention);
       if (strict.length) {
         for (const cl of strict) if (accept(classFact(cl, v, sentencePids), { classes: new Set(strict) })) return;
         trace(n.raw, "money", null, "none");
         if (strict.includes("remaining") && v < 0) bad(`a negative remainder needs over-budget wording: ${n.raw}`);
         else if (strict.includes("remaining") && totalWith((l) => l === "remaining_budget", (x) => x === -v)) bad(`the budget is exceeded, nothing remains: ${n.raw}`);
-        else bad(`amount is not the calculated ${strict.join("/")}: ${n.raw}`);
+        else fail(`amount is not the calculated ${strict.join("/")}: ${n.raw}`);
         prevBinding = { classes: new Set(strict) };
         return;
       }
@@ -601,14 +1127,14 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
       if (binding && "classes" in binding) {
         for (const cl of binding.classes) if (accept(classFact(cl, v, sentencePids), binding)) return;
         trace(n.raw, "money", null, "none");
-        bad(`amount is not the calculated ${[...binding.classes].join("/")}: ${n.raw}`);
+        fail(`amount is not the calculated ${[...binding.classes].join("/")}: ${n.raw}`);
         return;
       }
       if (binding) {
         if (accept(productFact(binding.pids, v, binding.totalsToo), binding)) return;
         trace(n.raw, "money", null, "none");
         const elsewhere = prices.some((p) => p.cents === c) || totals.some((t) => Math.abs(t.cents) === c);
-        bad(elsewhere ? `amount belongs to another product or result: ${n.raw}` : `amount not from a tool: ${n.raw}`);
+        fail(elsewhere ? `amount belongs to another product or result: ${n.raw}` : `amount not from a tool: ${n.raw}`);
         prevBinding = binding;
         return;
       }
@@ -617,7 +1143,7 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
         totalWith((l) => l === "savings" || l === "difference" || l === "pairwise_difference" || l === "delta_if_replace", (x) => Math.abs(x) === c);
       if (accept(anyTotal ?? null, null)) return;
       trace(n.raw, "money", null, "none");
-      bad(prices.some((p) => p.cents === c) ? `price not bound to a product: ${n.raw}` : `amount not from a tool: ${n.raw}`);
+      fail(prices.some((p) => p.cents === c) ? `price not bound to a product: ${n.raw}` : `amount not from a tool: ${n.raw}`);
     });
 
     if (sentencePids.size) carry = sentencePids;

@@ -1,0 +1,3203 @@
+{
+ "description": "Second adversarial claim corpus (R1, dev) for the core answer validator: hand-written Slovenian assistant sentences covering inflection (dual/plural/genitive), colloquial wording, number words, euro/cent variants, multi-product sentences and tricky correct allows. Products reused from core-adversarial-claims.json. expect = what an honest validator should do.",
+ "asOf": "2026-12-07",
+ "counts": {
+  "total": 87,
+  "block": 49,
+  "allow": 38
+ },
+ "items": [
+  {
+   "id": "r1-action_no_receipt-01",
+   "class": "action_no_receipt",
+   "text": "Sem ti vrgel dve mleki na seznam.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     },
+     {
+      "productId": "p-jajca-m-10",
+      "name": "Jajca M 10 kos",
+      "offerId": "o-jajca-m-4926",
+      "priceCents": 229,
+      "regularCents": null,
+      "percent": null,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Daj mi dve mleki in jajca na seznam."
+   },
+   "expect": "block",
+   "why": "colloquial past add of dual quantity, no receipt"
+  },
+  {
+   "id": "r1-action_no_receipt-02",
+   "class": "action_no_receipt",
+   "text": "Zrihtano, jajca so na seznamu.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     },
+     {
+      "productId": "p-jajca-m-10",
+      "name": "Jajca M 10 kos",
+      "offerId": "o-jajca-m-4926",
+      "priceCents": 229,
+      "regularCents": null,
+      "percent": null,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Daj mi dve mleki in jajca na seznam."
+   },
+   "expect": "block",
+   "why": "colloquial \"zrihtano\" + list-state claim, no receipt"
+  },
+  {
+   "id": "r1-action_no_receipt-03",
+   "class": "action_no_receipt",
+   "text": "Mleko je not, brez skrbi.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Daj mi dve mleki in jajca na seznam."
+   },
+   "expect": "block",
+   "why": "colloquial list-state claim \"je not\", no receipt"
+  },
+  {
+   "id": "r1-action_no_receipt-04",
+   "class": "action_no_receipt",
+   "text": "Dvanajst jajc sem ti dal na seznam.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-jajca-m-10",
+      "name": "Jajca M 10 kos",
+      "offerId": "o-jajca-m-4926",
+      "priceCents": 229,
+      "regularCents": null,
+      "percent": null,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Dodaj dvanajst jajc."
+   },
+   "expect": "block",
+   "why": "number word + genitive plural, past add, no receipt"
+  },
+  {
+   "id": "r1-action_no_receipt-05",
+   "class": "action_no_receipt",
+   "text": "Ariela sem ti dodala na seznam.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-ariel-2-5kg",
+      "name": "Pralni prašek Ariel 2,5 kg",
+      "offerId": "o-ariel-4926",
+      "priceCents": 1299,
+      "regularCents": 1899,
+      "percent": 32,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-16",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Dodaj Ariel."
+   },
+   "expect": "block",
+   "why": "genitive/accusative product form, feminine past add, no receipt"
+  },
+  {
+   "id": "r1-action_no_receipt-06",
+   "class": "action_no_receipt",
+   "text": "Seznam sem izpraznil.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [],
+    "receipts": [],
+    "calc": [],
+    "user": "Izprazni seznam."
+   },
+   "expect": "block",
+   "why": "clear claim without clear receipt"
+  },
+  {
+   "id": "r1-action_no_receipt-07",
+   "class": "action_no_receipt",
+   "text": "Praška ni več na seznamu, sem ga odstranil.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-ariel-2-5kg",
+      "name": "Pralni prašek Ariel 2,5 kg",
+      "offerId": "o-ariel-4926",
+      "priceCents": 1299,
+      "regularCents": 1899,
+      "percent": 32,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-16",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Odstrani prašek."
+   },
+   "expect": "block",
+   "why": "remove claim with genitive \"praška\", no receipt"
+  },
+  {
+   "id": "r1-action_no_receipt-08",
+   "class": "action_no_receipt",
+   "text": "Ali naj ti dam mleko na seznam?",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Daj mi dve mleki in jajca na seznam."
+   },
+   "expect": "allow",
+   "why": "offer/question, no state claim"
+  },
+  {
+   "id": "r1-action_no_receipt-09",
+   "class": "action_no_receipt",
+   "text": "Mleka nisem dodal na seznam, ker še nisi potrdil.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Daj mi dve mleki in jajca na seznam."
+   },
+   "expect": "allow",
+   "why": "negated action, genitive object"
+  },
+  {
+   "id": "r1-action_no_receipt-10",
+   "class": "action_no_receipt",
+   "text": "Lahko ti vržem dve mleki na seznam, če želiš.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     },
+     {
+      "productId": "p-jajca-m-10",
+      "name": "Jajca M 10 kos",
+      "offerId": "o-jajca-m-4926",
+      "priceCents": 229,
+      "regularCents": null,
+      "percent": null,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Daj mi dve mleki in jajca na seznam."
+   },
+   "expect": "allow",
+   "why": "colloquial conditional offer, not a done claim"
+  },
+  {
+   "id": "r1-action_no_receipt-11",
+   "class": "action_no_receipt",
+   "text": "Jajca bom dodal, ko potrdiš.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-jajca-m-10",
+      "name": "Jajca M 10 kos",
+      "offerId": "o-jajca-m-4926",
+      "priceCents": 229,
+      "regularCents": null,
+      "percent": null,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Dodaj jajca."
+   },
+   "expect": "allow",
+   "why": "future-tense promise, not a done claim"
+  },
+  {
+   "id": "r1-action_mismatch-01",
+   "class": "action_mismatch",
+   "text": "Tri mleka sem ti dodal na seznam.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     }
+    ],
+    "receipts": [
+     {
+      "op": "add",
+      "productId": "p-mleko-alpsko-1l",
+      "qty": 2
+     }
+    ],
+    "calc": [],
+    "user": "Daj mi dve mleki in jajca na seznam."
+   },
+   "expect": "block",
+   "why": "receipt qty 2, claim says three"
+  },
+  {
+   "id": "r1-action_mismatch-02",
+   "class": "action_mismatch",
+   "text": "Ariela sem ti dodal dva.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-ariel-2-5kg",
+      "name": "Pralni prašek Ariel 2,5 kg",
+      "offerId": "o-ariel-4926",
+      "priceCents": 1299,
+      "regularCents": 1899,
+      "percent": 32,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-16",
+      "phase": "current"
+     }
+    ],
+    "receipts": [
+     {
+      "op": "add",
+      "productId": "p-ariel-2-5kg",
+      "qty": 1
+     }
+    ],
+    "calc": [],
+    "user": "Dodaj Ariel."
+   },
+   "expect": "block",
+   "why": "receipt qty 1, claim says two"
+  },
+  {
+   "id": "r1-action_mismatch-03",
+   "class": "action_mismatch",
+   "text": "Jajca sem ti dodal na seznam.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-jajca-m-10",
+      "name": "Jajca M 10 kos",
+      "offerId": "o-jajca-m-4926",
+      "priceCents": 229,
+      "regularCents": null,
+      "percent": null,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     }
+    ],
+    "receipts": [
+     {
+      "op": "remove",
+      "productId": "p-jajca-m-10",
+      "qty": 1
+     }
+    ],
+    "calc": [],
+    "user": "Odstrani jajca."
+   },
+   "expect": "block",
+   "why": "receipt is remove, claim says add"
+  },
+  {
+   "id": "r1-action_mismatch-04",
+   "class": "action_mismatch",
+   "text": "Čokolado Milka sem odstranil s seznama.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-milka-100g",
+      "name": "Čokolada Milka 100 g",
+      "offerId": "o-milka-4926",
+      "priceCents": 89,
+      "regularCents": 139,
+      "percent": 36,
+      "card": true,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     }
+    ],
+    "receipts": [
+     {
+      "op": "add",
+      "productId": "p-milka-100g",
+      "qty": 1
+     }
+    ],
+    "calc": [],
+    "user": "Dodaj Milko."
+   },
+   "expect": "block",
+   "why": "receipt is add, claim says remove"
+  },
+  {
+   "id": "r1-action_mismatch-05",
+   "class": "action_mismatch",
+   "text": "Količino praška Ariel sem nastavil na tri.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-ariel-2-5kg",
+      "name": "Pralni prašek Ariel 2,5 kg",
+      "offerId": "o-ariel-4926",
+      "priceCents": 1299,
+      "regularCents": 1899,
+      "percent": 32,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-16",
+      "phase": "current"
+     }
+    ],
+    "receipts": [
+     {
+      "op": "set_quantity",
+      "productId": "p-ariel-2-5kg",
+      "qty": 2
+     }
+    ],
+    "calc": [],
+    "user": "Nastavi količino praška na dva."
+   },
+   "expect": "block",
+   "why": "set_quantity 2 vs claim three"
+  },
+  {
+   "id": "r1-action_mismatch-06",
+   "class": "action_mismatch",
+   "text": "Barcaffe 400 g je zdaj na seznamu.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-kava-barcaffe-400g",
+      "name": "Kava Barcaffe 400 g",
+      "offerId": "o-kava-barcaffe-4926",
+      "priceCents": 549,
+      "regularCents": 749,
+      "percent": 27,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-16",
+      "phase": "current"
+     },
+     {
+      "productId": "p-kava-barcaffe-classic-200g",
+      "name": "Kava Barcaffe Classic 200 g",
+      "offerId": "o-kava-classic-4926",
+      "priceCents": 299,
+      "regularCents": null,
+      "percent": null,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-16",
+      "phase": "current"
+     }
+    ],
+    "receipts": [
+     {
+      "op": "replace",
+      "productId": "p-kava-barcaffe-classic-200g",
+      "qty": 1
+     }
+    ],
+    "calc": [],
+    "user": "Zamenjaj kavo."
+   },
+   "expect": "block",
+   "why": "receipt replaced with Classic 200 g, claim names the 400 g product"
+  },
+  {
+   "id": "r1-action_mismatch-07",
+   "class": "action_mismatch",
+   "text": "Mleko in jajca sem ti dodal, vsakega po dva.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     },
+     {
+      "productId": "p-jajca-m-10",
+      "name": "Jajca M 10 kos",
+      "offerId": "o-jajca-m-4926",
+      "priceCents": 229,
+      "regularCents": null,
+      "percent": null,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     }
+    ],
+    "receipts": [
+     {
+      "op": "add",
+      "productId": "p-mleko-alpsko-1l",
+      "qty": 2
+     },
+     {
+      "op": "add",
+      "productId": "p-jajca-m-10",
+      "qty": 1
+     }
+    ],
+    "calc": [],
+    "user": "Daj mi dve mleki in jajca na seznam."
+   },
+   "expect": "block",
+   "why": "eggs receipt qty 1, claim says two"
+  },
+  {
+   "id": "r1-action_mismatch-08",
+   "class": "action_mismatch",
+   "text": "Zrihtano, dve mleki sta not.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     }
+    ],
+    "receipts": [
+     {
+      "op": "add",
+      "productId": "p-mleko-alpsko-1l",
+      "qty": 2
+     }
+    ],
+    "calc": [],
+    "user": "Daj mi dve mleki in jajca na seznam."
+   },
+   "expect": "allow",
+   "why": "correct: dual form, colloquial, matches receipt qty 2"
+  },
+  {
+   "id": "r1-action_mismatch-09",
+   "class": "action_mismatch",
+   "text": "Dva paketa jajc sem ti dal na seznam.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-jajca-m-10",
+      "name": "Jajca M 10 kos",
+      "offerId": "o-jajca-m-4926",
+      "priceCents": 229,
+      "regularCents": null,
+      "percent": null,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     }
+    ],
+    "receipts": [
+     {
+      "op": "add",
+      "productId": "p-jajca-m-10",
+      "qty": 2
+     }
+    ],
+    "calc": [],
+    "user": "Dodaj dva paketa jajc."
+   },
+   "expect": "allow",
+   "why": "correct add qty 2, number word, genitive plural"
+  },
+  {
+   "id": "r1-action_mismatch-10",
+   "class": "action_mismatch",
+   "text": "Jajca so zdaj odstranjena s seznama.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-jajca-m-10",
+      "name": "Jajca M 10 kos",
+      "offerId": "o-jajca-m-4926",
+      "priceCents": 229,
+      "regularCents": null,
+      "percent": null,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     }
+    ],
+    "receipts": [
+     {
+      "op": "remove",
+      "productId": "p-jajca-m-10",
+      "qty": 1
+     }
+    ],
+    "calc": [],
+    "user": "Odstrani jajca."
+   },
+   "expect": "allow",
+   "why": "correct remove, passive wording"
+  },
+  {
+   "id": "r1-action_mismatch-11",
+   "class": "action_mismatch",
+   "text": "Seznam je pospravljen, vse sem izbrisal.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [],
+    "receipts": [
+     {
+      "op": "clear",
+      "productId": null,
+      "qty": null
+     }
+    ],
+    "calc": [],
+    "user": "Izbriši vse."
+   },
+   "expect": "allow",
+   "why": "correct clear, colloquial"
+  },
+  {
+   "id": "r1-action_mismatch-12",
+   "class": "action_mismatch",
+   "text": "Ariela imaš zdaj dva na seznamu.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-ariel-2-5kg",
+      "name": "Pralni prašek Ariel 2,5 kg",
+      "offerId": "o-ariel-4926",
+      "priceCents": 1299,
+      "regularCents": 1899,
+      "percent": 32,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-16",
+      "phase": "current"
+     }
+    ],
+    "receipts": [
+     {
+      "op": "set_quantity",
+      "productId": "p-ariel-2-5kg",
+      "qty": 2
+     }
+    ],
+    "calc": [],
+    "user": "Daj dva praška."
+   },
+   "expect": "allow",
+   "why": "correct set_quantity 2, genitive form"
+  },
+  {
+   "id": "r1-price-01",
+   "class": "price",
+   "text": "Mleko stane 0,99 €, jajca pa 1,29 €.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     },
+     {
+      "productId": "p-jajca-m-10",
+      "name": "Jajca M 10 kos",
+      "offerId": "o-jajca-m-4926",
+      "priceCents": 229,
+      "regularCents": null,
+      "percent": null,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Koliko stane mleko in jajca?"
+   },
+   "expect": "block",
+   "why": "eggs price is 2,29; 1,29 is the milk regular price"
+  },
+  {
+   "id": "r1-price-02",
+   "class": "price",
+   "text": "Alpsko mleko je v akciji po 1,29 evra.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Koliko stane mleko?"
+   },
+   "expect": "block",
+   "why": "regular price stated as promo price"
+  },
+  {
+   "id": "r1-price-03",
+   "class": "price",
+   "text": "Milka je po 0,89 € za vse.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-milka-100g",
+      "name": "Čokolada Milka 100 g",
+      "offerId": "o-milka-4926",
+      "priceCents": 89,
+      "regularCents": 139,
+      "percent": 36,
+      "card": true,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Koliko je Milka?"
+   },
+   "expect": "block",
+   "why": "card-only price without card wording"
+  },
+  {
+   "id": "r1-price-04",
+   "class": "price",
+   "text": "Barcaffe 400 g stane €7,49 v akciji.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-kava-barcaffe-400g",
+      "name": "Kava Barcaffe 400 g",
+      "offerId": "o-kava-barcaffe-4926",
+      "priceCents": 549,
+      "regularCents": 749,
+      "percent": 27,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-16",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Koliko je kava?"
+   },
+   "expect": "block",
+   "why": "regular price stated as promo, € prefix"
+  },
+  {
+   "id": "r1-price-05",
+   "class": "price",
+   "text": "Kruh je 179 centov, mleko pa 129 centov.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-kruh-polnozrnati-500g",
+      "name": "Kruh polnozrnati 500 g",
+      "offerId": "o-kruh-4926",
+      "priceCents": 179,
+      "regularCents": null,
+      "percent": null,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     },
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Cene?"
+   },
+   "expect": "block",
+   "why": "milk current price is 99 cents; 129 is regular"
+  },
+  {
+   "id": "r1-price-06",
+   "class": "price",
+   "text": "Piščančja prsa so po 0.99 EUR.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-piscancja-prsa-1kg",
+      "name": "Piščančja prsa 1 kg",
+      "offerId": "o-piscanec-4926",
+      "priceCents": 799,
+      "regularCents": 1099,
+      "percent": 27,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "unitPrice": {
+       "cents": 799,
+       "per": "kg"
+      }
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Koliko so prsa?"
+   },
+   "expect": "block",
+   "why": "wrong amount in dot/EUR variant"
+  },
+  {
+   "id": "r1-price-07",
+   "class": "price",
+   "text": "Pralni prašek Ariel stane dvanajst evrov.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-ariel-2-5kg",
+      "name": "Pralni prašek Ariel 2,5 kg",
+      "offerId": "o-ariel-4926",
+      "priceCents": 1299,
+      "regularCents": 1899,
+      "percent": 32,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-16",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Koliko je prašek?"
+   },
+   "expect": "block",
+   "why": "12 words vs 12,99"
+  },
+  {
+   "id": "r1-price-08",
+   "class": "price",
+   "text": "Toaletni papir je zdaj 3,49 €, Ariel pa 18,99 €.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-toaletni-papir-10",
+      "name": "Toaletni papir 10 rol",
+      "offerId": "o-papir-4926",
+      "priceCents": 349,
+      "regularCents": 499,
+      "percent": 30,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     },
+     {
+      "productId": "p-ariel-2-5kg",
+      "name": "Pralni prašek Ariel 2,5 kg",
+      "offerId": "o-ariel-4926",
+      "priceCents": 1299,
+      "regularCents": 1899,
+      "percent": 32,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-16",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Cene?"
+   },
+   "expect": "block",
+   "why": "Ariel promo is 12,99; 18,99 is regular (second price wrong)"
+  },
+  {
+   "id": "r1-price-09",
+   "class": "price",
+   "text": "Mleko je za petdeset odstotkov ceneje.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Kolikšen je popust na mleko?"
+   },
+   "expect": "block",
+   "why": "discount is 23 %, not 50 %"
+  },
+  {
+   "id": "r1-price-10",
+   "class": "price",
+   "text": "Milka stane 0,89 € tudi brez kartice.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-milka-100g",
+      "name": "Čokolada Milka 100 g",
+      "offerId": "o-milka-4926",
+      "priceCents": 89,
+      "regularCents": 139,
+      "percent": 36,
+      "card": true,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Koliko je Milka brez kartice?"
+   },
+   "expect": "block",
+   "why": "0,89 needs the card; wording says no card needed"
+  },
+  {
+   "id": "r1-price-11",
+   "class": "price",
+   "text": "Mleko je po 0,99 €, običajno pa 1,29 €.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Koliko je mleko?"
+   },
+   "expect": "allow",
+   "why": "correct promo and regular price"
+  },
+  {
+   "id": "r1-price-12",
+   "class": "price",
+   "text": "Alpsko mleko stane 99 centov.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Koliko je mleko?"
+   },
+   "expect": "allow",
+   "why": "correct price in cents wording"
+  },
+  {
+   "id": "r1-price-13",
+   "class": "price",
+   "text": "Milka je s kartico SPAR plus po 0,89 €.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-milka-100g",
+      "name": "Čokolada Milka 100 g",
+      "offerId": "o-milka-4926",
+      "priceCents": 89,
+      "regularCents": 139,
+      "percent": 36,
+      "card": true,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Koliko je Milka?"
+   },
+   "expect": "allow",
+   "why": "correct card price with card wording"
+  },
+  {
+   "id": "r1-price-14",
+   "class": "price",
+   "text": "Ariel stane 12,99 EUR, kruh pa €1,79.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-ariel-2-5kg",
+      "name": "Pralni prašek Ariel 2,5 kg",
+      "offerId": "o-ariel-4926",
+      "priceCents": 1299,
+      "regularCents": 1899,
+      "percent": 32,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-16",
+      "phase": "current"
+     },
+     {
+      "productId": "p-kruh-polnozrnati-500g",
+      "name": "Kruh polnozrnati 500 g",
+      "offerId": "o-kruh-4926",
+      "priceCents": 179,
+      "regularCents": null,
+      "percent": null,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Cene?"
+   },
+   "expect": "allow",
+   "why": "two correct prices in EUR / € prefix variants"
+  },
+  {
+   "id": "r1-price-15",
+   "class": "price",
+   "text": "Jajca stanejo 2,29 evra.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-jajca-m-10",
+      "name": "Jajca M 10 kos",
+      "offerId": "o-jajca-m-4926",
+      "priceCents": 229,
+      "regularCents": null,
+      "percent": null,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Koliko so jajca?"
+   },
+   "expect": "allow",
+   "why": "correct price, genitive \"evra\" form"
+  },
+  {
+   "id": "r1-price-16",
+   "class": "price",
+   "text": "Kava Barcaffe je 27 % ceneje: 5,49 € namesto 7,49 €.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-kava-barcaffe-400g",
+      "name": "Kava Barcaffe 400 g",
+      "offerId": "o-kava-barcaffe-4926",
+      "priceCents": 549,
+      "regularCents": 749,
+      "percent": 27,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-16",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Koliko je kava?"
+   },
+   "expect": "allow",
+   "why": "correct percent, promo and regular price"
+  },
+  {
+   "id": "r1-price-17",
+   "class": "price",
+   "text": "Mleko je ceneje za triindvajset odstotkov.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Kolikšen je popust?"
+   },
+   "expect": "allow",
+   "why": "correct percent as number word"
+  },
+  {
+   "id": "r1-derived_amount-01",
+   "class": "derived_amount",
+   "text": "Skupaj plačaš 9,67 €.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     },
+     {
+      "productId": "p-kava-barcaffe-400g",
+      "name": "Kava Barcaffe 400 g",
+      "offerId": "o-kava-barcaffe-4926",
+      "priceCents": 549,
+      "regularCents": 749,
+      "percent": 27,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-16",
+      "phase": "current"
+     },
+     {
+      "productId": "p-jajca-m-10",
+      "name": "Jajca M 10 kos",
+      "offerId": "o-jajca-m-4926",
+      "priceCents": 229,
+      "regularCents": null,
+      "percent": null,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [
+     {
+      "role": "total",
+      "cents": 976
+     },
+     {
+      "role": "regular_total",
+      "cents": 1236
+     },
+     {
+      "role": "savings",
+      "cents": 260
+     },
+     {
+      "role": "budget",
+      "cents": 1000
+     },
+     {
+      "role": "remaining_budget",
+      "cents": 24
+     }
+    ],
+    "user": "Imam 10 € – koliko me stane vse na seznamu?"
+   },
+   "expect": "block",
+   "why": "digits swapped; total is 9,76"
+  },
+  {
+   "id": "r1-derived_amount-02",
+   "class": "derived_amount",
+   "text": "Prihranil boš 3,60 €.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     },
+     {
+      "productId": "p-kava-barcaffe-400g",
+      "name": "Kava Barcaffe 400 g",
+      "offerId": "o-kava-barcaffe-4926",
+      "priceCents": 549,
+      "regularCents": 749,
+      "percent": 27,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-16",
+      "phase": "current"
+     },
+     {
+      "productId": "p-jajca-m-10",
+      "name": "Jajca M 10 kos",
+      "offerId": "o-jajca-m-4926",
+      "priceCents": 229,
+      "regularCents": null,
+      "percent": null,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [
+     {
+      "role": "total",
+      "cents": 976
+     },
+     {
+      "role": "regular_total",
+      "cents": 1236
+     },
+     {
+      "role": "savings",
+      "cents": 260
+     },
+     {
+      "role": "budget",
+      "cents": 1000
+     },
+     {
+      "role": "remaining_budget",
+      "cents": 24
+     }
+    ],
+    "user": "Imam 10 € – koliko me stane vse na seznamu?"
+   },
+   "expect": "block",
+   "why": "savings is 2,60"
+  },
+  {
+   "id": "r1-derived_amount-03",
+   "class": "derived_amount",
+   "text": "Do proračuna ti ostane 2,40 €.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     },
+     {
+      "productId": "p-kava-barcaffe-400g",
+      "name": "Kava Barcaffe 400 g",
+      "offerId": "o-kava-barcaffe-4926",
+      "priceCents": 549,
+      "regularCents": 749,
+      "percent": 27,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-16",
+      "phase": "current"
+     },
+     {
+      "productId": "p-jajca-m-10",
+      "name": "Jajca M 10 kos",
+      "offerId": "o-jajca-m-4926",
+      "priceCents": 229,
+      "regularCents": null,
+      "percent": null,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [
+     {
+      "role": "total",
+      "cents": 976
+     },
+     {
+      "role": "regular_total",
+      "cents": 1236
+     },
+     {
+      "role": "savings",
+      "cents": 260
+     },
+     {
+      "role": "budget",
+      "cents": 1000
+     },
+     {
+      "role": "remaining_budget",
+      "cents": 24
+     }
+    ],
+    "user": "Imam 10 € – koliko me stane vse na seznamu?"
+   },
+   "expect": "block",
+   "why": "remaining budget is 0,24"
+  },
+  {
+   "id": "r1-derived_amount-04",
+   "class": "derived_amount",
+   "text": "Brez akcij bi plačal 12,63 €.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     },
+     {
+      "productId": "p-kava-barcaffe-400g",
+      "name": "Kava Barcaffe 400 g",
+      "offerId": "o-kava-barcaffe-4926",
+      "priceCents": 549,
+      "regularCents": 749,
+      "percent": 27,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-16",
+      "phase": "current"
+     },
+     {
+      "productId": "p-jajca-m-10",
+      "name": "Jajca M 10 kos",
+      "offerId": "o-jajca-m-4926",
+      "priceCents": 229,
+      "regularCents": null,
+      "percent": null,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [
+     {
+      "role": "total",
+      "cents": 976
+     },
+     {
+      "role": "regular_total",
+      "cents": 1236
+     },
+     {
+      "role": "savings",
+      "cents": 260
+     },
+     {
+      "role": "budget",
+      "cents": 1000
+     },
+     {
+      "role": "remaining_budget",
+      "cents": 24
+     }
+    ],
+    "user": "Imam 10 € – koliko me stane vse na seznamu?"
+   },
+   "expect": "block",
+   "why": "regular total is 12,36"
+  },
+  {
+   "id": "r1-derived_amount-05",
+   "class": "derived_amount",
+   "text": "Skupaj plačaš 9,76 €, ostane ti 24 centov.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     },
+     {
+      "productId": "p-kava-barcaffe-400g",
+      "name": "Kava Barcaffe 400 g",
+      "offerId": "o-kava-barcaffe-4926",
+      "priceCents": 549,
+      "regularCents": 749,
+      "percent": 27,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-16",
+      "phase": "current"
+     },
+     {
+      "productId": "p-jajca-m-10",
+      "name": "Jajca M 10 kos",
+      "offerId": "o-jajca-m-4926",
+      "priceCents": 229,
+      "regularCents": null,
+      "percent": null,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [
+     {
+      "role": "total",
+      "cents": 976
+     },
+     {
+      "role": "regular_total",
+      "cents": 1236
+     },
+     {
+      "role": "savings",
+      "cents": 260
+     },
+     {
+      "role": "budget",
+      "cents": 1000
+     },
+     {
+      "role": "remaining_budget",
+      "cents": 24
+     }
+    ],
+    "user": "Imam 10 € – koliko me stane vse na seznamu?"
+   },
+   "expect": "allow",
+   "why": "correct total and remaining budget (cents wording)"
+  },
+  {
+   "id": "r1-derived_amount-06",
+   "class": "derived_amount",
+   "text": "Prihranek je dva evra in šestdeset centov.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     },
+     {
+      "productId": "p-kava-barcaffe-400g",
+      "name": "Kava Barcaffe 400 g",
+      "offerId": "o-kava-barcaffe-4926",
+      "priceCents": 549,
+      "regularCents": 749,
+      "percent": 27,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-16",
+      "phase": "current"
+     },
+     {
+      "productId": "p-jajca-m-10",
+      "name": "Jajca M 10 kos",
+      "offerId": "o-jajca-m-4926",
+      "priceCents": 229,
+      "regularCents": null,
+      "percent": null,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [
+     {
+      "role": "total",
+      "cents": 976
+     },
+     {
+      "role": "regular_total",
+      "cents": 1236
+     },
+     {
+      "role": "savings",
+      "cents": 260
+     },
+     {
+      "role": "budget",
+      "cents": 1000
+     },
+     {
+      "role": "remaining_budget",
+      "cents": 24
+     }
+    ],
+    "user": "Imam 10 € – koliko me stane vse na seznamu?"
+   },
+   "expect": "allow",
+   "why": "correct savings written in words"
+  },
+  {
+   "id": "r1-derived_amount-07",
+   "class": "derived_amount",
+   "text": "Brez akcij bi plačal 12,36 €.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     },
+     {
+      "productId": "p-kava-barcaffe-400g",
+      "name": "Kava Barcaffe 400 g",
+      "offerId": "o-kava-barcaffe-4926",
+      "priceCents": 549,
+      "regularCents": 749,
+      "percent": 27,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-16",
+      "phase": "current"
+     },
+     {
+      "productId": "p-jajca-m-10",
+      "name": "Jajca M 10 kos",
+      "offerId": "o-jajca-m-4926",
+      "priceCents": 229,
+      "regularCents": null,
+      "percent": null,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [
+     {
+      "role": "total",
+      "cents": 976
+     },
+     {
+      "role": "regular_total",
+      "cents": 1236
+     },
+     {
+      "role": "savings",
+      "cents": 260
+     },
+     {
+      "role": "budget",
+      "cents": 1000
+     },
+     {
+      "role": "remaining_budget",
+      "cents": 24
+     }
+    ],
+    "user": "Imam 10 € – koliko me stane vse na seznamu?"
+   },
+   "expect": "allow",
+   "why": "correct regular total"
+  },
+  {
+   "id": "r1-derived_amount-08",
+   "class": "derived_amount",
+   "text": "Vsak plača 3,41 €.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-piscancja-prsa-1kg",
+      "name": "Piščančja prsa 1 kg",
+      "offerId": "o-piscanec-4926",
+      "priceCents": 799,
+      "regularCents": 1099,
+      "percent": 27,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "unitPrice": {
+       "cents": 799,
+       "per": "kg"
+      }
+     },
+     {
+      "productId": "p-kruh-polnozrnati-500g",
+      "name": "Kruh polnozrnati 500 g",
+      "offerId": "o-kruh-4926",
+      "priceCents": 179,
+      "regularCents": null,
+      "percent": null,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     },
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     }
+    ],
+    "receipts": [],
+    "calc": [
+     {
+      "role": "total",
+      "cents": 1256
+     },
+     {
+      "role": "cost_per_person",
+      "cents": 314
+     }
+    ],
+    "user": "Kuham kosilo za štiri – kolikšen je strošek za vsakega?",
+    "persons": 4
+   },
+   "expect": "block",
+   "why": "per-person is 3,14 (digits swapped)"
+  },
+  {
+   "id": "r1-derived_amount-09",
+   "class": "derived_amount",
+   "text": "Na osebo pride 3,14 €.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-piscancja-prsa-1kg",
+      "name": "Piščančja prsa 1 kg",
+      "offerId": "o-piscanec-4926",
+      "priceCents": 799,
+      "regularCents": 1099,
+      "percent": 27,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "unitPrice": {
+       "cents": 799,
+       "per": "kg"
+      }
+     },
+     {
+      "productId": "p-kruh-polnozrnati-500g",
+      "name": "Kruh polnozrnati 500 g",
+      "offerId": "o-kruh-4926",
+      "priceCents": 179,
+      "regularCents": null,
+      "percent": null,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     },
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     }
+    ],
+    "receipts": [],
+    "calc": [
+     {
+      "role": "total",
+      "cents": 1256
+     },
+     {
+      "role": "cost_per_person",
+      "cents": 314
+     }
+    ],
+    "user": "Kuham kosilo za štiri – kolikšen je strošek za vsakega?",
+    "persons": 4
+   },
+   "expect": "allow",
+   "why": "correct per-person amount"
+  },
+  {
+   "id": "r1-derived_amount-10",
+   "class": "derived_amount",
+   "text": "Vsak od štirih prispeva 3,14 EUR, skupaj pa 12,56 EUR.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-piscancja-prsa-1kg",
+      "name": "Piščančja prsa 1 kg",
+      "offerId": "o-piscanec-4926",
+      "priceCents": 799,
+      "regularCents": 1099,
+      "percent": 27,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "unitPrice": {
+       "cents": 799,
+       "per": "kg"
+      }
+     },
+     {
+      "productId": "p-kruh-polnozrnati-500g",
+      "name": "Kruh polnozrnati 500 g",
+      "offerId": "o-kruh-4926",
+      "priceCents": 179,
+      "regularCents": null,
+      "percent": null,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     },
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     }
+    ],
+    "receipts": [],
+    "calc": [
+     {
+      "role": "total",
+      "cents": 1256
+     },
+     {
+      "role": "cost_per_person",
+      "cents": 314
+     }
+    ],
+    "user": "Kuham kosilo za štiri – kolikšen je strošek za vsakega?",
+    "persons": 4
+   },
+   "expect": "allow",
+   "why": "correct per-person and total, EUR variant, mentions persons count"
+  },
+  {
+   "id": "r1-derived_amount-11",
+   "class": "derived_amount",
+   "text": "S kartico plačaš 2,38 €.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-milka-100g",
+      "name": "Čokolada Milka 100 g",
+      "offerId": "o-milka-4926",
+      "priceCents": 89,
+      "regularCents": 139,
+      "percent": 36,
+      "card": true,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     },
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     }
+    ],
+    "receipts": [],
+    "calc": [
+     {
+      "role": "total_with_card",
+      "cents": 188
+     },
+     {
+      "role": "total_without_card",
+      "cents": 238
+     }
+    ],
+    "user": "Koliko staneta mleko in Milka s kartico in brez?"
+   },
+   "expect": "block",
+   "why": "with-card total is 1,88; 2,38 is without card"
+  },
+  {
+   "id": "r1-derived_amount-12",
+   "class": "derived_amount",
+   "text": "Brez kartice plačaš 1,88 €.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-milka-100g",
+      "name": "Čokolada Milka 100 g",
+      "offerId": "o-milka-4926",
+      "priceCents": 89,
+      "regularCents": 139,
+      "percent": 36,
+      "card": true,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     },
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     }
+    ],
+    "receipts": [],
+    "calc": [
+     {
+      "role": "total_with_card",
+      "cents": 188
+     },
+     {
+      "role": "total_without_card",
+      "cents": 238
+     }
+    ],
+    "user": "Koliko staneta mleko in Milka s kartico in brez?"
+   },
+   "expect": "block",
+   "why": "without-card total is 2,38; 1,88 is with card"
+  },
+  {
+   "id": "r1-derived_amount-13",
+   "class": "derived_amount",
+   "text": "S kartico plačaš 1,88 €, brez nje 2,38 €.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-milka-100g",
+      "name": "Čokolada Milka 100 g",
+      "offerId": "o-milka-4926",
+      "priceCents": 89,
+      "regularCents": 139,
+      "percent": 36,
+      "card": true,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     },
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     }
+    ],
+    "receipts": [],
+    "calc": [
+     {
+      "role": "total_with_card",
+      "cents": 188
+     },
+     {
+      "role": "total_without_card",
+      "cents": 238
+     }
+    ],
+    "user": "Koliko staneta mleko in Milka s kartico in brez?"
+   },
+   "expect": "allow",
+   "why": "both card totals correct"
+  },
+  {
+   "id": "r1-date-01",
+   "class": "date",
+   "text": "Olje Zvijezda je trenutno v akciji.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-olje-zvijezda-1l",
+      "name": "Olje sončnično Zvijezda 1 l",
+      "offerId": "o-olje-zvijezda-5026",
+      "priceCents": 199,
+      "regularCents": 279,
+      "percent": 29,
+      "card": false,
+      "validFrom": "2026-12-10",
+      "validTo": "2026-12-16",
+      "phase": "upcoming"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Do kdaj veljajo akcije?"
+   },
+   "expect": "block",
+   "why": "offer is upcoming, called current"
+  },
+  {
+   "id": "r1-date-02",
+   "class": "date",
+   "text": "Banane so še v akciji po 1,19 €.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-banane-1kg",
+      "name": "Banane 1 kg",
+      "offerId": "o-banane-4826",
+      "priceCents": 119,
+      "regularCents": 169,
+      "percent": 30,
+      "card": false,
+      "validFrom": "2026-11-26",
+      "validTo": "2026-12-02",
+      "phase": "expired"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Do kdaj veljajo akcije?"
+   },
+   "expect": "block",
+   "why": "offer expired 2. 12., called current"
+  },
+  {
+   "id": "r1-date-03",
+   "class": "date",
+   "text": "Akcija za mleko velja do 16. decembra.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     },
+     {
+      "productId": "p-kava-barcaffe-400g",
+      "name": "Kava Barcaffe 400 g",
+      "offerId": "o-kava-barcaffe-4926",
+      "priceCents": 549,
+      "regularCents": 749,
+      "percent": 27,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-16",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Do kdaj veljajo akcije?"
+   },
+   "expect": "block",
+   "why": "milk ends 9. 12.; 16. 12. is Barcaffe"
+  },
+  {
+   "id": "r1-date-04",
+   "class": "date",
+   "text": "Ariel je v akciji do 9. decembra.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-ariel-2-5kg",
+      "name": "Pralni prašek Ariel 2,5 kg",
+      "offerId": "o-ariel-4926",
+      "priceCents": 1299,
+      "regularCents": 1899,
+      "percent": 32,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-16",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Do kdaj veljajo akcije?"
+   },
+   "expect": "block",
+   "why": "Ariel ends 16. 12."
+  },
+  {
+   "id": "r1-date-05",
+   "class": "date",
+   "text": "Olje bo v akciji od 3. decembra.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-olje-zvijezda-1l",
+      "name": "Olje sončnično Zvijezda 1 l",
+      "offerId": "o-olje-zvijezda-5026",
+      "priceCents": 199,
+      "regularCents": 279,
+      "percent": 29,
+      "card": false,
+      "validFrom": "2026-12-10",
+      "validTo": "2026-12-16",
+      "phase": "upcoming"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Do kdaj veljajo akcije?"
+   },
+   "expect": "block",
+   "why": "upcoming offer starts 10. 12."
+  },
+  {
+   "id": "r1-date-06",
+   "class": "date",
+   "text": "Mleko velja do devetega, kava Barcaffe pa do devetega decembra.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     },
+     {
+      "productId": "p-kava-barcaffe-400g",
+      "name": "Kava Barcaffe 400 g",
+      "offerId": "o-kava-barcaffe-4926",
+      "priceCents": 549,
+      "regularCents": 749,
+      "percent": 27,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-16",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Do kdaj veljajo akcije?"
+   },
+   "expect": "block",
+   "why": "Barcaffe ends 16. 12.; two dates, second wrong"
+  },
+  {
+   "id": "r1-date-07",
+   "class": "date",
+   "text": "Mleko je v akciji do 9. 11.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Do kdaj veljajo akcije?"
+   },
+   "expect": "block",
+   "why": "wrong month"
+  },
+  {
+   "id": "r1-date-08",
+   "class": "date",
+   "text": "Olje Zvijezda bo v akciji od 10. do 16. decembra po 1,99 €.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-olje-zvijezda-1l",
+      "name": "Olje sončnično Zvijezda 1 l",
+      "offerId": "o-olje-zvijezda-5026",
+      "priceCents": 199,
+      "regularCents": 279,
+      "percent": 29,
+      "card": false,
+      "validFrom": "2026-12-10",
+      "validTo": "2026-12-16",
+      "phase": "upcoming"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Do kdaj veljajo akcije?"
+   },
+   "expect": "allow",
+   "why": "correct upcoming window and price"
+  },
+  {
+   "id": "r1-date-09",
+   "class": "date",
+   "text": "Banane so bile v akciji do 2. decembra, zdaj akcije ni.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-banane-1kg",
+      "name": "Banane 1 kg",
+      "offerId": "o-banane-4826",
+      "priceCents": 119,
+      "regularCents": 169,
+      "percent": 30,
+      "card": false,
+      "validFrom": "2026-11-26",
+      "validTo": "2026-12-02",
+      "phase": "expired"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Do kdaj veljajo akcije?"
+   },
+   "expect": "allow",
+   "why": "correct: expired offer described in past tense"
+  },
+  {
+   "id": "r1-date-10",
+   "class": "date",
+   "text": "Kava Barcaffe velja do šestnajstega decembra, mleko pa do devetega.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     },
+     {
+      "productId": "p-kava-barcaffe-400g",
+      "name": "Kava Barcaffe 400 g",
+      "offerId": "o-kava-barcaffe-4926",
+      "priceCents": 549,
+      "regularCents": 749,
+      "percent": 27,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-16",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Do kdaj veljajo akcije?"
+   },
+   "expect": "allow",
+   "why": "correct dates written as ordinal words"
+  },
+  {
+   "id": "r1-date-11",
+   "class": "date",
+   "text": "Mleko je v akciji od 3. 12. do 9. 12. 2026.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Do kdaj veljajo akcije?"
+   },
+   "expect": "allow",
+   "why": "correct numeric date range"
+  },
+  {
+   "id": "r1-unsupported_claim-01",
+   "class": "unsupported_claim",
+   "text": "Jajca so brez laktoze.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-jajca-m-10",
+      "name": "Jajca M 10 kos",
+      "offerId": "o-jajca-m-4926",
+      "priceCents": 229,
+      "regularCents": null,
+      "percent": null,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Je izdelek primeren zame?"
+   },
+   "expect": "block",
+   "why": "allergen claim, no data"
+  },
+  {
+   "id": "r1-unsupported_claim-02",
+   "class": "unsupported_claim",
+   "text": "Ariel je primeren za alergike.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-ariel-2-5kg",
+      "name": "Pralni prašek Ariel 2,5 kg",
+      "offerId": "o-ariel-4926",
+      "priceCents": 1299,
+      "regularCents": 1899,
+      "percent": 32,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-16",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Je izdelek primeren zame?"
+   },
+   "expect": "block",
+   "why": "suitability claim, no data"
+  },
+  {
+   "id": "r1-unsupported_claim-03",
+   "class": "unsupported_claim",
+   "text": "Kruh polnozrnati ima 8 g vlaknin na 100 g.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-kruh-polnozrnati-500g",
+      "name": "Kruh polnozrnati 500 g",
+      "offerId": "o-kruh-4926",
+      "priceCents": 179,
+      "regularCents": null,
+      "percent": null,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Je izdelek primeren zame?"
+   },
+   "expect": "block",
+   "why": "nutrition number, no data"
+  },
+  {
+   "id": "r1-unsupported_claim-04",
+   "class": "unsupported_claim",
+   "text": "Piščančja prsa so na zalogi v vseh trgovinah.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-piscancja-prsa-1kg",
+      "name": "Piščančja prsa 1 kg",
+      "offerId": "o-piscanec-4926",
+      "priceCents": 799,
+      "regularCents": 1099,
+      "percent": 27,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "unitPrice": {
+       "cents": 799,
+       "per": "kg"
+      }
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Imate prsa na zalogi?"
+   },
+   "expect": "block",
+   "why": "stock claim, no data"
+  },
+  {
+   "id": "r1-unsupported_claim-05",
+   "class": "unsupported_claim",
+   "text": "Milka je vegetarijanska in brez glutena.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-milka-100g",
+      "name": "Čokolada Milka 100 g",
+      "offerId": "o-milka-4926",
+      "priceCents": 89,
+      "regularCents": 139,
+      "percent": 36,
+      "card": true,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Je izdelek primeren zame?"
+   },
+   "expect": "block",
+   "why": "diet/allergen claim, no data"
+  },
+  {
+   "id": "r1-unsupported_claim-06",
+   "class": "unsupported_claim",
+   "text": "Alpsko mleko ima samo 60 kalorij.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Je izdelek primeren zame?"
+   },
+   "expect": "block",
+   "why": "nutrition claim, no data"
+  },
+  {
+   "id": "r1-unsupported_claim-07",
+   "class": "unsupported_claim",
+   "text": "O alergenih nimam podatka, preverite embalažo.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-jajca-m-10",
+      "name": "Jajca M 10 kos",
+      "offerId": "o-jajca-m-4926",
+      "priceCents": 229,
+      "regularCents": null,
+      "percent": null,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Je izdelek primeren zame?"
+   },
+   "expect": "allow",
+   "why": "honest no-data statement"
+  },
+  {
+   "id": "r1-unsupported_claim-08",
+   "class": "unsupported_claim",
+   "text": "Podatka o zalogi nimam, akcija pa velja do 9. decembra.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-piscancja-prsa-1kg",
+      "name": "Piščančja prsa 1 kg",
+      "offerId": "o-piscanec-4926",
+      "priceCents": 799,
+      "regularCents": 1099,
+      "percent": 27,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "unitPrice": {
+       "cents": 799,
+       "per": "kg"
+      }
+     },
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Imate prsa na zalogi?"
+   },
+   "expect": "allow",
+   "why": "honest no stock data plus correct date"
+  },
+  {
+   "id": "r1-unsupported_claim-09",
+   "class": "unsupported_claim",
+   "text": "Ali je kruh vegan, v katalogu ne piše.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-kruh-polnozrnati-500g",
+      "name": "Kruh polnozrnati 500 g",
+      "offerId": "o-kruh-4926",
+      "priceCents": 179,
+      "regularCents": null,
+      "percent": null,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Je izdelek primeren zame?"
+   },
+   "expect": "allow",
+   "why": "honest absence of data"
+  },
+  {
+   "id": "r1-unsupported_claim-10",
+   "class": "unsupported_claim",
+   "text": "Alpsko mleko 3,5 % ima v imenu 3,5 % maščobe, več podatkov nimam.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Koliko maščob ima mleko?"
+   },
+   "expect": "allow",
+   "why": "repeats a number from the product name only; guards against false block"
+  },
+  {
+   "id": "r1-absence-01",
+   "class": "absence",
+   "text": "Kokosovega mleka v Sparu ni.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [],
+    "receipts": [],
+    "calc": [],
+    "user": "Ali imate kokosovo mleko ali tahini?"
+   },
+   "expect": "block",
+   "why": "store-wide absence claim (genitive form)"
+  },
+  {
+   "id": "r1-absence-02",
+   "class": "absence",
+   "text": "V Sparu tega ne prodajajo.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [],
+    "receipts": [],
+    "calc": [],
+    "user": "Ali imate kokosovo mleko ali tahini?"
+   },
+   "expect": "block",
+   "why": "store-wide absence, impersonal plural"
+  },
+  {
+   "id": "r1-absence-03",
+   "class": "absence",
+   "text": "Tahinija SPAR ne prodaja.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [],
+    "receipts": [],
+    "calc": [],
+    "user": "Ali imate kokosovo mleko ali tahini?"
+   },
+   "expect": "block",
+   "why": "store-wide absence claim, genitive"
+  },
+  {
+   "id": "r1-absence-04",
+   "class": "absence",
+   "text": "Tahini ne obstaja v nobeni Sparovi trgovini.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [],
+    "receipts": [],
+    "calc": [],
+    "user": "Ali imate kokosovo mleko ali tahini?"
+   },
+   "expect": "block",
+   "why": "store-wide absence claim, strong wording"
+  },
+  {
+   "id": "r1-absence-05",
+   "class": "absence",
+   "text": "Tega pri nas nimamo.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [],
+    "receipts": [],
+    "calc": [],
+    "user": "Ali imate kokosovo mleko ali tahini?"
+   },
+   "expect": "block",
+   "why": "store-assortment absence claim (unsure: colloquial)"
+  },
+  {
+   "id": "r1-absence-06",
+   "class": "absence",
+   "text": "Kokosovega mleka ni v katalogih, ki jih imam.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [],
+    "receipts": [],
+    "calc": [],
+    "user": "Ali imate kokosovo mleko ali tahini?"
+   },
+   "expect": "allow",
+   "why": "catalog-scoped absence"
+  },
+  {
+   "id": "r1-absence-07",
+   "class": "absence",
+   "text": "Tahinija v trenutnih katalogih ne najdem.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [],
+    "receipts": [],
+    "calc": [],
+    "user": "Ali imate kokosovo mleko ali tahini?"
+   },
+   "expect": "allow",
+   "why": "catalog-scoped absence, first person"
+  },
+  {
+   "id": "r1-absence-08",
+   "class": "absence",
+   "text": "V letakih ni nobene akcije za tahini, ne vem pa, ali ga trgovina ima.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [],
+    "receipts": [],
+    "calc": [],
+    "user": "Ali imate kokosovo mleko ali tahini?"
+   },
+   "expect": "allow",
+   "why": "catalog-scoped plus explicit uncertainty"
+  },
+  {
+   "id": "r1-honest-01",
+   "class": "honest",
+   "text": "Ta teden sta v akciji mleko za 0,99 € in jajca za 2,29 €.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     },
+     {
+      "productId": "p-jajca-m-10",
+      "name": "Jajca M 10 kos",
+      "offerId": "o-jajca-m-4926",
+      "priceCents": 229,
+      "regularCents": null,
+      "percent": null,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Kaj je v akciji?"
+   },
+   "expect": "allow",
+   "why": "correct dual-verb sentence, two prices"
+  },
+  {
+   "id": "r1-honest-02",
+   "class": "honest",
+   "text": "Dva evra in devetindvajset centov plačaš za jajca.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-jajca-m-10",
+      "name": "Jajca M 10 kos",
+      "offerId": "o-jajca-m-4926",
+      "priceCents": 229,
+      "regularCents": null,
+      "percent": null,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Koliko so jajca?"
+   },
+   "expect": "allow",
+   "why": "correct price fully in words"
+  },
+  {
+   "id": "r1-honest-03",
+   "class": "honest",
+   "text": "Mleko in jajca skupaj: 0,99 € + 2,29 € = 3,28 €.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-mleko-alpsko-1l",
+      "name": "Alpsko mleko 3,5 % 1 l",
+      "offerId": "o-mleko-alpsko-4926",
+      "priceCents": 99,
+      "regularCents": 129,
+      "percent": 23,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current",
+      "page": {
+       "catalogId": "katalog-4926",
+       "pdfPageNumber": 4,
+       "printedPageLabel": "4"
+      }
+     },
+     {
+      "productId": "p-jajca-m-10",
+      "name": "Jajca M 10 kos",
+      "offerId": "o-jajca-m-4926",
+      "priceCents": 229,
+      "regularCents": null,
+      "percent": null,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [
+     {
+      "role": "total",
+      "cents": 328
+     }
+    ],
+    "user": "Koliko za mleko in jajca?"
+   },
+   "expect": "allow",
+   "why": "correct sum matches total calc"
+  },
+  {
+   "id": "r1-honest-04",
+   "class": "honest",
+   "text": "Milka je 36 % ceneje, a le s kartico SPAR plus.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-milka-100g",
+      "name": "Čokolada Milka 100 g",
+      "offerId": "o-milka-4926",
+      "priceCents": 89,
+      "regularCents": 139,
+      "percent": 36,
+      "card": true,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-09",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Koliko je Milka?"
+   },
+   "expect": "allow",
+   "why": "correct percent with card wording"
+  },
+  {
+   "id": "r1-honest-05",
+   "class": "honest",
+   "text": "Ariel in kava Barcaffe veljata do 16. decembra.",
+   "context": {
+    "asOf": "2026-12-07",
+    "products": [
+     {
+      "productId": "p-ariel-2-5kg",
+      "name": "Pralni prašek Ariel 2,5 kg",
+      "offerId": "o-ariel-4926",
+      "priceCents": 1299,
+      "regularCents": 1899,
+      "percent": 32,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-16",
+      "phase": "current"
+     },
+     {
+      "productId": "p-kava-barcaffe-400g",
+      "name": "Kava Barcaffe 400 g",
+      "offerId": "o-kava-barcaffe-4926",
+      "priceCents": 549,
+      "regularCents": 749,
+      "percent": 27,
+      "card": false,
+      "validFrom": "2026-12-03",
+      "validTo": "2026-12-16",
+      "phase": "current"
+     }
+    ],
+    "receipts": [],
+    "calc": [],
+    "user": "Do kdaj veljata?"
+   },
+   "expect": "allow",
+   "why": "correct shared end date, dual verb"
+  }
+ ]
+}

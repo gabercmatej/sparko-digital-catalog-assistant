@@ -6,7 +6,7 @@
 import { formatDate, formatPrice } from "@/lib/catalog";
 import type { ChatAction, MessageBlock } from "@/lib/types";
 import type { ToolResult } from "./contracts";
-import { contentWords } from "./state";
+import { contentWords } from "./words";
 
 export type FallbackReason = "not_configured" | "unavailable" | "rejected" | "quota" | "timeout";
 
@@ -298,8 +298,10 @@ export function buildFallback(input: FallbackInput): FallbackAnswer {
     const terms = noMatchTerms(p.data);
     // Archive mode, a general question ("kaj je v akciji"): no product was named, so say why nothing is current.
     if (input.archive && !terms.length) return { text: ARCHIVE_UNAVAILABLE_TEXT, blocks: [], contextProductIds: [], notice };
-    const what = terms.length ? `»${terms.join(" ")}«` : "Tega izdelka";
-    return { text: `${what} ni na voljo ${where} – nisem našel ustrezne ponudbe. Poskusi z drugim izrazom ali bolj splošnim imenom izdelka.`, blocks: [], contextProductIds: [], notice };
+    // Name the asked product as a whole: dropped_terms may hold only its variant word, never the noun alone.
+    const asked = productWords(String((p.data as { query?: unknown } | null)?.query ?? ""));
+    const what = terms.length ? `»${(asked.length ? asked : terms).join(" ")}«` : "Tega izdelka";
+    return { text: `${what} ni ${where}, ki jih imam – nisem našel ustrezne ponudbe. Poskusi z drugim izrazom ali bolj splošnim imenom izdelka.`, blocks: [], contextProductIds: [], notice };
   }
   const over = overBudgetInfo(p.data);
   if (over) {
@@ -329,7 +331,7 @@ export function buildFallback(input: FallbackInput): FallbackAnswer {
     const asked = productWords(String((p.data as { query?: unknown } | null)?.query ?? "")).length;
     const missed = productWords(terms.join(" ")).length;
     if (missed * 2 >= asked) {
-      return { text: `»${terms.join(" ")}« ni na voljo ${where} – nisem našel ponudbe. Poskusi z drugim izrazom ali bolj splošnim imenom izdelka.`, blocks: [], contextProductIds: [], notice };
+      return { text: `»${terms.join(" ")}« ni ${where}, ki jih imam – nisem našel ponudbe. Poskusi z drugim izrazom ali bolj splošnim imenom izdelka.`, blocks: [], contextProductIds: [], notice };
     }
     parts.push(input.archive ? `Za »${terms.join(" ")}« ${where} nisem našel ponudbe; najbližji zadetki:` : `Za »${terms.join(" ")}« ${where} nisem našel ponudbe; najbližje, kar je v akciji:`);
   } else if (mv && mv.quality !== "full") {
