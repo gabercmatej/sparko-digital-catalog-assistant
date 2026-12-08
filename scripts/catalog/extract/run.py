@@ -22,6 +22,7 @@ from .segment import segment
 from .tokens import parse_pack, tokenize
 from .util import (PAGE_SCHEMA, PIPELINE_VERSION, RECORD_SCHEMA, RUN_SCHEMA, dumps_line, rbox,
                    sha256_bytes, write_atomic)
+from .review import review_reasons
 from .validate import QUESTIONS, validate
 from .vision import Vision, check_mode
 
@@ -202,16 +203,21 @@ def process_page(doc, pi, facts, meta, ctx):
                                   "unique": g["assoc"]["unique"]}
         if label_ev:
             rec["source"]["printedPageLabelEvidence"] = label_ev
+        if kind == "non_offer" and isinstance(g.get("name"), dict):
+            # H5: a rejected text block keeps its text, so the rejected sheet can show it
+            rec["groupText"] = [ln.get("text", "") for ln in g["name"].get("lines", [])]
         records.append(rec)
     records.sort(key=lambda r: r["source"]["groupId"])
     return records, stats
 
 
 def _reapply_overrides(out, records):
-    """Reviewer decisions survive a re-run: valid lines of <out>/overrides.jsonl whose
-    pdfSha256 + groupId still match are applied again (invalid lines are ignored here;
-    `review --apply` reports them)."""
-    from .review import _apply_to_record, _read_jsonl, _validate_override
+    """Reviewer decisions survive a re-run (M1): each line of <out>/overrides.jsonl is
+    mapped to its tile by groupId and, when the line carries an anchor, by box overlap
+    (a re-run may number tiles differently). Lines whose tile is gone are reported as
+    orphaned, invalid lines as invalid; the file itself is never rewritten here. A
+    reviewer `verified` that now fails a hard check is demoted to needs_review."""
+    from .review import _apply_to_record, _hard_failures, _read_jsonl, resolve_overrides
     ov = os.path.join(out, "overrides.jsonl")
     try:
         lines = _read_jsonl(ov)
@@ -219,15 +225,20 @@ def _reapply_overrides(out, records):
         # M1: never drop reviewer decisions silently; the run fails (exit 2) and
         # writes no run.json, so nothing downstream reads a run without them
         raise OverridesError(f"{ov}: {exc}") from None
-    groups = {r["source"]["groupId"]: r["source"]["pdfSha256"] for r in records}
-    per = {}
-    for o in lines:
-        if _validate_override(o, groups) is None:
-            per.setdefault(o["groupId"], []).append(o)
+    per, report = resolve_overrides(records, lines)
+    report["demoted"] = []
     for r in records:
-        if r["source"]["groupId"] in per:
-            _apply_to_record(r, per[r["source"]["groupId"]])
-    return sum(len(v) for v in per.values())
+        gid = r["source"]["groupId"]
+        if gid in per:
+            _apply_to_record(r, per[gid])
+            if r.get("state") == "verified" and r.get("stateReason") == "reviewer_verified":
+                bad = _hard_failures(r)
+                if bad:
+                    r["state"], r["stateReason"] = "needs_review", "reviewer_decision_fails_checks"
+                    r.setdefault("checks", []).append({"rule": "reviewer_decision_consistent", "pass": False,
+                                                       "detail": ", ".join(bad)})
+                    report["demoted"].append({"groupId": gid, "failed": bad})
+    return report
 
 
 def _meta_key(meta):
@@ -301,13 +312,18 @@ def run(pdf, out, catalog_id=None, pages=None, resume=False, vision_mode="off", 
             log(f"page {pi}: {len(page_doc['records'])} records{' (resumed)' if pi in resumed else ''}")
 
     all_records.sort(key=lambda r: (r["source"]["pdfPageIndex"], r["source"]["groupId"]))
-    n_over = _reapply_overrides(out, all_records)
+    ov_report = _reapply_overrides(out, all_records)
+    n_over = ov_report["applied"]
+    if log and (ov_report["orphaned"] or ov_report["invalid"] or ov_report["demoted"]):
+        log(f"WARNING overrides: {len(ov_report['orphaned'])} orphaned, {len(ov_report['invalid'])} invalid, "
+            f"{len(ov_report['demoted'])} reviewer decisions demoted (see run.json overrides)")
     write_atomic(os.path.join(out, "records.jsonl"), "".join(dumps_line(r) + "\n" for r in all_records))
     queue = []
     for r in all_records:
         if r["state"] == "needs_review":
             q = dict(r)
             q["question"] = QUESTIONS.get(r["stateReason"], "Check this record against the page.")
+            q["reviewReasons"] = review_reasons(r)
             queue.append(q)
     write_atomic(os.path.join(out, "review", "queue.jsonl"), "".join(dumps_line(q) + "\n" for q in queue))
     ov = os.path.join(out, "overrides.jsonl")
@@ -337,7 +353,7 @@ def run(pdf, out, catalog_id=None, pages=None, resume=False, vision_mode="off", 
         "catalogMeta": {k: meta.get(k) for k in ("validFrom", "validTo", "validitySource", "pageRules", "title",
                                                  "resolution", "statements", "dateMentions",
                                                  "loyaltyProgramme", "loyaltyStatements")},
-        "recordsSha256": rsha, "overridesApplied": n_over,
+        "recordsSha256": rsha, "overridesApplied": n_over, "overrides": ov_report,
         "timingsMs": {"total": int((time.perf_counter() - t0) * 1000), "perPage": per_page_ms},
     }
     write_atomic(run_path, json.dumps(report, ensure_ascii=False, sort_keys=True, indent=2) + "\n")
