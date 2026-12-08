@@ -1,4 +1,8 @@
-# Known limits (pipeline 1.4.2, measured 2026-12-08)
+# Known limits (pipeline 1.5.0; sections below measured on 1.4.2, 2026-12-08)
+
+## 1.5.0: brand and pack
+
+Brand recall is limited by (1) logo-only brands (no text on the page, about a third of gold brands on dev; needs vision) and (2) the lexicon, which is the brand set of `src/data/catalog.json`: a brand not in the curated data is never read. More curated products mean more brands. A last-descriptor-segment brand rule was tried and rejected (about 16 % precision). Pack is not inferred for groups without a printed size or with an implied "1 kos".
 
 ## 1.4.2: brand from known brands printed on the tile
 

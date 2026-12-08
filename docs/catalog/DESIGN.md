@@ -95,6 +95,8 @@ Validation could only see text the token grammars knew. A tile printing "2 za", 
 
 **Brand (H3).** A descriptor segment before the pack size is a brand only when it is a known brand (the lexicon of brands in `src/data/catalog.json`, read-only) or the same words head the product name. A capitalised descriptor alone ("Brez kofeina", "Hladno stiskano") is not a brand.
 
+**1.5.0 brand and pack.** (a) A strict-safe brand is also read from anywhere in the bold name as whole words (not only the first or last words), and from the first/last words of a short descriptor segment or two neighbouring segments ("Brda, Bjana"). (b) Brands that are only *soft-unsafe* (their own mentions outnumber foreign ones by at least 3:1, `_UNSAFE_RATIO`) are read from the bold name only, never from a descriptor, in `_SOFT_LEX`. Exactly one distinct brand must match, otherwise none. (c) A descriptor segment that is a size hint ("velikost 300-500 g", a `a-b unit` range) is not a sales pack and no longer sets `pack_ambiguous`. (d) A name line in the bottom page margin may extend an existing name block (descriptor lines were dropped before) but never opens or joins one as a bold line (`segment.name_blocks`).
+
 **Brand from known brands (1.4.2).** When H3 finds no brand, a brand is taken from the **safe lexicon** only.
 
 The safe lexicon is the dataset brands, folded (accents and punctuation removed, lower case), minus every brand whose words appear in the name or descriptor of a dataset product with a different brand. That removes, for example, Nutella (Ferrero), Ljubljanske mlekarne (Mu / SPAR) and Perutnina Ptuj (Natur Premium).

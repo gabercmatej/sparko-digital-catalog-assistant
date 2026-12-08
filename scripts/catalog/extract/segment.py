@@ -167,12 +167,15 @@ def name_blocks(facts, used_span_ids, furniture=frozenset()):
         if not text or not (5.5 <= size <= 14.5):
             continue
         b = line["bbox"]
-        if b[1] > H * 0.95 or len(text) > 120 or _DIGITS_ONLY.match(text):
+        # 1.5.0: a line in the bottom margin may be the last descriptor line of a tile that
+        # ends there ("pakirano, 100 g"); it may only extend an existing block, never open one
+        low = b[1] > H * 0.95
+        if len(text) > 120 or _DIGITS_ONLY.match(text):
             continue
         if _BADGE_LINE.match(text) or _BADGE_LINE.match(text.replace(" ", "")) or _PROSE_LINE.match(text) or vis[0]["color"] in _BADGE_RED:
             continue
         cands.append({"line": line["id"], "bbox": list(b), "text": text, "size": size,
-                      "bold": _is_bold(line, span_by_id), "color": vis[0]["color"],
+                      "bold": _is_bold(line, span_by_id), "color": vis[0]["color"], "low": low,
                       "spanIds": [s["id"] for s in vis]})
     cands.sort(key=lambda c: (c["bbox"][1], c["bbox"][0]))
     blocks = []
@@ -196,10 +199,14 @@ def name_blocks(facts, used_span_ids, furniture=frozenset()):
             # a bold line after descriptor lines starts a new product
             if c["bold"] and not last["bold"]:
                 continue
+            if c["low"] and c["bold"]:
+                continue
             score = gap + al
             if best is None or score < best[0]:
                 best = (score, blk)
         if best is None:
+            if c["low"]:
+                continue
             blocks.append({"lines": [c]})
         else:
             best[1]["lines"].append(c)
