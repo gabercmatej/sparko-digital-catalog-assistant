@@ -17,7 +17,7 @@ import type { V2EngineOptions } from "@/lib/assistant/v2/engine";
 import { chatPipeline, createChatEngine } from "@/lib/assistant/v2/pipeline";
 import { toBrowserSse, toolLogEntry } from "./browserEvents";
 import { serverNow } from "@/lib/clock";
-import { accountBurstKey, type TurnLock } from "@/lib/assistant/ratelimit";
+import { accountBurstKey, LOCK_UNAVAILABLE, type TurnLock } from "@/lib/assistant/ratelimit";
 import { requireSameOrigin } from "@/lib/auth/origin";
 
 export const MAX_BODY_BYTES = 32 * 1024;
@@ -139,6 +139,9 @@ export async function handleV2(request: Request, deps: V2Deps, opts: { heartbeat
   const lockKey = burstKey(account.id);
   // M4: the lock is held with an owner token; only this turn's token can give it back.
   const lockToken = deps.turnLock ? await deps.turnLock.acquire(lockKey) : null;
+  if (lockToken === LOCK_UNAVAILABLE) {
+    return json(503, "Sparko trenutno ne more odgovoriti. Poskusi znova čez trenutek.", "unavailable", { "Retry-After": "5" });
+  }
   if (deps.turnLock && !lockToken) {
     return json(409, "Sparko še odgovarja na prejšnje vprašanje. Počakaj na odgovor in poskusi znova.", "turn_in_progress");
   }
@@ -148,9 +151,8 @@ export async function handleV2(request: Request, deps: V2Deps, opts: { heartbeat
     unlocked = true;
     void deps.turnLock.release(lockKey, lockToken).catch(() => undefined);
   };
-  // H1 (core pipeline only; the legacy engine is frozen): the turn gets an abort signal, and on a stop the lock is
-  // given back only once the engine's generator has actually settled, so no second turn can start while the first
-  // one could still call the model or commit.
+  // H1: on a stop the lock is given back only once the engine's generator has actually settled, so no second turn can
+  // start while the first one could still call the model or commit. Core pipeline only: the turn also gets an abort signal.
   const core = chatPipeline(env) === "core";
   const turnAbort = new AbortController();
 
@@ -185,14 +187,11 @@ export async function handleV2(request: Request, deps: V2Deps, opts: { heartbeat
     if (stopped) return;
     stopped = true;
     flushToolLog();
-    if (!core) {
-      unlock();
-      void Promise.resolve(iterator.return?.(undefined)).catch(() => undefined);
-      return;
-    }
-    turnAbort.abort();
+    // The abort signal only reaches the core pipeline (the legacy engine is frozen and ignores it).
+    if (core) turnAbort.abort();
     if (settled) return unlock();
-    // The step in flight sees the abort and ends; return() then finishes the generator. Only then is the lock free.
+    // The step in flight ends (core: sees the abort; legacy: runs to its end); return() then finishes the generator.
+    // Only then is the lock free (R6-08: the legacy branch used to unlock first).
     const inFlight: Promise<unknown> = pending ?? Promise.resolve();
     void inFlight
       .catch(() => undefined)
@@ -224,8 +223,8 @@ export async function handleV2(request: Request, deps: V2Deps, opts: { heartbeat
     async pull(controller) {
       // After a cancel the controller is closed; an in-flight pull must then end quietly.
       const close = () => {
-        // Core: after a stop, stop() gives the lock back once the generator settled.
-        if (!core || !stopped || settled) unlock();
+        // After a stop, stop() gives the lock back once the generator settled.
+        if (!stopped || settled) unlock();
         try {
           controller.close();
         } catch {

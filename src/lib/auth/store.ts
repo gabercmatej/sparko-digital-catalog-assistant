@@ -35,6 +35,16 @@ export function storeCredentials(env: Env = process.env): { url: string; token: 
   const url = (env.UPSTASH_REDIS_REST_URL || env.KV_REST_API_URL || "").trim().replace(/\/+$/, "");
   const token = (env.UPSTASH_REDIS_REST_TOKEN || env.KV_REST_API_TOKEN || "").trim();
   if (!url || !token || !/^https?:\/\//.test(url)) return null;
+  // The bearer token must not travel in clear text in production; plain http is allowed only for a local fake/dev store.
+  if (env.NODE_ENV === "production" && url.startsWith("http://")) {
+    let host = "";
+    try {
+      host = new URL(url).hostname;
+    } catch {
+      return null;
+    }
+    if (host !== "localhost" && host !== "127.0.0.1") return null;
+  }
   return { url, token };
 }
 

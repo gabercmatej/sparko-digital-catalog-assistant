@@ -163,10 +163,16 @@ export type TurnLock = {
    * An owner token when this request may run a turn; null while another turn of the same account is still running.
    * Only the token gives the lock back (review M4): a late release cannot delete a newer turn's lock.
    */
-  acquire(key: string): Promise<string | null>;
+  acquire(key: string): Promise<string | null | typeof LOCK_UNAVAILABLE>;
   /** Give the lock back only while it is still held with `token` (atomic compare-and-delete in the store). */
   release(key: string, token: string): Promise<void>;
 };
+
+/**
+ * `acquire` answer when the durable store errored in production: the lock cannot be taken safely (a per-instance lock
+ * would let two instances run two turns of one account), so the route answers 503 instead (R6-07, fail closed).
+ */
+export const LOCK_UNAVAILABLE = "unavailable" as const;
 
 /** Longer than the chat routes' maxDuration (60 s): a lock whose release was lost (instance killed) expires by itself. */
 export const TURN_LOCK_SECONDS = 75;
@@ -180,7 +186,8 @@ const ownerToken = (): string => globalThis.crypto.randomUUID();
  * Account-keyed "turn in progress" flag in the durable store (SET NX EX with a random owner token: one round trip to
  * take; an EVAL compare-and-delete to give back), so a second tab or a replayed request cannot start a parallel model
  * turn for the same account, and a turn that releases late (its lock expired and another turn took it) cannot free the
- * other turn's lock. Store missing or failing: a per-instance map decides (a store outage must not block chat).
+ * other turn's lock. No store configured (or a store error outside production): a per-instance map decides. A store
+ * error in production returns LOCK_UNAVAILABLE (fail closed). The burst limiter keeps its memory fallback on a store error.
  */
 export function createTurnLock(opts: { store: () => Store | null; ttlSeconds?: number }): TurnLock {
   const ttl = opts.ttlSeconds ?? TURN_LOCK_SECONDS;
@@ -201,6 +208,13 @@ export function createTurnLock(opts: { store: () => Store | null; ttlSeconds?: n
       try {
         return (await store.run("SET", store.key("turn", key), token, "NX", "EX", ttl)) === "OK" ? token : null;
       } catch {
+        // R6-07: a configured store that errors fails closed in production (a per-instance lock would let two
+        // instances run two turns of one account). Outside production, or with no store configured (above), the
+        // per-instance lock keeps dev/test/E2E working.
+        if (process.env.NODE_ENV === "production") {
+          console.warn("[chat] turn lock: store unavailable, refusing the turn");
+          return LOCK_UNAVAILABLE;
+        }
         console.warn("[chat] turn lock: store unavailable, using the per-instance lock");
         return localAcquire(key);
       }

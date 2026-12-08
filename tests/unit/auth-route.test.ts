@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { POST } from "@/app/api/auth/login/route";
 import { POST as LOGOUT } from "@/app/api/auth/logout/route";
 import { ACTIVATION_COOKIE, DEVICE_COOKIE, SESSION_COOKIE, validateSession } from "@/lib/auth/session";
@@ -175,7 +175,9 @@ describe("POST /api/auth/login", () => {
     expect(ok.status).toBe(200);
   });
 
-  it("malformed Origin -> 403; X-Forwarded-Host is honored for same-origin", async () => {
+  it("malformed Origin -> 403; X-Forwarded-Host is honored for same-origin on Vercel (R6-11)", async () => {
+    vi.stubEnv("VERCEL", "1");
+    onTestFinished(() => void vi.unstubAllEnvs());
     const { password, token } = await reviewer();
     expect((await login({ identifier: "LidijaR", password }, { headers: { origin: "not a url" } })).status).toBe(403);
     const res = await login({ identifier: "LidijaR", password }, { headers: { origin: "https://app.example", "x-forwarded-host": "app.example", cookie: `${ACTIVATION_COOKIE}=${token}` } });

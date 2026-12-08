@@ -21,6 +21,9 @@ const CSP = [
   "frame-ancestors 'none'",
 ].join("; ");
 
+/** Enforced now (safe subset); the full CSP above stays Report-Only. */
+const CSP_ENFORCED = "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
+
 /** Features the app does not use are off; clipboard and Web Share stay for the "Moj katalog" share and the admin copy. */
 const PERMISSIONS_POLICY =
   "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), " +
@@ -40,6 +43,7 @@ const nextConfig: NextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Content-Security-Policy-Report-Only", value: CSP },
+          { key: "Content-Security-Policy", value: CSP_ENFORCED },
           // Browsers ignore HSTS on plain http (localhost); on Vercel the site is https-only already. No preload: that is a
           // domain-owner decision.
           { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },

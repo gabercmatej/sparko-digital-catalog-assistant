@@ -488,7 +488,7 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
         return { message: null, violation, aborted: true };
       }
       const message = await stream.finalMessage();
-      if (process.env.SPARKO_V2_LOG_RAW === "1") console.info(`[chat-v2 raw] ${rawSummary(message)}`);
+      if (process.env.SPARKO_V2_LOG_RAW === "1" && process.env.NODE_ENV !== "production" && process.env.VERCEL_ENV !== "production") console.info(`[chat-v2 raw] ${rawSummary(message)}`);
       const r = gate.endBlock();
       yield* emit(r);
       account();

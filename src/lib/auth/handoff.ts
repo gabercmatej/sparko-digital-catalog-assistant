@@ -15,7 +15,10 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { ValidSession } from "./session";
 
 export const HANDOFF_HEADER = "x-sparko-auth";
-export const HANDOFF_TTL_MS = 15_000;
+// R6-12: 5 s. The only consumer is sessionStateFromCookies (server.ts), which reads the header from the same request
+// the proxy just forwarded (proxy -> route/page, verified at the start of the handler); an expired or failed
+// verification falls back to a store lookup, so a short TTL costs one read at worst, never a sign-out.
+export const HANDOFF_TTL_MS = 5_000;
 
 const b64 = (s: string) => Buffer.from(s, "utf8").toString("base64url");
 const h = (s: string | undefined) => createHash("sha256").update(s ?? "").digest("base64url");
