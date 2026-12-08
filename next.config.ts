@@ -21,9 +21,19 @@ const CSP = [
   "frame-ancestors 'none'",
 ].join("; ");
 
+/** Enforced now (safe subset); the full CSP above stays Report-Only. */
+const CSP_ENFORCED = "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
+
+/**
+ * Real store finder (S7 Lead 4, NEXT_PUBLIC_SPARKO_STORE_FINDER, default OFF; same parsing as src/lib/features.ts):
+ * only when it is built ON may the app's own origin ask for the location (after the user's click). OFF keeps
+ * geolocation=() exactly as before.
+ */
+const STORE_FINDER_ON = ["on", "1", "true", "yes"].includes((process.env.NEXT_PUBLIC_SPARKO_STORE_FINDER ?? "").trim().toLowerCase());
+
 /** Features the app does not use are off; clipboard and Web Share stay for the "Moj katalog" share and the admin copy. */
 const PERMISSIONS_POLICY =
-  "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), " +
+  `camera=(), microphone=(), geolocation=${STORE_FINDER_ON ? "(self)" : "()"}, payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), ` +
   "accelerometer=(), gyroscope=(), magnetometer=(), browsing-topics=(), clipboard-write=(self), web-share=(self)";
 
 const nextConfig: NextConfig = {
@@ -40,6 +50,7 @@ const nextConfig: NextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Content-Security-Policy-Report-Only", value: CSP },
+          { key: "Content-Security-Policy", value: CSP_ENFORCED },
           // Browsers ignore HSTS on plain http (localhost); on Vercel the site is https-only already. No preload: that is a
           // domain-owner decision.
           { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },

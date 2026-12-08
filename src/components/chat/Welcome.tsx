@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { STARTER_PROMPTS } from "@/lib/assistant/starters";
-import { isDemoFeatureEnabled } from "@/lib/features";
+import { isDemoFeatureEnabled, isStoreFinderEnabled } from "@/lib/features";
 import { useHasCurrentOffers } from "@/lib/useReferenceDay";
 import { Icon, type IconName } from "../ui/Icon";
 import styles from "./Welcome.module.css";
@@ -13,7 +13,7 @@ const STARTER_ICONS: IconName[] = ["search", "percent", "pin", "history"];
  * starters are left out when their demo feature is switched off (features.ts; build-time flags).
  */
 export const SUGGESTIONS: { icon: IconName; text: string }[] = STARTER_PROMPTS.map((s, i) => ({ icon: STARTER_ICONS[i], text: s.message })).filter(
-  (_, i) => (i === 2 ? isDemoFeatureEnabled("stores") : i === 3 ? isDemoFeatureEnabled("forecast") : true),
+  (_, i) => (i === 2 ? isDemoFeatureEnabled("stores") || isStoreFinderEnabled() : i === 3 ? isDemoFeatureEnabled("forecast") : true),
 );
 
 export const WELCOME_CURRENT = "Poznam aktualne SPAR kataloge. Vprašaj me o izdelkih, cenah in akcijah.";

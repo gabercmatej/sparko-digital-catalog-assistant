@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { requireSameOrigin, sameOrigin } from "@/lib/auth/server";
 
 const req = (headers: Record<string, string>) => new Request("https://sparko.example/api/x", { method: "POST", headers: { host: "sparko.example", ...headers } });
@@ -22,8 +22,19 @@ describe("origin check for state-changing POSTs", () => {
     expect(sameOrigin(req({ origin: "https://sparko.example" }))).toBe(true);
     expect(requireSameOrigin(req({ origin: "https://sparko.example" }))).toBeNull();
   });
-  it("Origin honours x-forwarded-host", () => {
-    expect(sameOrigin(req({ origin: "https://public.example", "x-forwarded-host": "public.example" }))).toBe(true);
+  it("Origin honours x-forwarded-host on Vercel only (R6-11)", () => {
+    vi.stubEnv("VERCEL", "1");
+    try {
+      expect(sameOrigin(req({ origin: "https://public.example", "x-forwarded-host": "public.example" }))).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    vi.stubEnv("VERCEL", "");
+    try {
+      expect(sameOrigin(req({ origin: "https://public.example", "x-forwarded-host": "public.example" }))).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
   it("absent Origin with Sec-Fetch-Site: same-origin is accepted; cross-site / none is not", () => {
     expect(sameOrigin(req({ "sec-fetch-site": "same-origin" }))).toBe(true);

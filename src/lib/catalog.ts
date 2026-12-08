@@ -7,51 +7,115 @@
  * Whether an offer is current is decided by its own dates (src/lib/promoCalendar.ts), never here.
  * Isomorphic: safe in server routes, client components and tests.
  */
-import raw from "@/data/catalog.json";
-import historicalRaw from "@/data/historical.json";
+import { seedCurrent, seedHistorical } from "#catalog-seed";
 import type { Catalog, CatalogData, CatalogPage, HistoricalData, LeafletCategory, Offer, Placement, Product, Recipe, Retailer, ViewerCatalog } from "./types";
 
-export const data = raw as unknown as CatalogData;
-export const historical = historicalRaw as unknown as HistoricalData;
+/*
+ * Data source. On the server (route handlers, SSR, tests, scripts) `#catalog-seed` (package.json "imports") resolves to
+ * the JSON files and the store is filled below at module load, so every accessor is synchronous. In the browser the
+ * `browser` condition maps it to an empty seed, so catalog.json and historical.json never enter a client chunk; the same
+ * data arrives through the session-gated /api/catalog endpoints (src/lib/catalog/CatalogGate.tsx -> applyCatalogData)
+ * BEFORE any component renders. Exported arrays, maps and sets keep their identity and are refilled in place; the few
+ * scalars are live `export let` bindings.
+ */
+const EMPTY_DATA: CatalogData = { version: 3, catalogs: [], products: [], offers: [], placements: [], recipes: [] } as unknown as CatalogData;
+const EMPTY_HISTORICAL: HistoricalData = { version: 1, note: "", catalogs: [], products: [], offers: [], placements: [] } as unknown as HistoricalData;
+
+export let data: CatalogData = EMPTY_DATA;
+export let historical: HistoricalData = EMPTY_HISTORICAL;
 /** The six current catalogs, Home order (SPAR 44/26 first). */
-export const catalogs: Catalog[] = data.catalogs;
+export const catalogs: Catalog[] = [];
 /** The first Home catalog (SPAR 44/26). Pages/placements default to it when no catalog id is given. */
-export const primaryCatalog: Catalog = catalogs[0];
+export let primaryCatalog: Catalog = undefined as unknown as Catalog;
 /** Alias of `primaryCatalog`, kept for single-catalog call sites ({{issue}} etc.). */
-export const catalog = primaryCatalog;
+export let catalog: Catalog = primaryCatalog;
 /** Earlier catalogs (historical.json), reachable from saved products and the leaflet switcher only. */
-export const historicalCatalogs: Catalog[] = historical.catalogs;
+export const historicalCatalogs: Catalog[] = [];
 
-const catalogById = new Map<string, Catalog>([...catalogs, ...historicalCatalogs].map((c) => [c.id, c]));
-
-const productById = new Map<string, Product>([...data.products, ...historical.products].map((p) => [p.id, p]));
-const historicalProductIds = new Set(historical.products.map((p) => p.id));
-const offerById = new Map<string, Offer>([...data.offers, ...historical.offers].map((o) => [o.id, o]));
+const catalogById = new Map<string, Catalog>();
+const productById = new Map<string, Product>();
+const historicalProductIds = new Set<string>();
+const offerById = new Map<string, Offer>();
 const offersByProduct = new Map<string, Offer[]>();
-for (const o of [...data.offers, ...historical.offers]) {
-  const list = offersByProduct.get(o.productId) ?? [];
-  list.push(o);
-  offersByProduct.set(o.productId, list);
-}
-const allPlacements = [...data.placements, ...historical.placements];
+let allPlacements: Placement[] = [];
 const placementsByOffer = new Map<string, Placement[]>();
-for (const pl of allPlacements) {
-  const list = placementsByOffer.get(pl.offerId) ?? [];
-  list.push(pl);
-  placementsByOffer.set(pl.offerId, list);
-}
 const pageKey = (catalogId: string, pdfPageIndex: number) => `${catalogId}#${pdfPageIndex}`;
-const pageByKey = new Map<string, CatalogPage>(
-  [...catalogs, ...historicalCatalogs].flatMap((c) => c.pages.map((p) => [pageKey(c.id, p.pdfPageIndex), p] as const)),
-);
+const pageByKey = new Map<string, CatalogPage>();
 
 /** Products of the six current catalogs (current AND expired offers), editorial order (Home order, page, position). */
-export const products: Product[] = [...data.products].sort((a, b) => a.editorialRank - b.editorialRank || a.id.localeCompare(b.id));
-export const offers: Offer[] = data.offers;
-export const placements: Placement[] = data.placements;
-export const recipes: Recipe[] = data.recipes;
+export const products: Product[] = [];
+export const offers: Offer[] = [];
+export const placements: Placement[] = [];
+export const recipes: Recipe[] = [];
 /** Every product id a saved item may legitimately reference (current dataset + historical). */
-export const knownProductIds: ReadonlySet<string> = new Set(productById.keys());
+const knownIds = new Set<string>();
+export const knownProductIds: ReadonlySet<string> = knownIds;
+
+function refill<T>(target: T[], items: readonly T[]): void {
+  target.length = 0;
+  for (const i of items) target.push(i);
+}
+
+let loaded = false;
+const loadListeners = new Set<() => void>();
+/** True once the current dataset is in the store (always true on the server). */
+export function isCatalogLoaded(): boolean {
+  return loaded;
+}
+/** Run `fn` once the catalog is loaded (immediately if it already is). For module-level derived data. */
+export function onCatalogLoaded(fn: () => void): void {
+  if (loaded) fn();
+  else loadListeners.add(fn);
+}
+
+function rebuild(): void {
+  refill(catalogs, data.catalogs);
+  primaryCatalog = catalogs[0];
+  catalog = primaryCatalog;
+  refill(historicalCatalogs, historical.catalogs);
+  catalogById.clear();
+  for (const c of [...catalogs, ...historicalCatalogs]) catalogById.set(c.id, c);
+  productById.clear();
+  for (const p of [...data.products, ...historical.products]) productById.set(p.id, p);
+  historicalProductIds.clear();
+  for (const p of historical.products) historicalProductIds.add(p.id);
+  offerById.clear();
+  offersByProduct.clear();
+  for (const o of [...data.offers, ...historical.offers]) {
+    offerById.set(o.id, o);
+    const list = offersByProduct.get(o.productId) ?? [];
+    list.push(o);
+    offersByProduct.set(o.productId, list);
+  }
+  allPlacements = [...data.placements, ...historical.placements];
+  placementsByOffer.clear();
+  for (const pl of allPlacements) {
+    const list = placementsByOffer.get(pl.offerId) ?? [];
+    list.push(pl);
+    placementsByOffer.set(pl.offerId, list);
+  }
+  pageByKey.clear();
+  for (const c of [...catalogs, ...historicalCatalogs]) for (const p of c.pages) pageByKey.set(pageKey(c.id, p.pdfPageIndex), p);
+  refill(products, [...data.products].sort((a, b) => a.editorialRank - b.editorialRank || a.id.localeCompare(b.id)));
+  refill(offers, data.offers);
+  refill(placements, data.placements);
+  refill(recipes, data.recipes);
+  knownIds.clear();
+  for (const id of productById.keys()) knownIds.add(id);
+  rebuildViewer();
+}
+
+/** Browser only: fill the store with the payload of /api/catalog (current) and /api/catalog/historical. */
+export function applyCatalogData(current: unknown, historicalData: unknown): void {
+  data = current as CatalogData;
+  historical = historicalData as HistoricalData;
+  rebuild();
+  if (!loaded) {
+    loaded = true;
+    for (const fn of loadListeners) fn();
+    loadListeners.clear();
+  }
+}
 
 export function getProduct(id: string): Product | undefined {
   return productById.get(id);
@@ -195,7 +259,7 @@ export function validityText(o: Offer): string {
   return "Veljavnost v katalogu ni navedena; preveri v letaku";
 }
 
-export const DEMO_LABEL = `Demo katalog · ${formatDate(primaryCatalog.publishedDate)}`;
+export let DEMO_LABEL = "Demo katalog";
 
 /** Printed store / channel restriction of an offer ("Samo v trgovini DESPAR Koper."), or null. */
 export function availabilityText(o: Offer): string | null {
@@ -224,14 +288,23 @@ const toViewer = (c: Catalog, isHistorical: boolean): ViewerCatalog => ({
 });
 
 /** The six current catalogs as Home cards, Home order. */
-export const homeLeaflets: ViewerCatalog[] = catalogs.map((c) => toViewer(c, false)).sort((a, b) => (a.homeOrder ?? 0) - (b.homeOrder ?? 0));
+export const homeLeaflets: ViewerCatalog[] = [];
 /** Every leaflet the viewer can open: the six current ones, then the historical ones (saved products, old chats). */
-export const viewerCatalogs: ViewerCatalog[] = [...homeLeaflets, ...historicalCatalogs.map((c) => toViewer(c, true))];
+export const viewerCatalogs: ViewerCatalog[] = [];
 /** What /letak opens without a `katalog` parameter: the first Home leaflet. */
-export const defaultLeaflet: ViewerCatalog = viewerCatalogs[0];
+export let defaultLeaflet: ViewerCatalog = undefined as unknown as ViewerCatalog;
 
-const viewerById = new Map<string, ViewerCatalog>(viewerCatalogs.map((c) => [c.id, c]));
+const viewerById = new Map<string, ViewerCatalog>();
 const viewerPageByKey = pageByKey;
+
+function rebuildViewer(): void {
+  refill(homeLeaflets, catalogs.map((c) => toViewer(c, false)).sort((a, b) => (a.homeOrder ?? 0) - (b.homeOrder ?? 0)));
+  refill(viewerCatalogs, [...homeLeaflets, ...historicalCatalogs.map((c) => toViewer(c, true))]);
+  defaultLeaflet = viewerCatalogs[0];
+  viewerById.clear();
+  for (const c of viewerCatalogs) viewerById.set(c.id, c);
+  if (primaryCatalog) DEMO_LABEL = `Demo katalog · ${formatDate(primaryCatalog.publishedDate)}`;
+}
 
 export function getViewerCatalog(id: string): ViewerCatalog | undefined {
   return viewerById.get(id);
@@ -320,4 +393,12 @@ export function recipeTotals(recipe: Recipe): { withCard: number; withoutCard: n
     }
   }
   return { withCard, withoutCard, needsCard };
+}
+
+// Server, tests and scripts: fill the store synchronously from the bundled JSON. The browser seed is null.
+if (seedCurrent && seedHistorical) {
+  data = seedCurrent as CatalogData;
+  historical = seedHistorical as HistoricalData;
+  rebuild();
+  loaded = true;
 }

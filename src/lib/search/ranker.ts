@@ -24,7 +24,7 @@ import {
   stem,
   wordTokens,
 } from "./normalize";
-import { kindOf } from "./kinds";
+import { isKindWord, kindOf } from "./kinds";
 import type { ParsedQuery, QueryTerm } from "./parser";
 
 const FIELD_WEIGHTS = { name: 3, aliases: 3, brand: 1.5, line: 1.5, descriptor: 1 } as const;
@@ -91,8 +91,12 @@ type IndexEntry = {
   negatedOnly: Set<string>;
   /** Stems naming what the product IS: head-noun tokens + head lemma, minus brand, ingredient and negated stems. */
   headStems: Set<string>;
+  /** Stems printed only in a purpose / ingredient complement of the name ("za pranje perila"): not the kind, but the answer to a purpose request. */
+  purposeStems: Set<string>;
   /** Folded, unstemmed brand / line tokens: "sola" is the brand Sola, "soli" (salt) only shares its stem. */
   brandTokens: Set<string>;
+  /** Brand / line names of ONE word ("nutella"): typing that word names the whole brand, not a part of it. */
+  brandSolo: Set<string>;
   /** A toy / pet product (knowledge department baby or pets), whose names borrow food words. */
   borrowsNames: boolean;
   /** Stem of the first name word ("Plenice …", "Briketi …"): what a toy / pet product plainly calls itself. */
@@ -248,6 +252,8 @@ const SIZE_FACTOR: Record<string, [number, "mass" | "volume"]> = { kg: [1000, "m
 const ALIAS_BREAK = new Set(["za", "z", "s", "v", "na", "iz", "brez", "ali", "in", "po", "od", "do", "pri", "with", "for", "and", "&"]);
 
 const COORDINATOR = new Set(["ali", "in"]);
+/** Prepositions that open a purpose / ingredient complement of a product name ("Detergent za posodo", "Torta iz jagod"). */
+const PURPOSE_PREPOSITIONS = new Set(["za", "iz", "z", "s"]);
 const BORROWING_DEPARTMENTS = new Set<string>(["baby", "pets"]);
 
 function indexProduct(p: Product): IndexEntry {
@@ -377,12 +383,20 @@ function indexProduct(p: Product): IndexEntry {
     const set = adjectiveOf.get(stem(t)) ?? new Set<string>();
     adjectiveOf.set(stem(t), set.add(stem(next)));
   });
+  // A purpose / ingredient complement ("za strojno pomivanje posode", "iz jagod", "s tartufi") says what the product is
+  // for or made with, never what it is: a stem printed only after such a preposition does not name the kind.
+  const purposeOnly = (() => {
+    const at = nameToks.findIndex((t, i) => i > 0 && PURPOSE_PREPOSITIONS.has(t));
+    if (at < 0) return new Set<string>();
+    const lead = new Set(nameToks.slice(0, at).map(stem));
+    return new Set(nameToks.slice(at + 1).map(stem).filter((t) => !lead.has(t)));
+  })();
   const nameKind = (headType && nameStems.has(headType)
     ? [headType, ...aliasHeads.filter((t) => nameStems.has(t))]
     : k
       ? [...headTokenStems, ...(headType ? [headType] : [])]
       : [...nameStems]
-  ).filter((t) => !/^\d/.test(t) && !flavourKinds.stems.has(t));
+  ).filter((t) => !/^\d/.test(t) && !flavourKinds.stems.has(t) && (t === headType || !purposeOnly.has(t)));
   // The base noun of a modifier is a modifier too ("riba" of "Ribja", "višnje" of "Višnjeva", "sezam" of "Sezamovo").
   const sameWord = (a: string, b: string) => {
     const [short, long] = a.length <= b.length ? [a, b] : [b, a];
@@ -439,7 +453,9 @@ function indexProduct(p: Product): IndexEntry {
     nameStems,
     negatedOnly,
     headStems,
+    purposeStems: new Set([...purposeOnly].filter((t) => printed.has(t) && !negatedOnly.has(t) && !ingredientOnly.has(t))),
     brandTokens: new Set([p.brand, p.line].flatMap((t) => (t ? wordTokens(fold(t)) : []))),
+    brandSolo: new Set([p.brand, p.line].flatMap((t) => (t ? [wordTokens(fold(t))].filter((w) => w.length === 1).flat() : []))),
     stems: [...weights.keys()],
     categories: new Set(p.categories),
     percents,
@@ -541,6 +557,8 @@ function literalMatch(term: Extract<QueryTerm, { kind: "word" }>, e: IndexEntry,
   let borrowed = false;
   const cands = [term.stem, ...term.alt];
   const typedBrand = e.brandTokens.has(fold(term.text)) || (term.correction ? e.brandTokens.has(fold(term.correction)) : false);
+  const typedWholeBrand = e.brandSolo.has(fold(term.text)) || (term.correction ? e.brandSolo.has(fold(term.correction)) : false);
+  const typedKindWord = isKindWord(fold(term.text)) || (term.correction ? isKindWord(fold(term.correction)) : false);
   /** Record a strong-or-weak match of product stem `t` (reached from candidate `c`). */
   const classify = (t: string, isStrongForm: boolean, headable = true) => {
     if (!isStrongForm) return;
@@ -551,8 +569,10 @@ function literalMatch(term: Extract<QueryTerm, { kind: "word" }>, e: IndexEntry,
     // A stem shared only with the brand / line ("soli" vs the brand Sola) is a collision, not the word.
     if (e.brandStems.has(t) && !typedBrand && !e.headStems.has(t)) return;
     strong = true;
-    if (typedBrand) head = true;
-    else if (headable && e.headStems.has(t)) {
+    // A brand token is a kind hit only when it is not a typed kind word, unless the typed word is the whole brand
+    // ("nutella"): the brand "Meso Kamnik" does not make a salami "meso", nor "Pom-Bär" (folded "bar") a snack bar.
+    if (typedBrand && (!typedKindWord || typedWholeBrand)) head = true;
+    else if (headable && (e.headStems.has(t) || (term.purposeRequest && e.purposeStems.has(t)))) {
       head = true;
       if (e.borrowsNames && t !== e.leadStem) borrowed = true;
     }

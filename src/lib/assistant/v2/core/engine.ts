@@ -448,7 +448,7 @@ async function* coreTurn(
   if (client) {
     const apiTools = coreApiTools(tools);
     const system: Anthropic.TextBlockParam[] = [{ type: "text", text: CORE_SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }];
-    const messages: Anthropic.MessageParam[] = [{ role: "user", content: coreUserMessage(input.text, input.history, stateSummary(working, ledger.names, input.spPlus)) }];
+    const messages: Anthropic.MessageParam[] = [{ role: "user", content: coreUserMessage(input.text, input.history, stateSummary(working, ledger.names, input.spPlus), input.personalHints) }];
     const params = (choice: "auto" | "none"): Anthropic.MessageStreamParams => ({
       model,
       max_tokens: opts.maxTokens ?? 1500,
@@ -568,6 +568,8 @@ async function* coreTurn(
       log(`[chat-v2-core] degraded_text_rejected violations=${validation.violations.length}`);
       text = render(receipts);
       validation = validateAnswer(text, finalOptions);
+      // I-R6-3: the receipts-only render is the last resort; if it also fails, say so (counts only, no text).
+      if (validation.violations.length) log(`[chat-v2-core] receipts_render_rejected violations=${validation.violations.length}`);
     }
   } else if (!text.trim()) {
     text = render(receipts);

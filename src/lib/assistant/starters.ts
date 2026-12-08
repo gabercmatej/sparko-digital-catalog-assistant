@@ -1,4 +1,4 @@
-import { isDemoFeatureEnabled } from "@/lib/features";
+import { isDemoFeatureEnabled, isStoreFinderEnabled } from "@/lib/features";
 
 /** Starter prompts shown on the empty chat and the deterministic follow-up questions. Client-safe (features.ts only). */
 export const ASK_PRODUCT_TEXT = "Seveda. Kateri izdelek te zanima?";
@@ -21,5 +21,5 @@ export const STARTER_PROMPTS: { label: string; message: string }[] = [
  * feature is switched off (features.ts). Index 2 = nearest store (stores), index 3 = discount timing (forecast).
  */
 export function starterPrompts(): { label: string; message: string }[] {
-  return STARTER_PROMPTS.filter((_, i) => (i === 2 ? isDemoFeatureEnabled("stores") : i === 3 ? isDemoFeatureEnabled("forecast") : true));
+  return STARTER_PROMPTS.filter((_, i) => (i === 2 ? isDemoFeatureEnabled("stores") || isStoreFinderEnabled() : i === 3 ? isDemoFeatureEnabled("forecast") : true));
 }

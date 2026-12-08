@@ -8,12 +8,31 @@
  */
 const NO_STORE = { "Cache-Control": "no-store" };
 
+/**
+ * R6-11: x-forwarded-host is client-controlled unless a trusted proxy overwrites it, so it is honoured only on Vercel
+ * (VERCEL=1). Elsewhere (self-host, `next start`, E2E on localhost) the plain `host` header decides. SPARKO_PUBLIC_URL,
+ * when set, adds its origin as a second accepted origin.
+ */
+function publicHost(): string | null {
+  const raw = process.env.SPARKO_PUBLIC_URL?.trim();
+  if (!raw) return null;
+  try {
+    return new URL(raw).host;
+  } catch {
+    return null;
+  }
+}
+
 export function sameOrigin(request: Request): boolean {
   const origin = request.headers.get("origin");
   if (!origin) return request.headers.get("sec-fetch-site") === "same-origin";
-  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+  const onVercel = process.env.VERCEL === "1";
+  const host = (onVercel ? request.headers.get("x-forwarded-host") : null) ?? request.headers.get("host");
   try {
-    return new URL(origin).host === host;
+    const got = new URL(origin).host;
+    if (host && got === host) return true;
+    const pub = publicHost();
+    return !!pub && got === pub;
   } catch {
     return false;
   }

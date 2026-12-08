@@ -4,7 +4,7 @@
  * They are static (never persisted); continuing one forks a user conversation.
  */
 import { activeProducts, activeRecipes } from "./activeCatalog";
-import { formatPrice, getOffer, getPlacements, getPrimaryOffer, recipeTotals } from "./catalog";
+import { formatPrice, getOffer, getPlacements, getPrimaryOffer, onCatalogLoaded, recipeTotals } from "./catalog";
 import { productSummary, type ChatMessage } from "./chat/messages";
 import type { Conversation } from "./types";
 
@@ -15,8 +15,8 @@ const BASE = Date.UTC(2026, 9, 28, 8, 0, 0); // 28. 10. 2026 (start of SPAR 44/2
  * Deterministic (same on server and client, any day); once those offers end, the product blocks show them as
  * "Ponudba je potekla", never as a current price.
  */
-const products = activeProducts(new Date(BASE));
-const recipes = activeRecipes(new Date(BASE));
+let products: ReturnType<typeof activeProducts> = [];
+let recipes: ReturnType<typeof activeRecipes> = [];
 
 function conv(id: string, title: string, offsetMin: number, messages: Omit<ChatMessage, "createdAt" | "status">[]): Conversation {
   const created = BASE + offsetMin * 60_000;
@@ -33,7 +33,7 @@ function conv(id: string, title: string, offsetMin: number, messages: Omit<ChatM
 // ---------------------------------------------------------------- 1. price of one product
 
 /** The first catalog product with an offer (editorial order); no ids are hard-coded. */
-export const DEMO_PRODUCT = products.find((p) => getPrimaryOffer(p.id));
+export let DEMO_PRODUCT: ReturnType<typeof activeProducts>[number] | undefined;
 function priceConversation(): Conversation {
   const product = DEMO_PRODUCT;
   const question = `Koliko stane ${product?.name ?? "izdelek"}?`;
@@ -129,7 +129,14 @@ function dinnerConversation(): Conversation {
   ]);
 }
 
-export const DEMO_CONVERSATIONS: Conversation[] = [priceConversation(), sbudgetConversation(), dinnerConversation()];
+export const DEMO_CONVERSATIONS: Conversation[] = [];
+// The catalog is synchronous on the server and arrives before first render in the browser (CatalogGate); build once it is in.
+onCatalogLoaded(() => {
+  products = activeProducts(new Date(BASE));
+  recipes = activeRecipes(new Date(BASE));
+  DEMO_PRODUCT = products.find((p) => getPrimaryOffer(p.id));
+  DEMO_CONVERSATIONS.push(priceConversation(), sbudgetConversation(), dinnerConversation());
+});
 
 export function getDemoConversation(id: string | null | undefined): Conversation | undefined {
   return id ? DEMO_CONVERSATIONS.find((c) => c.id === id) : undefined;

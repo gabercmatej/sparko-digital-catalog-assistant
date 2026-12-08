@@ -8,7 +8,7 @@ import { formatDate, getPlacementsForProduct, getPrimaryOffer, getProduct, getRe
 import { getRecommendations } from "@/lib/recommendations";
 import { findStoreSection, storeLocationText } from "@/lib/demo/storeMap";
 import { NEAREST_STORE_TEXT } from "@/lib/demo/stores";
-import { isDemoFeatureEnabled } from "@/lib/features";
+import { isDemoFeatureEnabled, isStoreFinderEnabled } from "@/lib/features";
 import { offerStatusText } from "@/lib/offerStatus";
 import { hasShoppableOffers, offerPhase, retentionNotice } from "@/lib/catalogRetention";
 import { isOfferCurrent, offerWindow, referenceDate } from "@/lib/promoCalendar";
@@ -679,14 +679,30 @@ export const DEMO_STORE_MAP_NOTE = "(Demo: zemljevid trgovine je simuliran.)";
 export const STORES_UNAVAILABLE_TEXT = "Iskanje najbližje SPAR trgovine trenutno ni na voljo. Lahko ti pomagam z izdelki, cenami in akcijami iz kataloga.";
 export const STORE_MAP_UNAVAILABLE_TEXT = "Zemljevid trgovine trenutno ni na voljo. Lahko ti pomagam z izdelki, cenami in akcijami iz kataloga.";
 
+/** Real store finder (NEXT_PUBLIC_SPARKO_STORE_FINDER, default OFF): the card renders the finder; no demo note. */
+export const STORE_FINDER_TEXT =
+  "Najbližjo znano preverjeno SPAR trgovino poiščeš spodaj: lokacijo uporabim šele po tvojem kliku, razdalja je zračna. Seznam še ni popoln, zato je ob njem povezava na uradni iskalnik.";
+
+/**
+ * In-store location without a verified floor plan (no real SPAR layouts exist; the simulated map is off): department
+ * guidance only, and the text says the aisle is unknown. Never an aisle or shelf number.
+ */
+export function storeDepartmentText(productLabel: string, departmentLabel: string): string {
+  return `${productLabel}: v SPAR trgovinah običajno v oddelku ${departmentLabel}. Natančnega prehoda ali police v tvoji trgovini ne poznam, ker tlorisov trgovin nimam.`;
+}
+
 function handleNearestStore(): Draft {
+  if (isStoreFinderEnabled()) return noModelDraft(STORE_FINDER_TEXT, [{ type: "nearest_store" }]);
   if (!isDemoFeatureEnabled("stores")) return noModelDraft(STORES_UNAVAILABLE_TEXT, []);
   return noModelDraft(`${NEAREST_STORE_TEXT} ${DEMO_STORE_NOTE}`, [{ type: "nearest_store" }]);
 }
 
 function handleStoreLocation(d: DetectedIntent): Draft {
-  if (!isDemoFeatureEnabled("storeMap")) return noModelDraft(STORE_MAP_UNAVAILABLE_TEXT, []);
   const found = findStoreSection(d.text);
+  if (!isDemoFeatureEnabled("storeMap")) {
+    if (found && found.section.id !== "blagajne") return noModelDraft(storeDepartmentText(found.productLabel, found.section.label), []);
+    return noModelDraft(STORE_MAP_UNAVAILABLE_TEXT, []);
+  }
   if (found) return noModelDraft(`${storeLocationText(found.productLabel, found.section)} ${DEMO_STORE_MAP_NOTE}`, [{ type: "store_map", sectionId: found.section.id }]);
   // "Kje v trgovini je izdelek?" – ask back; the next short reply is resolved as a store location (see detectIntent).
   if (!queryContentTokens(d.text, STORE_QUERY_STOP).length) return noModelDraft(ASK_STORE_PRODUCT_TEXT, [], "ask_product");

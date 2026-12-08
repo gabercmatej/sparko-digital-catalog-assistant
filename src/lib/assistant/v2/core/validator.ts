@@ -26,6 +26,7 @@
  */
 import type { ListOpKind } from "../contracts";
 import { printedStatus } from "@/lib/offerPhase";
+import { offerWord, productClaims, relativeDates, tenseClaim } from "./claims";
 import type { FactLedger, IdFact } from "./facts";
 import { fold, isDigit, isLetter, monthOf, numberWordValue, ordinalDayValue, scanDates, scanNumbers, scanNumberWords, splitSentences, words, type NumberToken } from "./text";
 
@@ -446,6 +447,12 @@ function addDays(iso: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** "3" or "tri" as a count, else null. */
+function countValue(w: string): number | null {
+  if (w && [...w].every(isDigit)) return Number(w);
+  return numberWordValue(w);
+}
+
 /** Last day of the month of `iso`, and the Sunday of its week. */
 function monthEnd(iso: string): string {
   const d = new Date(`${iso}T00:00:00Z`);
@@ -479,7 +486,7 @@ function clausesOf(low: string, spans: readonly Span[]): { from: number; to: num
 const ATTRIBUTE_STEMS = ["glut", "laktoz", "vegan", "vegetar", "alerg", "oresc", "kalorij", "kcal", "beljakovin", "vlaknin", "zalog", "razprodan"];
 const STORE_STOCK = new Set(["imajo", "dovolj", "nekaj"]);
 /** A clause that says the data is missing, points to the label, or asks: it states no attribute. */
-const NO_DATA_STEMS = ["podatk", "deklaracij", "embalaz", "preveri", "izogib"];
+const NO_DATA_STEMS = ["podatk", "deklaracij", "embalaz", "preveri", "izogib", "vprasa", "poklic", "pozanima"];
 const QUESTION_START = new Set(["ali", "ce", "ko"]);
 
 function noData(ws: readonly string[]): boolean {
@@ -749,6 +756,24 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
   }
   const datesByRef = new Map<string, Extract<IdFact, { kind: "date" }>[]>();
   for (const d of dateFacts) datesByRef.set(d.ref, [...(datesByRef.get(d.ref) ?? []), d]);
+  /**
+   * The discounts of some products: their percent facts and the percentages their promo / regular prices imply
+   * (rounded either way). `none`: no product given, or none of them has a percent or a regular price (no binding).
+   */
+  const percentsOf = (pids: ReadonlySet<string>) => {
+    const ids = new Map<number, string>();
+    const derived = new Set<number>();
+    for (const f of ledger.facts) if (f.kind === "percent" && pids.has(f.productId) && !ids.has(f.value)) ids.set(f.value, f.id);
+    for (const pid of pids)
+      for (const o of offersOf.get(pid) ?? []) {
+        const price = prices.find((p) => p.offerId === o && p.productId === pid && p.label === "price")?.cents;
+        const regular = prices.find((p) => p.offerId === o && p.productId === pid && p.label === "regular")?.cents;
+        if (price === undefined || !regular || regular <= price) continue;
+        const pct = ((regular - price) / regular) * 100;
+        derived.add(Math.round(pct)).add(Math.floor(pct)).add(Math.ceil(pct));
+      }
+    return { ids, derived, none: !pids.size || (!ids.size && !derived.size) };
+  };
   const nameNumbers = ledger.nameNumbers();
   const stems = nameStems(ledger.names);
   const pricedProducts = new Set(prices.map((p) => p.productId));
@@ -896,6 +921,13 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
         const attr = attributeClaim(c.ws, nameWords);
         if (attr) bad(`unsupported claim: ${attr}`);
         if (!sentenceNoData && storeAbsence(c.ws)) bad("absence in SPAR's range or stores is claimed (only the catalogs are known)");
+        // S7F: origin, quality / superiority, stock and store availability: no catalog field states them
+        if (!noData(c.ws) && !catalogAbsence(c.ws))
+          for (const pc of productClaims(c.ws, nameWords)) {
+            if (pc.cls === "stock" && attr) continue;
+            if ((pc.cls === "stock" || pc.cls === "store_availability") && sentenceNoData) continue;
+            bad(`unsupported ${pc.cls} claim: ${pc.word}`);
+          }
       }
       // H-4b: the search found the product in full, the answer says the catalogs do not have it
       const searches = opts.searches ?? [];
@@ -995,20 +1027,46 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
       return out;
     };
     const clauseStarts = [...new Set(bodySpans.map((s) => roleClause(lowBody, s.start).from))];
+    const anyCurrentWindow = [...offersOf.keys()].some((pid) => windowsOf(pid).some((w) => printedStatus(w, ledger.asOf) === "current"));
+    const nextMonday = addDays(weekEnd(ledger.asOf), 1);
     for (const from of clauseStarts) {
       const { to } = roleClause(lowBody, from);
       const cws = bodySpans.filter((s) => s.start >= from && s.end <= to).map((s) => s.w);
       const hasDate = [...dates, ...ordinalDates].some((d) => d.start >= from && d.end <= to);
+      const negated = cws.some((w) => NEGATIONS.has(w));
       const claim = phaseClaim(cws, hasDate);
-      if (!claim.current && !claim.endsToday && !claim.endsMonth && !claim.endsWeek) continue;
+      const tense = question ? { ended: false, upcoming: null } : tenseClaim(cws, negated);
+      const offerClause = offerWord(cws);
+      const rel = offerClause || tense.ended || tense.upcoming ? relativeDates(cws, ledger.asOf, countValue) : [];
+      const phase = claim.current || claim.endsToday || claim.endsMonth || claim.endsWeek;
+      if (!phase && !tense.ended && !tense.upcoming && !rel.length) continue;
       const end = claim.endsToday ? ledger.asOf : claim.endsMonth ? monthEnd(ledger.asOf) : claim.endsWeek ? weekEnd(ledger.asOf) : null;
-      for (const pid of clausePids(from)) {
+      // S7F: a product named in this clause with no offer in this turn's tool data is not "currently in promotion"
+      const ownMentions = mentions.filter((m) => m.start >= from && m.end <= to);
+      if (claim.current && !question)
+        for (const m of ownMentions)
+          if ([...m.pids].every((p) => !offersOf.has(p))) bad(`offer is described as current but no offer of this product is in this turn's tool data: ${ledger.names.get([...m.pids][0]) ?? ""}`);
+      const pids = clausePids(from);
+      // S7F: "trenutno je v akciji …" about no product while no offer of the turn is current (and no catalog is named)
+      if (claim.current && !question && !pids.size && offerClause && !anyCurrentWindow && !cws.some((w) => CATALOG_STEMS.some((s) => w.startsWith(s))))
+        bad("offer is described as current but no current offer is in this turn's tool data");
+      for (const pid of pids) {
         const windows = windowsOf(pid);
         if (!windows.length) continue;
         const name = ledger.names.get(pid) ?? pid;
-        if (!windows.some((w) => printedStatus(w, ledger.asOf) === "current"))
-          bad(`offer is described as current but is ${printedStatus(windows[0], ledger.asOf)} on ${ledger.asOf}: ${name}`);
-        else if (end && !windows.some((w) => w.to === end)) bad(`the offer does not end on ${end}: ${name}`);
+        const status = windows.map((w) => printedStatus(w, ledger.asOf));
+        if (phase) {
+          if (!status.includes("current")) bad(`offer is described as current but is ${status[0]} on ${ledger.asOf}: ${name}`);
+          else if (end && !windows.some((w) => w.to === end)) bad(`the offer does not end on ${end}: ${name}`);
+        }
+        if (tense.ended && status.includes("current") && !status.includes("expired")) bad(`offer is described as ended but is current on ${ledger.asOf}: ${name}`);
+        if (tense.upcoming === "starts" && !status.includes("upcoming")) bad(`offer is described as starting later but is ${status[0]} on ${ledger.asOf}: ${name}`);
+        if (tense.upcoming === "next_week" && !windows.some((w) => w.to >= nextMonday)) bad(`offer is described as running next week but ends before ${nextMonday}: ${name}`);
+        // S7F: "do nedelje", "jutri se izteče", "še tri dni": the relative date must be this offer's validity date
+        for (const r of rel) {
+          const ok = windows.some((w) => r.iso.some((d) => (r.role !== "from" && w.to === d) || (r.role !== "to" && w.from === d)));
+          if (!ok) bad(`relative date is not a validity date of this offer: ${r.raw}`);
+        }
       }
     }
 
@@ -1036,9 +1094,22 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
 
       if (kind === "percent") {
         const id = percentIds.get(n.value);
-        if (id) trace(n.raw, "percent", id, "fact");
-        else if (nameNumbers.has(n.value)) trace(n.raw, "percent", null, "name");
+        if (nameNumbers.has(n.value)) trace(n.raw, "percent", null, "name");
         else if (ledger.userPercents.has(n.value)) trace(n.raw, "percent", null, "user");
+        else if (id) {
+          // S7F action attribution: a discount is bound to the products of its clause (else sentence / previous one)
+          // bound strictly to products of the clause or the sentence; the previous sentence's products only when they have a discount
+          const c = roleClause(low, n.start);
+          const named = unionPids(mentions.filter((m) => m.start >= c.from && m.end <= c.to));
+          const pids = named.size ? named : sentencePids;
+          const own = percentsOf(pids.size ? pids : carry);
+          const free = pids.size ? false : own.none;
+          if (own.ids.has(n.value) || own.derived.has(n.value) || free) trace(n.raw, "percent", own.ids.get(n.value) ?? id, "fact");
+          else {
+            trace(n.raw, "percent", null, "none");
+            bad(`percentage belongs to another product: ${n.raw}`);
+          }
+        } else if (percentsOf(clausePids(n.start)).derived.has(n.value)) trace(n.raw, "percent", null, "fact");
         else {
           trace(n.raw, "percent", null, "none");
           bad(`percentage not from a tool: ${n.raw}`);

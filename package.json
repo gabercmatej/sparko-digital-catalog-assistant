@@ -2,6 +2,12 @@
   "name": "sparko",
   "version": "0.1.0",
   "private": true,
+  "imports": {
+    "#catalog-seed": {
+      "browser": "./src/lib/catalog/seed.browser.ts",
+      "default": "./src/lib/catalog/seed.server.ts"
+    }
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build && node scripts/e2e/build-marker.mjs",

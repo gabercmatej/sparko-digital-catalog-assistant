@@ -8,7 +8,7 @@ import { catalogs, getPrimaryOffer, offers, products } from "@/lib/catalog";
 import { hasCurrentOffers, isOfferCurrent, ljubljanaDate, offerWindow, referenceDate } from "@/lib/promoCalendar";
 import { isDemoFeatureEnabled } from "@/lib/features";
 import { browserDayMoved, installClientToday, isClockOverridden, resetClientTodayForTests, serverNow, serverToday, testClockLabel, today } from "@/lib/clock";
-import { buildDeterministicReply, noActiveOffersText, STORE_MAP_UNAVAILABLE_TEXT, STORES_UNAVAILABLE_TEXT } from "@/lib/assistant/respond";
+import { buildDeterministicReply, DEMO_STORE_NOTE, noActiveOffersText, STORE_FINDER_TEXT, STORE_MAP_UNAVAILABLE_TEXT, STORES_UNAVAILABLE_TEXT, storeDepartmentText } from "@/lib/assistant/respond";
 import { STARTER_PROMPTS, starterPrompts } from "@/lib/assistant/starters";
 import { allForecasts } from "@/lib/demoForecast";
 import type { ChatRequest } from "@/lib/types";
@@ -197,13 +197,19 @@ describe("S7 server clock (SPARKO_TEST_NOW, server-only)", () => {
 
 describe("demo feature flags (S7: default OFF)", () => {
   it("default to off: no forecast, no simulated stores, no timing starter", () => {
-    for (const k of ["NEXT_PUBLIC_SPARKO_DEMO_FORECAST", "NEXT_PUBLIC_SPARKO_DEMO_STORES", "NEXT_PUBLIC_SPARKO_DEMO_STORE_MAP"]) vi.stubEnv(k, "");
+    for (const k of ["NEXT_PUBLIC_SPARKO_DEMO_FORECAST", "NEXT_PUBLIC_SPARKO_DEMO_STORES", "NEXT_PUBLIC_SPARKO_DEMO_STORE_MAP", "NEXT_PUBLIC_SPARKO_STORE_FINDER"]) vi.stubEnv(k, "");
     expect(isDemoFeatureEnabled("forecast")).toBe(false);
     expect(isDemoFeatureEnabled("stores")).toBe(false);
     expect(isDemoFeatureEnabled("storeMap")).toBe(false);
     expect(allForecasts()).toEqual([]);
     expect(buildDeterministicReply(req("Kje je najbližji SPAR?")).text).toBe(STORES_UNAVAILABLE_TEXT);
-    expect(buildDeterministicReply(req("Kje v trgovini je kruh?")).text).toBe(STORE_MAP_UNAVAILABLE_TEXT);
+    // S7 final (Lead 4 request): no verified floor plan -> department guidance only, aisle stated as unknown, no map card.
+    const loc = buildDeterministicReply(req("Kje v trgovini je kruh?"));
+    expect(loc.text).toBe(storeDepartmentText("Kruh", "Pekarna"));
+    expect(loc.text).toContain("Natančnega prehoda ali police v tvoji trgovini ne poznam");
+    expect(loc.text).not.toMatch(/\d/);
+    expect(loc.blocks).toEqual([]);
+    expect(buildDeterministicReply(req("Kje v trgovini je zobna pasta?")).text).toBe(STORE_MAP_UNAVAILABLE_TEXT);
     // d-6: V2 cannot forecast, so the timing starter is not shown by default.
     expect(starterPrompts().map((p) => p.message)).not.toContain("Kdaj bo izdelek najbolj znižan?");
     expect(starterPrompts()).toEqual(STARTER_PROMPTS.slice(0, 2));
@@ -218,6 +224,17 @@ describe("demo feature flags (S7: default OFF)", () => {
       vi.stubEnv("NEXT_PUBLIC_SPARKO_DEMO_STORES", v);
       expect(isDemoFeatureEnabled("stores"), v).toBe(false);
     }
+  });
+
+  it("real store finder flag: finder card + honest text (no demo note) + starter, independent of the demo flag", () => {
+    vi.stubEnv("NEXT_PUBLIC_SPARKO_DEMO_STORES", "off");
+    vi.stubEnv("NEXT_PUBLIC_SPARKO_STORE_FINDER", "on");
+    const r = buildDeterministicReply(req("Kje je najbližji SPAR?"));
+    expect(r.text).toBe(STORE_FINDER_TEXT);
+    expect(r.text).not.toContain(DEMO_STORE_NOTE);
+    expect(r.blocks).toEqual([{ type: "nearest_store" }]);
+    expect(starterPrompts().map((p) => p.message)).toContain("Kje je meni najbližji SPAR?");
+    vi.stubEnv("NEXT_PUBLIC_SPARKO_STORE_FINDER", "");
   });
 
   it("stores off: honest 'not available' reply, no card, no starter", () => {

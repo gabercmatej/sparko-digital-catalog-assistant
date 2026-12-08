@@ -82,7 +82,11 @@ describe("V2 same-origin gate (R4 #10)", () => {
   it("accepts same-origin (Origin = host, or Sec-Fetch-Site: same-origin without Origin)", () => {
     const mk = (h: Record<string, string>) => new Request("http://localhost/x", { method: "POST", headers: h });
     expect(sameOrigin(mk({ origin: "http://localhost", host: "localhost" }))).toBe(true);
+    vi.stubEnv("VERCEL", "1"); // R6-11: x-forwarded-host is trusted on Vercel only
     expect(sameOrigin(mk({ origin: "https://sparko.example", "x-forwarded-host": "sparko.example", host: "internal" }))).toBe(true);
+    vi.stubEnv("VERCEL", "");
+    expect(sameOrigin(mk({ origin: "https://sparko.example", "x-forwarded-host": "sparko.example", host: "internal" }))).toBe(false);
+    vi.unstubAllEnvs();
     expect(sameOrigin(mk({ "sec-fetch-site": "same-origin", host: "localhost" }))).toBe(true);
     expect(sameOrigin(mk({ "sec-fetch-site": "cross-site", host: "localhost" }))).toBe(false);
     expect(sameOrigin(mk({ host: "localhost" }))).toBe(false);

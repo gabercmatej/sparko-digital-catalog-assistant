@@ -10,7 +10,7 @@
  * Inactive = normal behaviour: every catalog.json catalog is user-facing, only current offers are shoppable.
  */
 import { CATALOG_RETENTION, type CatalogRetentionConfig } from "@/config/catalogRetention";
-import { catalogs, getCatalog, offers } from "./catalog";
+import { catalogs, getCatalog, offers, onCatalogLoaded } from "./catalog";
 import { isPhaseListable, isPhasePriceable, phaseOf, phaseRank, type OfferPhase } from "./offerPhase";
 import { offerWindow, referenceDate } from "./promoCalendar";
 import type { Catalog, Offer } from "./types";
@@ -18,7 +18,10 @@ import type { Catalog, Offer } from "./types";
 export { phaseRank, type OfferPhase };
 
 const OFF = new Set(["off", "0", "false", "no"]);
-const catalogIdSet = new Set(catalogs.map((c) => c.id));
+const catalogIdSet = new Set<string>();
+onCatalogLoaded(() => {
+  for (const c of catalogs) catalogIdSet.add(c.id);
+});
 
 /** The configured policy (the config object itself; tests may pass their own to the helpers that take one). */
 export function retentionConfig(): CatalogRetentionConfig {

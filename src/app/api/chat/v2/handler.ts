@@ -12,13 +12,14 @@
 import type { SpPlusSetting } from "@/lib/types";
 import { resolveChatEngine, type V2AccessAccount } from "@/lib/assistant/v2/access";
 import { isV2Enabled } from "@/lib/assistant/v2/config";
-import type { ChatEngine, EngineEvent } from "@/lib/assistant/v2/contracts";
+import type { ChatEngine, CorePersonalHints, EngineEvent } from "@/lib/assistant/v2/contracts";
 import type { V2EngineOptions } from "@/lib/assistant/v2/engine";
 import { chatPipeline, createChatEngine } from "@/lib/assistant/v2/pipeline";
 import { toBrowserSse, toolLogEntry } from "./browserEvents";
 import { serverNow } from "@/lib/clock";
-import { accountBurstKey, type TurnLock } from "@/lib/assistant/ratelimit";
+import { accountBurstKey, LOCK_UNAVAILABLE, type TurnLock } from "@/lib/assistant/ratelimit";
 import { requireSameOrigin } from "@/lib/auth/origin";
+import { after } from "next/server";
 
 export const MAX_BODY_BYTES = 32 * 1024;
 const MAX_TEXT = 1000;
@@ -40,7 +41,25 @@ export type V2Deps = {
   engine: (opts: Pick<V2EngineOptions, "client" | "offlineReason">) => ChatEngine;
   /** One running turn per account (S7 R4 #8; default: accountTurnLock). Omitted in unit tests = no lock. */
   turnLock?: TurnLock;
+  /**
+   * C4 personalization (Lead 3, src/lib/personalization). Omitted = off (the default on this branch; wired at
+   * integration). Implementations return null / do nothing unless the build flag is on and the user opted in. Only the
+   * account id, the turn id and catalog product ids cross this boundary, never message text.
+   */
+  personalization?: V2Personalization;
+  /** Runs work after the response has finished (default: `after` from next/server). Needed only with personalization. */
+  afterResponse?: (task: () => Promise<void>) => void;
 };
+
+export type V2Personalization = {
+  /** Saved preferences for the core prompt (getChatPersonalizationContext). */
+  chatHints: (accountId: string) => Promise<CorePersonalHints | null>;
+  /** One learning signal per resolved live turn (recordShoppingEvent, type chat_request, idempotent by eventId). */
+  recordChatRequest: (accountId: string, eventId: string, productIds: string[]) => Promise<unknown>;
+};
+
+/** Product ids recorded per chat turn (Lead 3's chat_request schema accepts at most 6). */
+const MAX_RECORDED_IDS = 6;
 
 export type V2Account = V2AccessAccount & { id: string };
 type BurstDecision = { allowed: boolean; retryAfterSec?: number };
@@ -139,6 +158,9 @@ export async function handleV2(request: Request, deps: V2Deps, opts: { heartbeat
   const lockKey = burstKey(account.id);
   // M4: the lock is held with an owner token; only this turn's token can give it back.
   const lockToken = deps.turnLock ? await deps.turnLock.acquire(lockKey) : null;
+  if (lockToken === LOCK_UNAVAILABLE) {
+    return json(503, "Sparko trenutno ne more odgovoriti. Poskusi znova čez trenutek.", "unavailable", { "Retry-After": "5" });
+  }
   if (deps.turnLock && !lockToken) {
     return json(409, "Sparko še odgovarja na prejšnje vprašanje. Počakaj na odgovor in poskusi znova.", "turn_in_progress");
   }
@@ -148,9 +170,8 @@ export async function handleV2(request: Request, deps: V2Deps, opts: { heartbeat
     unlocked = true;
     void deps.turnLock.release(lockKey, lockToken).catch(() => undefined);
   };
-  // H1 (core pipeline only; the legacy engine is frozen): the turn gets an abort signal, and on a stop the lock is
-  // given back only once the engine's generator has actually settled, so no second turn can start while the first
-  // one could still call the model or commit.
+  // H1: on a stop the lock is given back only once the engine's generator has actually settled, so no second turn can
+  // start while the first one could still call the model or commit. Core pipeline only: the turn also gets an abort signal.
   const core = chatPipeline(env) === "core";
   const turnAbort = new AbortController();
 
@@ -160,11 +181,27 @@ export async function handleV2(request: Request, deps: V2Deps, opts: { heartbeat
     const engine = deps.engine(quota.allowed ? {} : { client: null, offlineReason: "quota" });
     // S7 clock (CONTRACTS §1): the turn's "today" is the server day (SPARKO_TEST_NOW outside production), the same one
     // the shell hands to the UI, so cards and prose never disagree about validity.
-    const input = core ? { userId, ...body, now: serverNow(), signal: turnAbort.signal } : { userId, ...body, now: serverNow() };
+    // C4: preferences reach the core prompt only (the legacy engine's input stays exactly as it was). A failing or slow
+    // store never blocks the turn: no hints.
+    const personalHints = core && deps.personalization ? await deps.personalization.chatHints(userId).catch(() => null) : null;
+    const input = core
+      ? { userId, ...body, now: serverNow(), signal: turnAbort.signal, ...(personalHints ? { personalHints } : {}) }
+      : { userId, ...body, now: serverNow() };
     iterator = engine.run(input)[Symbol.asyncIterator]();
   } catch (err) {
     unlock();
     throw err;
+  }
+
+  // C4: product ids of the turn's live answer, recorded after the response as one chat_request signal (no text).
+  let resolvedIds: string[] = [];
+  const personalization = deps.personalization;
+  if (personalization) {
+    const schedule = deps.afterResponse ?? after;
+    schedule(async () => {
+      if (!resolvedIds.length) return;
+      await personalization.recordChatRequest(userId, `chat:${body.turnId}`, resolvedIds.slice(0, MAX_RECORDED_IDS)).catch(() => undefined);
+    });
   }
 
   const encoder = new TextEncoder();
@@ -185,14 +222,11 @@ export async function handleV2(request: Request, deps: V2Deps, opts: { heartbeat
     if (stopped) return;
     stopped = true;
     flushToolLog();
-    if (!core) {
-      unlock();
-      void Promise.resolve(iterator.return?.(undefined)).catch(() => undefined);
-      return;
-    }
-    turnAbort.abort();
+    // The abort signal only reaches the core pipeline (the legacy engine is frozen and ignores it).
+    if (core) turnAbort.abort();
     if (settled) return unlock();
-    // The step in flight sees the abort and ends; return() then finishes the generator. Only then is the lock free.
+    // The step in flight ends (core: sees the abort; legacy: runs to its end); return() then finishes the generator.
+    // Only then is the lock free (R6-08: the legacy branch used to unlock first).
     const inFlight: Promise<unknown> = pending ?? Promise.resolve();
     void inFlight
       .catch(() => undefined)
@@ -224,8 +258,8 @@ export async function handleV2(request: Request, deps: V2Deps, opts: { heartbeat
     async pull(controller) {
       // After a cancel the controller is closed; an in-flight pull must then end quietly.
       const close = () => {
-        // Core: after a stop, stop() gives the lock back once the generator settled.
-        if (!core || !stopped || settled) unlock();
+        // After a stop, stop() gives the lock back once the generator settled.
+        if (!stopped || settled) unlock();
         try {
           controller.close();
         } catch {
@@ -252,6 +286,7 @@ export async function handleV2(request: Request, deps: V2Deps, opts: { heartbeat
             flushToolLog();
             return close();
           }
+          if (value.type === "done" && value.mode === "live") resolvedIds = value.contextProductIds;
           const tool = toolLogEntry(value);
           if (tool) tools.push(tool);
           const frame = toBrowserSse(value);
