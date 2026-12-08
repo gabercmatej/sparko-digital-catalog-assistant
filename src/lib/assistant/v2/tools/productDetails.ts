@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { LedgerFact, ToolContext } from "@/lib/assistant/v2/contracts";
 import { chatArchiveIds } from "../retention";
 import { recentFirst, type CatalogRepository, type OfferView } from "@/lib/catalog/repository";
-import { defineTool, err, offerDto, offerFacts, ok, previousOfferHint, productDto, upcomingHint, type OfferDto, type ProductDto } from "./common";
+import { defineTool, err, isLegacySurface, offerDto, offerFacts, ok, previousOfferHint, productDto, upcomingHint, type OfferDto, type ProductDto } from "./common";
 import { s } from "./schema";
 import type { Product, ProductImageQuality } from "@/lib/types";
 
@@ -16,16 +16,23 @@ const inputSchema = s.object({
   include_expired: s.bool("True to also list expired offers (marked status=expired). Normally false."),
 });
 
-function imageFields(image: Product["image"] | undefined): Pick<ProductDetailsData, "image" | "image_quality"> {
+/**
+ * Core pipeline: image_quality, and no src for needs_review / missing. The legacy pipeline's tool output is the pinned
+ * 41f5bd0 contract (R6-02), so it keeps `image: src | null` and no image_quality key (the UI's ProductImage hides
+ * unreviewed crops itself).
+ */
+function imageFields(image: Product["image"] | undefined, legacy: boolean): Pick<ProductDetailsData, "image" | "image_quality"> {
+  if (legacy) return { image: image?.src ?? null };
   if (!image) return { image: null, image_quality: null };
   const quality = image.quality ?? "acceptable_source";
   return { image: quality === "verified_clean" || quality === "acceptable_source" ? image.src : null, image_quality: quality };
 }
 
 export type ProductDetailsData = ProductDto & {
-  /** Image path, or null when there is none or its state is needs_review / missing (never shown to users). */
+  /** Image path, or null when there is none or (core pipeline only) its state is needs_review / missing. */
   image: string | null;
-  image_quality: ProductImageQuality | null;
+  /** Core pipeline only; absent on the legacy surface. */
+  image_quality?: ProductImageQuality | null;
   is_new: boolean;
   /** Current offers first, then upcoming, then expired (most recent first). Expired ones appear in archive mode (offers of the latest expired catalogs) or with include_expired; always marked status expired. */
   offers: OfferDto[];
@@ -63,7 +70,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     const pv = (await repo.getOffersForProduct(p.id, ctx.asOf)).filter((v) => v.status === "current" || (v.status === "expired" && archived.has(v.catalog.id)));
     if (pv.length) same.push({ product_id: p.id, catalog_offer_ids: pv.map((v) => v.offer.id) });
   }
-  const data: ProductDetailsData = { ...productDto(product), ...imageFields(product.image), is_new: product.isNew, offers, same_product_in: same };
+  const data: ProductDetailsData = { ...productDto(product), ...imageFields(product.image, isLegacySurface(ctx)), is_new: product.isNew, offers, same_product_in: same };
   return ok(
     ctx,
     views.map((v) => v.catalog.id),

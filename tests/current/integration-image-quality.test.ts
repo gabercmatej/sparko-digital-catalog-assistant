@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { data, getCatalog, getPlacements, getProduct, historical } from "@/lib/catalog";
 import { toProductCards } from "@/lib/catalog/projection";
 import { createCatalogTools } from "@/lib/assistant/v2/tools";
+import { legacySurfaceContext } from "@/lib/assistant/v2/tools/common";
 import type { ToolContext } from "@/lib/assistant/v2/contracts";
 
 const hist = new Set(historical.catalogs.map((c) => c.id));
@@ -22,7 +23,7 @@ describe("image quality in data paths", () => {
     expect(cards.some((c) => c.image?.quality === "needs_review" && c.image.src === null)).toBe(true);
   });
 
-  it("get_product_details reports image_quality and hides unreviewed src", async () => {
+  it("get_product_details (core) reports image_quality and hides unreviewed src", async () => {
     const tool = createCatalogTools().find((t) => t.name === "get_product_details")!;
     const pick = (q: string) => data.products.find((p) => p.image.quality === q && data.offers.some((o) => o.productId === p.id))!;
     for (const q of ["needs_review", "verified_clean"]) {
@@ -31,6 +32,20 @@ describe("image quality in data paths", () => {
       expect(r.ok).toBe(true);
       expect(r.data.image_quality).toBe(q);
       expect(r.data.image).toBe(q === "needs_review" ? null : p.image.src);
+    }
+  });
+
+  it("get_product_details on the legacy surface keeps the pinned 41f5bd0 shape (image src, no image_quality)", async () => {
+    const tool = createCatalogTools().find((t) => t.name === "get_product_details")!;
+    const pick = (q: string) => data.products.find((p) => p.image.quality === q && data.offers.some((o) => o.productId === p.id))!;
+    for (const q of ["needs_review", "verified_clean"]) {
+      const p = pick(q);
+      const r = (await tool.run({ product_id: p.id, include_expired: true }, legacySurfaceContext(ctx))) as { ok: boolean; data: Record<string, unknown> };
+      expect(r.ok).toBe(true);
+      expect(r.data.image).toBe(p.image.src);
+      expect("image_quality" in r.data).toBe(false);
+      const keys = Object.keys(r.data);
+      expect(keys.indexOf("image")).toBe(keys.indexOf("is_new") - 1);
     }
   });
 });
