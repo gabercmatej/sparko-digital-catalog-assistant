@@ -53,12 +53,17 @@ export function fileHashes(texts: Texts): DatasetManifest["files"] {
 
 /** `YYYYMMDD-<12 hex of sha256 over the sorted "name:sha" lines>`. Same bytes ⇒ same hash part. */
 export function computeVersion(texts: Texts, today = todayIso()): string {
+  return `${today.replace(/-/g, "")}-${filesDigest(texts).slice(0, 12)}`;
+}
+
+/** Full sha256 over the sorted "name:sha" lines of the data files; its first 12 hex are a version id's hash part. */
+export function filesDigest(texts: Texts): string {
   const files = fileHashes(texts);
   const lines = Object.keys(files)
     .sort()
     .map((f) => `${f}:${files[f].sha256}`)
     .join("\n");
-  return `${today.replace(/-/g, "")}-${sha256(lines).slice(0, 12)}`;
+  return sha256(lines);
 }
 
 export function listVersions(root: string): string[] {

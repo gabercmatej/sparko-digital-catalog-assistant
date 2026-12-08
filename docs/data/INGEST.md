@@ -78,7 +78,8 @@ npx tsx scripts/ingest/cli.ts run --resume <runId> --overrides .ingest/runs/<run
 ```
 
 That builds a NEW version, which needs its own audit. The live version from before the ingest CLI existed is
-grandfathered (`audit: legacy`).
+grandfathered (`audit: legacy`) by its id and the full sha256 of its files (`LEGACY_VERSIONS` in `audit.ts`): a
+directory with that name but other bytes is not legacy and needs a human audit like any other version.
 
 ## What each gate refuses
 
@@ -142,4 +143,5 @@ audit that covers the version.
 files match its manifest, its build validation passed, and a human audit passed (checked against the base it
 was signed off on) or it is the grandfathered sprint 6 version. A hand-edited `datasets/current.json` that names
 anything else is not "repaired": move the pointer with `publish` or `rollback --to`, which run the full gates. Without
-`--yes`, `repair` only prints the plan. A `rollback --to <version>` target needs the same audit as a publish.
+`--yes`, `repair` only prints the plan. A `rollback --to <version>` target needs the same audit as a publish. The
+pointer must name an existing version id (`YYYYMMDD-<12 hex>`); anything else is rejected before any file is read.

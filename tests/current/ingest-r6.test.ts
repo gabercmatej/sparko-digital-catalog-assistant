@@ -5,10 +5,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { applyAudit, csvCell, exportAudit, parseCsv } from "../../scripts/ingest/lib/audit";
-import { computeVersion, drift, fileHashes, readManifest, readPointer, readVersionTexts, writePointer } from "../../scripts/ingest/lib/dataset";
+import { applyAudit, auditStatus, csvCell, exportAudit, LEGACY_VERSIONS, parseCsv } from "../../scripts/ingest/lib/audit";
+import { computeVersion, drift, fileHashes, filesDigest, readManifest, readPointer, readVersionTexts, verifyVersion, writePointer } from "../../scripts/ingest/lib/dataset";
 import { DATA_FILES } from "../../scripts/ingest/lib/paths";
-import { health, publish, readHistory, repair, rollback } from "../../scripts/ingest/lib/release";
+import { health, publish, readHistory, releaseRefusals, repair, rollback } from "../../scripts/ingest/lib/release";
 import { makeRoot, removeRoot } from "./helpers/ingestRoot";
 
 const T = 300_000;
@@ -178,5 +178,40 @@ describe("R6-05 the pointer may only name an existing version id (no path traver
     expect(srcBytes(root)).toEqual(src);
     fs.writeFileSync(file, good);
     expect(readPointer(root)!.current).toBe(p.current);
+  }, T);
+});
+
+describe("R6-04 the legacy exemption is bound to the grandfathered bytes, not only to the id", () => {
+  let root: string;
+  let base: string;
+  beforeAll(() => {
+    root = fresh("r6-04");
+    base = readPointer(root)!.current;
+  }, T);
+
+  it("the intact grandfathered version is legacy, and its pinned digest is the full hash its id abbreviates", () => {
+    expect(LEGACY_VERSIONS[base]).toBeDefined();
+    expect(filesDigest(readVersionTexts(root, base))).toBe(LEGACY_VERSIONS[base].filesSha256);
+    expect(LEGACY_VERSIONS[base].filesSha256.slice(0, 12)).toBe(base.slice(9));
+    expect(auditStatus(root, base)).toEqual({ state: "legacy", marker: "legacy-import" });
+    expect(releaseRefusals(root, base)).toEqual([]);
+  }, T);
+
+  it("rewriting its files AND manifest under the same id loses the exemption: no audit, repair refuses", () => {
+    const dir = path.join(root, "datasets", base);
+    const texts = readVersionTexts(root, base);
+    texts["future-promos.json"] += "\n";
+    fs.writeFileSync(path.join(dir, "future-promos.json"), texts["future-promos.json"]);
+    const m = readManifest(root, base);
+    m.files = fileHashes(texts);
+    fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify(m, null, 2));
+    expect(verifyVersion(root, base)).toEqual([]); // the manifest alone no longer catches it
+    expect(auditStatus(root, base).state).toBe("missing");
+    expect(releaseRefusals(root, base).join()).toMatch(/has no human audit/);
+    const src = srcBytes(root);
+    const r = repair(root, { by: "t", yes: true });
+    expect(r.done).toBe(false);
+    expect(r.refused.join()).toMatch(/not a release that repair may copy/);
+    expect(srcBytes(root)).toEqual(src);
   }, T);
 });
