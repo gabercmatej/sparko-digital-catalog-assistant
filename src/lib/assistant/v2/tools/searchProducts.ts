@@ -550,7 +550,7 @@ export const createSearchProducts = (repo?: CatalogRepository) => defineTool(sea
 const STATUS_RANK: Record<OfferView["status"], number> = { current: 0, upcoming: 1, expired: 2 };
 
 /**
- * Within one match band (same variant match, number of matched, typo-matched and directly matched query terms: see
+ * Within one match band (same confidence, variant match, number of matched, typo-matched and directly matched query terms: see
  * SearchHit.directWords) a current offer never ranks below an
  * upcoming or a retained expired one. Rows keep the positions their band already holds and only reorder among
  * themselves, stably, so relevance, price sort and diversity between bands are untouched.
@@ -572,5 +572,8 @@ export function statusOrdered<R extends { view: { status: OfferView["status"] };
   return out;
 }
 
-/** The match band of a hit: rows of one band are equally good matches, so only offer status orders them. */
-export const matchBand = (h: SearchHit) => `${h.variantMatch}|${h.matched.length}|${h.fuzzy.length}|${h.directWords ?? 0}`;
+/**
+ * The match band of a hit: rows of one band are equally good matches, so only offer status orders them. Confidence
+ * leads the key, so a current related row (a pizza tray for "pica") never moves above an expired confident one.
+ */
+export const matchBand = (h: SearchHit) => `${h.confident}|${h.variantMatch}|${h.matched.length}|${h.fuzzy.length}|${h.directWords ?? 0}`;
