@@ -146,29 +146,96 @@ function stemOf(word: string): string {
   return word.slice(0, word.length >= 7 ? 5 : word.length >= 5 ? 4 : 3);
 }
 
-function nameStems(names: ReadonlyMap<string, string>): Map<string, Set<string>> {
-  const out = new Map<string, Set<string>>();
+type NameStems = { stems: Map<string, Set<string>>; shortWords: Map<string, Set<string>> };
+
+/** Name stems per product, and per 3-letter stem the whole short name words behind it ("kru" -> "kruh"). */
+function nameStems(names: ReadonlyMap<string, string>): NameStems {
+  const stems = new Map<string, Set<string>>();
+  const shortWords = new Map<string, Set<string>>();
   for (const [pid, name] of names) {
     for (const w of words(name)) {
       if (w.length < 3 || !onlyLetters(w) || NAME_STOP.has(w) || QUANTITY_UNITS.has(w)) continue;
       const stem = stemOf(w);
-      const set = out.get(stem) ?? new Set<string>();
+      const set = stems.get(stem) ?? new Set<string>();
       set.add(pid);
-      out.set(stem, set);
+      stems.set(stem, set);
+      if (stem.length === 3) shortWords.set(stem, (shortWords.get(stem) ?? new Set<string>()).add(w));
     }
   }
-  return out;
+  return { stems, shortWords };
 }
 
 type Mention = { start: number; end: number; pids: Set<string> };
 
-function mentionsOf(spans: readonly Span[], stems: ReadonlyMap<string, Set<string>>): Mention[] {
+/**
+ * Case endings a 3-letter stem may carry ("sir", "sira", "sirom"; "kava", "kavo"): a short stem is a whole word, so
+ * "sirup" never names a cheese and "kavarna" never names coffee.
+ */
+const SHORT_STEM_ENDINGS = new Set(["", "a", "e", "i", "o", "u", "om", "em", "ov", "ev", "ih", "im", "ami", "ema", "oma", "ja", "je", "ju", "jo", "jem"]);
+
+/** "sira" / "kruha" / "kavo" carry a short name word; "sirup" does not. */
+function shortWordFits(w: string, stem: string, shortWords: ReadonlyMap<string, Set<string>>): boolean {
+  if (SHORT_STEM_ENDINGS.has(w.slice(3))) return true;
+  return [...(shortWords.get(stem) ?? [])].some((n) => w.startsWith(n) && SHORT_STEM_ENDINGS.has(w.slice(n.length)));
+}
+
+function mentionsOf(spans: readonly Span[], { stems, shortWords }: NameStems): Mention[] {
   const out: Mention[] = [];
   for (const s of spans) {
     if (s.w.length < 3 || !onlyLetters(s.w)) continue;
     const pids = new Set<string>();
-    for (let k = 3; k <= Math.min(5, s.w.length); k++) for (const pid of stems.get(s.w.slice(0, k)) ?? []) pids.add(pid);
+    for (let k = 3; k <= Math.min(5, s.w.length); k++) {
+      if (k === 3 && !shortWordFits(s.w, s.w.slice(0, 3), shortWords)) continue;
+      for (const pid of stems.get(s.w.slice(0, k)) ?? []) pids.add(pid);
+    }
     if (pids.size) out.push({ start: s.start, end: s.end, pids });
+  }
+  return out;
+}
+
+/** Words that may stand inside one product name between two name words ("Jogurt z jagodo"); never "in" / "ali". */
+const NAME_JOINERS = new Set(["z", "s", "za", "iz", "na", "brez", "bio", "eko", "plus"]);
+
+/**
+ * "Alpsko mleko": the words of one name phrase narrow each other, so the shared noun "mleko" (every milk) resolves to
+ * the product both words name. Only adjacent words narrow (at most one joiner between them, never "in" / "ali").
+ */
+function narrowByPhrase(ms: readonly Mention[], spans: readonly Span[]): Mention[] {
+  const at = (m: Mention) => spans.findIndex((s) => s.start === m.start);
+  const idx = ms.map(at);
+  const adjacent = (a: number, b: number) => {
+    const [lo, hi] = idx[a] < idx[b] ? [idx[a], idx[b]] : [idx[b], idx[a]];
+    if (lo < 0 || hi - lo > 2) return false;
+    return hi - lo === 1 || NAME_JOINERS.has(spans[lo + 1].w);
+  };
+  // phrases: runs of adjacent mentions
+  const out = ms.map((m) => ({ ...m, pids: new Set(m.pids) }));
+  let i = 0;
+  while (i < ms.length) {
+    let j = i;
+    while (j + 1 < ms.length && adjacent(j, j + 1)) j++;
+    if (j > i) {
+      let common = new Set(ms[i].pids);
+      for (let k = i + 1; k <= j; k++) common = new Set([...common].filter((p) => ms[k].pids.has(p)));
+      if (common.size) for (let k = i; k <= j; k++) out[k].pids = new Set(common);
+    }
+    i = j + 1;
+  }
+  return out;
+}
+
+/**
+ * The products a set of mentions names: one group per mention, duplicates dropped, and a group that only repeats a
+ * narrower one ("Alpsko mleko … to mleko") dropped too. A group with several products is an ambiguous mention.
+ */
+function groupsOf(ms: readonly Mention[]): Set<string>[] {
+  const sets = ms.map((m) => m.pids);
+  const subset = (a: ReadonlySet<string>, b: ReadonlySet<string>) => [...a].every((p) => b.has(p));
+  const out: Set<string>[] = [];
+  for (const s of sets) {
+    if (sets.some((o) => o.size < s.size && subset(o, s))) continue;
+    if (out.some((o) => o.size === s.size && subset(o, s))) continue;
+    out.push(s);
   }
   return out;
 }
@@ -753,21 +820,37 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
     }
   };
 
-  /** Price or line total of one of `pids`; with `totalsToo` also any calculated total. */
-  const productFact = (pids: ReadonlySet<string>, v: number, totalsToo: boolean): IdFact | null => {
-    const p = prices.find((f) => pids.has(f.productId) && f.cents === v && fits(f));
-    if (p) return p;
-    const line = totals.find((f) => {
+  /** Price or line total `v` of one product. */
+  const ownFact = (pid: string, v: number): IdFact | null =>
+    prices.find((f) => f.productId === pid && f.cents === v && fits(f)) ??
+    totals.find((f) => {
       if (f.label !== "line" || f.cents !== v || !f.ref.startsWith("line:")) return false;
       const rest = f.ref.slice(5);
-      return [...pids].some((pid) => rest === pid || rest.startsWith(`${pid}:`));
-    });
-    if (line) return line;
+      return rest === pid || rest.startsWith(`${pid}:`);
+    }) ??
+    null;
+  /**
+   * Price or line total of one named product. A group is one mention: an ambiguous mention ("mleko" with two milks in
+   * the ledger) is backed only by an amount every product it may name has; a price of product B never backs product A.
+   * Products with the very same name (one product in two catalogs) are one candidate: the text cannot tell them apart,
+   * so a price of either is true for it. With `totalsToo` also any calculated total.
+   */
+  const productFact = (groups: readonly ReadonlySet<string>[], v: number, totalsToo: boolean): IdFact | null => {
+    for (const g of groups) {
+      const byName = new Map<string, string[]>();
+      for (const pid of g) {
+        const key = (ledger.names.get(pid) ?? pid).toLowerCase();
+        byName.set(key, [...(byName.get(key) ?? []), pid]);
+      }
+      const fs = [...byName.values()].map((same) => same.map((pid) => ownFact(pid, v)).find(Boolean) ?? null);
+      if (fs.length && fs.every(Boolean)) return fs[0];
+    }
     return totalsToo ? (totalWith((l) => TOTAL_LABELS.has(l), (x) => x === v) ?? null) : null;
   };
 
   // "carry": the products the previous sentence talked about (a single priced product counts from the start)
   let carry: Set<string> = pricedProducts.size === 1 ? new Set(pricedProducts) : new Set();
+  let carryGroups: Set<string>[] = carry.size ? [new Set(carry)] : [];
 
   for (const sent of splitSentences(text)) {
     const sentence = sent.text.trim();
@@ -776,8 +859,9 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
     const ws = words(sentence);
     const low = foldSameLength(sentence);
     const sentenceSpans = spansOf(low);
-    const mentions = narrowByNumber(mentionsOf(sentenceSpans, stems), sentenceSpans, ledger.names);
+    const mentions = narrowByPhrase(narrowByNumber(mentionsOf(sentenceSpans, stems), sentenceSpans, ledger.names), sentenceSpans);
     const sentencePids = unionPids(mentions);
+    const sentenceGroups = groupsOf(mentions);
     const body = blankNames(sentence, ledger.names.values());
     const lowBody = foldSameLength(body);
     const bodySpans = spansOf(lowBody);
@@ -833,7 +917,7 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
     if (folded.includes("moj katalog") && ws.some((x) => x.startsWith("dodal") || x.startsWith("dodan"))) {
       // a Moj katalog sentence is not a shopping-list claim
     } else {
-      const cs = claimsOf(sentence, low, stems, mentions);
+      const cs = claimsOf(sentence, low, stems.stems, mentions);
       const support = cs.map((c) => claimSupport(c, touched, opts.listLines));
       // a state the list already shows is not a change: that sentence stays as written
       if (support.some((x) => x !== "list")) claims.push(sentence);
@@ -851,6 +935,11 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
       return own.size ? own : sentencePids.size ? sentencePids : carry;
     };
     const asOfFacts = dateFacts.filter((f) => f.label === "as_of");
+    // R6-10: an offer's validity date is bound like its price. Without a named product only a date no offer owns
+    // (as_of, a catalog / archive / basket / recipe window) or a date every dated product of the turn shares stands.
+    const offerRefs = new Set([...offersOf.values()].flatMap((os) => [...os]));
+    const freeDates = dateFacts.filter((f) => !offerRefs.has(f.ref));
+    const datedProducts = [...offersOf.values()].map((os) => [...os].flatMap((o) => datesByRef.get(o) ?? [])).filter((ds) => ds.length);
     const inDate = (n: NumberToken) => dates.some((d) => n.start >= d.start && n.end <= d.end);
     // "do devetega (decembra)": ordinal day words after do/od/dne, or before a month word
     const ordinalDates: { start: number; end: number; day: number; month: number | null; year: null }[] = [];
@@ -865,12 +954,17 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
     for (const d of [...dates, ...ordinalDates]) {
       const offerDates: Extract<IdFact, { kind: "date" }>[] = [];
       for (const pid of clausePids(d.start)) for (const o of offersOf.get(pid) ?? []) offerDates.push(...(datesByRef.get(o) ?? []));
-      const pool = offerDates.length ? [...offerDates, ...asOfFacts] : dateFacts;
+      const pool = offerDates.length ? [...offerDates, ...asOfFacts] : freeDates;
       const sameDay = (m: string, dd: string) => Number(dd) === d.day && (d.month === null || Number(m) === d.month);
-      const hit = pool.find((f) => {
+      const matches = (f: Extract<IdFact, { kind: "date" }>) => {
         const [y, m, dd] = f.iso.split("-");
         return sameDay(m, dd) && (d.year === null || Number(y) === d.year);
-      });
+      };
+      let hit = pool.find(matches);
+      if (!hit && !offerDates.length && datedProducts.length) {
+        const shared = datedProducts.map((ds) => ds.find(matches));
+        if (shared.every(Boolean)) hit = shared[0];
+      }
       const raw = body.slice(d.start, d.end);
       const fromUser = [...ledger.userDates].some((key) => {
         const [m, dd] = key.split("-");
@@ -880,7 +974,13 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
       else if (fromUser) trace(raw, "date", null, "user");
       else {
         trace(raw, "date", null, "none");
-        bad(offerDates.length ? `date is not a validity date of this offer: ${raw}` : `date not from a tool: ${raw}`);
+        bad(
+          offerDates.length
+            ? `date is not a validity date of this offer: ${raw}`
+            : dateFacts.some(matches)
+              ? `date not bound to its offer: ${raw}`
+              : `date not from a tool: ${raw}`,
+        );
       }
     }
     // phase: "trenutno / ta teden / še / že / je v akciji" needs a current offer; "samo še danes", "do konca meseca" its end date
@@ -915,7 +1015,7 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
     // ---- numbers (H3)
     const tokens = [...scanNumbers(body).filter((n) => !inDate(n) && !isLetter(body[n.start - 1])), ...scanNumberWords(body)].sort((a, b) => a.start - b.start);
     const kinds = tokens.map(kindOf);
-    type Binding = { classes: Set<AmountClass> } | { pids: Set<string>; totalsToo: boolean } | null;
+    type Binding = { classes: Set<AmountClass> } | { groups: Set<string>[]; totalsToo: boolean } | null;
     let prevBinding: Binding = null;
     let segStart = 0;
     const sentenceMoney = new Set(tokens.filter((_, i) => kinds[i] === "money").map(moneyCents));
@@ -1078,11 +1178,11 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
         }
       }
       if (summand) {
-        const pids = sentencePids.size ? sentencePids : carry;
-        if (accept(productFact(pids, v, false), { pids, totalsToo: true })) return;
+        const groups = sentencePids.size ? sentenceGroups : carryGroups;
+        if (accept(productFact(groups, v, false), { groups, totalsToo: true })) return;
         trace(n.raw, "money", null, "none");
         fail(`amount is not a price of these products: ${n.raw}`);
-        prevBinding = { pids, totalsToo: true };
+        prevBinding = { groups, totalsToo: true };
         return;
       }
       const direct2 = [...seg.classes].filter((cl) => cl !== "budget");
@@ -1110,19 +1210,21 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
       const afterMentions = mentions.filter((m) => m.start >= n.end && m.end <= Math.min(ce, nextTok ? nextTok.start : ce));
       const hasPriceWord = segWords.some((s) => PRICE_WORDS.some((p) => s.w.startsWith(p))) || bodySpans.filter((s) => s.start >= cs && s.end <= n.start).some((s) => PRICE_WORDS.some((p) => s.w.startsWith(p)));
       let binding: Binding = null;
-      if (clauseMentions.length) {
-        const pids = unionPids(clauseMentions);
-        binding = { pids, totalsToo: pids.size >= 2 || softTotal };
-      } else if (afterMentions.length) {
-        const pids = unionPids(afterMentions);
-        binding = { pids, totalsToo: pids.size >= 2 || softTotal };
-      } else if (hasPriceWord) {
-        const before = unionPids(mentions.filter((m) => m.end <= n.start));
-        binding = before.size ? { pids: before, totalsToo: before.size >= 2 || softTotal } : carry.size ? { pids: carry, totalsToo: true } : null;
+      // a calculated total backs the amount only when the clause names two or more products, or says "skupaj" after
+      // the product; one product named by a shared word ("mleko" with two milks) is not two products
+      const named = (ms: readonly Mention[]): Binding => {
+        const groups = groupsOf(ms);
+        return { groups, totalsToo: groups.length >= 2 || softTotal };
+      };
+      if (clauseMentions.length) binding = named(clauseMentions);
+      else if (afterMentions.length) binding = named(afterMentions);
+      else if (hasPriceWord) {
+        const before = mentions.filter((m) => m.end <= n.start);
+        binding = before.length ? named(before) : carry.size ? { groups: carryGroups, totalsToo: true } : null;
       } else if (prevBinding) {
-        binding = "classes" in prevBinding ? prevBinding : { pids: prevBinding.pids, totalsToo: true };
-      } else if (sentencePids.size) binding = { pids: sentencePids, totalsToo: true };
-      else if (carry.size) binding = { pids: carry, totalsToo: true };
+        binding = "classes" in prevBinding ? prevBinding : { groups: prevBinding.groups, totalsToo: true };
+      } else if (sentencePids.size) binding = { groups: sentenceGroups, totalsToo: true };
+      else if (carry.size) binding = { groups: carryGroups, totalsToo: true };
 
       if (binding && "classes" in binding) {
         for (const cl of binding.classes) if (accept(classFact(cl, v, sentencePids), binding)) return;
@@ -1131,7 +1233,7 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
         return;
       }
       if (binding) {
-        if (accept(productFact(binding.pids, v, binding.totalsToo), binding)) return;
+        if (accept(productFact(binding.groups, v, binding.totalsToo), binding)) return;
         trace(n.raw, "money", null, "none");
         const elsewhere = prices.some((p) => p.cents === c) || totals.some((t) => Math.abs(t.cents) === c);
         fail(elsewhere ? `amount belongs to another product or result: ${n.raw}` : `amount not from a tool: ${n.raw}`);
@@ -1146,7 +1248,10 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
       fail(prices.some((p) => p.cents === c) ? `price not bound to a product: ${n.raw}` : `amount not from a tool: ${n.raw}`);
     });
 
-    if (sentencePids.size) carry = sentencePids;
+    if (sentencePids.size) {
+      carry = sentencePids;
+      carryGroups = groupsOf(mentions);
+    }
   }
   return { violations, amounts, factIds: [...used], claims };
 }

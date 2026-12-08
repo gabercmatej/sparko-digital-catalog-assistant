@@ -1,7 +1,11 @@
 /**
- * S7 C1: with CHAT_V2_PIPELINE unset (legacy), the system prompt and tool schemas the model receives are byte-identical
- * to the live release 41f5bd0. The fixture was produced by running this same file on a checkout of 41f5bd0 with
- * SPARKO_WRITE_SNAPSHOT=1; normal runs only compare. Also pins the pipeline flag (default legacy).
+ * S7 C1: with CHAT_V2_PIPELINE unset (legacy), the REQUEST the model receives on its first call is byte-identical to the
+ * live release 41f5bd0: system prompt, tool schemas (names, descriptions, input schemas) and tool_choice, for 3 texts.
+ * The fixture was produced by running this same file on a checkout of 41f5bd0 with SPARKO_WRITE_SNAPSHOT=1; normal runs
+ * only compare. Also pins the pipeline flag (default legacy).
+ * What this does NOT pin: tool OUTPUT (what search_products returns to the model; see
+ * v2-legacy-search-output-pin.test.ts), later turns of the loop, the fallback text, or the search engine behind the
+ * tools. The full list of legacy differences from 41f5bd0 is in handover/s7/recovery/R1-legacy-contract.md.
  */
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -44,7 +48,7 @@ async function surface(make: (client: ModelClient) => ChatEngine) {
 
 const sha = (v: unknown) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
 
-describe("C1 legacy model surface is byte-identical to 41f5bd0", () => {
+describe("C1 legacy model REQUEST (prompt, tool schemas, tool_choice) is byte-identical to 41f5bd0", () => {
   it("system prompt + tool schemas match the 41f5bd0 fixture", async () => {
     const got = await surface((client) => createV2Engine({ client, sessionStore: new InMemorySessionStore(), log: () => {} }));
     expect(got.length).toBeGreaterThan(0);

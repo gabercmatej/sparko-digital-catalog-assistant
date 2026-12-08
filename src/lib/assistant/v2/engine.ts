@@ -21,6 +21,7 @@ import { withSessionBudget, type BasketData } from "./tools/priceBasket";
 import type { CompareData } from "./tools/compareProducts";
 import type { RecipeDto, RecipesData } from "./tools/findRecipes";
 import { carriesBrand } from "./tools/searchProducts";
+import { legacySurfaceContext } from "./tools/common";
 import { hideFuzzyNameGuesses } from "./guesses";
 import { brandIndex, brandTypo, type BrandIndex } from "./brandTypo";
 import { categoryAsk, categoryTypo } from "./categoryTypo";
@@ -1373,14 +1374,15 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       let working = applyFollowUp(base, fu);
       const handle: SessionHandle = { get: () => working, set: (next) => (working = next) };
 
-      const toolCtx: ToolContext = {
+      // R6-02: tools answer this pipeline in the 41f5bd0 output shape (see legacySurfaceContext).
+      const toolCtx: ToolContext = legacySurfaceContext({
         userId: input.userId,
         conversationId: input.conversationId,
         turnId: input.turnId,
         asOf,
         spPlus: input.spPlus,
         savedProductIds: input.savedProductIds,
-      };
+      });
       const catalogTools = opts.tools ?? createCatalogTools(opts.repository);
       // update_session may focus only a product the user has seen or this turn's tools surfaced (the ledger knows those).
       let ledgerRef: TurnLedger | null = null;

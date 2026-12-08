@@ -14,6 +14,7 @@ import {
   comparablePrice, derivedFor,
   defineTool,
   archiveMark,
+  isLegacySurface,
   err,
   matchesDiet,
   matchesExclusion,
@@ -194,6 +195,35 @@ export type SearchData = {
   unsatisfied_terms: string[];
 };
 
+/** The 41f5bd0 match report: no R2 signals (confident, weak_terms, relation). */
+export type LegacyMatch = Omit<SearchResult["match"], "confident" | "weak_terms" | "relation">;
+export type LegacySearchResult = Omit<SearchResult, "match"> & { match: LegacyMatch };
+/**
+ * R6-02: the search output the legacy pipeline's model sees, exactly the 41f5bd0 shape: no match_quality /
+ * unsatisfied_terms, rows with the 41f5bd0 match report.
+ */
+export type LegacySearchData = Omit<SearchData, "results" | "over_budget" | "match_quality" | "unsatisfied_terms"> & {
+  results: LegacySearchResult[];
+  over_budget?: LegacySearchResult[];
+};
+
+const R2_MATCH_KEYS = new Set(["confident", "weak_terms", "relation"]);
+const R2_DATA_KEYS = new Set(["match_quality", "unsatisfied_terms"]);
+
+/** A copy without the given keys, in the original key order (the serialized output keeps the 41f5bd0 order). */
+const without = (o: object, drop: ReadonlySet<string>): Record<string, unknown> => Object.fromEntries(Object.entries(o).filter(([k]) => !drop.has(k)));
+
+const legacyRow = (row: SearchResult): LegacySearchResult =>
+  Object.fromEntries(Object.entries(row).map(([k, v]) => [k, k === "match" ? without(v as object, R2_MATCH_KEYS) : v])) as LegacySearchResult;
+
+/** Projects a search output to the 41f5bd0 shape: every R2 field is dropped, nothing is added, key order is kept. */
+export function legacySearchData(data: SearchData): LegacySearchData {
+  const out = without(data, R2_DATA_KEYS);
+  out.results = data.results.map(legacyRow);
+  if (data.over_budget) out.over_budget = data.over_budget.map(legacyRow);
+  return out as LegacySearchData;
+}
+
 function matchDto(hit: SearchHit): SearchResult["match"] {
   return {
     score: hit.score,
@@ -248,6 +278,7 @@ function lexicon(products: readonly Product[]): string[] {
 }
 
 async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogRepository) {
+  const legacy = isLegacySurface(ctx);
   const products = await repo.listProducts();
   const parsed = parseQuery(input.query, { brands: lexicon(products), vocabulary: vocabulary(products) });
   const hits = rankProducts(products, parsed);
@@ -355,7 +386,8 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
     diversified = d.some((r, i) => r !== rows[i]);
     rows = d;
   }
-  rows = statusOrdered(rows, input.sort === "relevance");
+  // The legacy surface keeps the 41f5bd0 row order rule (no status / confidence reorder inside a match band).
+  if (!legacy) rows = statusOrdered(rows, input.sort === "relevance");
 
   const page = rows.slice(input.offset, input.offset + input.limit);
   const results: SearchResult[] = [];
@@ -397,8 +429,9 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
   }
   // Hits dropped only for a missing variant word matched every other word: those words are in the catalogs, only the
   // variant is not ("bio mleko": milk is there, Bio milk is not), so dropped_terms names the variant, never the noun.
+  // The legacy surface keeps the 41f5bd0 rule: dropped_terms from the kept rows only.
   const variantOnly =
-    rows.length || overRows.length ? [] : hits.filter((h) => h.matched.length > 0 && h.unmatched.length > 0 && h.unmatched.every((u) => variantTerms.includes(u)));
+    legacy || rows.length || overRows.length ? [] : hits.filter((h) => h.matched.length > 0 && h.unmatched.length > 0 && h.unmatched.every((u) => variantTerms.includes(u)));
   const missed = droppedTerms(parsed, [...rows.map((r) => r.hit), ...variantOnly]);
   const stillMissed = new Set(droppedTerms(parsed, overRows.map((r) => r.hit)));
   const shownHits = rows.length ? rows.map((r) => r.hit) : overRows.map((r) => r.hit);
@@ -443,7 +476,7 @@ async function run(input: z.output<typeof zod>, ctx: ToolContext, repo: CatalogR
   return ok(
     ctx,
     shown.map((r) => r.view.catalog.id),
-    data,
+    legacy ? legacySearchData(data) : data,
     facts,
     shown.map((r) => r.view.product.id),
     shown.map((r) => r.view.offer.id),

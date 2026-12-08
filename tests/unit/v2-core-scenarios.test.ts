@@ -4,8 +4,14 @@
  * The fake model is a script: it decides which tools to call and what to answer. These tests therefore prove the
  * tools, the state, the validator, the renderer, CAS and idempotency — not language understanding.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type Anthropic from "@anthropic-ai/sdk";
+// R6-09: lets one test poison the (otherwise deterministic) degraded text with an amount no tool returned.
+const degradedPoison = vi.hoisted(() => ({ on: false }));
+vi.mock("@/lib/assistant/v2/core/degraded", async (importOriginal) => {
+  const m = await importOriginal<typeof import("@/lib/assistant/v2/core/degraded")>();
+  return { ...m, degradedAnswer: async (...a: Parameters<typeof m.degradedAnswer>) => { const r = await m.degradedAnswer(...a); return degradedPoison.on && r ? { ...r, text: `${r.text} Maslo stane 9,99 €.` } : r; } };
+});
 import type { ChatEngine, EngineEvent, ListReceipt, SessionState } from "@/lib/assistant/v2/contracts";
 import { createCoreEngine } from "@/lib/assistant/v2/core/engine";
 import { LIST_UNCHANGED_TEXT } from "@/lib/assistant/v2/core/degraded";
@@ -517,6 +523,20 @@ describe("core degraded mode (no model answer)", () => {
     expect((await state(w)).constraints.diet).toEqual(["lactose_free"]);
     const t = await run(engineFor(w, null), "t2", "mleko");
     expect(t.offerIds).toEqual([OFFER("mleko-brez-laktoze")]);
+  });
+
+  it("R6-09: a degraded text the validator rejects is replaced by the receipts-only render; the cards stay", async () => {
+    const w = world();
+    degradedPoison.on = true;
+    try {
+      const t = await run(engineFor(w, null), "t1", "maslo");
+      expect(t.done.mode).toBe("fallback");
+      expect(t.text).not.toContain("9,99");
+      expect(t.text).toBe("V priloženih katalogih sem našel te izdelke:");
+      expect(t.offerIds).toEqual([OFFER("maslo")]);
+    } finally {
+      degradedPoison.on = false;
+    }
   });
 
   it("with a list in the session the degraded answer says the list is unchanged and changes nothing", async () => {

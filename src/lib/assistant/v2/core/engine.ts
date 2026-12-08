@@ -563,6 +563,12 @@ async function* coreTurn(
     // Deterministic text over tool results: checked for the fact ids it rests on, never edited.
     text = degraded.text;
     validation = validateAnswer(text, finalOptions);
+    // R6-09: a degraded text the validator rejects is not shown; the receipts-only render (cards stay) replaces it.
+    if (validation.violations.length) {
+      log(`[chat-v2-core] degraded_text_rejected violations=${validation.violations.length}`);
+      text = render(receipts);
+      validation = validateAnswer(text, finalOptions);
+    }
   } else if (!text.trim()) {
     text = render(receipts);
     if (answer !== null && !claimsOnly) mode = "fallback";
