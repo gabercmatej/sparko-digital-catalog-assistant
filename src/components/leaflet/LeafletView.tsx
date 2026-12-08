@@ -21,6 +21,7 @@ import { pdfSizeLabel } from "@/config/pdfSizes";
 import { catalogValidity } from "@/lib/offerStatus";
 import { useStore } from "@/lib/store/store";
 import { ProductCard } from "../product/ProductCard";
+import { DemoBadge } from "../ui/DemoBadge";
 import { Icon } from "../ui/Icon";
 import { PageViewer, type OverlayItem, type ViewerControls } from "./PageViewer";
 import { CatalogPicker } from "./CatalogPicker";
@@ -599,7 +600,11 @@ function LeafletViewer() {
           </button>
         }
       >
-        <p className={styles.dialogText}>{EMAIL_PLACEHOLDER}</p>
+        {/* S7 final item 7: the e-mail action is not implemented; the dialog is a labelled demo placeholder (the button
+            stays so the toolbar layout is unchanged on every viewport). */}
+        <p className={styles.dialogText}>
+          <DemoBadge title="Predogled: pošiljanje po e-pošti še ne deluje." /> {EMAIL_PLACEHOLDER}
+        </p>
       </Sheet>
     </div>
   );
