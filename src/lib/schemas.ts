@@ -4,6 +4,7 @@ const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const cents = z.number().int().nonnegative();
 const unit = z.number().min(0).max(1);
 const publicPath = z.string().regex(/^\/[a-z0-9/_.-]+$/, "public path must be lowercase, start with /");
+const normBox = z.object({ x: unit, y: unit, width: unit.positive(), height: unit.positive() });
 const imageRef = z.object({ src: publicPath, width: z.number().int().positive(), height: z.number().int().positive() });
 
 export const catalogPageSchema = z.object({
@@ -26,7 +27,13 @@ export const productSchema = z.object({
   quantity: z.object({ amount: z.number().positive(), unit: z.enum(["g", "kg", "ml", "l", "kos"]) }).nullable(),
   categories: z.array(z.string().regex(/^[a-z0-9-]+$/)).min(1),
   aliases: z.array(z.string().min(1)),
-  image: imageRef.extend({ provenance: z.string().min(1).optional() }),
+  image: imageRef.extend({
+    provenance: z.string().min(1).optional(),
+    // S7 C1 (additive)
+    quality: z.enum(["verified_clean", "acceptable_source", "needs_review", "missing"]).optional(),
+    variants: z.array(imageRef).optional(),
+    sourceCrop: imageRef.optional(),
+  }),
   theme: z.string().nullable(),
   editorialRank: z.number().int(),
   isNew: z.boolean(),
@@ -89,7 +96,9 @@ export const placementSchema = z.object({
   pdfPageIndex: z.number().int().nonnegative(),
   pdfPageNumber: z.number().int().positive(),
   printedPageLabel: z.string().nullable(),
-  bbox: z.object({ x: unit, y: unit, width: unit.positive(), height: unit.positive() }),
+  bbox: normBox,
+  // S7 C1 (additive): absent -> legacy bbox for tap and highlight
+  geometry: z.object({ visual: normBox, tap: normBox, offer: normBox.optional(), highlight: normBox }).optional(),
 });
 
 export const recipeSchema = z.object({

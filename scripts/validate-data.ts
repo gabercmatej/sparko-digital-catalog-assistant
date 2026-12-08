@@ -206,6 +206,9 @@ for (const p of products) {
   if (!sources.products[p.id]?.imageProvenance) err(`product ${p.id}: no packshot provenance in catalog-sources.json`);
   if (!p.identityKey) err(`product ${p.id}: identityKey missing`);
   referencedImages.add(p.image.src);
+  // C1 (Lead 1, additive): normalized size variants and the separate source crop are versioned assets too.
+  for (const v of p.image.variants ?? []) { checkImage(`product ${p.id} variant`, v); referencedImages.add(v.src); }
+  if (p.image.sourceCrop) { checkImage(`product ${p.id} sourceCrop`, p.image.sourceCrop); referencedImages.add(p.image.sourceCrop.src); }
   const own = offersByProduct.get(p.id) ?? [];
   if (own.length === 0) err(`product ${p.id}: no offer`);
   else if (own.length > 1) err(`product ${p.id}: ${own.length} offers (exactly one primary offer expected)`);
@@ -293,10 +296,19 @@ for (const list of byPage.values())
     }
 
 // packshots on disk that no product references (stale assets)
+const legacyImagesFile = path.join(ROOT, "scripts", "catalog", "images", "legacy-images.json");
+const legacyImages = new Set<string>(
+  fs.existsSync(legacyImagesFile)
+    ? Object.values((JSON.parse(fs.readFileSync(legacyImagesFile, "utf8")) as { images: Record<string, { src: string }> }).images).map((i) => i.src)
+    : [],
+);
 const productDir = path.join(PUBLIC, "products");
 if (fs.existsSync(productDir))
   for (const f of fs.readdirSync(productDir))
-    if (!referencedImages.has(`/products/${f}`) && !histImages.has(`/products/${f}`)) warn(`unreferenced packshot public/products/${f}`);
+    // versioned asset directories (products/v2, v2-source) are checked per product above; legacy packshots the
+    // image migration replaced stay on disk for `images apply --revert` (scripts/catalog/images/legacy-images.json)
+    if (fs.statSync(path.join(productDir, f)).isFile() && !referencedImages.has(`/products/${f}`) && !histImages.has(`/products/${f}`) && !legacyImages.has(`/products/${f}`))
+      warn(`unreferenced packshot public/products/${f}`);
 
 const percentOffers = offers.filter((o) => o.discountPercent !== null).length;
 if (percentOffers < 10) err(`only ${percentOffers} offers with a printed discount percentage (need >= 10 for the discount ranking)`);

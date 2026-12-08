@@ -11,7 +11,7 @@ import os
 import re
 import unicodedata
 
-PIPELINE_VERSION = "1.4.2"
+PIPELINE_VERSION = "1.5.0"
 RECORD_SCHEMA = "sparko.extract.record/1"
 RUN_SCHEMA = "sparko.extract.run/1"
 PAGE_SCHEMA = "sparko.extract.page/1"

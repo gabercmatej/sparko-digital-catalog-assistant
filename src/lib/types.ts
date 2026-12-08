@@ -120,6 +120,12 @@ export type Product = {
     height: number;
     /** How the image was obtained (audit trail in catalog-sources.json; not shipped to the browser). */
     provenance?: string;
+    /** S7 C1 (additive). Absent = "acceptable_source". Render only via <ProductImage>. */
+    quality?: ProductImageQuality;
+    /** Square normalized renditions of the same image (srcset); src is one of them. */
+    variants?: { src: string; width: number; height: number }[];
+    /** Untouched crop of the printed offer block (evidence; never shown as the product image). */
+    sourceCrop?: { src: string; width: number; height: number };
   };
   /** Editorial theme group of the leaflet (+1 in recommendations). */
   theme: string | null;
@@ -215,6 +221,27 @@ export type Offer = {
 
 export type NormalizedBox = { x: number; y: number; width: number; height: number };
 
+/**
+ * S7 C1 product image quality (additive):
+ * verified_clean    whole product, clean cutout / white packshot, passed independent visual review
+ * acceptable_source correct product, honest source image (e.g. photo background), passed review
+ * needs_review      not (yet) safe to show: possible clipping, contamination or mis-association -> neutral fallback
+ * missing           no usable image -> neutral fallback (original catalog page stays reachable)
+ */
+export type ProductImageQuality = "verified_clean" | "acceptable_source" | "needs_review" | "missing";
+
+/** S7 C1 placement geometry (additive; absent -> legacy bbox for tap and highlight). */
+export type PlacementGeometry = {
+  /** Printed product visual (all embedded images of the packshot), may extend beyond the offer block. */
+  visual: NormalizedBox;
+  /** Tap target (= legacy bbox). */
+  tap: NormalizedBox;
+  /** Price / offer evidence (price-like text in the offer block), when found. */
+  offer?: NormalizedBox;
+  /** Box to highlight in the catalog viewer. */
+  highlight: NormalizedBox;
+};
+
 export type Placement = {
   id: string; // "pl-nutella-1kg-4126-p01"
   offerId: string;
@@ -224,6 +251,8 @@ export type Placement = {
   pdfPageNumber: number; // 1-based
   printedPageLabel: string | null;
   bbox: NormalizedBox;
+  /** S7 C1 (additive). */
+  geometry?: PlacementGeometry;
 };
 
 export type RecipeIngredient = {

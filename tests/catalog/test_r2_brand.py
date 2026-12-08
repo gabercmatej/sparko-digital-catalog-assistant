@@ -33,12 +33,14 @@ class LexiconBrand(unittest.TestCase):
         self.assertEqual(self.b(["PERSIL ZA PRANJE"]), "Persil")
 
     def test_word_inside_name_is_not_a_brand(self):
-        self.assertIsNone(self.b(["ZA PERSIL PRANJE"]))
+        # 1.5.0: a whole-word brand anywhere in the name counts; a partial word never does
+        self.assertEqual(self.b(["ZA PERSIL PRANJE"]), "Persil")
         self.assertIsNone(self.b(["TUNA RIO MAREA"]))
 
     def test_descriptor_segment_gives_dataset_spelling(self):
         self.assertEqual(self.b(["INSTANT KAVA"], ["Nestle"]), "Nestlé")
-        self.assertIsNone(self.b(["INSTANT KAVA"], ["Nestle original"]))
+        # 1.5.0: first/last words of a short descriptor segment count
+        self.assertEqual(self.b(["INSTANT KAVA"], ["Nestle original"]), "Nestlé")
 
     def test_two_brands_stay_empty(self):
         self.assertIsNone(self.b(["PERSIL RIO MARE"]))

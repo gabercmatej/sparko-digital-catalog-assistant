@@ -5,6 +5,7 @@ import { Icon } from "../ui/Icon";
 import { offerNotes } from "./offerNotes";
 import { PricePill } from "./PricePill";
 import { RetailerBadge } from "./RetailerBadge";
+import { ProductImage } from "./ProductImage";
 import styles from "./ProductMiniCard.module.css";
 
 /**
@@ -46,8 +47,7 @@ export function ProductMiniCard({
         <RetailerBadge productId={productId} size="xs" className={styles.badge} />
       </span>
       <span className={styles.media}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={product.image.src} width={product.image.width} height={product.image.height} alt="" loading="lazy" decoding="async" draggable={false} />
+        <ProductImage className={styles.img} product={product} size="mini" alt="" />
       </span>
       <span className={styles.name}>{product.name}</span>
       <span className={styles.foot}>

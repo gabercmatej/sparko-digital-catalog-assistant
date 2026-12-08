@@ -1,0 +1,27 @@
+/* Square white box; the assets carry their own ~10 % padding, so none is added here. */
+.root {
+  display: block;
+  box-sizing: border-box;
+  aspect-ratio: 1 / 1;
+  background: #fff;
+  overflow: hidden;
+}
+/* zero specificity so a call site's own width/height (.thumb 48px, mini card inset) wins */
+:where(.root) {
+  width: 100%;
+  height: 100%;
+}
+.img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+}
+.fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--c-surface-muted);
+  color: var(--c-ink-3, #8a948f);
+}

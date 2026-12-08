@@ -316,7 +316,8 @@ describe("extended leaflet coverage", () => {
         expect(c, p.id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
         expect(categoryLabel(c).length, `${p.id}: ${c}`).toBeGreaterThan(0);
       }
-      expect(p.image.src).toBe(`/products/${p.id}.webp`);
+      // legacy packshot, or (image pipeline 2.0, Lead 1) a versioned normalized variant of the same product
+      expect([`/products/${p.id}.webp`, ...[160, 320, 640].map((s) => `/products/v2/${p.id}/${s}.webp`)], p.id).toContain(p.image.src);
     }
     const ranks = products.map((p) => p.editorialRank);
     expect(new Set(ranks).size).toBe(ranks.length);

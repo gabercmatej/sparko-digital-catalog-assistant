@@ -62,6 +62,8 @@ def _fold(s):
 
 _SAFE_LEX = None
 _BRAND_TAILS = set()
+_UNSAFE_RATIO = 3
+_SOFT_LEX = {}
 
 
 def safe_lexicon():
@@ -80,13 +82,18 @@ def safe_lexicon():
             prods = []
         lex = {_fold(p["brand"]) for p in prods if p.get("brand")}
         lex.discard("")
-        unsafe = set()
+        own_n = collections.Counter(_fold(p["brand"]) for p in prods if p.get("brand"))
+        other_n = collections.Counter()
         for p in prods:
             t = " " + _fold(f'{p.get("name") or ""} {p.get("descriptor") or ""}') + " "
             own = _fold(p.get("brand"))
             for k in lex:
                 if k != own and f" {k} " in t:
-                    unsafe.add(k)
+                    other_n[k] += 1
+        # 1.5.0: a brand printed on other brands' products is unsafe only when that is not the
+        # rare exception ("Milka" 7 own : 1 other is safe; "Jost" 1 : 1 is not)
+        unsafe = set(other_n)
+        soft = {k for k, n in other_n.items() if own_n[k] >= _UNSAFE_RATIO * n}
         spell = {}
         for p in prods:
             if p.get("brand"):
@@ -94,6 +101,9 @@ def safe_lexicon():
         # value = the dataset's spelling of the brand (printed "Nestle" -> "Nestlé"); the
         # evidence keeps the printed line
         _SAFE_LEX = {k: spell[k].most_common(1)[0][0] for k in sorted(lex - unsafe)}
+        # "soft" brands (own products far outnumber the other-brand mentions) may be read from
+        # the bold product name only; a descriptor segment may name the maker of an own-label item
+        _SOFT_LEX.update({k: spell[k].most_common(1)[0][0] for k in sorted(soft)})
         # last word of every dataset brand, safe or not ("mesar anton" -> "anton")
         _BRAND_TAILS = {k.split()[-1] for k in lex}
     return _SAFE_LEX
@@ -115,36 +125,56 @@ def _printed_tail(words, k, from_end):
 
 
 def _lexicon_brand(name_lines, segments):
-    """1.4.2: a known (safe) brand printed as the last or first words of the bold product
-    name ("TUNINA RIO MARE", "PERSIL ZA PRANJE PERILA") or as a whole descriptor segment
-    ("..., Rauch, 800 ml"). Exactly one distinct brand must be found; otherwise None."""
+    """A known (safe) brand printed in the bold product name (1.5.0: anywhere in it as whole
+    words, 1.4.2: first/last words only) or in a descriptor segment: the whole segment, the
+    first/last words of a short segment ("LEGO(R) Duplo") or two neighbouring segments
+    ("Brda, Bjana"). Exactly one distinct brand must be found; otherwise None."""
     lex = safe_lexicon()
     if not lex:
         return None
+    nlex = dict(lex)
+    nlex.update(_SOFT_LEX)
     found = {}
     fn = ""
     if name_lines:
         words = clean_text(" ".join(l["text"] for l in name_lines)).split()
-        fn = _fold(" ".join(words))
-        for from_end in (True, False):
-            best = None
-            for k in lex:
-                hit = fn == k or (fn.endswith(" " + k) if from_end else fn.startswith(k + " "))
-                if hit and (best is None or len(k) > len(best)):
-                    best = k
-            if best:
-                txt = _printed_tail(words, best, from_end)
-                if txt:
-                    line = next((l for l in (reversed(name_lines) if from_end else name_lines)
-                                 if _fold(txt).split()[0 if from_end else -1] in _fold(l["text"]).split()), name_lines[0])
-                    found.setdefault(best, (lex[best], line))
+        fw = _fold(" ".join(words)).split()
+        fn = " ".join(fw)
+        hits = []
+        for k in nlex:
+            kw = k.split()
+            for i in range(len(fw) - len(kw) + 1):
+                if fw[i:i + len(kw)] == kw:
+                    hits.append((k, i, i + len(kw)))
+        # a brand inside a longer brand hit ("jost" in "ljubljanske mlekarne") is dropped
+        hits = [h for h in hits if not any(o is not h and o[1] <= h[1] and h[2] <= o[2]
+                                           and (o[2] - o[1]) > (h[2] - h[1]) for o in hits)]
+        for k, i, _ in hits:
+            first = k.split()[0]
+            line = next((l for l in name_lines if first in _fold(l["text"]).split()), name_lines[0])
+            found.setdefault(k, (nlex[k], line))
     tail = fn.split()[-1] if fn else ""
-    for seg, line in segments:
-        k = _fold(seg)
+
+    def tail_ok(k):
         # a name ending in a word of another known brand ("PECENICE ANTON" vs. "Meso
         # Kamnik") may name a different (sub-)brand: then the descriptor proves nothing
-        if k in lex and not (tail in _BRAND_TAILS and tail not in k.split()):
+        return not (tail in _BRAND_TAILS and tail not in k.split())
+
+    folded = [(_fold(seg), line) for seg, line in segments]
+    cands = list(folded)
+    cands += [(a[0] + " " + b[0], a[1]) for a, b in zip(folded, folded[1:])]
+    for k, line in cands:
+        if not k:
+            continue
+        if k in lex and tail_ok(k):
             found.setdefault(k, (lex[k], line))
+            continue
+        kw = k.split()
+        if 1 < len(kw) <= 4:
+            for n in range(1, len(kw)):
+                for cand in (" ".join(kw[:n]), " ".join(kw[-n:])):
+                    if cand in lex and tail_ok(cand):
+                        found.setdefault(cand, (lex[cand], line))
     if len(found) != 1:
         return None
     return next(iter(found.values()))
@@ -192,6 +222,15 @@ def _expected_unit(price, pack, per):
     return price * pmul / total
 
 
+_SIZE_HINT = re.compile(
+    r"^\s*(?:velikost|teža|teza|težina|tezina|kaliber|kalibra)\b|\d\s*[–-]\s*\d+(?:[.,]\d+)?\s*(?:kg|g|ml|cl|dl|l)\b", re.I)
+
+
+def _is_size_hint(seg):
+    """1.5.0: "velikost 300-500 g" / "250-300 g" is the size of the piece, not the sales pack."""
+    return bool(_SIZE_HINT.search(seg))
+
+
 def parse_group(g):
     """Return (kind, fields, flags) for one group."""
     f, flags = {}, list(g["flags"])
@@ -216,6 +255,8 @@ def parse_group(g):
     pack = None
     found = {}
     for seg, l in segments:
+        if _is_size_hint(seg):
+            continue
         for m in _PACK_ALL.finditer(seg):
             found.setdefault(m.group(0).strip().lower(), (seg, l))
     if len(found) > 1:
@@ -224,7 +265,7 @@ def parse_group(g):
         flags.append("pack_ambiguous")
     else:
         for seg, l in reversed(segments):
-            p = parse_pack(seg)
+            p = None if _is_size_hint(seg) else parse_pack(seg)
             if p:
                 pack = (p, l)
                 break
@@ -253,7 +294,7 @@ def parse_group(g):
     if desc:
         var = clean_text(", ".join(seg for seg, _ in segments
                                    if not (pack and seg == pack[0][3].strip()) and not (b and seg.strip().rstrip(",") == b[0])
-                                   and not parse_pack(seg)))
+                                   and (_is_size_hint(seg) or not parse_pack(seg))))
         if var:
             f["variant"] = field(var, [ev(l["bbox"], l["text"]) for l in desc])
     if not b:

@@ -5,6 +5,7 @@ import { offerNotes } from "../product/offerNotes";
 import { PricePill } from "../product/PricePill";
 import { PriceStack } from "../product/PriceStack";
 import { categoryOptions, discountedProducts, topTitle, type CategoryKey, type HomeState } from "./homeState";
+import { ProductImage } from "../product/ProductImage";
 import styles from "./ItemPanel.module.css";
 
 /** One list row: image left, brand / name / pack size in the middle, retailer label above the price on the right. */
@@ -17,8 +18,7 @@ function Row({ productId, percent, onSelect }: { productId: string; percent?: nu
   return (
     <li>
       <button type="button" className={styles.row} onClick={() => onSelect(productId)} data-home-row data-product-id={productId} aria-label={label}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className={styles.thumb} src={product.image.src} width={product.image.width} height={product.image.height} alt="" loading="lazy" decoding="async" draggable={false} />
+        <ProductImage className={styles.thumb} product={product} size="thumb" alt="" />
         <span className={styles.text}>
           {product.brand && <span className={styles.brand}>{product.brand}</span>}
           <span className={styles.name}>{product.name}</span>

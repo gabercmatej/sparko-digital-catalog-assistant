@@ -1,4 +1,8 @@
-# Known limits (pipeline 1.4.2, measured 2026-12-08)
+# Known limits (pipeline 1.5.0; sections below measured on 1.4.2, 2026-12-08)
+
+## 1.5.0: brand and pack
+
+Brand recall is limited by (1) logo-only brands (no text on the page, about a third of gold brands on dev; needs vision) and (2) the lexicon, which is the brand set of `src/data/catalog.json`: a brand not in the curated data is never read. More curated products mean more brands. A last-descriptor-segment brand rule was tried and rejected (about 16 % precision). Pack is not inferred for groups without a printed size or with an implied "1 kos".
 
 ## 1.4.2: brand from known brands printed on the tile
 
@@ -402,3 +406,17 @@ There is no gold for these PDFs, so no accuracy is claimed for them.
 - The 1.2.0 fixes were developed using the set-B failure classes, described at class level only (the set-B PDFs were not opened), together with dev, set A and synthetic fixtures (`tests/catalog/test_layout_round.py`).
 - The 1.3.0 rules were developed from the independent review findings, dev catalogs and synthetic layouts (`tests/catalog/test_review_round.py`); no held-out PDF was opened.
 - **1.2.0 and 1.3.0 have no independent measurement.** Their result on unseen layouts is unknown until a fresh held-out set is run.
+
+## Product images (S7, assets v2; see images.md)
+
+- **The ≥95 % visual-standard target is not met.** Measured: 491/763 products passed both reviewers.
+- **Remaining defects**, as flagged by at least one reviewer:
+  - coloured_background 143
+  - neighbour_contamination 72
+  - excess_empty_space 56
+  - cut_off 27
+  - price_badge 21
+- **Render and photo items can keep scenery.** About 92 products have a source that is a render or a photo with background (render kind: 92 items, of which 54 are needs_review). For these the source is a lifestyle photo, not a packshot. Example: the bananas in 4826.
+- **Segmentation was not adopted.** GrabCut was tested on bananas: it left table residue, and the product was still cropped by the photo frame. It is not reliable enough to publish.
+- **Review limits.** Visual review was done by two model reviewers per product at contact-sheet scale (tile about 200 px). A lead spot-check of one sheet agreed on 23/24 tiles. The one miss was a partial neighbour on Neutrogena (4926 p10) that reviewers called acceptable. Expect a small residual miss rate among acceptable_source images.
+- **Shared images.** Grouped variants share one image; for example Philips IPL BRI977 and BRI973 show the same picture.
