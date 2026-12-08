@@ -6,7 +6,7 @@
  * Anything not listed here is dropped, so a new engine field never reaches the browser by default. The evals call the
  * engine directly and are unaffected.
  */
-import type { EngineEvent } from "@/lib/assistant/v2/contracts";
+import type { EngineEvent, ListOpKind } from "@/lib/assistant/v2/contracts";
 
 type Of<T extends EngineEvent["type"]> = Extract<EngineEvent, { type: T }>;
 
@@ -26,7 +26,17 @@ export type BrowserEvent =
       /** Which engine answered (S7 diagnostics for E2E / evaluation; carries no user or model data). */
       pipeline?: "legacy" | "core";
     }
-  | { type: "error"; code: Of<"error">["code"]; message: string };
+  | { type: "error"; code: Of<"error">["code"]; message: string }
+  /**
+   * S7 R4: a committed list op of a core turn. Only the op kind, whether it applied, the list size after it and the
+   * lines it touched (product ids + packs, the reviewer's own list) — never opId/turnId, the digest hash or `reason`.
+   * The chat UI ignores it today (no visible change); the eval route/http transports ground list claims on it.
+   */
+  | { type: "receipt"; op: ListOpKind; applied: boolean; lineCount: number; packCount: number; lines: { productId: string; packs: number }[] };
+
+const OP_KINDS: ReadonlySet<string> = new Set<ListOpKind>(["add", "remove", "replace", "set_quantity", "mark_have", "clear", "undo"]);
+const MAX_RECEIPT_LINES = 100;
+const count = (n: unknown) => (typeof n === "number" && Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0);
 
 /**
  * One projector per engine event type. The Record type makes a new engine event type a compile error here until
@@ -38,8 +48,16 @@ const PROJECT: { [K in EngineEvent["type"]]: (e: Of<K>) => BrowserEvent | null }
   block: (e) => ({ type: "block", block: e.block }),
   action: (e) => ({ type: "action", action: e.action }),
   tool: () => null,
-  // S7 §5 (Lead 1): receipts are not forwarded until Lead 4 decides the browser projection (REQUESTS.md).
-  receipt: () => null,
+  // S7 §5: L1 → L4 and L5 → L4 requests (REQUESTS.md 2026-12-07); decided by R4: project op, applied, size, lines.
+  receipt: (e) => {
+    const r = e.receipt as Partial<Of<"receipt">["receipt"]> | undefined;
+    if (!r || typeof r.op !== "string" || !OP_KINDS.has(r.op) || typeof r.applied !== "boolean") return null;
+    const lines = (Array.isArray(r.lines) ? r.lines : [])
+      .filter((l) => l && typeof l.productId === "string" && l.productId.length <= 64)
+      .slice(0, MAX_RECEIPT_LINES)
+      .map((l) => ({ productId: l.productId, packs: count(l.packs) }));
+    return { type: "receipt", op: r.op, applied: r.applied, lineCount: count(r.after?.lineCount), packCount: count(r.after?.packCount), lines };
+  },
   done: (e) => {
     const out: BrowserEvent = { type: "done", mode: e.mode, contextProductIds: Array.isArray(e.contextProductIds) ? e.contextProductIds.filter((x) => typeof x === "string") : [] };
     if (typeof e.notice === "string") out.notice = e.notice;

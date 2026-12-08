@@ -29,6 +29,9 @@ export const AUTH_STATE_FILE = "playwright/.auth/state.json";
 
 /** CHAT_V2_MODE of the Playwright-started server (off | internal | allowlist | all). */
 export const E2E_CHAT_V2_MODE = (process.env.E2E_CHAT_V2_MODE ?? "internal").trim().toLowerCase();
+/** Chat V2 answer pipeline of the Playwright server (CHAT_V2_PIPELINE): "legacy" (default) or "core" (R4, S7). */
+export const E2E_CHAT_V2_PIPELINE: "legacy" | "core" =
+  (process.env.E2E_CHAT_V2_PIPELINE ?? "legacy").trim().toLowerCase() === "core" ? "core" : "legacy";
 /** A reviewer-role username listed in CHAT_V2_INTERNAL (eligible in internal mode although not an admin). */
 export const E2E_V2_INTERNAL_USER = "e2e-v2-internal";
 export const E2E_V2_INTERNAL_PASSWORD = "e2e-V2-Internal-Pass-2026";

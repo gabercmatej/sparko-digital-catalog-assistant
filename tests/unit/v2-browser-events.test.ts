@@ -18,6 +18,7 @@ const ALLOWED: Record<string, string[]> = {
   action: ["type", "action"],
   done: ["type", "mode", "notice", "contextProductIds", "catalogMode", "archive", "pipeline"],
   error: ["type", "code", "message"],
+  receipt: ["type", "op", "applied", "lineCount", "packCount", "lines"],
 };
 const ALLOWED_ARCHIVE = ["validFrom", "validTo", "catalogIds"];
 
@@ -76,7 +77,33 @@ describe("toBrowserEvent allowlist", () => {
     expect(toBrowserEvent({ type: "done", mode: "fallback", notice: "n", contextProductIds: [] })).toEqual({ type: "done", mode: "fallback", notice: "n", contextProductIds: [] });
   });
 
-  it("forwards only the pipeline label from the core engine's extra fields; receipts and fact ids stay server-side", () => {
+  it("receipts: only op, applied, list size after and the touched lines reach the browser (R4)", () => {
+    const receipt = {
+      opId: "t-1:0",
+      turnId: "t-1",
+      op: "add",
+      applied: true,
+      reason: "internal reason text",
+      before: { lineCount: 1, packCount: 1, sha: "beforesha" },
+      after: { lineCount: 2, packCount: 3, sha: "aftersha" },
+      lines: [{ productId: "p-mleko", packs: 2, offerId: "o-secret" }],
+      ...EXTRA,
+    };
+    const out = toBrowserEvent({ type: "receipt", receipt, ...EXTRA } as unknown as EngineEvent)!;
+    expect(out).toEqual({ type: "receipt", op: "add", applied: true, lineCount: 2, packCount: 3, lines: [{ productId: "p-mleko", packs: 2 }] });
+    assertAllowed(out as unknown as Record<string, unknown>);
+    const frame = toBrowserSse({ type: "receipt", receipt } as unknown as EngineEvent);
+    expect(frame.startsWith("event: receipt\n")).toBe(true);
+    for (const secret of ["t-1", "beforesha", "aftersha", "internal reason", "o-secret", "costUsd", "trace"]) expect(frame).not.toContain(secret);
+    // A refused op is forwarded as not applied; malformed receipts are dropped.
+    expect(toBrowserEvent({ type: "receipt", receipt: { ...receipt, applied: false } } as unknown as EngineEvent)).toMatchObject({ applied: false });
+    expect(toBrowserEvent({ type: "receipt", receipt: { ...receipt, op: "drop_table" } } as unknown as EngineEvent)).toBeNull();
+    expect(toBrowserEvent({ type: "receipt" } as unknown as EngineEvent)).toBeNull();
+    const many = Array.from({ length: 250 }, (_, i) => ({ productId: `p${i}`, packs: 1 }));
+    expect((toBrowserEvent({ type: "receipt", receipt: { ...receipt, lines: many } } as unknown as EngineEvent) as { lines: unknown[] }).lines).toHaveLength(100);
+  });
+
+  it("forwards only the pipeline label from the core engine's extra fields; fact ids stay server-side; malformed receipts are dropped", () => {
     const done = toBrowserEvent({ type: "done", mode: "live", contextProductIds: [], pipeline: "core", factIds: ["f1", "f2"] } as EngineEvent)!;
     expect(done).toEqual({ type: "done", mode: "live", contextProductIds: [], pipeline: "core" });
     const odd = toBrowserEvent({ type: "done", mode: "live", contextProductIds: [], pipeline: "anything-else" } as unknown as EngineEvent)!;

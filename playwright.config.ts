@@ -2,6 +2,7 @@ import { defineConfig, devices, type Project } from "@playwright/test";
 import {
   AUTH_STATE_FILE,
   E2E_CHAT_V2_MODE,
+  E2E_CHAT_V2_PIPELINE,
   E2E_PORT,
   E2E_SECRET,
   E2E_STORE_PREFIX,
@@ -113,6 +114,8 @@ export default defineConfig({
             SPARKO_PAID_API: "",
             NODE_ENV: "production",
             SPARKO_TEST_NOW: TEST_NOW,
+            // L5: a production build honours SPARKO_TEST_NOW only with this explicit E2E opt-in (src/lib/clock.ts).
+            SPARKO_TEST_CLOCK: TEST_NOW ? "1" : "",
             CHAT_BURST_LIMIT: "200",
             // TEST-ONLY auth backend (applies only when Playwright starts the server itself).
             UPSTASH_REDIS_REST_URL: E2E_UPSTASH_URL,
@@ -122,6 +125,8 @@ export default defineConfig({
             // Chat V2 access (server-decided). Default "internal": admins + E2E_V2_INTERNAL_USER get V2, the shared
             // reviewer stays on V1, so the older specs keep testing V1. Re-run with E2E_CHAT_V2_MODE=off|all.
             CHAT_V2_MODE: E2E_CHAT_V2_MODE,
+            // Answer pipeline, set explicitly so an outer shell value cannot pick it (E2E_CHAT_V2_PIPELINE, default legacy).
+            CHAT_V2_PIPELINE: E2E_CHAT_V2_PIPELINE,
             CHAT_V2_INTERNAL: E2E_V2_INTERNAL_USER,
             CHAT_V2_ALLOWLIST: "",
             CHAT_V2_ENABLED: "",
