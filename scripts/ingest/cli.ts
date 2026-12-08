@@ -5,6 +5,9 @@
  *   tsx scripts/ingest/cli.ts init
  *   tsx scripts/ingest/cli.ts ingest <pdf|folder> [--dry-run] [--catalog-id <id>] [--allow-partial]   (alias: add)
  *   tsx scripts/ingest/cli.ts run <source> [--dry-run] [--resume <runId>] [--catalog-id <id>] [--retire <catalogId>]... [--home-order N] [--overrides <file>]... [--allow-partial]
+ *   tsx scripts/ingest/cli.ts upload <pdf> [--name <file.pdf>]           (manual upload: integrity check, copy into <root>/.ingest/inbox)
+ *   tsx scripts/ingest/cli.ts discover [--adapter local|feed|authorized-source] [--inbox <dir>]
+ *        read-only, scheduler-compatible triage; exit 0 nothing new, 3 new edition(s) waiting, 1 error/rejected
  *   tsx scripts/ingest/cli.ts validate <runId>          (quality report: <run>/quality.json + quality.md)
  *   tsx scripts/ingest/cli.ts review <runId> [--html | --export [file] | --apply <file> --by <name>]
  *   tsx scripts/ingest/cli.ts audit <runId|version> [--export [file] [--n 60] [--seed <hex>] | --apply <file> --by <name>]
@@ -26,6 +29,7 @@ import { diffVersions, init, listVersions, pointerState, readManifest } from "./
 import { readLock } from "./lib/lock";
 import { RUN_ID_RE, runDir as runDirOf, VERSION_RE } from "./lib/paths";
 import { runBatch } from "./lib/batch";
+import { discover, uploadPdf } from "./lib/discover";
 import { applyReview, exportReviewCsv, listRuns, readRunState, runPipeline, STEPS } from "./lib/pipeline";
 import { qualityReport, writeReviewPage } from "./lib/quality";
 import { health, publish, readHistory, repair, rollback } from "./lib/release";
@@ -135,6 +139,17 @@ function main(argv: string[]): number {
         next: r.next,
       });
       return r.items.some((it) => it.status === "rejected" || (it.run?.failed.length ?? 0) > 0) ? 1 : 0;
+    }
+    case "upload": {
+      if (!rest[0]) usage();
+      print(uploadPdf(root, path.resolve(rest[0]), flag(a, "name") ? { name: flag(a, "name") } : {}));
+      return 0;
+    }
+    case "discover": {
+      const inbox = flag(a, "inbox");
+      const r = discover(root, { adapter: flag(a, "adapter") ?? "local", ...(inbox ? { inbox: path.resolve(inbox) } : {}) });
+      print(r);
+      return r.exitCode;
     }
     case "validate": {
       const runId = rest[0];
