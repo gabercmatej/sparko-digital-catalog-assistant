@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useId, useReducer, useRef, useState } from "react";
 import { getProduct } from "@/lib/catalog";
-import { isDemoFeatureEnabled } from "@/lib/features";
+import { isDemoFeatureEnabled, isStoreFinderEnabled } from "@/lib/features";
 import { useHasCurrentOffers } from "@/lib/useHasCurrentOffers";
 import { useRetentionNotice, useTestClockLabel } from "@/lib/useReferenceDay";
 import { DemoBadge } from "../ui/DemoBadge";
@@ -50,7 +50,7 @@ export function HomeView() {
   // Catalog retention (client-testing policy): one discreet notice once retained catalogs are past their printed validity.
   const retention = useRetentionNotice();
   const demoDate = useTestClockLabel();
-  const storesOn = isDemoFeatureEnabled("stores");
+  const storesOn = isDemoFeatureEnabled("stores") || isStoreFinderEnabled();
 
   const setMode = (mode: TopMode) => dispatch({ type: "setTopMode", mode });
   const pickCategory = (category: CategoryKey) => {

@@ -10,6 +10,8 @@
  * | NEXT_PUBLIC_SPARKO_DEMO_FORECAST     | off       | Simulated "next week" price forecasts, labelled "Demo".        |
  * | NEXT_PUBLIC_SPARKO_DEMO_STORES       | off       | Simulated nearest-store card, labelled "Demo".                 |
  * | NEXT_PUBLIC_SPARKO_DEMO_STORE_MAP    | off       | Simulated in-store aisle map, labelled "Demo".                 |
+ * | NEXT_PUBLIC_SPARKO_STORE_FINDER      | off       | REAL store finder over src/data/stores (verified records only, |
+ * |                                      |           | incomplete-coverage disclosure, spar.si/trgovine fallback).    |
  *
  * S7 (R4 criterion 13): a demo feature is ON only for the values "on", "1", "true", "yes" (any case); unset or
  * anything else keeps it OFF, so simulated data never ships by default. ON never means "presented as fact": every
@@ -34,6 +36,16 @@ export function isDemoFeatureEnabled(feature: DemoFeature): boolean {
     case "storeMap":
       return enabled(process.env.NEXT_PUBLIC_SPARKO_DEMO_STORE_MAP);
   }
+}
+
+/**
+ * Real "Najbližji SPAR" finder (S7 Lead 4). Not a demo: it shows only verified store records, but the dataset is
+ * incomplete (C5: external-data features default OFF), so it stays off until SPAR provides a store directory or the
+ * client accepts the disclosed partial coverage. When ON it takes precedence over the simulated stores card.
+ * Browser geolocation additionally needs `Permissions-Policy: geolocation=(self)` (next.config.ts, Lead 5).
+ */
+export function isStoreFinderEnabled(): boolean {
+  return enabled(process.env.NEXT_PUBLIC_SPARKO_STORE_FINDER);
 }
 
 /** Visible label shown next to every simulated surface. */

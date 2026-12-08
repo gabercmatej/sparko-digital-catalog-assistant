@@ -1,24 +1,26 @@
 "use client";
 import { useId, useState } from "react";
 import { DemoBadge } from "@/components/ui/DemoBadge";
-import { isDemoFeatureEnabled } from "@/lib/features";
+import { isDemoFeatureEnabled, isStoreFinderEnabled } from "@/lib/features";
 import { Icon } from "@/components/ui/Icon";
 import {
   DEMO_STORES,
+  DEMO_STORE_LOCATOR_URL,
   DEMO_USER_LOCATION,
-  NEAREST_STORE_DIRECTIONS_URL,
   formatDistance,
   getNearestStore,
   getStoresByDistance,
   type DemoStore,
 } from "@/lib/demo/stores";
+import { StoreFinder } from "@/components/stores/StoreFinder";
 import styles from "./NearestStoreCard.module.css";
 
 /*
- * "Nearest SPAR" result card shown under Sparko's reply. Everything here is mocked: the map is a
- * hand-drawn inline SVG (no tiles, no network) and the store data comes from lib/demo/stores.
- * Store pins and the user dot are positioned from the 0..1 map coordinates in that module, so a
- * real store-locator only has to supply the same shape.
+ * "Nearest SPAR" card. With NEXT_PUBLIC_SPARKO_STORE_FINDER on it renders the real StoreFinder
+ * (verified records only, components/stores). Otherwise, with the stores demo flag on, it renders the
+ * SIMULATED card below: a hand-drawn inline SVG (no tiles, no network), fictitious stores and a
+ * fictitious town from lib/demo/stores, labelled Demo. The demo never navigates to an invented store:
+ * its button opens the official SPAR store locator instead.
  */
 
 const VB_W = 400;
@@ -97,7 +99,7 @@ function SymbolicMap({ uid, nearest }: { uid: string; nearest: DemoStore }) {
       viewBox={`0 0 ${VB_W} ${VB_H}`}
       preserveAspectRatio="xMidYMid slice"
       role="img"
-      aria-label={`Zemljevid: tvoja lokacija in najbližji ${nearest.name} ter ostale SPAR trgovine v okolici`}
+      aria-label={`Simboličen zemljevid z izmišljenimi trgovinami: najbližja je ${nearest.name}`}
       focusable="false"
     >
       <defs>
@@ -156,29 +158,29 @@ function SymbolicMap({ uid, nearest }: { uid: string; nearest: DemoStore }) {
       {/* labels */}
       <g className={styles.street}>
         <text dy="3.4">
-          <textPath href={`#${id("letaliska")}`} startOffset="42%">Letališka cesta</textPath>
+          <textPath href={`#${id("letaliska")}`} startOffset="42%">Primerna ulica</textPath>
         </text>
         <text dy="3.4">
-          <textPath href={`#${id("dunajska")}`} startOffset="54%">Dunajska cesta</textPath>
+          <textPath href={`#${id("dunajska")}`} startOffset="54%">Glavna cesta</textPath>
         </text>
         <text dy="3.4">
-          <textPath href={`#${id("zaloska")}`} startOffset="36%">Zaloška cesta</textPath>
+          <textPath href={`#${id("zaloska")}`} startOffset="36%">Vzhodna cesta</textPath>
         </text>
         <text dy="3.4">
-          <textPath href={`#${id("topniska")}`} startOffset="6%">Topniška ulica</textPath>
+          <textPath href={`#${id("topniska")}`} startOffset="6%">Stranska ulica</textPath>
         </text>
         <text dy="3.4">
-          <textPath href={`#${id("smartinska")}`} startOffset="2%">Šmartinska cesta</textPath>
+          <textPath href={`#${id("smartinska")}`} startOffset="2%">Severna cesta</textPath>
         </text>
       </g>
       <text className={styles.water} dy="-8">
-        <textPath href={`#${id("river")}`} startOffset="10%">Ljubljanica</textPath>
+        <textPath href={`#${id("river")}`} startOffset="10%">Reka</textPath>
       </text>
       <text className={styles.park} x="42" y="166" textAnchor="middle">
-        Park Tivoli
+        Park
       </text>
       <text className={styles.city} x="346" y="216" textAnchor="middle">
-        Ljubljana
+        Demo mesto
       </text>
 
       {/* other stores */}
@@ -217,6 +219,11 @@ function SparGlyph({ className }: { className?: string }) {
 }
 
 export function NearestStoreCard() {
+  if (isStoreFinderEnabled()) return <StoreFinder />;
+  return <DemoNearestStoreCard />;
+}
+
+function DemoNearestStoreCard() {
   const rawId = useId();
   const uid = `nsc${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const listId = `${uid}-list`;
@@ -230,7 +237,7 @@ export function NearestStoreCard() {
   if (!isDemoFeatureEnabled("stores")) return null;
 
   return (
-    <section className={styles.card} data-testid="nearest-store-card" aria-label={`Najbližji SPAR: ${nearest.name}`}>
+    <section className={styles.card} data-testid="nearest-store-card" aria-label={`Simuliran prikaz najbližje trgovine: ${nearest.name}`}>
       <div className={styles.map}>
         <SymbolicMap uid={uid} nearest={nearest} />
         <DemoBadge className={styles.demoBadge} title="Simulirani demo podatki: lokacija, trgovine in razdalje niso resnični." />
@@ -251,16 +258,19 @@ export function NearestStoreCard() {
         </div>
       </div>
 
+      <p className={styles.note} data-testid="nearest-store-demo-note">
+        Simuliran prikaz: trgovine, razdalje in zemljevid so izmišljeni. Prave trgovine poišči v uradnem iskalniku.
+      </p>
       <div className={styles.actions}>
         <a
           className={`btn btn-primary ${styles.action}`}
-          href={NEAREST_STORE_DIRECTIONS_URL}
+          href={DEMO_STORE_LOCATOR_URL}
           target="_blank"
           rel="noopener noreferrer"
           data-testid="nearest-store-nav"
         >
           <NavigationIcon />
-          <span>Odpri navigacijo</span>
+          <span>Uradni iskalnik trgovin</span>
         </a>
         <button
           type="button"
@@ -271,11 +281,11 @@ export function NearestStoreCard() {
           data-testid="nearest-store-all"
         >
           <Icon name="list" size={18} strokeWidth={2} />
-          <span>Poglej vse SPAR trgovine</span>
+          <span>Poglej vse demo trgovine</span>
         </button>
       </div>
 
-      <ul id={listId} className={styles.list} hidden={!open} aria-label="SPAR trgovine v bližini">
+      <ul id={listId} className={styles.list} hidden={!open} aria-label="Demo trgovine (izmišljene)">
         {stores.map((s) => {
           const isNearest = s.id === nearest.id;
           return (

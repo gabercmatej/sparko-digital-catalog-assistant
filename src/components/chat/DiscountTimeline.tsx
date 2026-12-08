@@ -90,7 +90,7 @@ export function DiscountTimeline({
           {upcoming.length > 0 && (
             <p className={styles.note}>
               <Icon name="info" size={15} strokeWidth={2.2} />
-              <span>To so prihodnje akcije. Cene veljajo od {formatDate(upcomingPeriod.from)}.</span>
+              <span>Simulirane prihodnje akcije (demo podatki, ne uradni katalog). Prikazane cene bi veljale od {formatDate(upcomingPeriod.from)}.</span>
             </p>
           )}
           {forecast.length > 0 && (

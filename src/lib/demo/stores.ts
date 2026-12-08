@@ -1,4 +1,8 @@
 /**
+ * S7 Lead 4: every name, address and distance here is FICTITIOUS ("Demo trgovina A" ...). The former entries used
+ * real Ljubljana addresses, the nearest one being Letališka cesta 26 (SPAR's head office, not a store) at "15 m".
+ * Real stores live only in src/data/stores (verified records) behind NEXT_PUBLIC_SPARKO_STORE_FINDER.
+ *
  * Mocked "nearest SPAR" data for the demo. No geolocation or store-locator API is called:
  * the user location, store list and distances below are fixed. The shape mirrors what a real
  * store-locator response would provide (id, name, address, coordinates, distance), so this module
@@ -17,8 +21,6 @@ export type DemoStore = {
   city: string;
   /** Distance from the (mocked) user location, in metres. */
   distanceM: number;
-  lat: number;
-  lng: number;
   /** Position on the symbolic map, 0..1 of map width. */
   x: number;
   /** Position on the symbolic map, 0..1 of map height. */
@@ -32,82 +34,70 @@ export type DemoUserLocation = {
 };
 
 /** Mocked user position on the symbolic map. */
-export const DEMO_USER_LOCATION: DemoUserLocation = { x: 0.535, y: 0.653, label: "Tvoja lokacija" };
+export const DEMO_USER_LOCATION: DemoUserLocation = { x: 0.535, y: 0.653, label: "Primer lokacije" };
 
-export const NEAREST_STORE_ID = "spar-letaliska-26";
+export const NEAREST_STORE_ID = "demo-a";
 
-/** Mocked store list (approximate Ljubljana coordinates). */
+/** Fictitious store list (names, addresses and distances are invented for the illustration). */
 export const DEMO_STORES: readonly DemoStore[] = [
   {
-    id: NEAREST_STORE_ID,
-    name: "SPAR Letališka cesta 26",
-    address: "Letališka cesta 26",
-    city: "1000 Ljubljana",
-    distanceM: 15,
-    lat: 46.0652,
-    lng: 14.5531,
+    id: "demo-a",
+    name: "Demo SPAR A",
+    address: "Primerna ulica 1",
+    city: "Demo mesto",
+    distanceM: 350,
     x: 0.585,
     y: 0.567,
   },
   {
-    id: "spar-zaloska",
-    name: "SPAR Zaloška",
-    address: "Zaloška cesta 69",
-    city: "1000 Ljubljana",
+    id: "demo-b",
+    name: "Demo SPAR B",
+    address: "Primerna ulica 2",
+    city: "Demo mesto",
     distanceM: 1300,
-    lat: 46.0534,
-    lng: 14.5482,
     x: 0.825,
     y: 0.893,
   },
   {
-    id: "spar-smartinska",
-    name: "SPAR Šmartinska",
-    address: "Šmartinska cesta 130",
-    city: "1000 Ljubljana",
+    id: "demo-c",
+    name: "Demo SPAR C",
+    address: "Primerna ulica 3",
+    city: "Demo mesto",
     distanceM: 1600,
-    lat: 46.0611,
-    lng: 14.5319,
     x: 0.88,
     y: 0.5,
   },
   {
-    id: "interspar-citypark",
-    name: "INTERSPAR Citypark",
-    address: "Šmartinska cesta 152g",
-    city: "1000 Ljubljana",
+    id: "demo-d",
+    name: "Demo INTERSPAR D",
+    address: "Primerna ulica 4",
+    city: "Demo mesto",
     distanceM: 2100,
-    lat: 46.0679,
-    lng: 14.5427,
     x: 0.92,
     y: 0.2,
   },
   {
-    id: "spar-dunajska",
-    name: "SPAR Dunajska",
-    address: "Dunajska cesta 129",
-    city: "1000 Ljubljana",
+    id: "demo-e",
+    name: "Demo SPAR E",
+    address: "Primerna ulica 5",
+    city: "Demo mesto",
     distanceM: 3400,
-    lat: 46.0749,
-    lng: 14.5122,
     x: 0.262,
     y: 0.17,
   },
   {
-    id: "interspar-vic",
-    name: "INTERSPAR Vič",
-    address: "Jamova cesta 105",
-    city: "1000 Ljubljana",
+    id: "demo-f",
+    name: "Demo INTERSPAR F",
+    address: "Primerna ulica 6",
+    city: "Demo mesto",
     distanceM: 4800,
-    lat: 46.0396,
-    lng: 14.4878,
     x: 0.075,
     y: 0.94,
   },
 ];
 
 export const NEAREST_STORE_TEXT =
-  "Najbližji SPAR je na lokaciji Letališka cesta 26, Ljubljana, kar je približno 15 m stran od tebe. Na zemljevidu vidiš svojo lokacijo, najbližji SPAR in ostale SPAR trgovine.";
+  "To je simuliran prikaz iskalnika najbližje trgovine: lokacija, trgovine in razdalje na zemljevidu so izmišljene. Prave SPAR trgovine in delovne čase najdeš na uradni strani spar.si/trgovine.";
 
 /** All stores, nearest first. */
 export function getStoresByDistance(): DemoStore[] {
@@ -126,10 +116,8 @@ export function formatDistance(m: number): string {
   return `${text} km`;
 }
 
-/** Google Maps directions link (opens the app on mobile, the website on desktop). */
-export function getDirectionsUrl(store: DemoStore): string {
-  const destination = `SPAR, ${store.address}, ${store.city}`;
-  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}`;
-}
-
-export const NEAREST_STORE_DIRECTIONS_URL = getDirectionsUrl(getNearestStore());
+/**
+ * The demo never opens navigation to an invented store. Its action button links to the official SPAR store locator
+ * instead (a real page, no tracking, no origin sent).
+ */
+export const DEMO_STORE_LOCATOR_URL = "https://www.spar.si/trgovine";

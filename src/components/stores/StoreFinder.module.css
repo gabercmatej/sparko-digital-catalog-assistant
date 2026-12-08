@@ -1,0 +1,223 @@
+/* Real store finder (verified records). Same width cap as the chat cards. */
+.finder {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 440px;
+  padding: 12px;
+  border: 1px solid var(--c-border);
+  border-radius: 16px;
+  background: var(--c-canvas);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--c-ink);
+}
+.title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 16px;
+}
+.coverage {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--c-warning-bg);
+  color: var(--c-warning-ink);
+  font-size: 13px;
+}
+.coverage a {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: inherit;
+  font-weight: 600;
+}
+.preferred {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--c-ink-2);
+}
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.locate,
+.navBtn,
+.prefBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.privacy,
+.muted,
+.source {
+  margin: 0;
+  font-size: 12px;
+  color: var(--c-ink-3);
+}
+.cityLabel {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.select {
+  min-height: 40px;
+  padding: 6px 8px;
+  border: 1px solid var(--c-border-strong);
+  border-radius: 10px;
+  background: var(--c-canvas);
+  font: inherit;
+}
+.filters summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+.fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  border: 1px solid var(--c-border);
+  border-radius: 10px;
+}
+.fieldset legend {
+  padding: 0 4px;
+  font-size: 12px;
+  color: var(--c-ink-2);
+}
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+}
+.status:empty {
+  display: none;
+}
+.status {
+  font-size: 13px;
+  color: var(--c-ink-2);
+}
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.resultsTitle {
+  margin: 0;
+  font-size: 14px;
+}
+.empty {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--c-surface-muted);
+  font-size: 13px;
+}
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid var(--c-border);
+  border-radius: 12px;
+}
+.itemHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+.format {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--c-green-050);
+  color: var(--c-green);
+  font-size: 11px;
+  font-weight: 700;
+}
+.name {
+  font-size: 14px;
+}
+.badge {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--c-yellow);
+  font-size: 11px;
+  font-weight: 700;
+}
+.address,
+.distance,
+.services {
+  margin: 0;
+  font-size: 13px;
+  color: var(--c-ink-2);
+}
+.hours p {
+  margin: 0;
+  font-size: 13px;
+}
+.open {
+  color: var(--c-green);
+  font-weight: 600;
+}
+.closed {
+  color: var(--c-red-ink);
+  font-weight: 600;
+}
+.unknown {
+  color: var(--c-ink-2);
+}
+.week summary {
+  cursor: pointer;
+  font-size: 13px;
+}
+.week dl {
+  margin: 4px 0 0;
+}
+.weekRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+.weekRow dt {
+  text-transform: capitalize;
+}
+.weekRow dd {
+  margin: 0;
+}
+.nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.nav .navBtn {
+  flex: 1 1 140px;
+}
+.error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--c-red-ink);
+}
