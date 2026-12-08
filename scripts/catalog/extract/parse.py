@@ -6,9 +6,11 @@ that is not printed is null with no evidence; nothing is guessed.
 """
 from __future__ import annotations
 
+import collections
 import json
 import os
 import re
+import unicodedata
 
 from .tokens import _PACK as _PACK_ALL, parse_pack
 from .util import clean_text, rbox
@@ -51,6 +53,101 @@ def brand_lexicon():
         except (OSError, ValueError):
             _LEXICON = set()
     return _LEXICON
+
+
+def _fold(s):
+    s = unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", " ", s).strip()
+
+
+_SAFE_LEX = None
+_BRAND_TAILS = set()
+
+
+def safe_lexicon():
+    """1.4.2: folded brand -> dataset spelling, for lexicon brands that are safe to read out of a name.
+
+    A brand is unsafe when, in the same dataset, it is printed inside another product's
+    name or descriptor whose brand is different (sub-brand vs. maker, co-branding, a dairy
+    named on an own-label product: "Nutella" -> Ferrero, "Ljubljanske mlekarne" -> SPAR).
+    Such words do not prove the brand, so they are never used by the lexicon rules."""
+    global _SAFE_LEX, _BRAND_TAILS
+    if _SAFE_LEX is None:
+        try:
+            with open(_LEXICON_PATH, encoding="utf-8") as fh:
+                prods = json.load(fh).get("products", [])
+        except (OSError, ValueError):
+            prods = []
+        lex = {_fold(p["brand"]) for p in prods if p.get("brand")}
+        lex.discard("")
+        unsafe = set()
+        for p in prods:
+            t = " " + _fold(f'{p.get("name") or ""} {p.get("descriptor") or ""}') + " "
+            own = _fold(p.get("brand"))
+            for k in lex:
+                if k != own and f" {k} " in t:
+                    unsafe.add(k)
+        spell = {}
+        for p in prods:
+            if p.get("brand"):
+                spell.setdefault(_fold(p["brand"]), collections.Counter())[clean_text(p["brand"])] += 1
+        # value = the dataset's spelling of the brand (printed "Nestle" -> "Nestlé"); the
+        # evidence keeps the printed line
+        _SAFE_LEX = {k: spell[k].most_common(1)[0][0] for k in sorted(lex - unsafe)}
+        # last word of every dataset brand, safe or not ("mesar anton" -> "anton")
+        _BRAND_TAILS = {k.split()[-1] for k in lex}
+    return _SAFE_LEX
+
+
+def _printed_tail(words, k, from_end):
+    """The printed words (from the end or the start of `words`) that fold to brand key k."""
+    seq = list(reversed(words)) if from_end else list(words)
+    acc = []
+    for w in seq:
+        acc.append(w)
+        cur = " ".join(reversed(acc) if from_end else acc)
+        f = _fold(cur)
+        if f == k:
+            return cur
+        if len(f) > len(k):
+            return None
+    return None
+
+
+def _lexicon_brand(name_lines, segments):
+    """1.4.2: a known (safe) brand printed as the last or first words of the bold product
+    name ("TUNINA RIO MARE", "PERSIL ZA PRANJE PERILA") or as a whole descriptor segment
+    ("..., Rauch, 800 ml"). Exactly one distinct brand must be found; otherwise None."""
+    lex = safe_lexicon()
+    if not lex:
+        return None
+    found = {}
+    fn = ""
+    if name_lines:
+        words = clean_text(" ".join(l["text"] for l in name_lines)).split()
+        fn = _fold(" ".join(words))
+        for from_end in (True, False):
+            best = None
+            for k in lex:
+                hit = fn == k or (fn.endswith(" " + k) if from_end else fn.startswith(k + " "))
+                if hit and (best is None or len(k) > len(best)):
+                    best = k
+            if best:
+                txt = _printed_tail(words, best, from_end)
+                if txt:
+                    line = next((l for l in (reversed(name_lines) if from_end else name_lines)
+                                 if _fold(txt).split()[0 if from_end else -1] in _fold(l["text"]).split()), name_lines[0])
+                    found.setdefault(best, (lex[best], line))
+    tail = fn.split()[-1] if fn else ""
+    for seg, line in segments:
+        k = _fold(seg)
+        # a name ending in a word of another known brand ("PECENICE ANTON" vs. "Meso
+        # Kamnik") may name a different (sub-)brand: then the descriptor proves nothing
+        if k in lex and not (tail in _BRAND_TAILS and tail not in k.split()):
+            found.setdefault(k, (lex[k], line))
+    if len(found) != 1:
+        return None
+    return next(iter(found.values()))
 
 
 def _first(sats, typ):
@@ -159,6 +256,12 @@ def parse_group(g):
                                    and not parse_pack(seg)))
         if var:
             f["variant"] = field(var, [ev(l["bbox"], l["text"]) for l in desc])
+    if not b:
+        # 1.4.2: a known brand printed in the name or as its own descriptor segment
+        # (variant is left as it was: the brand words stay in it)
+        lb = _lexicon_brand(name_lines, segments)
+        if lb:
+            f["brand"] = field(lb[0], [ev(lb[1]["bbox"], lb[1]["text"])])
     if claims:
         f["qualityMarks"] = field([clean_text(l["text"].lstrip("• ").strip()) for l in claims],
                                   [ev(l["bbox"], l["text"]) for l in claims])

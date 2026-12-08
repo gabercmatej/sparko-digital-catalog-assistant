@@ -95,6 +95,21 @@ Validation could only see text the token grammars knew. A tile printing "2 za", 
 
 **Brand (H3).** A descriptor segment before the pack size is a brand only when it is a known brand (the lexicon of brands in `src/data/catalog.json`, read-only) or the same words head the product name. A capitalised descriptor alone ("Brez kofeina", "Hladno stiskano") is not a brand.
 
+**Brand from known brands (1.4.2).** When H3 finds no brand, a brand is taken from the **safe lexicon** only.
+
+The safe lexicon is the dataset brands, folded (accents and punctuation removed, lower case), minus every brand whose words appear in the name or descriptor of a dataset product with a different brand. That removes, for example, Nutella (Ferrero), Ljubljanske mlekarne (Mu / SPAR) and Perutnina Ptuj (Natur Premium).
+
+A safe brand counts when it is printed in one of three places:
+- as the last words of the bold name ("TUNA RIO MARE");
+- as the first words of the bold name ("PERSIL ZA PRANJE");
+- as a whole descriptor segment ("…, Knorr, …").
+
+Two guards apply:
+- Exactly one distinct brand may be found, otherwise the brand stays empty.
+- A descriptor brand is ignored when the name ends in a word that is the last word of another dataset brand ("PEČENICE ANTON" vs. "Mesar Anton").
+
+The value is the dataset spelling ("Nestle" printed -> "Nestlé"). The evidence is the printed line. The variant is not changed.
+
 ## Validators (S6)
 
 `price_present`, `price_positive`, `name_present`, `regular_above_price`, `discount_arithmetic` (printed % vs regular→price), `lowest30_above_regular`, `unit_price_inconsistent`, the 1.3.0 text-rule checks (`no_quantity_condition`, `no_from_marker`, `headline_not_unit_price`, `unit_price_consistent`, `no_deposit`, `percent_in_tile`, `all_prices_parsed`, `regular_price_evidenced`), `single_label_value`, `unique_association`, `unique_satellite`, `validity_present` / `validity_order` / `validity_inconsistent` / `validity_consistent` / `validity_scope_clear`, `loyalty_determined`, `price_unassigned`, `no_instruction_text`, `evidence_present`, `zero_price_template`, `duplicate`, `non_offer`. If any of them fails, the record cannot be verified.

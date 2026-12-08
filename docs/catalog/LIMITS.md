@@ -1,4 +1,32 @@
-# Known limits (pipeline 1.4.1, measured 2026-12-08)
+# Known limits (pipeline 1.4.2, measured 2026-12-08)
+
+## 1.4.2: brand from known brands printed on the tile
+
+The only change is in `parse.py` (`safe_lexicon`, `_lexicon_brand`; see DESIGN.md, "Brand"). Brand never affects state. Price, loyalty, validity and all checks are unchanged.
+
+**Trigger.** QA re-scored set D on 1.4.1. Every stated brand was correct (15/15), but brand was empty on about 77 % of records where the catalog prints one. Brand was the only failure in 47 of the 56 records that were not all-critical-correct.
+
+**Regression, all 3421 records (dev, A, B, C, D).** Records are identical to 1.4.1 except for `brand` and the version string: state, name, prices, loyalty and dates are unchanged.
+
+| set (consumed) | verified | wrong price | brand correct / stated (1.4.1 -> 1.4.2) | brand wrong | all critical correct |
+|---|---|---|---|---|---|
+| dev | 493 | 0 | 128/137 -> 245/254 | 9 -> 9 (the same old sub-brand cases) | 486 -> 486 |
+| A | 70 | 0 | missing 36/39 -> 32/39 | 0 | 27 -> 30 |
+| B | 16 | 0 | missing 11/12 -> 10/12 | 0 | 4 -> 5 |
+| C | 12 | 0 | missing 4/4 -> 4/4 | 0 | 7 |
+
+The dev gain is partly circular, because the lexicon comes from the dev gold.
+
+**Set D (own runs, not scored).** Verified records that carry a brand:
+- 4326: 31 -> 47 of 179;
+- 4426: 38 -> 69 of 211.
+
+No 1.4.1 brand changed. Every new value was checked by hand against its printed evidence line (`logs/r2-142-d-brands.log`). One needs-review non-offer record (a 4426 legal footer) got "SPAR".
+
+**Remaining risk.** The catalog may print the maker (for example "Nestlé,") where the gold expects a sub-brand. The dev gold uses the maker in that case (Nestlé for Nescafé and Kit Kat, Rauch for Cafemio).
+
+**Not fixed: variant-word fragments.** In 4426, page 19, the price tile of "VINO TRAMINEC" splits off as its own group, "Polsladko", which is verified with the price. A rule that holds back one-word non-capital names would also demote dev "Sladko" (4826, matched to gold), so dev verified would drop by 1. It was left out under the no-drop rule.
+
 
 ## 1.4.1: catalog validity versus cover promotion windows
 
@@ -76,7 +104,7 @@ The online catalog 4826 still has a cover conflict: two windows both start in we
 
 - **Set C: 1 verified loyalty error** (darila p011, gold `spar_plus`, extracted `none`). Neither the tile nor its neighbourhood prints a SPAR plus mark that the pipeline could read. A probe that grouped per-letter outlined paths caught the SPAR/INTERSPAR logo footer instead of a loyalty mark, so it was dropped. No precise generic fix is known.
 - Names among verified: 7/493 wrong on dev, 0/70 on A, 2/16 on B, 1/12 on C. The variant or descriptor is missing from the name (for example a vintage year, or "Brut").
-- Brand is almost never stated outside dev:
+- Brand is almost never stated outside dev (1.4.2: A 32 of 39 missing, B 10 of 12, C 4 of 4):
   - A: 36 of 39;
   - B: 11 of 12;
   - C: 4 of 4.
