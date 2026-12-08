@@ -1,0 +1,25 @@
+SPARko – predloga za uvoz trgovin (izpolni SPAR Slovenija)
+
+Datoteki: stores-template.csv (ena vrstica = ena trgovina), special-hours-template.csv (ena vrstica = en poseben dan).
+Ločilo: podpičje (;) ali vejica (,). Kodiranje: UTF-8. Prva vrstica je glava in se ne spreminja.
+
+Stolpci stores-template.csv
+- store_id: trajni ID v aplikaciji, male črke/številke/vezaji (npr. interspar-ljubljana-citypark). Nikoli ponovno uporabljen.
+- external_id: interna številka trgovine pri SPAR (neobvezno).
+- name: uradno ime trgovine.
+- format: SPAR | INTERSPAR | SPAR_CITY | SPAR_PARTNER | DESPAR
+- street, postal_code (4 števke), city: uradni naslov.
+- lat, lng: WGS84, decimalna pika ali vejica (npr. 46.0569 / 14.5058). Prazno = ni znano (trgovina se ne razvršča po razdalji).
+- hours_mon … hours_sun: "07:00-20:00", več razponov "07:00-12:00,14:00-19:00", "zaprto"; prazno = ni znano.
+- special_verified_through: zadnji datum (YYYY-MM-DD), do katerega je seznam posebnih urnikov popoln.
+- services: z navpičnico ločeni ID-ji: parking|bakery|fish_counter|deli_counter|ev_charging|atm|click_and_collect|restaurant|accessible_entrance. Prazno = ni znano.
+- official_url: https povezava na stran trgovine na spar.si.
+- source_kind: spar-dataset | spar-website | spar-catalog-pdf | spar-confirmed
+- source_ref: ime datoteke/izvoza ali URL vira; source_note: kaj vir potrjuje.
+- verified_at: datum preverjanja (YYYY-MM-DD), ne v prihodnosti.
+- active: da | ne
+
+Stolpci special-hours-template.csv
+- store_id, date (YYYY-MM-DD), hours ("09:00-13:00" ali "zaprto"), note (npr. "božič").
+
+Validacija: src/lib/stores/schema.ts (importStoresCsv). Neveljavne vrstice se zavrnejo z navedbo vrstice in polja; nič se ne popravlja samodejno.

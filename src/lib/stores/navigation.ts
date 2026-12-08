@@ -36,7 +36,9 @@ export function geoUri(t: NavTarget): string | null {
   const p = { lat: t.lat ?? NaN, lng: t.lng ?? NaN };
   if (!isValidPoint(p)) return null;
   const c = `${coord(p.lat)},${coord(p.lng)}`;
-  return `geo:${c}?q=${c}(${encodeURIComponent(t.name)})`;
+  // encodeURIComponent leaves ( ) unescaped; they would break the label syntax.
+  const label = encodeURIComponent(t.name).replace(/\(/g, "%28").replace(/\)/g, "%29");
+  return `geo:${c}?q=${c}(${label})`;
 }
 
 /** True when the link targets an address (less precise than coordinates); the UI says so. */

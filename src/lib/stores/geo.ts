@@ -81,7 +81,8 @@ const KM0 = new Intl.NumberFormat("sl-SI", { maximumFractionDigits: 0 });
 /** "350 m", "1,2 km", "37 km" (Slovenian decimal comma). Straight-line only. */
 export function formatDistance(m: number): string {
   if (!Number.isFinite(m) || m < 0) return "";
-  if (m < 1000) return `${Math.max(10, Math.round(m / 10) * 10)} m`;
-  if (m < 10_000) return `${KM.format(m / 1000)} km`;
+  const r10 = Math.round(m / 10) * 10;
+  if (r10 < 1000) return `${Math.max(10, r10)} m`;
+  if (Math.round(m / 100) < 100) return `${KM.format(m / 1000)} km`;
   return `${KM0.format(m / 1000)} km`;
 }
