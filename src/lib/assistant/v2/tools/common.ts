@@ -311,6 +311,24 @@ export function matchesExclusion(p: Product, terms: readonly string[]): string |
   return null;
 }
 
+// ---------------------------------------------------------------- legacy surface
+
+/**
+ * R6-02: the legacy pipeline's model-facing contract is the live release 41f5bd0's. The legacy engine marks the context
+ * it hands its tools; a tool whose output grew after 41f5bd0 (search_products) then projects it back to the 41f5bd0
+ * shape and rules. Unmarked contexts (core pipeline, tests, scripts) get the current shape.
+ */
+const LEGACY_SURFACE = Symbol.for("sparko.v2.legacySurface");
+type LegacyMarked = ToolContext & { [LEGACY_SURFACE]?: true };
+
+/** The same context, marked as the legacy pipeline's (41f5bd0 tool-output contract). */
+export function legacySurfaceContext(ctx: ToolContext): ToolContext {
+  return { ...ctx, [LEGACY_SURFACE]: true } as LegacyMarked;
+}
+
+/** True when the context is the legacy pipeline's (see legacySurfaceContext). */
+export const isLegacySurface = (ctx: ToolContext): boolean => (ctx as LegacyMarked)[LEGACY_SURFACE] === true;
+
 // ---------------------------------------------------------------- tool factory
 
 export type ToolSpec<S extends z.ZodType, O> = {
