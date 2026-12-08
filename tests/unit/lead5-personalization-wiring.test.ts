@@ -102,11 +102,12 @@ describe("purchase_habit: the app knows no purchases", () => {
 
 function scriptedEngine(events: EngineEvent[], seen: EngineTurnInput[]): ChatEngine {
   return {
+    id: "v2",
     async *run(input: EngineTurnInput) {
       seen.push(input);
       for (const e of events) yield e;
     },
-  } as ChatEngine;
+  };
 }
 
 const done = (mode: "live" | "fallback", ids: string[]) => ({ type: "done", mode, pipeline: "core", contextProductIds: ids }) as unknown as EngineEvent;
