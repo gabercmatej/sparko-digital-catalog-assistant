@@ -10,7 +10,13 @@
  * caller supplies `today` (and the retention decision) — a cached projection without a phase never goes stale.
  */
 import { phaseOf, resolveWindow, type IsoDate, type OfferPhase, type WindowSource } from "@/lib/offerPhase";
-import type { Catalog, Offer, Placement, Product, Retailer } from "@/lib/types";
+import type { Catalog, Offer, Placement, Product, ProductImageQuality, Retailer } from "@/lib/types";
+
+function projectImage(image: Product["image"]): NonNullable<ProductCardProjection["image"]> {
+  const quality = image.quality ?? "acceptable_source";
+  const shown = quality === "verified_clean" || quality === "acceptable_source";
+  return { src: shown ? image.src : null, width: image.width, height: image.height, quality };
+}
 
 export const CARD_PROJECTION_VERSION = 1 as const;
 
@@ -23,7 +29,8 @@ export type ProductCardProjection = {
   line: string | null;
   /** Printed pack text, e.g. "500 g" or "6 x 1,5 l". */
   packSize: string;
-  image: { src: string; width: number; height: number } | null;
+  /** quality as in the dataset (absent = legacy record, treated as acceptable_source); src is null for needs_review / missing so a consumer cannot render an unreviewed crop. */
+  image: { src: string | null; width: number; height: number; quality: ProductImageQuality } | null;
   price: {
     cents: number;
     unit: Offer["priceUnit"];
@@ -85,7 +92,7 @@ export function toProductCard(input: CardProjectionInput): ProductCardProjection
     brand: product.brand ?? null,
     line: product.line ?? null,
     packSize: product.packSize,
-    image: product.image ? { src: product.image.src, width: product.image.width, height: product.image.height } : null,
+    image: product.image ? projectImage(product.image) : null,
     price: {
       cents: offer.priceCents,
       unit: offer.priceUnit,

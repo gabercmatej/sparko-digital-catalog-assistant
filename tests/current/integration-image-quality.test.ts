@@ -1,0 +1,36 @@
+/** Integration (C1 / A-08): image.quality reaches the card projection and get_product_details; unreviewed crops lose their src. */
+import { describe, expect, it } from "vitest";
+import { data, getCatalog, getPlacements, getProduct, historical } from "@/lib/catalog";
+import { toProductCards } from "@/lib/catalog/projection";
+import { createCatalogTools } from "@/lib/assistant/v2/tools";
+import type { ToolContext } from "@/lib/assistant/v2/contracts";
+
+const hist = new Set(historical.catalogs.map((c) => c.id));
+const lookup = { product: getProduct, catalog: getCatalog, placements: getPlacements, isHistorical: (id: string) => hist.has(id) };
+const ctx: ToolContext = { userId: "u", conversationId: "c", turnId: "t", asOf: "2026-12-07", spPlus: false, savedProductIds: [] };
+
+describe("image quality in data paths", () => {
+  const { cards } = toProductCards(data.offers, lookup, { today: "2026-12-07" });
+
+  it("projection carries quality and drops src for needs_review / missing", () => {
+    for (const c of cards) {
+      const p = getProduct(c.productId)!;
+      expect(c.image?.quality).toBe(p.image.quality ?? "acceptable_source");
+      const shown = c.image!.quality === "verified_clean" || c.image!.quality === "acceptable_source";
+      expect(c.image!.src).toBe(shown ? p.image.src : null);
+    }
+    expect(cards.some((c) => c.image?.quality === "needs_review" && c.image.src === null)).toBe(true);
+  });
+
+  it("get_product_details reports image_quality and hides unreviewed src", async () => {
+    const tool = createCatalogTools().find((t) => t.name === "get_product_details")!;
+    const pick = (q: string) => data.products.find((p) => p.image.quality === q && data.offers.some((o) => o.productId === p.id))!;
+    for (const q of ["needs_review", "verified_clean"]) {
+      const p = pick(q);
+      const r = (await tool.run({ product_id: p.id, include_expired: true }, ctx)) as { ok: boolean; data: { image: string | null; image_quality: string } };
+      expect(r.ok).toBe(true);
+      expect(r.data.image_quality).toBe(q);
+      expect(r.data.image).toBe(q === "needs_review" ? null : p.image.src);
+    }
+  });
+});
