@@ -1,4 +1,38 @@
-# Known limits (pipeline 1.4.0, measured 2026-12-08)
+# Known limits (pipeline 1.4.1, measured 2026-12-08)
+
+## 1.4.1: catalog validity versus cover promotion windows
+
+The only change is in `meta.py` `catalog_meta` (see DESIGN.md, "Several cover windows"). No other check changed.
+
+**Trigger.** Set D is now CONSUMED; QA scored it once on 1.4.0. Its two SPAR weekly covers each print two windows:
+- the catalog's open-ended start, "43/26 … VELJA OD SREDE 21.10.2026";
+- a sticker campaign, "Zbiranje SPAR AS nalepk od 6. 10. do 3. 11. 2026".
+
+1.4.0 called this a cover conflict and sent every record to review.
+
+**Regression on the consumed sets (dev, A, B, C).** The 2534 records are identical to 1.4.0 apart from the version string:
+- dev: 493/763 verified, 0 wrong prices, all critical fields correct on 486;
+- A: 70 verified, 0 wrong, 27 all-critical-correct;
+- B: 16 verified, 0 wrong, 4 all-critical-correct;
+- C: 12 verified, 0 wrong, 7 all-critical-correct.
+
+The online catalog 4826 still has a cover conflict: two windows both start in week 48, which is genuinely ambiguous.
+
+**Set D (consumed), our own runs, all tiles rather than gold-matched.** These counts are not scored against gold.
+
+| catalog | 1.4.0 verified / needs review / rejected | 1.4.1 verified / needs review / rejected |
+|---|---|---|
+| SPAR 4326 | 0 / 370 / 50 | 179 / 191 / 50 |
+| SPAR 4426 | 0 / 384 / 51 | 211 / 173 / 51 |
+| DESPAR Koper 1626 | 2 / 29 / 1 | 2 / 29 / 1 (unchanged; no cover conflict) |
+
+**What still goes to review.**
+- The 13 tiles on each SPAR cover go to review with `validity_scope_unclear`, because the campaign window is now a dated mention on that page.
+- DESPAR `regular_unproven` is a layout limit of DESPAR and the online catalogs, not of the SPAR weekly catalogs:
+  - The pill badge stacks the regular price, the percent and the promo price, for example 1,29 / −31 % / 0,89.
+  - It has no strike-through and no "redna cena" label, so the pairing is not proven.
+  - The cases: 13 of 32 tiles on 1626, 8 of 32 on 1926, and 2 of 7 on each online catalog. None on the SPAR, INTERSPAR, MEGA or seasonal catalogs.
+  - Proving the pairing from the stacked percent and the arithmetic would loosen C2. It is left for a future change that needs its own evidence.
 
 ## 1.4.0 (sprint 7 recovery R2): what changed and what it measured
 

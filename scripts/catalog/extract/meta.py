@@ -280,7 +280,8 @@ def collect_statements(all_facts):
                 ls = _lines_for(m.span(), offs, big)
                 if _NOT_VALIDITY.search(" ".join(l["text"] for l in ls)):
                     continue
-                stmts.append(_stmt("cover", pi, _raw(m, 1), _raw(m, 4), ls, m.group(0)))
+                stmts.append(_stmt("cover", pi, _raw(m, 1), _raw(m, 4), ls, m.group(0),
+                                   size=max(l["size"] for l in ls)))
                 used.update(l["id"] for l in ls)
         # footer sentence + page rules (any page; the legal text repeats)
         text, offs = _joined(lines)
@@ -422,6 +423,63 @@ def _resolve_year(raw, base_year, base_month, end_of_month=False):
     return _iso(y, mo, d)
 
 
+_CAT_NO = re.compile(r"(?<![\d.,/])(\d{1,2})\s?/\s?(\d{2})(?![\d.,/%])")
+
+
+def _catalog_week(all_facts):
+    """Catalog number "NN/YY" printed in large type on the cover (SPAR numbers its weekly
+    catalogs by ISO week) -> (NN, YY), or None when absent or not unique."""
+    if not all_facts:
+        return None
+    found = set()
+    for l in _visible_lines(all_facts[0]):
+        if l["size"] < COVER_MIN_SIZE:
+            continue
+        for m in _CAT_NO.finditer(l["text"]):
+            nn, yy = int(m.group(1)), int(m.group(2))
+            if 1 <= nn <= 53:
+                found.add((nn, yy))
+    return found.pop() if len(found) == 1 else None
+
+
+def _pick_cover_window(covers, footers, week, notes):
+    """1.4.1: several distinct cover windows (e.g. the catalog's own "velja od 21.10." next to a
+    sticker-collection campaign "od 6.10. do 3.11.") are not automatically a conflict.
+    A window is anchored as the catalog's own when
+      - a catalog footer ("Cene izdelkov v katalogu veljajo od ...") starts on the same day
+        (and ends on the same day, if the cover prints an end), or
+      - its start falls in the ISO week of the cover's catalog number NN/YY.
+    Exactly one anchored window -> it is the catalog window; the others are promotion-scoped.
+    Zero or several anchored windows -> unchanged (the caller reports the disagreement).
+    Returns (covers, promos)."""
+    if len({(w["validFrom"], w["validTo"]) for w in covers}) < 2:
+        return covers, []
+
+    def anchors(w):
+        out = []
+        f = w["validFrom"]
+        if f and any(ft["validFrom"] == f and (not w["validTo"] or w["validTo"] == ft["validTo"])
+                     for ft in footers):
+            out.append("footer")
+        if f and week:
+            iy, iw, _ = _dt.date.fromisoformat(f).isocalendar()
+            if (iw, iy % 100) == week:
+                out.append("catalog no. %d/%02d" % week)
+        return out
+
+    anc = [(w, anchors(w)) for w in covers]
+    hit = [(w, a) for w, a in anc if a]
+    if len(hit) != 1:
+        return covers, []
+    keep, why = hit[0]
+    promos = [w for w, a in anc if not a]
+    for p in promos:
+        notes.append("cover window %s..%s %r treated as promotion-scoped; catalog window %s..%s (%s)"
+                     % (p["validFrom"], p["validTo"], p["text"][:60], keep["validFrom"], keep["validTo"],
+                        ", ".join(why)))
+    return [keep], promos
+
+
 def catalog_meta(all_facts):
     """all_facts: list of page facts for EVERY page of the PDF (index = pdfPageIndex)."""
     labels = {}
@@ -489,6 +547,16 @@ def catalog_meta(all_facts):
 
     covers, footers = windows("cover"), windows("footer")
     reasons, notes = [], []
+    covers, promos = _pick_cover_window(covers, footers, _catalog_week(all_facts), notes)
+    pkeys = {(p["validFrom"], p["validTo"]) for p in promos}
+    for s in stmts:
+        if s["scope"] == "cover" and (s["validFrom"], s["validTo"]) in pkeys:
+            s["scope"] = "cover_promo"
+    for s in promos:
+        # 1.4.1: a cover window that is not the catalog's own is promotion/offer-scoped;
+        # it stays visible to the per-tile logic as a dated mention on its page.
+        mentions.append({"pdfPageIndex": s["pdfPageIndex"], "dates": sorted(d for d in (s["validFrom"], s["validTo"]) if d),
+                         "bbox": s["bbox"], "text": s["text"], "size": s.get("size", 0.0), "evidence": s["evidence"]})
     for name, ws in (("cover", covers), ("footer", footers)):
         tos = {w["validTo"] for w in ws if w["validTo"]}
         frs = {w["validFrom"] for w in ws if w["validFrom"]}

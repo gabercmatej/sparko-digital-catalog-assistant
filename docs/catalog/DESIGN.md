@@ -58,6 +58,15 @@ These rules are generic. They depend only on printed text and layout, never on c
   - Page-range rules ("Ponudba na straneh 2-3 velja do …") are mapped through printed page labels and stored in `catalogMeta.pageRules`.
   - Every record has a `validitySource` field: `catalog`, `page_rule` or `offer`.
   - When the cover and footer disagree, validFrom and validTo stay `null` and the record gets `validity_conflict`.
+  - Several cover windows (1.4.1). A cover may print the catalog's own window next to a side campaign, for example "43/26 PONUDBA KATALOGA VELJA OD SREDE 21.10.2026" and "Zbiranje nalepk od 6. 10. do 3. 11. 2026".
+    - A cover window counts as anchored when either of these holds:
+      - The catalog footer starts on the same day, and also ends on the same day if the cover prints an end.
+      - The window starts in the ISO week of the cover's catalog number `NN/YY`.
+    - If exactly one window is anchored, it is the catalog window.
+      - The other windows get scope `cover_promo`, with a note in `resolution.notes`.
+      - Each of them also becomes a dated mention on its page, so tiles on that page still get `validity_scope_unclear`.
+    - If no window or more than one window is anchored, the result stays `validity_conflict`.
+    - The chosen window must still agree with the footer.
   - When a date window of its own is printed near a tile (a day-specific line or another period), the record gets `validity_scope_unclear`.
 - **Loyalty programme.**
   - Wide, small footer lines (y ≥ 0.85H, size ≤ 7, width ≥ 0.30W) and body statements ("… za imetnike SPAR plus kartice") are classified, with evidence, into `catalogMeta.loyaltyProgramme`.
