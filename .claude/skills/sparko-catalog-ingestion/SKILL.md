@@ -24,7 +24,7 @@ npm run ingest -- review <runId> --html                          # 3. open revie
 npm run ingest -- review <runId> --apply <file.csv> --by <name>  #    applies decisions (audit trail), then:
 npm run ingest -- run --resume <runId>                           #    re-runs only what changed
 npm run ingest -- ingest <pdf|folder>                            # 4. real run: candidate version in datasets/ (not live)
-npm run ingest -- audit <version> --export audit.csv             # 5. human checks a sample against the PDF
+npm run ingest -- audit <version> --export audit.csv             # 5. human checks EVERY new/changed offer against the PDF
 npm run ingest -- audit <version> --apply audit.csv --by <name>
 npm run ingest -- publish <runId|version>                        # 6. plan only (diff, counts, gate)
 npm run ingest -- publish <runId|version> --yes --by <approver>  #    ONLY when explicitly authorised
@@ -49,7 +49,8 @@ npm run ingest -- status                                         # health, point
    - The pipeline never guesses.
    - A price-uncertain record stays out of the priced offers until a human decides it.
    - Probable identity matches are hints only. Only an exact identity merges.
-4. **Never hand-edit** `datasets/`, `src/data/` or `datasets/current.json`. Use the CLI, which validates, locks and records history.
+4. **Audit.** The export holds every new or changed offer (100 % human review is the default since S7: 3 of 17 auto-verified INTERSPAR records had a wrong `validTo`). `--n <N>` lowers it to a seeded sample, but only when the user explicitly asks; say so in the report.
+5. **Never hand-edit** `datasets/`, `src/data/` or `datasets/current.json`. Use the CLI, which validates, locks and records history.
 
 ## Reference (read on demand)
 

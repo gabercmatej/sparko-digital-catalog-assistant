@@ -2,8 +2,10 @@
  * Human audit of auto-accepted offers before publish (review finding C4).
  *
  * The population of a version is every offer that is new or changed against the version `publish` would replace
- * (the pointer's current version). `ingest audit <v> --export` writes either the whole population (≤ N offers,
- * default 60) or a deterministic, seeded, page-stratified sample of at least N plus every extractor-flagged offer.
+ * (the pointer's current version). `ingest audit <v> --export` writes, by default, the WHOLE population: every new or
+ * changed offer is checked by a person (A-03: 3 of 17 auto-verified INTERSPAR records had a wrong validTo). The
+ * explicit `--n <N>` option lowers that to a deterministic, seeded, page-stratified sample of at least N plus every
+ * extractor-flagged offer (a population of ≤ N offers is still exported whole); the chosen N is logged with the sign-off.
  * A person checks each row against the PDF and `ingest audit <v> --apply <file> --by <name>` records the sign-off
  * in an append-only log beside the version (`datasets/audit/<v>/log.jsonl`); the version itself is never changed.
  * Any `wrong` or `reject` row fails the audit; the corrections are written as an overrides file for the run that
@@ -36,7 +38,8 @@ export function legacyMarker(root: string, version: string): string | null {
   return filesDigest(readVersionTexts(root, version)) === l.filesSha256 ? l.marker : null;
 }
 
-export const DEFAULT_SAMPLE = 60;
+/** Default audit size: the whole population (100 %). Lower it only explicitly, per export, with `--n <N>`. */
+export const DEFAULT_SAMPLE = "all" as const;
 
 export const AUDIT_COLUMNS = [
   "offerId",
@@ -356,11 +359,12 @@ export type AuditExport = { csv: string; entry: ExportEntry; legacy: string | nu
 
 export function exportAudit(root: string, version: string, opts: { n?: number; seed?: string; at?: string } = {}): AuditExport {
   if (!VERSION_RE.test(version) || !listVersions(root).includes(version)) throw new Error(`unknown dataset version ${version}`);
-  const n = opts.n ?? DEFAULT_SAMPLE;
-  if (!Number.isInteger(n) || n < 1) throw new Error("--n must be a positive integer");
+  if (opts.n !== undefined && (!Number.isInteger(opts.n) || opts.n < 1)) throw new Error("--n must be a positive integer");
   const seed = opts.seed ?? defaultSeed(version);
   if (!/^[0-9a-f]{8,64}$/.test(seed)) throw new Error("--seed must be 8-64 lowercase hex characters");
   const pop = auditPopulation(root, version);
+  // DEFAULT_SAMPLE "all": n = the population size, so selectSample returns every row (and apply re-derives the same set)
+  const n = opts.n ?? Math.max(1, pop.rows.length);
   const sample = selectSample(pop.rows, n, seed);
   const rows = [AUDIT_COLUMNS.join(",")];
   for (const r of sample) {

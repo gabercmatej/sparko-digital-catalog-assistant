@@ -169,7 +169,8 @@ describe("ingest → review → audit → publish → rollback", () => {
   it("the audit sheet neutralises formulas, and a wrong row fails the audit for good with an overrides file", () => {
     const exp = exportAudit(root, v1);
     expect(exp.entry.populationSize).toBeGreaterThan(0);
-    expect(exp.entry.sampleSize).toBe(exp.entry.populationSize); // ≤ 60 offers: all of them
+    expect(exp.entry.sampleSize).toBe(exp.entry.populationSize); // A-03: the default audit is the whole population
+    expect(exp.entry.n).toBe(exp.entry.populationSize);
     expect(exp.csv).toMatch(/(^|,)"?'=1\+1 Sir edamec/m);
     expect(exp.csv).not.toMatch(/(^|,)"?[=+\-@]/m);
 

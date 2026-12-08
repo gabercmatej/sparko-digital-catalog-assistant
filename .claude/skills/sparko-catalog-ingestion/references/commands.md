@@ -38,7 +38,7 @@
 | `review <runId> --html` | `<run>/review.html` + `review-assets/`. Static page, opened as file:// | 0 |
 | `review <runId> --export [f.csv]` | The CSV (one row per queued record) | 0 |
 | `review <runId> --apply f.csv --by <name>` | Appends overrides and audit lines `{pdfSha256, groupId, field, value, by, at, note}` | 1 if any row has a problem |
-| `audit <version\|runId> --export f.csv [--n 60] [--seed hex]` | Seeded sample sheet | 0 |
+| `audit <version\|runId> --export f.csv [--n N] [--seed hex]` | Audit sheet: every new/changed offer by default (100 %); `--n N` explicitly lowers it to a seeded sample of ≥ N plus all flagged offers | 0 |
 | `audit <version\|runId> --apply f.csv --by <name>` | Signs the audit off, or writes a corrections file | 1 if the audit failed |
 | `diff <vA> <vB>` | Nothing | 0 |
 | `publish <runId\|version>` | Nothing (plan only) | 1 if refused |

@@ -28,7 +28,7 @@ npx tsx scripts/ingest/cli.ts review <runId> --apply review.csv --by <name>
 npx tsx scripts/ingest/cli.ts run --resume <runId>          # builds the reviewed version
 
 # 4. audit: a human checks the new/changed offers against the PDF
-npx tsx scripts/ingest/cli.ts audit <runId|version> --export audit.csv     # [--n 60] [--seed <hex>]
+npx tsx scripts/ingest/cli.ts audit <runId|version> --export audit.csv     # all new/changed offers; [--n <N>] lowers it, [--seed <hex>]
 npx tsx scripts/ingest/cli.ts audit <runId|version> --apply audit.csv --by <name>
 
 # 5. diff against the live version (ids, aliases, counts)
@@ -59,10 +59,13 @@ listed and nothing of them is recorded. Refused on purpose:
 
 ### Audit sheet (step 4)
 
-The population is every offer of the version that is new or changed against the live version. With N or fewer of them
-(N = `--n`, default 60) the sheet has all of them; otherwise a seeded sample of at least N spread over the catalog
-pages (round-robin over `catalog:page`), plus every flagged offer. The seed is printed and logged, so the same sample can
-be drawn again.
+The population is every offer of the version that is new or changed against the live version. **By default the sheet
+has all of them (100 % human review)**: in S7, 3 of 17 auto-verified INTERSPAR records had a wrong `validTo`, so no
+sampling until the extractor's validity reads are proven. To lower it later, pass `--n <N>` explicitly on the export:
+with N or fewer offers the sheet still has all of them; otherwise a seeded sample of at least N spread over the catalog
+pages (round-robin over `catalog:page`), plus every flagged offer. The chosen N and the seed are printed and logged
+(`n`, `sampleSize`, `populationSize` in the sign-off), so a partial audit is visible and the same sample can be drawn
+again.
 
 Per row `decision` = `ok`, `wrong` (with `field` + the correct `value`) or `reject`. Every row must be decided. The
 sign-off is appended to `datasets/audit/<version>/log.jsonl`: who, when, sample size, population size, seed, ok /

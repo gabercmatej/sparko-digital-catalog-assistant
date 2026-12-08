@@ -10,7 +10,7 @@
  *        read-only, scheduler-compatible triage; exit 0 nothing new, 3 new edition(s) waiting, 1 error/rejected
  *   tsx scripts/ingest/cli.ts validate <runId>          (quality report: <run>/quality.json + quality.md)
  *   tsx scripts/ingest/cli.ts review <runId> [--html | --export [file] | --apply <file> --by <name>]
- *   tsx scripts/ingest/cli.ts audit <runId|version> [--export [file] [--n 60] [--seed <hex>] | --apply <file> --by <name>]
+ *   tsx scripts/ingest/cli.ts audit <runId|version> [--export [file] [--n <N>, default all] [--seed <hex>] | --apply <file> --by <name>]
  *   tsx scripts/ingest/cli.ts diff <vA> <vB>
  *   tsx scripts/ingest/cli.ts publish <runId|version> [--yes --by <name>] [--allow-pending]
  *   tsx scripts/ingest/cli.ts rollback [--to <version>] [--yes --by <name> --reason "<why>"]
