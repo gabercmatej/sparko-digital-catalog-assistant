@@ -27,7 +27,7 @@
 import type { ListOpKind } from "../contracts";
 import { printedStatus } from "@/lib/offerPhase";
 import type { FactLedger, IdFact } from "./facts";
-import { dateKey, fold, isDigit, isLetter, scanDates, scanNumbers, scanNumberWords, splitSentences, words, type NumberToken } from "./text";
+import { dateKey, fold, isDigit, isLetter, numberWordValue, scanDates, scanNumbers, scanNumberWords, splitSentences, words, type NumberToken } from "./text";
 
 export type AmountKind = "money" | "percent" | "quantity" | "date" | "number";
 export type AmountTrace = { raw: string; kind: AmountKind; factId: string | null; source: "fact" | "user" | "name" | "bare" | "none" };
@@ -41,7 +41,7 @@ export type ValidationResult = {
 };
 
 /** What the applied receipts of this turn did: op kind and the products it touched ([] = any product, e.g. clear). */
-export type TouchedOp = { op: ListOpKind; productIds: readonly string[]; qty?: number };
+export type TouchedOp = { op: ListOpKind; productIds: readonly string[]; qty?: number; from?: string };
 /** One catalog search of the turn (search_products data): absence claims are checked against it. */
 export type SearchEvidence = { matchQuality: "full" | "partial" | "fuzzy" | "none"; notInCatalog: boolean; unsatisfiedTerms: readonly string[] };
 /** Built by ./evidence buildValidateOptions (engine and harness alike); every field but ledger / appliedOps is optional. */
@@ -256,8 +256,9 @@ function kindOf(n: NumberToken): TokenKind {
 
 /** Participles that state a list change, and the op kinds that make each true ("any" = from the list-word context). */
 const CLAIM_LEXICON: { stems: string[]; ops: ListOpKind[] | "any"; needsListWord: boolean }[] = [
-  { stems: ["dodal", "dodan"], ops: ["add", "set_quantity"], needsListWord: false },
-  { stems: ["odstranil", "odstranjen", "izbrisal", "izbrisan", "pobrisal", "pobrisan", "umaknil", "umaknjen"], ops: ["remove", "clear"], needsListWord: false },
+  { stems: ["dodal", "dodan", "dodajam"], ops: ["add", "set_quantity"], needsListWord: false },
+  { stems: ["pripel", "vpisal", "vpisan", "uvrstil", "uvrscen"], ops: ["add", "set_quantity"], needsListWord: true },
+  { stems: ["odstranil", "odstranjen", "izbrisal", "izbrisan", "pobrisal", "pobrisan", "zbrisal", "zbrisan", "umaknil", "umaknjen"], ops: ["remove", "clear"], needsListWord: false },
   { stems: ["zamenjal", "zamenjan"], ops: ["replace"], needsListWord: false },
   { stems: ["nastavil", "nastavljen"], ops: ["set_quantity"], needsListWord: true },
   { stems: ["oznacil", "oznacen"], ops: ["mark_have"], needsListWord: false },
@@ -305,50 +306,148 @@ function isGenericParticiple(ws: readonly string[], i: number, stems: ReadonlyMa
   return false;
 }
 
-type Claim = { word: string; ops: ListOpKind[]; groups: Set<string>[] };
+/** A list claim: a change ("dodal sem"), or a list state ("je na seznamu", "ni več na seznamu", "seznam je prazen", "ni na seznamu"). */
+type ClaimKind = "action" | "present" | "gone" | "empty" | "absent";
+type Claim = { word: string; ops: ListOpKind[]; groups: Set<string>[]; kind: ClaimKind; only: boolean };
 
-function claimsOf(sentence: string, low: string, stems: ReadonlyMap<string, Set<string>>): Claim[] {
+const ONLY_WORDS = new Set(["samo", "le", "edino"]);
+const GO_VERBS = new Set(["gre", "gredo", "grejo"]);
+const EMPTY_WORDS = new Set(["prazen", "prazna", "prazno", "izpraznjen", "izpraznjena"]);
+
+/** "na (tvojem) seznamu", "gre na seznam", "je not", "med izdelki, ki jih moraš kupiti": the clause puts products on the list. */
+function saysOnList(ws: readonly string[], sentenceWs: readonly string[]): boolean {
+  return ws.some((w, j) => {
+    if (w === "seznamu") return ws.slice(Math.max(0, j - 3), j).includes("na");
+    if (w === "seznam") return ws[j - 1] === "na" && ws.slice(0, j).some((x) => GO_VERBS.has(x));
+    if (w === "not") return true;
+    const next = ws[j + 1] ?? "";
+    return w === "med" && (next.startsWith("izdel") || next.startsWith("stvar")) && sentenceWs.some((x) => x.startsWith("kupi"));
+  });
+}
+
+function claimsOf(sentence: string, low: string, stems: ReadonlyMap<string, Set<string>>, mentions: readonly Mention[]): Claim[] {
   if (sentence.trimEnd().endsWith("?")) return [];
   const all = spansOf(low);
-  const sentenceMentions = mentionsOf(all, stems);
-  const sentenceHasNow = all.some((s) => s.w === "zdaj" || s.w === "sedaj");
+  const sentenceWs = all.map((s) => s.w);
+  const sentenceHasNow = sentenceWs.some((w) => w === "zdaj" || w === "sedaj");
   const out: Claim[] = [];
   let from = 0;
   while (from <= low.length) {
     const to = clauseEnd(low, from);
-    const spans = all.filter((s) => s.start >= from && s.end <= to);
+    const clauseFrom = from;
+    const spans = all.filter((s) => s.start >= clauseFrom && s.end <= to);
     from = to + 1;
     const ws = spans.map((s) => s.w);
-    if (!ws.length || ws[0] === "ali" || ws.some((w) => NOT_A_CLAIM.has(w))) continue;
-    const clauseMentions = mentionsOf(spans, stems);
-    const groups = (clauseMentions.length ? clauseMentions : sentenceMentions).map((m) => m.pids);
+    if (!ws.length || ws[0] === "ali" || ws[0] === "ki" || ws.some((w) => NOT_A_CLAIM.has(w))) continue;
+    const clauseMentions = mentions.filter((m) => m.start >= clauseFrom && m.end <= to);
+    const groups = (clauseMentions.length ? clauseMentions : mentions).map((m) => m.pids);
     const hasListWord = ws.some(isListWord);
+    const negated = ws.some((x) => NEGATIONS.has(x));
     const negatedBefore = (i: number) => ws.slice(0, i).some((x) => NEGATIONS.has(x));
+    const only = ws.some((w) => ONLY_WORDS.has(w));
+    const push = (word: string, ops: ListOpKind[], kind: ClaimKind, gs = groups) => out.push({ word, ops, groups: gs, kind, only });
     let claimed = false;
     ws.forEach((w, i) => {
       const entry = CLAIM_LEXICON.find((e) => e.stems.some((s) => w.startsWith(s)));
       if (entry) {
         if (negatedBefore(i) || (entry.needsListWord && !hasListWord)) return;
-        out.push({ word: w, ops: entry.ops === "any" ? contextOps(ws) : entry.ops, groups });
+        push(w, entry.ops === "any" ? contextOps(ws) : entry.ops, "action");
         claimed = true;
         return;
       }
       if (hasListWord && !negatedBefore(i) && isGenericParticiple(ws, i, stems)) {
-        out.push({ word: w, ops: contextOps(ws), groups });
+        push(w, contextOps(ws), "action");
         claimed = true;
       }
     });
-    if (!claimed && hasListWord && (sentenceHasNow || ws.includes("zdaj")) && groups.length && !ws.some((x) => NEGATIONS.has(x)))
-      out.push({ word: ws.find(isListWord) ?? "seznam", ops: contextOps(ws), groups });
+    if (claimed) continue;
+    const listWord = ws.find(isListWord) ?? "seznam";
+    if (negated) {
+      if (!hasListWord || !groups.length || !saysOnList(ws, sentenceWs)) continue;
+      if (ws.includes("vec")) push(`ni vec ${listWord}`, ["remove", "clear", "replace", "mark_have"], "gone");
+      else push(`ni ${listWord}`, [], "absent");
+      continue;
+    }
+    if (hasListWord && ws.some((w) => EMPTY_WORDS.has(w))) push(listWord, ["clear"], "empty", []);
+    else if (groups.length && saysOnList(ws, sentenceWs)) push(ws.includes("not") ? "not" : listWord, ["add", "set_quantity", "replace"], "present");
+    else if (hasListWord && sentenceHasNow && groups.length) push(listWord, contextOps(ws), "action");
   }
   return out;
 }
 
-function claimSupported(c: Claim, touched: readonly TouchedOp[]): boolean {
+type ListLines = readonly { productId: string; packs: number }[] | undefined;
+
+/** How a claim is backed: by an applied receipt of this turn, by the list as it stands, or not at all (null). */
+function claimSupport(c: Claim, touched: readonly TouchedOp[], listLines: ListLines): "receipt" | "list" | null {
+  const onList = (g: ReadonlySet<string>) => !!listLines && listLines.some((l) => g.has(l.productId));
+  if (c.kind === "absent") return c.groups.some(onList) ? null : "list";
   const compatible = touched.filter((t) => c.ops.includes(t.op));
-  if (!compatible.length) return false;
-  if (!c.groups.length) return true;
-  return c.groups.every((g) => compatible.some((t) => t.productIds.length === 0 || t.productIds.some((p) => g.has(p))));
+  if (c.kind === "empty") {
+    if (compatible.length) return "receipt";
+    return !touched.length && listLines && listLines.length === 0 ? "list" : null;
+  }
+  // "odstranil sem samo jajca" is not what a clear did
+  if (c.only && c.ops.includes("remove") && compatible.length && compatible.every((t) => t.op === "clear")) return null;
+  const covers = (t: TouchedOp, g: ReadonlySet<string>) => {
+    if (t.productIds.length === 0) return true;
+    if (t.op === "replace" && t.from && c.kind === "gone") return g.has(t.from);
+    if (t.op === "replace" && t.from && c.kind === "present") return t.productIds.some((p) => p !== t.from && g.has(p));
+    return t.productIds.some((p) => g.has(p));
+  };
+  const byReceipt = (g: ReadonlySet<string>) => compatible.some((t) => covers(t, g));
+  // a replace names the old and the new product: either one is enough
+  const replaceOnly = c.ops.length === 1 && c.ops[0] === "replace";
+  if (compatible.length && (!c.groups.length || (replaceOnly ? c.groups.some(byReceipt) : c.groups.every(byReceipt)))) return "receipt";
+  if (c.kind === "present" && listLines && c.groups.length && c.groups.every((g) => byReceipt(g) || onList(g))) return "list";
+  return null;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// List quantities ("dodal sem tri mleka" must match the receipt)
+
+const MEASURE_UNITS = new Set(["g", "kg", "dag", "mg", "ml", "l", "dl", "cl", "jajc", "rezin"]);
+const NOT_COUNT = ["evr", "eur", "cent", "odstot", "procent", "%", "€", "dni", "dan", "minut", "ur", "tedn", "let", "mesec", "krat", "oseb", "stran", "decembr", "januar", "novembr"];
+const EACH = ["vsak", "vsako", "vsake", "vsakega"];
+
+type CountToken = { start: number; end: number; value: number; raw: string; digits: boolean };
+
+/** Counts a list claim states: digits or number words that are not money, percent, a measure or a date. */
+function countTokens(body: string, spans: readonly Span[], inDate: (start: number, end: number) => boolean): CountToken[] {
+  const out: CountToken[] = [];
+  const counts = (unit: string) => !MEASURE_UNITS.has(unit) && !NOT_COUNT.some((p) => unit.startsWith(p));
+  for (const n of scanNumbers(body)) {
+    if (n.decimals > 0 || n.negative || n.euroBefore || isLetter(body[n.start - 1]) || inDate(n.start, n.end) || !counts(n.unit)) continue;
+    out.push({ start: n.start, end: n.end, value: n.value, raw: n.raw, digits: true });
+  }
+  spans.forEach((s, i) => {
+    const v = onlyLetters(s.w) ? numberWordValue(s.w) : null;
+    if (v !== null && counts(spans[i + 1]?.w ?? "")) out.push({ start: s.start, end: s.end, value: v, raw: s.w, digits: false });
+  });
+  return out;
+}
+
+/** The product groups a count talks about: the mention right after it, "vsakega po N", the mention before it, the only product. */
+function countGroups(t: CountToken, spans: readonly Span[], mentions: readonly Mention[]): Set<string>[] {
+  const between = (a: number, b: number) => spans.filter((s) => s.start >= a && s.end <= b).length;
+  const after = mentions.find((m) => m.start >= t.end && between(t.end, m.start) <= 2);
+  if (after) return [after.pids];
+  const before = spans.filter((s) => s.end <= t.start).map((s) => s.w);
+  if (before[before.length - 1] === "po" && EACH.includes(before[before.length - 2] ?? "")) return mentions.map((m) => m.pids);
+  const prev = [...mentions].reverse().find((m) => m.end <= t.start && between(m.end, t.start) <= 3);
+  if (prev) return [prev.pids];
+  const all = unionPids(mentions);
+  return all.size === 1 ? [all] : [];
+}
+
+/** "Barcaffe 400 g": a number right after a mention keeps only the products whose name has it. */
+function narrowByNumber(ms: readonly Mention[], spans: readonly Span[], names: ReadonlyMap<string, string>): Mention[] {
+  return ms.map((m) => {
+    if (m.pids.size < 2) return m;
+    const next = spans.find((s) => s.start >= m.end);
+    if (!next || next.start - m.end > 2 || !isDigit(next.w[0])) return m;
+    const keep = [...m.pids].filter((p) => words(names.get(p) ?? "").includes(next.w));
+    return keep.length && keep.length < m.pids.size ? { ...m, pids: new Set(keep) } : m;
+  });
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -449,27 +548,50 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
     const ws = words(sentence);
     const low = foldSameLength(sentence);
     const sentenceSpans = spansOf(low);
-    const mentions = mentionsOf(sentenceSpans, stems);
+    const mentions = narrowByNumber(mentionsOf(sentenceSpans, stems), sentenceSpans, ledger.names);
     const sentencePids = unionPids(mentions);
+    const body = blankNames(sentence, ledger.names.values());
+    const lowBody = foldSameLength(body);
+    const bodySpans = spansOf(lowBody);
+    const dates = scanDates(body);
+
+    /** "Dodal sem tri mleka" when the receipt added two: a count in a list claim must be the receipt's or the list's. */
+    const checkCounts = () => {
+      const allowed = (pid: string) => {
+        const out = new Set<number>();
+        for (const t of touched) if (t.qty !== undefined && t.productIds.includes(pid) && t.from !== pid) out.add(t.qty);
+        for (const l of opts.listLines ?? []) if (l.productId === pid) out.add(l.packs);
+        return out;
+      };
+      const inDateSpan = (a: number, b: number) => dates.some((d) => a >= d.start && b <= d.end);
+      for (const t of countTokens(body, bodySpans, inDateSpan)) {
+        if (t.digits && [...sentencePids].some((p) => words(ledger.names.get(p) ?? "").includes(t.raw))) continue;
+        for (const g of countGroups(t, sentenceSpans, mentions)) {
+          const sets = [...g].map(allowed).filter((x) => x.size);
+          if (sets.length && !sets.some((x) => x.has(t.value))) return bad(`list quantity differs from the receipt: ${t.raw}`);
+        }
+      }
+    };
 
     for (const phrase of FORBIDDEN) if (folded.includes(phrase)) bad(`unsupported claim: ${phrase}`);
     if (SAVE_WORDS.some((w) => ws.some((x) => x.startsWith(w)))) bad("a Moj katalog save is claimed as done");
     if (folded.includes("moj katalog") && ws.some((x) => x.startsWith("dodal") || x.startsWith("dodan"))) bad("a Moj katalog save is claimed as done");
     else {
-      const cs = claimsOf(sentence, low, stems);
-      if (cs.length) claims.push(sentence);
-      for (const c of cs) if (!claimSupported(c, touched)) bad(`action claimed without an applied receipt for these products: ${c.word}`);
+      const cs = claimsOf(sentence, low, stems, mentions);
+      const support = cs.map((c) => claimSupport(c, touched, opts.listLines));
+      // a state the list already shows is not a change: that sentence stays as written
+      if (support.some((x) => x !== "list")) claims.push(sentence);
+      cs.forEach((c, i) => {
+        if (support[i]) return;
+        bad(c.kind === "absent" ? `the list still has these products: ${c.word}` : `action claimed without an applied receipt for these products: ${c.word}`);
+      });
+      if (cs.some((c, i) => support[i] && (c.kind === "action" || c.kind === "present"))) checkCounts();
     }
-
-    const body = blankNames(sentence, ledger.names.values());
-    const lowBody = foldSameLength(body);
-    const bodySpans = spansOf(lowBody);
 
     // ---- dates (M5)
     const datePids = sentencePids.size ? sentencePids : carry;
     const offerDates: Extract<IdFact, { kind: "date" }>[] = [];
     for (const pid of datePids) for (const o of offersOf.get(pid) ?? []) offerDates.push(...(datesByRef.get(o) ?? []));
-    const dates = scanDates(body);
     const inDate = (n: NumberToken) => dates.some((d) => n.start >= d.start && n.end <= d.end);
     for (const d of dates) {
       const key = dateKey(d.day, d.month);

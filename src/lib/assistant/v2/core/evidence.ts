@@ -28,7 +28,10 @@ export function touchedBy(receipts: readonly ListReceipt[], ops: OpsById): Touch
       const op = ops.get(r.opId);
       const ids = op && r.op !== "clear" && r.op !== "undo" ? [op.product_id, op.replaces_product_id].filter((x) => !!x) : [];
       const qty = op && (r.op === "add" || r.op === "set_quantity" || r.op === "replace") && op.packs > 0 ? op.packs : undefined;
-      return qty === undefined ? { op: r.op, productIds: ids } : { op: r.op, productIds: ids, qty };
+      const t: TouchedOp = { op: r.op, productIds: ids };
+      if (qty !== undefined) t.qty = qty;
+      if (op && r.op === "replace" && op.replaces_product_id) t.from = op.replaces_product_id;
+      return t;
     });
 }
 
