@@ -551,15 +551,16 @@ export const createSearchProducts = (repo?: CatalogRepository) => defineTool(sea
 const STATUS_RANK: Record<OfferView["status"], number> = { current: 0, upcoming: 1, expired: 2 };
 
 /**
- * Within one match band (same confidence, variant match, number of matched, typo-matched and directly matched query terms: see
+ * Within one match band (same variant match, number of matched, typo-matched and directly matched query terms: see
  * SearchHit.directWords) a current offer never ranks below an
  * upcoming or a retained expired one. Rows keep the positions their band already holds and only reorder among
- * themselves, stably, so relevance, price sort and diversity between bands are untouched.
+ * themselves, stably, so relevance, price sort and diversity between bands are untouched. Under relevance order a
+ * confident row comes first among rows of the same band and status (status first, then confidence).
  */
 export function statusOrdered<R extends { view: { status: OfferView["status"] }; hit: SearchHit }>(rows: R[], byConfidence = true): R[] {
   const bands = new Map<string, number[]>();
   rows.forEach((r, i) => {
-    const key = matchBand(r.hit, byConfidence);
+    const key = matchBand(r.hit);
     const at = bands.get(key);
     if (at) at.push(i);
     else bands.set(key, [i]);
@@ -567,16 +568,21 @@ export function statusOrdered<R extends { view: { status: OfferView["status"] };
   const out = [...rows];
   for (const positions of bands.values()) {
     if (positions.length < 2) continue;
-    const members = positions.map((i) => rows[i]).sort((a, b) => STATUS_RANK[a.view.status] - STATUS_RANK[b.view.status]);
+    const members = positions
+      .map((i) => rows[i])
+      .sort(
+        (a, b) =>
+          STATUS_RANK[a.view.status] - STATUS_RANK[b.view.status] ||
+          (byConfidence ? Number(b.hit.confident ?? false) - Number(a.hit.confident ?? false) : 0),
+      );
     positions.forEach((pos, k) => (out[pos] = members[k]));
   }
   return out;
 }
 
 /**
- * The match band of a hit: rows of one band are equally good matches, so only offer status orders them. Under relevance
- * order confidence leads the key, so a current related row (a pizza tray for "pica") never moves above an expired
- * confident one; an explicit price/unit_price/discount sort keeps the bands without it, as before.
+ * The match band of a hit: rows of one band are equally good matches, so offer status orders them first. Confidence is
+ * not part of the band: it only breaks ties between rows of the same status (see statusOrdered), so a current row of a
+ * band never ranks below an expired or upcoming one of the same band.
  */
-export const matchBand = (h: SearchHit, byConfidence = true) =>
-  `${byConfidence ? h.confident : ""}|${h.variantMatch}|${h.matched.length}|${h.fuzzy.length}|${h.directWords ?? 0}`;
+export const matchBand = (h: SearchHit) => `${h.variantMatch}|${h.matched.length}|${h.fuzzy.length}|${h.directWords ?? 0}`;
