@@ -8,7 +8,8 @@
       jobs.json: {"pdf": path|null, "crops": dir|null, "items": [{"out", "contentHash"|null, "pageIndex", "bbox"|null}]}
       -> one WebP per item (max 400 px long side, q86, as build_catalog_v2 trim_resize) and a JSON result on stdout:
          {"results": [{"out", "width", "height", "sha256", "quality", "method"}]}
-         quality: acceptable_source (packshot crop) | needs_review (offer-box fallback or near-blank) | missing (placeholder)
+         quality: acceptable_source (packshot crop) | needs_review (offer-box fallback, near-blank, or a crop under
+         64 px / flatter than 1:3, i.e. a banner or badge) | missing (placeholder)
 
 Exit codes: 0 ok, 2 input error, 3 internal error. Every output is written atomically (tmp + rename).
 """
@@ -26,6 +27,9 @@ from concurrent.futures import ProcessPoolExecutor
 RENDER_VERSION = "ingest-assets/1"
 PAGE_W, THUMB_W, COVER_W = 1400, 240, 720
 PRODUCT_MAX = 400
+# A packshot crop smaller or flatter than this is a banner/badge, not a product: kept, but flagged needs_review.
+MIN_PACKSHOT_SIDE = 64
+MAX_PACKSHOT_ASPECT = 3.0
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -160,6 +164,10 @@ def _product(args):
     std = round(_luma_std(img), 2)
     if quality == "acceptable_source" and std < 6:
         quality = "needs_review"  # near-blank crop
+    short, long_ = min(img.width, img.height), max(img.width, img.height)
+    if quality == "acceptable_source" and (short < MIN_PACKSHOT_SIDE or long_ > MAX_PACKSHOT_ASPECT * short):
+        # a logo strip or price badge, not a pack (S7 demo: 83x16 "PREMIUM" banner, 175x48 price badge)
+        quality = "needs_review"
     data = _webp(img, 86)
     _write_atomic(out, data)
     return {"out": out, "width": img.width, "height": img.height, "sha256": _sha(data), "quality": quality,
