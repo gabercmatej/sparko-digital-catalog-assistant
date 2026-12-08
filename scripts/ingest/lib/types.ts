@@ -2,6 +2,7 @@
 import { z } from "zod";
 import type { KnowledgeFile } from "../../../src/lib/catalog/knowledge";
 import type { CatalogData, FuturePromoData, HistoricalData } from "../../../src/lib/types";
+import { VERSION_RE } from "./paths";
 
 export type SourceOffer = {
   sourceQuote?: string | null;
@@ -59,9 +60,11 @@ export const manifestSchema = z.object({
 });
 export type DatasetManifest = z.infer<typeof manifestSchema>;
 
+/** R6-05: the pointer names version directories; anything but a version id (e.g. "../../x") is rejected. */
+const versionId = z.string().regex(VERSION_RE, "not a dataset version id (YYYYMMDD-<12 hex>)");
 export const pointerSchema = z.object({
-  current: z.string(),
-  previous: z.string().nullable(),
+  current: versionId,
+  previous: versionId.nullable(),
   publishedAt: z.string(),
   publishedBy: z.string(),
 });

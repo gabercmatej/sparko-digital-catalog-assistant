@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { applyAudit, csvCell, exportAudit, parseCsv } from "../../scripts/ingest/lib/audit";
 import { computeVersion, drift, fileHashes, readManifest, readPointer, readVersionTexts, writePointer } from "../../scripts/ingest/lib/dataset";
 import { DATA_FILES } from "../../scripts/ingest/lib/paths";
-import { publish, readHistory, repair, rollback } from "../../scripts/ingest/lib/release";
+import { health, publish, readHistory, repair, rollback } from "../../scripts/ingest/lib/release";
 import { makeRoot, removeRoot } from "./helpers/ingestRoot";
 
 const T = 300_000;
@@ -147,5 +147,36 @@ describe("R6-03 repair / publish re-run / rollback copy only a validated, audite
     expect(r.done).toBe(true);
     expect(drift(root)).toEqual([]);
     expect(readHistory(root).at(-1)).toMatchObject({ action: "repair", to: base, audit: { state: "legacy" } });
+  }, T);
+});
+
+describe("R6-05 the pointer may only name an existing version id (no path traversal)", () => {
+  let root: string;
+  beforeAll(() => {
+    root = fresh("r6-05");
+  }, T);
+
+  it("a traversal path, a non-id and a well-formed but missing id are rejected by readPointer, health and repair", () => {
+    const file = path.join(root, "datasets", "current.json");
+    const good = fs.readFileSync(file, "utf8");
+    const src = srcBytes(root);
+    const p = JSON.parse(good);
+    for (const [current, msg] of [
+      ["../../x", /not a dataset version id/],
+      ["..\..\src", /not a dataset version id/],
+      ["20261207-F4075A9704DF", /not a dataset version id/],
+      ["20991231-000000000000", /not a dataset version in datasets/],
+    ] as const) {
+      fs.writeFileSync(file, JSON.stringify({ ...p, current }));
+      expect(() => readPointer(root)).toThrow(msg);
+      expect(() => health(root)).toThrow(msg);
+      expect(() => repair(root, { by: "t", yes: true })).toThrow(msg);
+    }
+    fs.writeFileSync(file, JSON.stringify({ ...p, previous: "../../x" }));
+    expect(() => readPointer(root)).toThrow(/previous: not a dataset version id/);
+    expect(() => writePointer(root, { ...p, current: "../x" })).toThrow();
+    expect(srcBytes(root)).toEqual(src);
+    fs.writeFileSync(file, good);
+    expect(readPointer(root)!.current).toBe(p.current);
   }, T);
 });

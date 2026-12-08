@@ -355,7 +355,11 @@ export function verifyVersion(root: string, version: string): string[] {
 export function readPointer(root: string): DatasetPointer | null {
   const file = pointerPath(root);
   if (!fs.existsSync(file)) return null;
-  return pointerSchema.parse(JSON.parse(fs.readFileSync(file, "utf8")));
+  const parsed = pointerSchema.safeParse(JSON.parse(fs.readFileSync(file, "utf8")));
+  if (!parsed.success) throw new Error(`datasets/current.json is malformed: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
+  // R6-05: the pointer must name a version that exists in datasets/ (not only a well-formed id)
+  if (!listVersions(root).includes(parsed.data.current)) throw new Error(`datasets/current.json names ${parsed.data.current}, which is not a dataset version in datasets/`);
+  return parsed.data;
 }
 
 export function writePointer(root: string, p: DatasetPointer): void {
