@@ -9,6 +9,7 @@
  */
 import { getStore, type Store } from "@/lib/auth/store";
 import { CAS_SCRIPT } from "@/lib/assistant/v2/sessionStoreUpstash";
+import { isPersonalizationAvailable } from "./flag";
 import { compactToFit } from "./learn";
 import { isProfile, newProfile, type Profile } from "./schema";
 
@@ -83,8 +84,12 @@ export function profileRepo(store: Store): ProfileRepo {
   };
 }
 
-/** The production repo, or null when the durable store is not configured. */
-export function defaultRepo(): ProfileRepo | null {
+/**
+ * The production repo, or null when the durable store is not configured or the feature switch is OFF.
+ * `ignoreSwitch` is only for deletion, which must work even after the feature was turned off.
+ */
+export function defaultRepo(opts: { ignoreSwitch?: boolean } = {}): ProfileRepo | null {
+  if (!opts.ignoreSwitch && !isPersonalizationAvailable()) return null;
   const store = getStore();
   return store ? profileRepo(store) : null;
 }

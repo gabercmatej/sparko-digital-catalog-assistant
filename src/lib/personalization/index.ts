@@ -20,6 +20,7 @@ export type { ChatPersonalizationHints } from "./chatContext";
 export type { RecContext, RecItem, RecSurface } from "./rank";
 export type { ShoppingEvent } from "./schema";
 export type { AccountRef } from "./storeAdapter";
+export { isPersonalizationAvailable } from "./flag";
 
 export type PersonalizationDeps = { repo?: ProfileRepo | null; now?: Date };
 
@@ -90,9 +91,14 @@ async function loadEnabled(account: AccountRef | null, deps?: PersonalizationDep
 
 /** Recommendations for a surface. `account` null (or personalization off) → non-personalized cold start. */
 export async function getRecommendations(account: AccountRef | null, ctx: RecContext = {}, deps?: PersonalizationDeps): Promise<RecItem[]> {
+  return (await getRecommendationsWithState(account, ctx, deps)).items;
+}
+
+/** Same as getRecommendations, plus whether the user's personalization is on (the UI shows its section only then). */
+export async function getRecommendationsWithState(account: AccountRef | null, ctx: RecContext = {}, deps?: PersonalizationDeps): Promise<{ enabled: boolean; items: RecItem[] }> {
   const profile = await loadEnabled(account, deps);
   const preferredStoreId = profile && account ? await getPreferredStoreIdForPersonalization(account).catch(() => null) : null;
-  return rankRecommendations(profile, { ...ctx, now: ctx.now ?? nowOf(deps), preferredStoreId });
+  return { enabled: !!profile, items: rankRecommendations(profile, { ...ctx, now: ctx.now ?? nowOf(deps), preferredStoreId }) };
 }
 
 /** Hints for the chat, or null when personalization is off / nothing confident is known. */
@@ -107,7 +113,8 @@ export async function getChatPersonalizationContext(account: AccountRef, deps?: 
 
 /** Deletes every personalization record of the account (also resets consent to OFF). */
 export async function deleteAllPersonalization(account: AccountRef, deps?: PersonalizationDeps): Promise<void> {
-  const repo = repoOf(deps);
+  // Works even when the feature switch is OFF: data written while it was ON must stay deletable.
+  const repo = deps && "repo" in deps ? (deps.repo ?? null) : defaultRepo({ ignoreSwitch: true });
   if (!repo) return;
   await repo.remove(account.id);
 }
