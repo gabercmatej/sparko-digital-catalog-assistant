@@ -419,6 +419,11 @@ function indexProduct(p: Product): IndexEntry {
     if (brandStems.has(t)) continue;
     const b = diminutiveForms(t)[1];
     if (b) baseOf.set(b, [...(baseOf.get(b) ?? []), t]);
+    // A fleeting e: the oblique forms of "ementalec", "zrezek", "poper" drop it ("ementalca", "zrezka", "popra"), so
+    // the typed stem is the printed word without that e. At least 3 letters before the e: "mlek" (mleko) has none.
+    const fleeting = /^(.{2,}[^aeiou])e([cklnrt])$/.exec(t);
+    const short = fleeting ? fleeting[1] + fleeting[2] : null;
+    if (short && short !== b) baseOf.set(short, [...(baseOf.get(short) ?? []), t]);
   }
   return {
     printed,
@@ -764,8 +769,9 @@ export function rankProducts(products: readonly Product[], query: ParsedQuery, o
         if (r.fuzzy) fuzzy.push(t.text);
         if (t.kind === "word" && "direct" in r && r.direct) directWords++;
         // A variant word alone ("veganski" of "veganski sir") does not make a product a hit when the query also
-        // names a kind: vegan chocolate is no answer to "veganski sir".
-        if (t.kind === "word" && !mod && !(t.variant && namesKind)) {
+        // names a kind: vegan chocolate is no answer to "veganski sir". Nor is the function word "brez" on its own
+        // ("burger brez mesa" never answers with "Sardela brez glave").
+        if (t.kind === "word" && !mod && !(t.variant && namesKind) && !isFunctionWord(t)) {
           wordMatched = true;
           strength = Math.max(strength, r.value);
           if (!r.fuzzy) realWord = true;
