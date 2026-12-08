@@ -73,7 +73,7 @@ desktop without a desktop decision.
 and a container query `@container home (min-width: 700px)` (:299, labelled "Desktop" in a comment but it also matches
 portrait tablets, because the container is the shell width), `CollectionView.module.css:295` 560 (3-column recommendation
 grid), `Welcome.module.css:103` 370, `CatalogCarousel.module.css:287` container 480, `StoreMapCard.module.css:303`.
-There is **no** breakpoint above 700 px and no `lg`/`xl` concept. The viewport meta does not block zoom
+The widest breakpoints are 720 (`StoreMapCard.module.css:300`, demo card) and 768 (`LoginView.module.css:353`, login page only); nothing in the app shell, chat, Home or Moj katalog reacts above 700 px, and there is no `lg`/`xl` concept. The viewport meta does not block zoom
 (`app/layout.tsx:18-24`, no `maximumScale`), so browser zoom already works. [V]
 
 ### 1.5 Other desktop-relevant facts [V]
@@ -519,3 +519,18 @@ Design judgement needing user testing: every panel width, the 1200 gate, the rec
 persistent saved list, and adaptive pane behaviour.
 Not verified: behaviour on real tablets with pointing devices, actual browser zoom rendering, performance numbers, desktop
 share of users, rendered screenshots (the app was not run, per task constraints).
+
+---
+
+## Coordinator review (architecture)
+
+- **Recommendation accepted**: Concept B shell first, context pane (Concept C) only after approved Figma. Concept A is kept as a
+  1440+ option, not the default, because it degrades at 1280/1366.
+- **Correction applied** in 1.4: breakpoints at 720 and 768 exist, but only in a demo card and the login page.
+- **Risks to settle before any implementation**: (1) the `--gutter` redefinition with container units must be proven in a
+  spike, because an element cannot query its own container and `--gutter` is consumed at several nesting depths; (2) the
+  `pointer: fine` gate must be tested on an iPad with a trackpad and on touchscreen laptops; (3) at 200 % zoom a 1920 px
+  window is 960 CSS px and falls back to the current layout, which is the desired reflow behaviour but must be stated to
+  the agency; (4) quantities in Moj katalog are a product decision that changes mobile totals, so they are out of scope
+  for a desktop-only stage.
+- **Status**: proposal only. Nothing here is implemented or verified in a browser.
