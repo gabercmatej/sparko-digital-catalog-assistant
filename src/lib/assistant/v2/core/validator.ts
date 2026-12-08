@@ -62,7 +62,7 @@ export type ValidateOptions = {
 
 const QUANTITY_UNITS = new Set(["g", "kg", "dag", "mg", "ml", "l", "dl", "cl", "kos", "kosa", "kosov", "kosi", "pakiranje", "pakiranja", "pakiranj", "pakiranji", "x", "jajc", "rezin"]);
 /** L3: absence is stated only as "not in the supplied catalogs"; "SPAR does not sell / has no …" is never known. */
-const FORBIDDEN = ["na zalogi", "razprodan", "kalorij", "kcal", "alergen", "ne prodaja", "ne prodajamo", "ne prodajajo", "spar nima", "spar tega nima"];
+const FORBIDDEN = ["ne prodaja", "ne prodajamo", "ne prodajajo", "spar nima", "spar tega nima"];
 const SAVE_WORDS = ["shranil", "shranila", "shranjen", "shranjeno", "shranjena", "shranjeni"];
 const NEGATIONS = new Set(["ne", "nisem", "ni", "nisi", "nismo", "niste", "nisva", "nista", "nobenega", "nic", "nisemo"]);
 const CLAUSE_DELIMITERS = new Set([",", ";", ":", "–", "—", "("]);
@@ -390,6 +390,75 @@ function weekEnd(iso: string): string {
 }
 
 const ORDINAL_DATE_BEFORE = new Set(["do", "od", "dne"]);
+
+// ---------------------------------------------------------------------------------------------------------------
+// Claims no tool can back (H-4): product attributes, store stock, "SPAR doesn't sell it", Moj katalog saves
+
+/** The clauses of a folded text (split at , ; : – — ( ), with their words. */
+function clausesOf(low: string, spans: readonly Span[]): { from: number; to: number; ws: string[] }[] {
+  const out: { from: number; to: number; ws: string[] }[] = [];
+  let from = 0;
+  while (from <= low.length) {
+    const to = clauseEnd(low, from);
+    const f = from;
+    const ws = spans.filter((s) => s.start >= f && s.end <= to).map((s) => s.w);
+    if (ws.length) out.push({ from, to, ws });
+    from = to + 1;
+  }
+  return out;
+}
+
+/** Product attributes and stock: no catalog tool returns them, so the answer may not state them. */
+const ATTRIBUTE_STEMS = ["glut", "laktoz", "vegan", "vegetar", "alerg", "oresc", "kalorij", "kcal", "beljakovin", "vlaknin", "zalog", "razprodan"];
+const STORE_STOCK = new Set(["imajo", "dovolj", "nekaj"]);
+/** A clause that says the data is missing, points to the label, or asks: it states no attribute. */
+const NO_DATA_STEMS = ["podatk", "deklaracij", "embalaz", "preveri", "izogib"];
+const QUESTION_START = new Set(["ali", "ce", "ko"]);
+
+function noData(ws: readonly string[]): boolean {
+  if (QUESTION_START.has(ws[0] ?? "")) return true;
+  if (ws.some((w) => w === "nimam" || NO_DATA_STEMS.some((s) => w.startsWith(s)))) return true;
+  return ws.some((w, i) => w === "ne" && ["vem", "pise", "morem", "pomeni"].includes(ws[i + 1] ?? ""));
+}
+
+/**
+ * "Milka je brez glutena", "zaloge so omejene", "v trgovini imajo še nekaj": the attribute or stock word, or null.
+ * An attribute word that the name of a product in the sentence also carries is backed by that name.
+ */
+function attributeClaim(ws: readonly string[], nameWords: readonly string[]): string | null {
+  if (noData(ws)) return null;
+  const attr = ws.find((w) => ATTRIBUTE_STEMS.some((s) => w.startsWith(s) && !nameWords.some((n) => n.startsWith(s))));
+  if (attr) return attr;
+  return ws.some((w) => w.startsWith("trgovin")) ? (ws.find((w) => STORE_STOCK.has(w)) ?? null) : null;
+}
+
+const ABSENCE_NEGATIONS = new Set([...NEGATIONS, "nimajo", "nima", "nimamo", "nimate", "niso", "nikjer", "nobeni", "nobene", "nobenem"]);
+const CATALOG_STEMS = ["katalog", "letak"];
+
+/**
+ * "Tega pri Sparu nimajo", "v trgovinah SPAR ne boš dobil", "ne obstaja v nobeni trgovini", "pri nas nimamo":
+ * a negated clause about SPAR's range or its stores (not the catalogs, not the SPAR plus card).
+ */
+function storeAbsence(ws: readonly string[]): boolean {
+  if (!ws.some((w) => ABSENCE_NEGATIONS.has(w))) return false;
+  if (ws.some((w) => CATALOG_STEMS.some((s) => w.startsWith(s)))) return false;
+  const spar = ws.some((w, i) => w.startsWith("spar") && ws[i + 1] !== "plus");
+  return (
+    spar ||
+    ws.some((w) => w.startsWith("trgovin") || w.startsWith("asortiman")) ||
+    ws.some((w, i) => w === "pri" && ws[i + 1] === "nas") ||
+    ws.some((w, i) => w === "ne" && (ws[i + 1] === "obstaja" || ws[i + 1] === "vodi"))
+  );
+}
+
+/** "Kokosovega mleka ni v katalogih", "nisem ga našel", "ne najdem": a negated clause about the catalogs or the search. */
+function catalogAbsence(ws: readonly string[]): boolean {
+  if (!ws.some((w) => ABSENCE_NEGATIONS.has(w))) return false;
+  return ws.some((w) => CATALOG_STEMS.some((s) => w.startsWith(s)) || w.startsWith("nasel") || w.startsWith("nasl") || w === "najdem" || w === "najti");
+}
+
+/** A save that is only offered, asked or denied ("lahko ga shraniš", "ga nisem shranil") is not claimed as done. */
+const NOT_DONE = new Set(["lahko", "bi", "naj", "zelis", "zelite", "hoces", "hocete", "ce", "morda", "mogoce"]);
 
 // ---------------------------------------------------------------------------------------------------------------
 // List-change claims (H2)
@@ -733,9 +802,37 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
     };
 
     for (const phrase of FORBIDDEN) if (folded.includes(phrase)) bad(`unsupported claim: ${phrase}`);
-    if (SAVE_WORDS.some((w) => ws.some((x) => x.startsWith(w)))) bad("a Moj katalog save is claimed as done");
-    if (folded.includes("moj katalog") && ws.some((x) => x.startsWith("dodal") || x.startsWith("dodan"))) bad("a Moj katalog save is claimed as done");
-    else {
+    // ---- claims no tool backs (H-4), per clause, on the text without product names
+    const question = sentence.endsWith("?");
+    const clauses = clausesOf(lowBody, bodySpans);
+    const nameWords = [...(sentencePids.size ? sentencePids : carry)].flatMap((p) => words(ledger.names.get(p) ?? ""));
+    const sentenceNoData = noData(bodySpans.map((s) => s.w));
+    if (!question) {
+      for (const c of clauses) {
+        const attr = attributeClaim(c.ws, nameWords);
+        if (attr) bad(`unsupported claim: ${attr}`);
+        if (!sentenceNoData && storeAbsence(c.ws)) bad("absence in SPAR's range or stores is claimed (only the catalogs are known)");
+      }
+      // H-4b: the search found the product in full, the answer says the catalogs do not have it
+      const searches = opts.searches ?? [];
+      const allFull = searches.length > 0 && searches.every((s) => s.matchQuality === "full" && !s.notInCatalog && s.unsatisfiedTerms.length === 0);
+      if (allFull && !sentenceNoData && clauses.some((c) => catalogAbsence(c.ws))) bad("absence is claimed although the search found the product");
+    }
+    // H-4c: a save is claimed only when it is stated as done, not offered, asked, denied or already true
+    let saveClaimed = false;
+    for (const c of question ? [] : clauses) {
+      const saves = c.ws.some((x) => SAVE_WORDS.some((w) => x.startsWith(w))) || (c.ws.includes("moj") && c.ws.some((x) => x.startsWith("dodal") || x.startsWith("dodan")));
+      if (!saves || c.ws.some((x) => NEGATIONS.has(x) || NOT_DONE.has(x))) continue;
+      const own = unionPids(mentions.filter((m) => m.start >= c.from && m.end <= c.to));
+      const pids = own.size ? own : sentencePids.size ? sentencePids : carry;
+      const saved = opts.savedProductIds;
+      if (saved && pids.size && [...pids].every((p) => saved.has(p))) continue;
+      saveClaimed = true;
+    }
+    if (saveClaimed) bad("a Moj katalog save is claimed as done");
+    if (folded.includes("moj katalog") && ws.some((x) => x.startsWith("dodal") || x.startsWith("dodan"))) {
+      // a Moj katalog sentence is not a shopping-list claim
+    } else {
       const cs = claimsOf(sentence, low, stems, mentions);
       const support = cs.map((c) => claimSupport(c, touched, opts.listLines));
       // a state the list already shows is not a change: that sentence stays as written
