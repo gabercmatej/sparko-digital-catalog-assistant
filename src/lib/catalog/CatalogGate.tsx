@@ -11,7 +11,8 @@ import { applyCatalogData, isCatalogLoaded } from "@/lib/catalog";
  * Browser: the store is empty until the two session-gated JSON endpoints answer (the layout preloads them with the HTML).
  * The gate suspends inside a Suspense boundary; during hydration React keeps the server-rendered HTML visible for a
  * suspended boundary and hydrates it once the data has been applied, so the user sees the page, not a splash.
- * Versioned URLs (`?v=<content hash>`) are immutable in the browser's private cache: later visits are a local read.
+ * Versioned URLs (`?v=<content hash>`) stay fresh for a day in the browser's private cache (later visits that day are a
+ * local read), then revalidate with the ETag (304).
  */
 
 type Result = "ready" | "error";
