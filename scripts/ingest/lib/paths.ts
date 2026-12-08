@@ -44,7 +44,10 @@ export const cacheDir = (root: string, ...parts: string[]) => path.join(ingestDi
  */
 export function assetFile(roots: string[], src: string): string {
   const parts = src.split("/").filter(Boolean);
-  if (parts.some((p) => p === ".." || p === ".")) throw new Error(`asset path ${JSON.stringify(src)} is not a plain public path`);
+  // srcs come from candidate records (untrusted): only "/a/b.webp" segments; no "..", ".", backslash (a Windows
+  // separator), ":" (drive / alternate data stream) or NUL, so the result never leaves the chosen root.
+  if (!src.startsWith("/") || !parts.length || parts.some((p) => p === ".." || p === "." || /[\\:\0]/.test(p)))
+    throw new Error(`asset path ${JSON.stringify(src)} is not a plain public path`);
   for (const r of roots) {
     const f = path.join(r, ...parts);
     if (fs.existsSync(f)) return f;
