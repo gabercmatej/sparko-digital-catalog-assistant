@@ -1,0 +1,71 @@
+---
+name: sparko-catalog-ingestion
+description: Add a new SPAR / INTERSPAR / DESPAR leaflet PDF (or a folder of them) to SPARko's catalog data with the local ingest CLI. Covers integrity and duplicate checks, edition id, extraction, images, price and validity checks, the review queue and review page, the quality report, the human audit, and the separately authorised publish and rollback. Use when someone says "add / ingest / import a catalog", "new leaflet", "katalog", "review queue", "publish or roll back a dataset version", or asks why an ingest run is blocked.
+---
+
+# SPARko catalog ingestion
+
+One PDF or folder in, one reviewed candidate out. **Publishing is a separate, human-authorised step: never run `publish --yes` or `rollback --yes` unless the user explicitly authorises that exact command.** Everything runs locally with no network and 0 USD (vision is off and the paid-API env var is removed).
+
+## Before you start
+
+- **Use a temp root.** Trials and demos run against a temporary `--root <dir>` (a copy containing `datasets/`, `src/data/`, `public/`), never the repository. Only the real operator flow uses the repository root.
+- **Never fetch spar.si automatically.** spar.si returns 403 (Cloudflare) to automated requests, so do not script or retry fetches. The operator downloads the PDF by hand, then either:
+  - `npm run ingest -- upload <pdf>` (puts it in `<root>/.ingest/inbox`), or
+  - points `ingest` at the file or folder directly.
+- **Python** needs `pymupdf` and `Pillow`, and the extractor needs `scripts/catalog/extract`. `SPARKO_PYTHON` selects the interpreter.
+
+## The flow (exact commands)
+
+```sh
+npm run ingest -- ingest <pdf|folder> --dry-run [--root <tmp>]   # 1. triage + full run, writes nothing to datasets/
+npm run ingest -- validate <runId>                               # 2. quality report (exit 1 = blocked)
+npm run ingest -- review <runId> --html                          # 3. open review.html, decide, download CSV
+npm run ingest -- review <runId> --apply <file.csv> --by <name>  #    applies decisions (audit trail), then:
+npm run ingest -- run --resume <runId>                           #    re-runs only what changed
+npm run ingest -- ingest <pdf|folder>                            # 4. real run: candidate version in datasets/ (not live)
+npm run ingest -- audit <version> --export audit.csv             # 5. human checks a sample against the PDF
+npm run ingest -- audit <version> --apply audit.csv --by <name>
+npm run ingest -- publish <runId|version>                        # 6. plan only (diff, counts, gate)
+npm run ingest -- publish <runId|version> --yes --by <approver>  #    ONLY when explicitly authorised
+npm run ingest -- rollback [--to <version>] --yes --by <name> --reason "<why>"   # 7. undo, separately authorised
+npm run ingest -- status                                         # health, pointer, lock, at any time
+```
+
+**Read the JSON output.**
+
+- `ingest` prints `items[].status`, which is `new`, `duplicate` or `rejected`. Each item names its run as `runId`.
+- `next` lists the commands that come next.
+- The exit code is non-zero if any item was rejected or its run failed.
+
+## What to check at each step
+
+1. **Triage.**
+   - A PDF that was already ingested (same sha256, or same edition id) is a `duplicate` and is skipped. It is never ingested twice. That includes an unpublished candidate built from the same bytes on the current base, under any catalog id.
+   - A broken file is `rejected` with a reason. The rest of the batch continues.
+2. **validate.** The verdict is `ready_for_audit`, `needs_review` or `blocked`.
+   - Report the numbers from `quality.md`: records, manual review share, price evidence coverage, image quality classes and the gate reasons.
+3. **Review.**
+   - The pipeline never guesses.
+   - A price-uncertain record stays out of the priced offers until a human decides it.
+   - Probable identity matches are hints only. Only an exact identity merges.
+4. **Never hand-edit** `datasets/`, `src/data/` or `datasets/current.json`. Use the CLI, which validates, locks and records history.
+
+## Reference (read on demand)
+
+- [references/commands.md](references/commands.md): every command, its inputs, outputs, files written and exit codes.
+- [references/errors.md](references/errors.md): every refusal and failure, and how to recover from it (resume, partial runs, crash repair).
+- [references/lifecycle.md](references/lifecycle.md): editions and ids, catalog states, retention, dates, and saved products.
+- `docs/data/INGEST.md`: the operator flow, the review and audit sheets, and the gate tables.
+- `docs/catalog/ingestion-review-security.md`: the review interface and its security review.
+
+## Report back
+
+State the following:
+
+- the run ids and the verdict;
+- the counts;
+- which steps ran from cache;
+- whether anything reached `datasets/`.
+
+Say "implemented" versus "verified" honestly. Do not claim a publish happened unless `publish --yes` printed `done: true`.

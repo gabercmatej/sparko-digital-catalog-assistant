@@ -14,7 +14,7 @@ import { catalogDataSchema, futurePromoDataSchema, historicalDataSchema } from "
 import type { Catalog, Offer, Placement, Product } from "../../../src/lib/types";
 import { sha256, todayIso, webpSize, writeAtomic, writeJson } from "./fsutil";
 import { withLock } from "./lock";
-import { DATA_FILES, type DataFile, datasetsDir, pointerPath, publicDir, srcDataDir, VERSION_RE, versionDir } from "./paths";
+import { assetFile, DATA_FILES, type DataFile, datasetsDir, pointerPath, publicDir, srcDataDir, VERSION_RE, versionDir } from "./paths";
 import { serializeDataset } from "./serialize";
 import { type Check, type DatasetManifest, type DatasetPointer, type Loaded, manifestSchema, pointerSchema } from "./types";
 
@@ -131,9 +131,9 @@ export function lostIds(prev: Loaded, next: Loaded): string[] {
   return r.resolveSavedIds([...p.products.map((x) => x.id), ...p.offers.map((x) => x.id), ...Object.keys(prev.aliases.aliases)]).unknown;
 }
 
-function assetChecks(root: string, d: Loaded, prev: Loaded | null): Check[] {
-  const pub = publicDir(root);
-  const file = (src: string) => path.join(pub, ...src.split("/").filter(Boolean));
+function assetChecks(root: string, d: Loaded, prev: Loaded | null, assetRoots?: string[]): Check[] {
+  const roots = [...(assetRoots ?? []), publicDir(root)];
+  const file = (src: string) => assetFile(roots, src);
   const prevCatalogs = new Set(prev ? all(prev).catalogs.map((c) => c.id) : []);
   const prevProducts = new Set(prev ? all(prev).products.map((p) => p.id) : []);
   const problems: string[] = [];
@@ -169,7 +169,7 @@ function assetChecks(root: string, d: Loaded, prev: Loaded | null): Check[] {
 }
 
 /** Full validation of one dataset. `prev` = the version it replaces (append-only aliases, compatibility, new assets). */
-export function validateDataset(root: string, d: Loaded, prev: Loaded | null): Check[] {
+export function validateDataset(root: string, d: Loaded, prev: Loaded | null, assetRoots?: string[]): Check[] {
   const checks: Check[] = [];
   const add = (name: string, problems: string[], ok: string) =>
     checks.push({ name, pass: problems.length === 0, detail: problems.length ? `${problems.length}: ${problems.slice(0, 5).join("; ")}` : ok });
@@ -267,7 +267,7 @@ export function validateDataset(root: string, d: Loaded, prev: Loaded | null): C
     add("compatibility", lost, `every product, offer and alias id of the previous version still resolves`);
   } else checks.push({ name: "compatibility", pass: true, detail: "no previous version (bootstrap)" });
 
-  checks.push(...assetChecks(root, d, prev));
+  checks.push(...assetChecks(root, d, prev, assetRoots));
 
   const live = new Set(d.catalog.catalogs.map((c) => c.id));
   const retained = CATALOG_RETENTION.retainedCatalogIds.filter((id) => live.has(id));
@@ -360,11 +360,26 @@ export function verifyVersion(root: string, version: string): string[] {
 export function readPointer(root: string): DatasetPointer | null {
   const file = pointerPath(root);
   if (!fs.existsSync(file)) return null;
-  const parsed = pointerSchema.safeParse(JSON.parse(fs.readFileSync(file, "utf8")));
+  let raw: unknown;
+  try {
+    raw = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch (e) {
+    throw new Error(`datasets/current.json is not valid JSON: ${(e as Error).message}`);
+  }
+  const parsed = pointerSchema.safeParse(raw);
   if (!parsed.success) throw new Error(`datasets/current.json is malformed: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
   // R6-05: the pointer must name a version that exists in datasets/ (not only a well-formed id)
   if (!listVersions(root).includes(parsed.data.current)) throw new Error(`datasets/current.json names ${parsed.data.current}, which is not a dataset version in datasets/`);
   return parsed.data;
+}
+
+/** L-R6-2: the pointer, or why it is unusable, without throwing (for status/health reports). */
+export function pointerState(root: string): { pointer: DatasetPointer | null; error: string | null } {
+  try {
+    return { pointer: readPointer(root), error: null };
+  } catch (e) {
+    return { pointer: null, error: (e as Error).message };
+  }
 }
 
 export function writePointer(root: string, p: DatasetPointer): void {

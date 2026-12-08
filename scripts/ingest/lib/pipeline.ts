@@ -28,8 +28,10 @@ import {
 } from "./dataset";
 import { hashOf, sha256File, todayIso, webpSize, writeAtomic, writeJson } from "./fsutil";
 import { withLock } from "./lock";
-import { DATA_FILES, publicDir, RUN_ID_RE, runDir, runsDir, versionDir } from "./paths";
-import { cleanText, isPartialRun, type Normalised, normaliseRecords, parseOverrideValue, readExtraction, readOverrides, type ReviewItem } from "./records";
+import { identifyEdition } from "./editions";
+import { assetFile, cacheDir, DATA_FILES, publicDir, RUN_ID_RE, runDir, runsDir, versionDir } from "./paths";
+import { type ImageQuality, type ProductImageJob, promoteAssets, stagePages, stageProductImages } from "./stage";
+import { cleanText, type ExtractionRecord, isPartialRun, type Normalised, normaliseRecords, parseOverrideValue, readExtraction, readOverrides, type ReviewItem } from "./records";
 import { serializeDataset } from "./serialize";
 import type { Check, Loaded } from "./types";
 
@@ -72,6 +74,10 @@ export type RunOptions = {
   today: string;
   /** A partial extraction (complete:false / page subset) may only be assembled into datasets/ with --allow-partial. */
   allowPartial?: boolean;
+  /** Catalog id of a PDF source (`--catalog-id`); else identified from the file name (editions.ts). */
+  catalogId?: string;
+  /** Base version instead of the published one (a batch chains its runs: each builds on the previous version). */
+  base?: string;
 };
 
 export type RunState = {
@@ -147,6 +153,10 @@ const needBase = (c: Ctx): Loaded => {
   return c.base;
 };
 const o = <T>(c: Ctx, step: StepName, key: string) => c.out[step]?.[key] as T;
+const isPdf = (c: Ctx) => o<string>(c, "fetch", "kind") === "pdf";
+/** The run's staged public/ (rendered pages, product images): searched before `<root>/public`. */
+const stagedPublic = (c: Ctx) => path.join(c.dir, "public");
+const assetRoots = (c: Ctx) => (isPdf(c) ? [stagedPublic(c)] : []);
 
 function readNormalised(c: Ctx): Normalised {
   return JSON.parse(fs.readFileSync(path.join(c.dir, "normalised.json"), "utf8")) as Normalised;
@@ -183,7 +193,12 @@ const STEP_DEFS: Record<StepName, StepDef> = {
     params: () => null,
     run: (c) => {
       const kind = o<string>(c, "fetch", "kind");
-      if (kind === "pdf") return { kind, pdfSha256: sha256File(path.join(c.dir, "input", "source.pdf")) };
+      if (kind === "pdf") {
+        const name = o<string>(c, "fetch", "sourceName");
+        const ed = identifyEdition(name, c.state.options.catalogId);
+        if (!ed) throw new Error(`cannot identify the edition of ${JSON.stringify(name)}; pass --catalog-id <id> (e.g. spar-4926)`);
+        return { kind, pdfSha256: sha256File(path.join(c.dir, "input", "source.pdf")), catalogId: ed.catalogId, edition: ed };
+      }
       const run = JSON.parse(fs.readFileSync(path.join(c.dir, "input", "run.json"), "utf8")) as { pdfSha256?: string; catalogId?: string };
       return { kind, pdfSha256: run.pdfSha256 ?? null, catalogId: run.catalogId ?? null, recordsSha256: sha256File(path.join(c.dir, "input", "records.jsonl")) };
     },
@@ -207,6 +222,10 @@ const STEP_DEFS: Record<StepName, StepDef> = {
   render: {
     params: () => null,
     run: (c) => {
+      if (isPdf(c)) {
+        const r = stagePages(c.root, path.join(c.dir, "input", "source.pdf"), o<string>(c, "checksum", "pdfSha256"), o<string>(c, "checksum", "catalogId"), stagedPublic(c));
+        return { ...r, staged: `public/catalog/${o<string>(c, "checksum", "catalogId")}/` };
+      }
       const catalogId = o<string | null>(c, "checksum", "catalogId");
       const pagesDir = catalogId ? path.join(publicDir(c.root), "catalog", catalogId, "pages") : null;
       const present = pagesDir && fs.existsSync(pagesDir) ? fs.readdirSync(pagesDir).filter((n) => n.endsWith(".webp")).length : 0;
@@ -218,16 +237,24 @@ const STEP_DEFS: Record<StepName, StepDef> = {
     params: () => null,
     run: (c) => {
       let dir = path.join(c.dir, "input");
-      if (o<string>(c, "fetch", "kind") === "pdf") {
-        const r = runExtractor(c.root, path.join(c.dir, "input", "source.pdf"), path.join(c.dir, "extract"));
-        if (!r.ok) throw new Error(r.error);
-        dir = r.dir;
+      let cache: string | null = null;
+      const t0 = Date.now();
+      if (isPdf(c)) {
+        // content-addressed: the extractor's own page cache (--resume) makes a re-run or an interrupted run incremental
+        const id = o<string>(c, "checksum", "catalogId");
+        cache = cacheDir(c.root, "extract", `${o<string>(c, "checksum", "pdfSha256").slice(0, 16)}-${id}`);
+        const r = runExtractor(path.join(c.dir, "input", "source.pdf"), cache, { catalogId: id, resume: true });
+        if (!r.ok) throw new Error(`${r.error} (pages already extracted stay cached in ${cache}; re-run the same command to resume)`);
+        dir = path.join(c.dir, "extract");
+        fs.mkdirSync(dir, { recursive: true });
+        for (const f of ["run.json", "records.jsonl"]) fs.copyFileSync(path.join(cache, f), path.join(dir, f));
       }
       const loaded = readExtraction(dir);
       const paid = loaded.problems.filter((p) => p.includes("paid vision"));
       if (paid.length) throw new Error(paid.join("; "));
       return {
         dir: path.relative(c.dir, dir).replace(/\\/g, "/"),
+        ...(cache ? { cache: path.relative(c.root, cache).replace(/\\/g, "/"), ms: Date.now() - t0, pagesResumed: (loaded.run as { pagesResumed?: number }).pagesResumed ?? null } : {}),
         catalogId: loaded.run.catalogId,
         pdfSha256: loaded.run.pdfSha256,
         pipelineVersion: loaded.run.pipelineVersion,
@@ -263,7 +290,9 @@ const STEP_DEFS: Record<StepName, StepDef> = {
         retire: c.state.options.retire,
         homeOrder: c.state.options.homeOrder ?? undefined,
         today: c.state.options.today,
+        assetRoots: assetRoots(c),
       });
+      const images = isPdf(c) ? stageImages(c, loaded.records, a) : null;
       const texts = serializeDataset(a.dataset, c.baseTexts ?? {});
       for (const f of DATA_FILES) writeAtomic(path.join(workDir(c), f), texts[f]);
       return {
@@ -273,6 +302,7 @@ const STEP_DEFS: Record<StepName, StepDef> = {
         exactMatches: a.identity.exact,
         probableMatches: a.identity.probable,
         retired: a.retired,
+        ...(images ? { productImages: images } : {}),
         note: "only exact identity matches may auto-merge; probable matches are listed for review and stay separate",
       };
     },
@@ -324,7 +354,7 @@ const STEP_DEFS: Record<StepName, StepDef> = {
     // after adding them re-validates
     params: (c) => ({ base: c.state.base, assets: assetFingerprint(c) }),
     run: (c) => {
-      const checks: Check[] = validateDataset(c.root, parseTexts(readWork(c)), c.base);
+      const checks: Check[] = validateDataset(c.root, parseTexts(readWork(c)), c.base, assetRoots(c));
       writeJson(path.join(c.dir, "checks.json"), checks);
       return { passed: checks.every((x) => x.pass), failed: checks.filter((x) => !x.pass).map((x) => `${x.name}: ${x.detail}`) };
     },
@@ -369,8 +399,10 @@ const STEP_DEFS: Record<StepName, StepDef> = {
             overridesSha256: o<string | null>(c, "normalise", "overridesSha256"),
             sourcePdfSha256: { [o<string>(c, "identity", "catalogId")]: o<string>(c, "extract", "pdfSha256") },
           });
+      // a version in datasets/ may be published, so its staged assets must be in public/ (additive, never overwriting)
+      const assets = !local && fs.existsSync(stagedPublic(c)) ? promoteAssets(stagedPublic(c), publicDir(c.root)) : null;
       writeVersion(dir, texts, manifest);
-      return { version, dir: path.relative(c.root, dir).replace(/\\/g, "/"), dryRun: c.state.options.dryRun, inDatasets: !local, reused, validationPassed: manifest.validation.passed, partialBlocked };
+      return { version, ...(assets ? { assetsCopied: assets.copied, assetsAlreadyPresent: assets.identical } : {}), dir: path.relative(c.root, dir).replace(/\\/g, "/"), dryRun: c.state.options.dryRun, inDatasets: !local, reused, validationPassed: manifest.validation.passed, partialBlocked };
     },
   },
   // 14. what changes against the current version
@@ -439,13 +471,46 @@ function assetFingerprint(c: Ctx): string {
     ...(cat ? [cat.pdfUrl, cat.cover.src, ...cat.pages.flatMap((p) => [p.image.src, p.thumb.src])] : []),
     ...d.catalog.products.filter((p) => fresh.has(p.id)).map((p) => p.image.src),
   ];
-  const pub = publicDir(c.root);
+  const roots = [...assetRoots(c), publicDir(c.root)];
   return hashOf(
     srcs.map((s) => {
-      const f = path.join(pub, ...s.split("/").filter(Boolean));
+      const f = assetFile(roots, s);
       return [s, fs.existsSync(f) ? (webpSize(f) ?? fs.statSync(f).size) : null];
     }),
   );
+}
+
+/**
+ * Product images of the new products (packshot crop > offer-box crop > placeholder), staged in the run's public/;
+ * the dataset rows get the real image sizes. Image quality goes to `assets.json` (and the review queue), not the
+ * dataset: an image problem never drops a valid offer.
+ */
+function stageImages(c: Ctx, records: ExtractionRecord[], a: ReturnType<typeof assemble>) {
+  const byGroup = new Map(records.map((r) => [r.source.groupId, r]));
+  const jobs: ProductImageJob[] = a.sources.map((s) => {
+    const r = byGroup.get(s.groupId);
+    const bbox = r?.source.groupBbox;
+    return { productId: s.productId, contentHash: r?.packshot?.contentHash ?? null, pageIndex: s.pdfPageIndex, bbox: bbox ? [bbox[0], bbox[1], bbox[2], bbox[3]] : null };
+  });
+  const cache = o<string | undefined>(c, "extract", "cache");
+  const crops = cache ? path.join(c.root, cache, "crops") : null;
+  const res = stageProductImages(c.dir, path.join(c.dir, "input", "source.pdf"), crops && fs.existsSync(crops) ? crops : null, jobs, stagedPublic(c));
+  const byQuality: Record<ImageQuality, number> = { verified_clean: 0, acceptable_source: 0, needs_review: 0, missing: 0 };
+  const fresh = new Set(a.newProductIds);
+  for (const p of a.dataset.catalog.products) {
+    const r = fresh.has(p.id) ? res[p.id] : undefined;
+    if (!r) continue;
+    p.image = { ...p.image, width: r.width, height: r.height };
+    byQuality[r.quality]++;
+  }
+  const products = Object.fromEntries(
+    a.sources.map((s) => {
+      const r = res[s.productId];
+      return [s.productId, r ? { groupId: s.groupId, quality: r.quality, method: r.method, width: r.width, height: r.height, sha256: r.sha256, lumaStd: r.lumaStd } : { groupId: s.groupId, quality: "missing" }];
+    }),
+  );
+  writeJson(path.join(c.dir, "assets.json"), { schema: "sparko.ingest.assets/1", pages: c.out.render ?? null, products });
+  return { byQuality, needsReview: a.sources.filter((s) => ["needs_review", "missing"].includes(res[s.productId]?.quality ?? "missing")).map((s) => s.productId) };
 }
 
 function overrideFiles(c: Ctx): string[] {
@@ -483,7 +548,18 @@ function reportMarkdown(c: Ctx): string {
   return lines.join("\n") + "\n";
 }
 
-export type StartRun = { source: string; dryRun?: boolean; retire?: string[]; homeOrder?: number | null; overrides?: string[]; today?: string; resume?: string; allowPartial?: boolean };
+export type StartRun = {
+  source: string;
+  dryRun?: boolean;
+  retire?: string[];
+  homeOrder?: number | null;
+  overrides?: string[];
+  today?: string;
+  resume?: string;
+  allowPartial?: boolean;
+  catalogId?: string;
+  base?: string;
+};
 
 /**
  * Runs (or resumes) the pipeline. The run id is derived from the source and options, so re-running the same
@@ -503,6 +579,8 @@ export function runPipeline(root: string, start: StartRun): RunResult {
       today: start.today ?? todayIso(),
       // only present when set, so the ids of existing runs stay stable
       ...(start.allowPartial ? { allowPartial: true } : {}),
+      ...(start.catalogId ? { catalogId: start.catalogId } : {}),
+      ...(start.base ? { base: start.base } : {}),
     };
     const source = start.source.startsWith("adapter:") ? start.source : path.resolve(start.source);
     const runId = `r-${hashOf({ source, options }).slice(0, 12)}`;
@@ -515,7 +593,8 @@ export function runPipeline(root: string, start: StartRun): RunResult {
 
   return withLock(root, `ingest run ${state.runId}`, () => {
     const pointer = readPointer(root);
-    state.base = pointer?.current ?? null;
+    if (state.options.base && !listVersions(root).includes(state.options.base)) throw new Error(`base version ${state.options.base} is not in datasets/`);
+    state.base = state.options.base ?? pointer?.current ?? null;
     const baseTexts = state.base ? readVersionTexts(root, state.base) : null;
     const ctx: Ctx = { root, dir, state, base: baseTexts ? parseTexts(baseTexts) : null, baseTexts, out: {} };
     const executed: StepName[] = [];

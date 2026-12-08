@@ -19,7 +19,7 @@ import path from "node:path";
 import type { Offer, Product } from "../../../src/lib/types";
 import { auditStatus, releaseAuditStatus, runsForVersion, type AuditStatus } from "./audit";
 import { type DatasetDiff, diffVersions, drift, listVersions, parseTexts, readManifest, readPointer, readVersionTexts, validateDataset, verifyVersion, writePointer } from "./dataset";
-import { sha256, writeAtomic } from "./fsutil";
+import { renameRetry, sha256, writeAtomic } from "./fsutil";
 import { withLock } from "./lock";
 import { DATA_FILES, datasetsDir, ingestDir, srcDataDir, VERSION_RE } from "./paths";
 import { cleanText } from "./records";
@@ -87,7 +87,7 @@ export function syncSrcData(root: string, version: string, hooks: Hooks = {}): s
     for (const f of DATA_FILES) {
       const target = path.join(srcDataDir(root), f);
       if (fs.existsSync(target) && sha256(fs.readFileSync(target)) === m.files[f].sha256) continue;
-      fs.renameSync(path.join(stage, f), target);
+      renameRetry(path.join(stage, f), target);
       swapped.push(f);
       if (swapped.length === 1) fail(hooks, "mid-swap");
     }

@@ -16,7 +16,30 @@ export function writeAtomic(file: string, data: string | Buffer): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
   fs.writeFileSync(tmp, data);
-  fs.renameSync(tmp, file);
+  renameRetry(tmp, file);
+}
+
+const TRANSIENT = new Set(["EPERM", "EACCES", "EBUSY"]);
+const PAUSE = new Int32Array(new SharedArrayBuffer(4));
+
+/**
+ * rename with a short retry: on Windows a virus scanner or the search indexer briefly holds a just-written file,
+ * and the rename fails with EPERM/EACCES/EBUSY although nothing is wrong. ~1.5 s in total, then the error stands.
+ */
+export function renameRetry(from: string, to: string): void {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      fs.renameSync(from, to);
+      return;
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code ?? "";
+      if (!TRANSIENT.has(code) || attempt >= 8) {
+        fs.rmSync(from, { force: true });
+        throw e;
+      }
+      Atomics.wait(PAUSE, 0, 0, 25 * (attempt + 1));
+    }
+  }
 }
 
 export function readJson<T = unknown>(file: string): T {

@@ -22,7 +22,14 @@ export function makeRoot(label: string): string {
 }
 
 export function removeRoot(root: string): void {
-  if (root.startsWith(os.tmpdir())) fs.rmSync(root, { recursive: true, force: true });
+  if (!root.startsWith(os.tmpdir())) return;
+  // Windows under load: a just-exited child or a scanner can hold a handle (EBUSY/EPERM). Retry, then leave the
+  // temp dir behind rather than fail a test on cleanup.
+  try {
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  } catch (e) {
+    console.warn(`removeRoot: left ${root} (${(e as NodeJS.ErrnoException).code ?? e})`);
+  }
 }
 
 const put = (root: string, rel: string, data: Buffer) => {

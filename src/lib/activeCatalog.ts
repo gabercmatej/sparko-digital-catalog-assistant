@@ -5,6 +5,7 @@
  * assistant's candidates) starts here, so an expired offer is never presented as a current price. Expired offers
  * stay reachable by id (saved items, old chats, "Poglej v katalogu") and are labelled as expired there.
  */
+import { isGenuineMatch } from "./catalogLifecycle";
 import { getOffer, getPrimaryOffer, getProduct, products, recipes } from "./catalog";
 import { isOfferPriceable, isRetentionActive, offerPhase, phaseRank } from "./catalogRetention";
 import { referenceDate } from "./promoCalendar";
@@ -55,12 +56,13 @@ export function activeProductsInCatalog(catalogId: string, now?: Date): Product[
 
 /**
  * For a saved item whose offer is no longer in the shopping view: the shoppable offer of the SAME article (same
- * identityKey), or undefined. Never maps by a similar name.
+ * identityKey, brand, variant and pack size: catalogLifecycle.isGenuineMatch), or undefined. Never maps by a similar
+ * name and never substitutes another size or variant.
  */
 export function currentEquivalent(productId: string, now?: Date): Product | undefined {
   const p = getProduct(productId);
   if (!p) return undefined;
-  return activeProducts(now).find((x) => x.id !== p.id && x.identityKey === p.identityKey);
+  return activeProducts(now).find((x) => x.id !== p.id && isGenuineMatch(p, x));
 }
 
 /** Recipes whose every ingredient offer is shoppable (a recipe is only suggested when it can be shopped). */
