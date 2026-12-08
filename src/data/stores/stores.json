@@ -1,0 +1,29 @@
+{
+  "datasetVersion": "2026-12-08.1",
+  "complete": false,
+  "officialLocatorUrl": "https://www.spar.si/trgovine",
+  "note": "Samo ročno preverjeni zapisi z virom in datumom. To NI celoten imenik trgovin SPAR Slovenija. Koordinat, poštnih številk in delovnih časov ne dopolnjujemo iz spomina ali neuradnih virov.",
+  "stores": [
+    {
+      "storeId": "despar-koper-ankaranska-2",
+      "externalId": null,
+      "name": "DESPAR Koper",
+      "format": "DESPAR",
+      "street": "Ankaranska cesta 2",
+      "postalCode": null,
+      "city": "Koper",
+      "lat": null,
+      "lng": null,
+      "hours": null,
+      "services": null,
+      "officialUrl": null,
+      "source": {
+        "kind": "spar-catalog-pdf",
+        "ref": "public/catalog/despar-koper-1926/katalog.pdf",
+        "note": "Uradni katalog DESPAR Koper 19/26, str. 1: \"PONUDBA VELJA SAMO V TRGOVINI DESPAR KOPER\" in naslov \"KOPER / Ankaranska / cesta 2\". Vir potrjuje le ime, format in naslov; koordinat, poštne številke, delovnega časa in storitev ne navaja."
+      },
+      "verifiedAt": "2026-12-08",
+      "active": true
+    }
+  ]
+}
