@@ -507,3 +507,22 @@ export function auditStatus(root: string, version: string): AuditStatus {
   if (pop.sha256 !== last.populationSha256) return { state: "stale", entry: last, reason: `audited against ${last.base ?? "none"}, the current version is now ${pop.base ?? "none"}` };
   return { state: "passed", entry: last };
 }
+
+/**
+ * The audit of a version as a release (R6-03): like `auditStatus`, but the population is recomputed against the base
+ * the sign-off was made against, not the live pointer, so a version that is already current (its population against
+ * itself is empty) still counts as audited. Every command that makes a version current or copies it into src/data
+ * (publish re-run, rollback, repair) requires `passed` or `legacy` here.
+ */
+export function releaseAuditStatus(root: string, version: string): AuditStatus {
+  if (LEGACY_VERSIONS[version]) return { state: "legacy", marker: LEGACY_VERSIONS[version] };
+  const signoffs = readAuditLog(root, version).filter((e): e is SignoffEntry => e.type === "signoff");
+  const failed = signoffs.find((e) => !e.passed);
+  if (failed) return { state: "failed", entry: failed };
+  const last = signoffs.at(-1);
+  if (!last) return { state: "missing" };
+  if (last.base && !listVersions(root).includes(last.base)) return { state: "stale", entry: last, reason: `the audit base ${last.base} is no longer in datasets/` };
+  const pop = auditPopulation(root, version, last.base);
+  if (pop.sha256 !== last.populationSha256) return { state: "stale", entry: last, reason: `the offers ${last.by} audited against ${last.base ?? "none"} no longer match the files of ${version}` };
+  return { state: "passed", entry: last };
+}

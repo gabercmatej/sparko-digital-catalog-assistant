@@ -320,7 +320,7 @@ describe("ingest → review → audit → publish → rollback", () => {
     expect(readPointer(root)!.current).toBe(base);
     expect(health(root).srcDataDrift.length).toBeGreaterThan(0);
     expect(health(root).ok).toBe(false);
-    const rep = repair(root, { by: "test" });
+    const rep = repair(root, { by: "test", yes: true });
     expect(rep.resynced.length).toBeGreaterThan(0);
     expect(rep.after.ok).toBe(true);
     expect(readSrcBytes()).toEqual(snapshot);
@@ -339,7 +339,7 @@ describe("ingest → review → audit → publish → rollback", () => {
     expect(() => rollback(root, { by: "test", reason: "test reason", yes: true, failAt: "before-history" })).toThrow(/before-history/);
     expect(readPointer(root)!.current).toBe(base);
     expect(health(root)).toMatchObject({ historyMatchesPointer: false, ok: false, srcDataDrift: [] });
-    const rep2 = repair(root, { by: "test" });
+    const rep2 = repair(root, { by: "test", yes: true });
     expect(rep2.after.ok).toBe(true);
     const after = fs.readFileSync(path.join(root, "datasets", "history.jsonl"), "utf8");
     expect(after.startsWith(before)).toBe(true);
@@ -355,8 +355,8 @@ describe("ingest → review → audit → publish → rollback", () => {
     expect(health(root).ok).toBe(true);
     expect(rollback(root, { by: "test", reason: "test reason", yes: true }).done).toBe(true);
     expect(readSrcBytes()).toEqual(snapshot);
-    expect(repair(root, { by: "test" }).resynced).toEqual([]);
-    expect(() => repair(root, {})).toThrow(/--by/);
+    expect(repair(root, { by: "test", yes: true }).resynced).toEqual([]);
+    expect(repair(root, { yes: true }).refused.join()).toMatch(/--by/);
   }, T);
 });
 

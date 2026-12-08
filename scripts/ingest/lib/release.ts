@@ -17,7 +17,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { Offer, Product } from "../../../src/lib/types";
-import { auditStatus, runsForVersion, type AuditStatus } from "./audit";
+import { auditStatus, releaseAuditStatus, runsForVersion, type AuditStatus } from "./audit";
 import { type DatasetDiff, diffVersions, drift, listVersions, parseTexts, readManifest, readPointer, readVersionTexts, validateDataset, verifyVersion, writePointer } from "./dataset";
 import { sha256, writeAtomic } from "./fsutil";
 import { withLock } from "./lock";
@@ -173,6 +173,28 @@ const who = (by: string | undefined) => {
   return b && b !== "true" ? b : null;
 };
 
+/** The history line's record of the audit that let a version become (or stay) the release. */
+const auditRecord = (a: AuditStatus): NonNullable<HistoryEntry["audit"]> =>
+  a.state === "legacy" ? { state: "legacy", marker: a.marker } : a.state === "passed" ? { state: "passed", by: a.entry.by, at: a.entry.at, fileSha256: a.entry.fileSha256 } : { state: a.state };
+
+/**
+ * R6-03: what stops `version` from being the release that src/data is copied from - by publish re-run, rollback or
+ * repair alike: its files must match its manifest, its build validation must have passed, and a human audit must have
+ * passed (`releaseAuditStatus`: against the base it was signed off on) or the version must be the grandfathered one.
+ */
+export function releaseRefusals(root: string, version: string): string[] {
+  const bad = verifyVersion(root, version);
+  if (bad.length) return bad;
+  const out: string[] = [];
+  const m = readManifest(root, version);
+  if (!m.validation.passed) out.push(`${version} failed its build validation (${m.validation.checks.filter((c) => !c.pass).map((c) => c.name).join(", ")})`);
+  const a = releaseAuditStatus(root, version);
+  if (a.state === "missing") out.push(`${version} has no human audit`);
+  else if (a.state === "failed") out.push(`the audit of ${version} by ${a.entry.by} failed`);
+  else if (a.state === "stale") out.push(`the audit of ${version} does not cover its files (${a.reason})`);
+  return out;
+}
+
 /** The plan (always) and, with `yes` + `by` and no refusal, the publication. */
 export function publish(root: string, version: string, opts: PublishOpts = {}): PublishPlan {
   const go = (): PublishPlan => {
@@ -184,12 +206,13 @@ export function publish(root: string, version: string, opts: PublishOpts = {}): 
 
     // already current: only heal a drifted src/data (idempotent re-run after an interrupted publish)
     if (pointer?.current === version) {
-      refused.push(...verifyVersion(root, version));
+      refused.push(...releaseRefusals(root, version));
       const drifted = drift(root, version);
-      const plan: PublishPlan = { version, from: version, diff: null, offers: null, audit: auditStatus(root, version), pendingReview: 0, invalidRecords: 0, refused, done: false, resync: true };
+      const audit = releaseAuditStatus(root, version);
+      const plan: PublishPlan = { version, from: version, diff: null, offers: null, audit, pendingReview: 0, invalidRecords: 0, refused, done: false, resync: true };
       if (!drifted.length || refused.length || !opts.yes) return plan;
       syncSrcData(root, version, opts);
-      appendHistory(root, { at: new Date().toISOString(), action: "repair", from: version, to: version, by: by!, note: `publish re-run re-synced src/data (${drifted.join(", ")})` });
+      appendHistory(root, { at: new Date().toISOString(), action: "repair", from: version, to: version, by: by!, audit: auditRecord(audit), note: `publish re-run re-synced src/data (${drifted.join(", ")})` });
       return { ...plan, done: true };
     }
 
@@ -243,12 +266,7 @@ export function publish(root: string, version: string, opts: PublishOpts = {}): 
       from: pointer?.current ?? null,
       to: version,
       by: by!,
-      audit:
-        audit.state === "legacy"
-          ? { state: "legacy", marker: audit.marker }
-          : audit.state === "passed"
-            ? { state: "passed", by: audit.entry.by, at: audit.entry.at, fileSha256: audit.entry.fileSha256 }
-            : { state: audit.state },
+      audit: auditRecord(audit),
       ...(pendingReview ? { allowPending: { pending: pendingReview, runId: run?.runId ?? null } } : {}),
     });
     return { ...plan, done: true };
@@ -276,16 +294,16 @@ export function rollback(root: string, opts: { to?: string; by?: string; reason?
     if (!by) refused.push("--by <name> is required: the history records who rolled back");
     const reason = cleanText(opts.reason ?? "", 200);
     if (!reason) refused.push("--reason \"<text>\" is required: the history records why the pointer moved back");
-    refused.push(...verifyVersion(root, target));
+    // R6-03: a rollback target must be a release (validated and audited, or grandfathered), like a publish
+    refused.push(...releaseRefusals(root, target));
+    const audit = releaseAuditStatus(root, target);
     if (target === pointer.current) {
       const drifted = drift(root, target);
       if (!drifted.length || refused.length || !opts.yes) return { from: target, to: target, diff: null, refused, done: false };
       syncSrcData(root, target, opts);
-      appendHistory(root, { at: new Date().toISOString(), action: "repair", from: target, to: target, by: by!, note: `rollback re-run re-synced src/data (${drifted.join(", ")})` });
+      appendHistory(root, { at: new Date().toISOString(), action: "repair", from: target, to: target, by: by!, audit: auditRecord(audit), note: `rollback re-run re-synced src/data (${drifted.join(", ")})` });
       return { from: target, to: target, diff: null, refused, done: true };
     }
-    const m = readManifest(root, target);
-    if (!m.validation.passed) refused.push(`${target} failed its build validation (${m.validation.checks.filter((c) => !c.pass).map((c) => c.name).join(", ")}); it was never publishable`);
     // full re-validation of the target on its own (no append-only/compatibility rules: a rollback is allowed to stop
     // resolving the ids the rolled-back version added; diff.lostIds reports them); its assets are checked for what
     // the current version does not already ship (the asset files are never deleted by the CLI)
@@ -301,7 +319,7 @@ export function rollback(root: string, opts: { to?: string; by?: string; reason?
     const at = new Date().toISOString();
     writePointer(root, { current: target, previous: pointer.current, publishedAt: at, publishedBy: by! });
     fail(opts, "before-history");
-    appendHistory(root, { at, action: "rollback", from: pointer.current, to: target, by: by!, reason: reason! });
+    appendHistory(root, { at, action: "rollback", from: pointer.current, to: target, by: by!, audit: auditRecord(audit), reason: reason! });
     return { ...plan, done: true };
   };
   return opts.yes ? withLock(root, "ingest rollback", go) : go();
@@ -323,17 +341,32 @@ export function health(root: string): Health {
   return { current: p?.current ?? null, srcDataDrift, historyMatchesPointer, staging, ok: !srcDataDrift.length && historyMatchesPointer && !staging.length };
 }
 
+export type RepairPlan = { current: string; before: Health; after: Health; resynced: string[]; audit: AuditStatus; refused: string[]; done: boolean };
+
 /**
  * Brings src/data back to the pointer's version after an interrupted publish/rollback, removes leftover staging dirs,
  * and records a pointer move that has no history line (the history itself is only appended to). Never moves the pointer.
+ * R6-03: like publish and rollback it needs `--yes` and `--by` (without `--yes` it only returns the plan), and it
+ * refuses - changing nothing - unless the pointer names a release (`releaseRefusals`: files match the manifest,
+ * validation passed, human audit passed or grandfathered). A hand-edited pointer to anything else is not "repaired".
  */
-export function repair(root: string, opts: { by?: string } & Hooks = {}): { before: Health; after: Health; resynced: string[] } {
-  const by = who(opts.by);
-  if (!by) throw new Error("repair needs --by <name>");
-  return withLock(root, "ingest repair", () => {
-    const before = health(root);
+export function repair(root: string, opts: { by?: string; yes?: boolean } & Hooks = {}): RepairPlan {
+  const go = (): RepairPlan => {
     const p = readPointer(root);
     if (!p) throw new Error("no datasets/current.json; run `ingest init` first");
+    const before = health(root);
+    const by = who(opts.by);
+    const refused: string[] = [];
+    if (!by) refused.push("--by <name> is required: the history records who repaired");
+    const gate = releaseRefusals(root, p.current);
+    if (gate.length)
+      refused.push(
+        `datasets/current.json names ${p.current}, which is not a release that repair may copy into src/data: ${gate.join("; ")}. ` +
+          `Move the pointer with \`ingest publish <version> --yes --by <name>\` or \`ingest rollback --to <version> --yes --by <name> --reason "<why>"\``,
+      );
+    const audit = releaseAuditStatus(root, p.current);
+    const plan: RepairPlan = { current: p.current, before, after: before, resynced: [], audit, refused, done: false };
+    if (refused.length || !opts.yes) return plan;
     for (const s of before.staging) fs.rmSync(path.join(root, ".ingest", s), { recursive: true, force: true });
     const resynced = before.srcDataDrift.length ? syncSrcData(root, p.current, opts) : [];
     if (resynced.length || !before.historyMatchesPointer)
@@ -342,7 +375,8 @@ export function repair(root: string, opts: { by?: string } & Hooks = {}): { befo
         action: "repair",
         from: readHistory(root).at(-1)?.to ?? null,
         to: p.current,
-        by,
+        by: by!,
+        audit: auditRecord(audit),
         note: [
           resynced.length ? `re-synced src/data (${resynced.join(", ")})` : "",
           before.historyMatchesPointer ? "" : `pointer moved to ${p.current} (${p.publishedBy}, ${p.publishedAt}) without a history line`,
@@ -350,6 +384,7 @@ export function repair(root: string, opts: { by?: string } & Hooks = {}): { befo
           .filter(Boolean)
           .join("; "),
       });
-    return { before, after: health(root), resynced };
-  });
+    return { ...plan, after: health(root), resynced, done: true };
+  };
+  return opts.yes ? withLock(root, "ingest repair", go) : go();
 }

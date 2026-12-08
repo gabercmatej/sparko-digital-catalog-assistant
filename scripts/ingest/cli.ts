@@ -9,7 +9,7 @@
  *   tsx scripts/ingest/cli.ts diff <vA> <vB>
  *   tsx scripts/ingest/cli.ts publish <runId|version> [--yes --by <name>] [--allow-pending]
  *   tsx scripts/ingest/cli.ts rollback [--to <version>] [--yes --by <name> --reason "<why>"]
- *   tsx scripts/ingest/cli.ts repair --by <name>
+ *   tsx scripts/ingest/cli.ts repair [--yes --by <name>]
  *   tsx scripts/ingest/cli.ts status
  *
  * Global: --root <dir> (default: the repository root). <source> is a directory with run.json + records.jsonl
@@ -208,9 +208,18 @@ function main(argv: string[]): number {
       return r.refused.length ? 1 : 0;
     }
     case "repair": {
-      const r = repair(root, { by: by(a) });
-      print(r);
-      return r.after.ok ? 0 : 1;
+      const r = repair(root, { by: by(a), yes: has(a, "yes") });
+      print({
+        ...r,
+        next: r.refused.length
+          ? "refused; nothing changed"
+          : r.done
+            ? null
+            : r.before.ok
+              ? "healthy; nothing to repair"
+              : "plan only; re-run with --yes --by <name> to re-sync src/data to the pointer and record it",
+      });
+      return r.refused.length ? 1 : r.done ? (r.after.ok ? 0 : 1) : 0;
     }
     case "status": {
       const p = readPointer(root);
@@ -224,7 +233,7 @@ function main(argv: string[]): number {
         srcDataDrift: p ? h.srcDataDrift : null,
         historyMatchesPointer: h.historyMatchesPointer,
         leftoverStaging: h.staging,
-        fix: h.ok ? null : "ingest repair --by <name> (re-syncs src/data to the pointer and records it)",
+        fix: h.ok ? null : "ingest repair --yes --by <name> (re-syncs src/data to the pointer and records it; refuses unless the pointer names a validated, audited release)",
         lastHistory: readHistory(root).slice(-5),
         lock: readLock(root),
         runs: listRuns(root).map((r) => ({ runId: r.runId, status: r.status, dryRun: r.options.dryRun, version: r.steps.assemble.output?.version ?? null, updatedAt: r.updatedAt })),

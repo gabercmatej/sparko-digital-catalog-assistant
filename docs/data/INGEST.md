@@ -2,7 +2,7 @@
 
 `scripts/ingest/cli.ts` (`npm run ingest -- …`) turns an extracted catalog into a new immutable dataset version and,
 only on a typed human command, makes it the live one. It is local only: no network, no scheduler, no deploy. Nothing
-reaches `src/data/` or `datasets/current.json` except through `publish`, `rollback` or `repair`, each with `--by` (rollback also `--reason "<why>"`).
+reaches `src/data/` or `datasets/current.json` except through `publish`, `rollback` or `repair`, each with `--yes --by` (rollback also `--reason "<why>"`).
 
 Storage (ADR-001): `datasets/<YYYYMMDD>-<sha12>/` holds the 7 data files and `manifest.json` and is never modified
 after it is written. `datasets/current.json` is the pointer; `src/data/` is a byte-identical copy of the pointed-to
@@ -129,10 +129,17 @@ After a crash, `status` shows `healthy: false` with the cause:
 To heal, either of these, both safe to repeat:
 
 ```sh
-npx tsx scripts/ingest/cli.ts repair --by <name>                  # re-syncs src/data to the pointer, records it
+npx tsx scripts/ingest/cli.ts repair --yes --by <name>            # re-syncs src/data to the pointer, records it
 npx tsx scripts/ingest/cli.ts publish <version> --yes --by <name>  # simply finish the interrupted publish
 ```
 
 `repair` never moves the pointer: if the crash happened before the pointer was written, `src/data` returns to the
 still-live version and the publish can be run again. Re-running `publish` of the version that is already current
-only re-syncs `src/data` (a no-op when nothing drifted). Every repair is appended to the history.
+only re-syncs `src/data` (a no-op when nothing drifted). Every repair is appended to the history, with `--by` and the
+audit that covers the version.
+
+`repair` (like a `publish` or `rollback` re-run) refuses and changes nothing unless the pointer names a release: its
+files match its manifest, its build validation passed, and a human audit passed (checked against the base it
+was signed off on) or it is the grandfathered sprint 6 version. A hand-edited `datasets/current.json` that names
+anything else is not "repaired": move the pointer with `publish` or `rollback --to`, which run the full gates. Without
+`--yes`, `repair` only prints the plan. A `rollback --to <version>` target needs the same audit as a publish.

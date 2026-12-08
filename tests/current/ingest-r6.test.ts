@@ -1,0 +1,151 @@
+/**
+ * R6 review fixes (sprint 7): repair / publish re-run / rollback only copy a validated, audited release into src/data
+ * (R6-03). Runs on temp copies of the repository data (makeRoot); nothing here touches the worktree's data.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { applyAudit, csvCell, exportAudit, parseCsv } from "../../scripts/ingest/lib/audit";
+import { computeVersion, drift, fileHashes, readManifest, readPointer, readVersionTexts, writePointer } from "../../scripts/ingest/lib/dataset";
+import { DATA_FILES } from "../../scripts/ingest/lib/paths";
+import { publish, readHistory, repair, rollback } from "../../scripts/ingest/lib/release";
+import { makeRoot, removeRoot } from "./helpers/ingestRoot";
+
+const T = 300_000;
+const roots: string[] = [];
+const fresh = (label: string) => {
+  const r = makeRoot(label);
+  roots.push(r);
+  return r;
+};
+afterAll(() => roots.forEach(removeRoot));
+
+type Texts = ReturnType<typeof readVersionTexts>;
+/** A new immutable version built from `from` (valid manifest hashes); `validation` overrides its manifest's result. */
+function forge(root: string, from: string, day: string, mutate: (t: Texts) => Texts, validation = true): string {
+  const texts = mutate({ ...readVersionTexts(root, from) });
+  const version = computeVersion(texts, day);
+  const dir = path.join(root, "datasets", version);
+  fs.mkdirSync(dir, { recursive: true });
+  for (const f of DATA_FILES) fs.writeFileSync(path.join(dir, f), texts[f]);
+  const m = JSON.parse(JSON.stringify(readManifest(root, from)));
+  m.version = version;
+  m.files = fileHashes(texts);
+  if (!validation) m.validation = { passed: false, checks: [{ name: "forged-failure", pass: false, detail: "test" }] };
+  fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify(m, null, 2));
+  return version;
+}
+const touch = (n: number) => (t: Texts) => ({ ...t, "future-promos.json": t["future-promos.json"] + "\n".repeat(n) });
+
+/** Human audit sign-off of `version` (every sampled offer `ok`), against the current pointer as base. */
+function signOff(root: string, version: string): void {
+  const rows = parseCsv(exportAudit(root, version).csv);
+  const header = rows.shift()!;
+  const out = [header.join(",")];
+  for (const r of rows) {
+    const row = Object.fromEntries(header.map((h, i) => [h, r[i] ?? ""]));
+    row.decision = "ok";
+    out.push(header.map((h) => csvCell(row[h])).join(","));
+  }
+  const f = path.join(root, `audit-${version}.csv`);
+  fs.writeFileSync(f, out.join("\r\n") + "\r\n");
+  expect(applyAudit(root, version, f, "auditor").passed).toBe(true);
+}
+
+const srcBytes = (root: string) => Object.fromEntries(DATA_FILES.map((f) => [f, fs.readFileSync(path.join(root, "src", "data", f))]));
+const pointerBytes = (root: string) => fs.readFileSync(path.join(root, "datasets", "current.json"), "utf8");
+const handEdit = (root: string, current: string, previous: string) =>
+  writePointer(root, { current, previous, publishedAt: "2026-12-08T00:00:00.000Z", publishedBy: "hand-edit" });
+
+describe("R6-03 repair / publish re-run / rollback copy only a validated, audited release", () => {
+  let root: string;
+  let base: string;
+  let unaudited: string;
+  let audited: string;
+  let invalid: string;
+  beforeAll(() => {
+    root = fresh("r6-03");
+    base = readPointer(root)!.current; // the grandfathered legacy version
+    unaudited = forge(root, base, "2026-12-08", touch(1));
+    audited = forge(root, base, "2026-12-09", touch(2));
+    invalid = forge(root, base, "2026-12-10", touch(3), false);
+    signOff(root, audited);
+  }, T);
+
+  it("a pointer hand-edited to a validated but unaudited version: repair refuses (plan and --yes) and changes nothing", () => {
+    handEdit(root, unaudited, base);
+    const src = srcBytes(root);
+    const ptr = pointerBytes(root);
+    expect(drift(root).length).toBeGreaterThan(0);
+    const plan = repair(root, { by: "t" });
+    expect(plan.done).toBe(false);
+    expect(plan.refused.join("\n")).toMatch(/not a release that repair may copy into src\/data/);
+    expect(plan.refused.join("\n")).toMatch(/has no human audit/);
+    expect(plan.refused.join("\n")).toMatch(/ingest publish .* --yes --by/);
+    const go = repair(root, { by: "t", yes: true });
+    expect(go.done).toBe(false);
+    expect(srcBytes(root)).toEqual(src);
+    expect(pointerBytes(root)).toBe(ptr);
+    expect(readHistory(root)).toEqual([]);
+  }, T);
+
+  it("publish <current> --yes (the re-sync path) refuses the same unaudited current", () => {
+    handEdit(root, unaudited, base);
+    const src = srcBytes(root);
+    const plan = publish(root, unaudited, { yes: true, by: "t" });
+    expect(plan.done).toBe(false);
+    expect(plan.refused.join("\n")).toMatch(/no human audit/);
+    expect(srcBytes(root)).toEqual(src);
+    expect(readHistory(root)).toEqual([]);
+  }, T);
+
+  it("a version whose build validation failed is refused by repair", () => {
+    handEdit(root, invalid, base);
+    const plan = repair(root, { by: "t", yes: true });
+    expect(plan.done).toBe(false);
+    expect(plan.refused.join("\n")).toMatch(/failed its build validation \(forged-failure\)/);
+    expect(readHistory(root)).toEqual([]);
+  }, T);
+
+  it("rollback --to an unaudited version is refused", () => {
+    handEdit(root, base, base);
+    const src = srcBytes(root);
+    const plan = rollback(root, { to: unaudited, by: "t", reason: "test reason", yes: true });
+    expect(plan.done).toBe(false);
+    expect(plan.refused.join("\n")).toMatch(/no human audit/);
+    expect(readPointer(root)!.current).toBe(base);
+    expect(srcBytes(root)).toEqual(src);
+  }, T);
+
+  it("repair needs --by and --yes; without --yes it only prints the plan", () => {
+    handEdit(root, audited, base);
+    const src = srcBytes(root);
+    expect(repair(root, { yes: true }).refused.join()).toMatch(/--by <name> is required/);
+    const plan = repair(root, { by: "t" });
+    expect(plan.refused).toEqual([]);
+    expect(plan.done).toBe(false);
+    expect(plan.audit.state).toBe("passed");
+    expect(srcBytes(root)).toEqual(src);
+    expect(readHistory(root)).toEqual([]);
+  }, T);
+
+  it("an audited version (pointer moved without a history line): repair re-syncs and the history records who and which audit", () => {
+    handEdit(root, audited, base);
+    const r = repair(root, { by: "operator", yes: true });
+    expect(r.refused).toEqual([]);
+    expect(r.done).toBe(true);
+    expect(r.after.ok).toBe(true);
+    expect(drift(root)).toEqual([]);
+    const last = readHistory(root).at(-1)!;
+    expect(last).toMatchObject({ action: "repair", to: audited, by: "operator", audit: { state: "passed", by: "auditor" } });
+  }, T);
+
+  it("the grandfathered legacy version still repairs (drift healed, audit recorded as legacy)", () => {
+    handEdit(root, base, base);
+    expect(drift(root).length).toBeGreaterThan(0);
+    const r = repair(root, { by: "operator", yes: true });
+    expect(r.done).toBe(true);
+    expect(drift(root)).toEqual([]);
+    expect(readHistory(root).at(-1)).toMatchObject({ action: "repair", to: base, audit: { state: "legacy" } });
+  }, T);
+});
