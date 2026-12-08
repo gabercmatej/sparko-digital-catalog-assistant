@@ -72,7 +72,7 @@ describe("client events", () => {
 
 describe("mergeRecommendations", () => {
   const local = (id: string): Recommendation => ({ productId: id, offerId: `o-${id}`, score: 1, signals: [], reason: "lokalno", editorial: false });
-  const server = (id: string, personalized = true): RecItem => ({ productId: id, offerId: `o-${id}`, reasonCode: "category", reasonText: "Ker te zanima kava.", personalized } as RecItem);
+  const server = (id: string, personalized = true): RecItem => ({ productId: id, offerId: `o-${id}`, reasonCode: "explicit_preference", reasonText: "Ker te zanima kava.", personalized } as RecItem);
 
   it("keeps the local list unchanged when there is no server answer", () => {
     const l = [local("a"), local("b")];
