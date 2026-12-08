@@ -9,7 +9,7 @@ import { fold, identityKeyOf, matchConfidence, mintProductIds } from "../../../s
 import { isIsoDate, resolveWindow } from "../../../src/lib/offerPhase";
 import type { Catalog, CatalogPage, Offer, PageRule, Placement, Product, Retailer } from "../../../src/lib/types";
 import { todayIso, webpSize } from "./fsutil";
-import { publicDir } from "./paths";
+import { assetFile, publicDir } from "./paths";
 import { type Candidate, cleanText, type ExtractionRun, type Normalised } from "./records";
 import type { Loaded, SourcesFile } from "./types";
 
@@ -20,10 +20,20 @@ export type AssembleOptions = {
   /** Home position of the new catalog (1 = first); default last. */
   homeOrder?: number;
   today?: string;
+  /** Public-like directories searched before `<root>/public` for image sizes (a run's staged assets). */
+  assetRoots?: string[];
 };
 
 export type IdentityReport = { exact: { newId: string; existingId: string }[]; probable: { newId: string; existingId: string }[] };
-export type Assembled = { dataset: Loaded; catalogId: string; newProductIds: string[]; identity: IdentityReport; retired: string[] };
+export type Assembled = {
+  dataset: Loaded;
+  catalogId: string;
+  newProductIds: string[];
+  identity: IdentityReport;
+  retired: string[];
+  /** Which extraction group each new product came from (for packshot staging and review). */
+  sources: { productId: string; groupId: string; pdfPageIndex: number }[];
+};
 
 const pad = (n: number) => String(n).padStart(2, "0");
 /** Value of a §3 catalogMeta entry: either a bare value or a `{ value, evidence }` field. */
@@ -62,7 +72,7 @@ function pageRulesOf(meta: Record<string, unknown> | undefined): PageRule[] {
 }
 
 /** Catalog row for a new run. Throws when the printed validity is not known (never guessed). */
-export function catalogFromRun(root: string, run: ExtractionRun, candidates: Candidate[], homeOrder: number): Catalog {
+export function catalogFromRun(root: string, run: ExtractionRun, candidates: Candidate[], homeOrder: number, assetRoots?: string[]): Catalog {
   const meta = run.catalogMeta;
   const validFrom = metaValue(meta, "validFrom");
   const validTo = metaValue(meta, "validTo");
@@ -72,8 +82,8 @@ export function catalogFromRun(root: string, run: ExtractionRun, candidates: Can
   // catalogMeta is untrusted PDF text: single-line, control characters removed, length-capped
   const issueLabel = cleanText(metaValue(meta, "issueLabel"), 20) ?? issueLabelOf(id);
   const title = cleanText(metaValue(meta, "title"), 80) ?? `${RETAILER_TITLE[retailer]} katalog ${issueLabel}`;
-  const pub = publicDir(root);
-  const image = (src: string) => ({ src, ...(webpSize(path.join(pub, ...src.split("/").filter(Boolean))) ?? { width: 720, height: 977 }) });
+  const roots = [...(assetRoots ?? []), publicDir(root)];
+  const image = (src: string) => ({ src, ...(webpSize(assetFile(roots, src)) ?? { width: 720, height: 977 }) });
   const labels = new Map<number, string | null>();
   for (const c of candidates) if (c.printedPageLabel && !labels.has(c.pdfPageIndex)) labels.set(c.pdfPageIndex, c.printedPageLabel);
   const pages: CatalogPage[] = Array.from({ length: run.pages }, (_, i) => ({
@@ -168,7 +178,7 @@ export function assemble(base: Loaded, run: ExtractionRun, norm: Normalised, opt
   // Home order: insert at the requested position, keep the others' relative order, renumber 1..n.
   const live = [...d.catalog.catalogs].sort((a, b) => (a.homeOrder ?? 99) - (b.homeOrder ?? 99));
   const at = Math.min(Math.max(1, opts.homeOrder ?? live.length + 1), live.length + 1);
-  const cat = catalogFromRun(opts.root, run, norm.candidates, at);
+  const cat = catalogFromRun(opts.root, run, norm.candidates, at, opts.assetRoots);
   live.splice(at - 1, 0, cat);
   d.catalog.catalogs = live.map((c, i) => (c.homeOrder === i + 1 ? c : { ...c, homeOrder: i + 1 }));
 
@@ -190,7 +200,7 @@ export function assemble(base: Loaded, run: ExtractionRun, norm: Normalised, opt
   const byKey = new Map<string, string>();
   for (const p of existing) if (!byKey.has(p.identityKey)) byKey.set(p.identityKey, p.id);
   const identity: IdentityReport = { exact: [], probable: [] };
-  const pub = publicDir(opts.root);
+  const roots = [...(opts.assetRoots ?? []), publicDir(opts.root)];
   d.sources.pages[catalogId] = {};
   d.sources.excluded[catalogId] = norm.nonPriced.map((n) => ({ page: n.page, text: n.text, reason: `promocija brez cene izdelka (${n.kind})` }));
 
@@ -217,7 +227,7 @@ export function assemble(base: Loaded, run: ExtractionRun, norm: Normalised, opt
       quantity: c.quantity,
       categories: [c.category],
       aliases,
-      image: { src: imgSrc, ...(webpSize(path.join(pub, "products", `${pid}.webp`)) ?? { width: 400, height: 400 }) },
+      image: { src: imgSrc, ...(webpSize(assetFile(roots, imgSrc)) ?? { width: 400, height: 400 }) },
       theme: null,
       editorialRank: i + 1,
       isNew: false,
@@ -268,5 +278,5 @@ export function assemble(base: Loaded, run: ExtractionRun, norm: Normalised, opt
   });
 
   d.knowledge = buildKnowledge(d.catalog, d.historical, d.sources, d.historicalSources) as Loaded["knowledge"];
-  return { dataset: d, catalogId, newProductIds: ids, identity, retired };
+  return { dataset: d, catalogId, newProductIds: ids, identity, retired, sources: cands.map((c, i) => ({ productId: ids[i], groupId: c.groupId, pdfPageIndex: c.pdfPageIndex })) };
 }

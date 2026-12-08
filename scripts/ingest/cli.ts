@@ -3,8 +3,10 @@
  * scheduler, no deploy. `publish` and `rollback` only move `datasets/current.json` and regenerate the `src/data` copy.
  *
  *   tsx scripts/ingest/cli.ts init
- *   tsx scripts/ingest/cli.ts run <source> [--dry-run] [--resume <runId>] [--retire <catalogId>]... [--home-order N] [--overrides <file>]... [--allow-partial]
- *   tsx scripts/ingest/cli.ts review <runId> [--export [file] | --apply <file> --by <name>]
+ *   tsx scripts/ingest/cli.ts ingest <pdf|folder> [--dry-run] [--catalog-id <id>] [--allow-partial]   (alias: add)
+ *   tsx scripts/ingest/cli.ts run <source> [--dry-run] [--resume <runId>] [--catalog-id <id>] [--retire <catalogId>]... [--home-order N] [--overrides <file>]... [--allow-partial]
+ *   tsx scripts/ingest/cli.ts validate <runId>          (quality report: <run>/quality.json + quality.md)
+ *   tsx scripts/ingest/cli.ts review <runId> [--html | --export [file] | --apply <file> --by <name>]
  *   tsx scripts/ingest/cli.ts audit <runId|version> [--export [file] [--n 60] [--seed <hex>] | --apply <file> --by <name>]
  *   tsx scripts/ingest/cli.ts diff <vA> <vB>
  *   tsx scripts/ingest/cli.ts publish <runId|version> [--yes --by <name>] [--allow-pending]
@@ -14,18 +16,22 @@
  *
  * Global: --root <dir> (default: the repository root). <source> is a directory with run.json + records.jsonl
  * (Lead 2's extraction output), a manually downloaded PDF, or adapter:feed / adapter:authorized-source (stubs).
+ * `ingest` takes one PDF or a folder of PDFs: integrity check, duplicate/edition check, then one run per new PDF
+ * (sequential, each building on the previous version). It never publishes.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { applyAudit, auditStatus, exportAudit } from "./lib/audit";
 import { diffVersions, init, listVersions, pointerState, readManifest } from "./lib/dataset";
 import { readLock } from "./lib/lock";
-import { RUN_ID_RE, VERSION_RE } from "./lib/paths";
+import { RUN_ID_RE, runDir as runDirOf, VERSION_RE } from "./lib/paths";
+import { runBatch } from "./lib/batch";
 import { applyReview, exportReviewCsv, listRuns, readRunState, runPipeline, STEPS } from "./lib/pipeline";
+import { qualityReport, writeReviewPage } from "./lib/quality";
 import { health, publish, readHistory, repair, rollback } from "./lib/release";
 
 type Args = { _: string[]; flags: Map<string, string[]> };
-const BOOL = new Set(["dry-run", "yes", "json", "help", "allow-partial", "allow-pending"]);
+const BOOL = new Set(["dry-run", "yes", "json", "help", "allow-partial", "allow-pending", "html"]);
 
 function parseArgs(argv: string[]): Args {
   const a: Args = { _: [], flags: new Map() };
@@ -95,6 +101,7 @@ function main(argv: string[]): number {
         homeOrder: homeOrder ? Number(homeOrder) : null,
         overrides: flags(a, "overrides"),
         allowPartial: has(a, "allow-partial"),
+        ...(flag(a, "catalog-id") ? { catalogId: flag(a, "catalog-id") } : {}),
       });
       const s = r.state;
       print({
@@ -109,9 +116,42 @@ function main(argv: string[]): number {
       });
       return s.status === "failed" ? 1 : 0;
     }
+    case "ingest":
+    case "add": {
+      if (!rest[0]) usage();
+      const r = runBatch(
+        root,
+        path.resolve(rest[0]),
+        { dryRun: has(a, "dry-run"), allowPartial: has(a, "allow-partial"), ...(flag(a, "catalog-id") ? { catalogId: flag(a, "catalog-id") } : {}) },
+        (line) => console.error(line),
+      );
+      print({
+        batchId: r.batchId,
+        manifest: r.manifest,
+        dryRun: r.dryRun,
+        base: r.base,
+        candidate: r.candidate,
+        items: r.items.map((it) => ({ file: path.basename(it.file), status: it.status, catalogId: it.edition?.catalogId ?? null, reason: it.reason ?? null, run: it.run ?? null })),
+        next: r.next,
+      });
+      return r.items.some((it) => it.status === "rejected" || (it.run?.failed.length ?? 0) > 0) ? 1 : 0;
+    }
+    case "validate": {
+      const runId = rest[0];
+      if (!runId || !RUN_ID_RE.test(runId)) usage();
+      const q = qualityReport(root, runId);
+      const rel = path.relative(root, runDirOf(root, runId)).replace(/\\/g, "/");
+      print({ ...q, files: [`${rel}/quality.json`, `${rel}/quality.md`] });
+      return q.verdict === "blocked" ? 1 : 0;
+    }
     case "review": {
       const runId = rest[0];
       if (!runId || !RUN_ID_RE.test(runId)) usage();
+      if (has(a, "html")) {
+        const r = writeReviewPage(root, runId);
+        print({ ...r, open: r.file, note: "static page; edit decisions there, download the CSV and apply it with review --apply" });
+        return 0;
+      }
       if (has(a, "apply")) {
         const who = by(a);
         if (!who) throw new Error("--apply needs --by <reviewer name>");
