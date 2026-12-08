@@ -12,7 +12,12 @@ import {
   getStoresByDistance,
   type DemoStore,
 } from "@/lib/demo/stores";
-import { StoreFinder } from "@/components/stores/StoreFinder";
+import dynamic from "next/dynamic";
+
+// Lazy: the store finder (and the zod schemas behind lib/stores/repository) is only downloaded when
+// NEXT_PUBLIC_SPARKO_STORE_FINDER is on. A static import shipped it with every "/" load (+42 KB gzip) and zod v4's
+// eval feature probe tripped the report-only CSP on /domov (tests/e2e/release-headers.spec.ts).
+const StoreFinder = dynamic(() => import("@/components/stores/StoreFinder").then((m) => m.StoreFinder));
 import styles from "./NearestStoreCard.module.css";
 
 /*
