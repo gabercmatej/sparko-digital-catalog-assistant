@@ -99,6 +99,6 @@ export function forecastOnlyIds(productIds: readonly string[], now?: Date): stri
 /** Template (placeholders) for the general "Kaj bo znižano naslednji teden?" question (structured demo promos only). */
 export function generalTimingTemplate(upcoming: UpcomingItem[]): string {
   return upcoming.length
-    ? "Naslednji teden ({{futurePeriod}}) so napovedane akcije za spodnje izdelke. Ob njih vidiš tudi trenutno ceno."
+    ? "Naslednji teden ({{futurePeriod}}) so v demo napovedi (simulirani podatki, ne uradni katalog) akcije za spodnje izdelke. Ob njih vidiš tudi trenutno ceno."
     : "Za naslednji teden v demo podatkih nimam napovedanih akcij.";
 }
