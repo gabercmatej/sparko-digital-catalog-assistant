@@ -70,7 +70,7 @@ The pipeline runs 16 steps, each checkpointed in `run.json`:
 
 ## Run guarantees
 
-- **Run ids are content-derived.** The id is `r-<12 hex>`, hashed from the source and the options, and "today" is one of those options. The same input with the same options on the same day gives the same run id, and repeating it is a no-op (cache hits). On another day the run id is new, but the page and extract caches are still reused.
+- **Run ids are content-derived.** The id is `r-<12 hex>`, hashed from the source and the options, and "today" is one of those options. The same input with the same options on the same day gives the same run id: an interrupted run resumes from its last finished step, a finished one is reported as `duplicate` by `ingest` (and is a no-op for `run --resume`). On another day the run id is new, but the page and extract caches are still reused.
 - **Caches are content-addressed.** Caches live in `.ingest/cache/{pages,extract}/<pdfSha256[0:16]>-...`. Page renders are reproducible: the same PDF gives byte-identical WebP. `renderVersion` and the extractor version are recorded in the run.
 - **Rendering runs in parallel.** Pages render in `min(cpus-1, 4)` worker processes.
 - **Interrupted runs resume.** After an interrupt, `run --resume <runId>` continues from the last completed step.

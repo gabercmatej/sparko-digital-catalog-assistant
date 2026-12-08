@@ -9,7 +9,9 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { checkPdf, collectPdfs, MAX_PDF_BYTES, planBatch } from "../../scripts/ingest/lib/batch";
 import { identifyEdition } from "../../scripts/ingest/lib/editions";
+import { readPointer } from "../../scripts/ingest/lib/dataset";
 import { sha256 } from "../../scripts/ingest/lib/fsutil";
+import { runsDir } from "../../scripts/ingest/lib/paths";
 import { makeRoot, removeRoot } from "./helpers/ingestRoot";
 
 const roots: string[] = [];
@@ -144,5 +146,42 @@ describe("planBatch", () => {
     expect(() => planBatch(root, d, { catalogId: "spar-9999" })).toThrow(/catalog-id/);
     const [one] = planBatch(root, path.join(d, "katalog.pdf"), { catalogId: "spar-9999" });
     expect(one).toMatchObject({ status: "new", edition: { catalogId: "spar-9999", confidence: "override" } });
+  });
+
+  it("earlier runs of the same bytes: a live candidate or a finished dry run is a duplicate; failed, stale or gone ones proceed", () => {
+    const root = makeRoot("prior");
+    roots.push(root);
+    const current = readPointer(root)!.current;
+    const pdf = path.join(tmp("prior-in"), "261209-1-Katalog_5026.pdf");
+    fs.writeFileSync(pdf, pdfBytes("prior"));
+    const sha = sha256(pdfBytes("prior"));
+    const fake = (runId: string, s: { status: string; dryRun: boolean; base: string | null; version?: string; catalogId?: string }) => {
+      const dir = path.join(runsDir(root), runId);
+      fs.mkdirSync(dir, { recursive: true });
+      const steps = {
+        checksum: { output: { pdfSha256: sha, catalogId: s.catalogId ?? "spar-5026" } },
+        assemble: { output: s.version ? { version: s.version } : null },
+      };
+      fs.writeFileSync(path.join(dir, "run.json"), JSON.stringify({ runId, status: s.status, options: { dryRun: s.dryRun }, base: s.base, createdAt: runId, steps }));
+    };
+    const plan = (o: { dryRun?: boolean; catalogId?: string } = {}) => planBatch(root, pdf, o)[0];
+
+    fake("r-000000000001", { status: "failed", dryRun: false, base: current }); // interrupted: resume
+    fake("r-000000000002", { status: "done", dryRun: false, base: current, version: "20990101-000000000000" }); // version gone
+    fake("r-000000000003", { status: "done", dryRun: false, base: "20000101-000000000000", version: current }); // older base
+    expect(plan()).toMatchObject({ status: "new" });
+    expect(plan().priorRuns).toHaveLength(3);
+
+    fake("r-000000000004", { status: "done", dryRun: true, base: current, catalogId: "spar-5026" });
+    expect(plan()).toMatchObject({ status: "new" }); // a dry run leads to the real run
+    expect(plan({ dryRun: true })).toMatchObject({ status: "duplicate", reason: expect.stringMatching(/already dry-run as r-000000000004/) });
+    expect(plan({ dryRun: true, catalogId: "spar-9999" })).toMatchObject({ status: "new" });
+
+    fake("r-000000000005", { status: "done", dryRun: false, base: current, version: current, catalogId: "spar-9999" });
+    for (const o of [{}, { dryRun: true }, { catalogId: "spar-7777" }]) {
+      const it = plan(o);
+      expect(it.status).toBe("duplicate"); // same bytes under any catalog id: continue with the candidate
+      expect(it.reason).toMatch(new RegExp(`already ingested by r-000000000005 into candidate ${current}`));
+    }
   });
 });

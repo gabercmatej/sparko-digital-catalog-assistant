@@ -7,6 +7,8 @@ Every refusal changes nothing. Fix the cause and repeat the command: all command
 | `rejected` with reason `not a PDF (no %PDF- header)` / `truncated or damaged (no %%EOF trailer)` / `empty file` / `… MB is over the 200 MB limit` / `symbolic links are not followed` / `not a regular file` | Broken or wrong file | Download it again by hand. The rest of the batch still ran. |
 | `input error: PDF has N pages (limit 400)` | Not a leaflet, or a hostile file | Check the file. Raise `SPARKO_MAX_PDF_PAGES` only for a genuine leaflet. |
 | `duplicate`: `same bytes as … in this batch` / `already catalog … in <version>` / `already extracted into …` / `edition … is already in …` | Already ingested | Nothing to do. For a corrected reissue, use `--catalog-id <new id>`. |
+| `duplicate`: `already ingested by <run> into candidate <version> (not published: continue with that run)` | The same bytes (under any catalog id) already built an unpublished candidate on the current base | Continue with that run: `validate`, `review`, `audit`, `publish <version>`. A candidate on an older base, or one whose version was deleted, is rebuilt. |
+| `duplicate`: `already dry-run as <run>; re-run without --dry-run` | A finished dry run of the same bytes and id | Run `ingest` without `--dry-run`. An interrupted (running or failed) run is resumed instead. |
 | `unknown edition name "…"` | The file name matches no edition rule | Run it alone with `--catalog-id <id>` |
 | `AdapterNotConfigured` | The `feed` and `authorized-source` adapters are stubs | Use a manual download with `upload` / `ingest`. Do not fetch spar.si. |
 | `extractor_unavailable` | `scripts/catalog/extract` is missing, or Python is not found | Set `SPARKO_PYTHON`, or pass an extraction run dir to `run` |

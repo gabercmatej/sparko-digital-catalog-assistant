@@ -41,7 +41,7 @@ npm run ingest -- status                                         # health, point
 ## What to check at each step
 
 1. **Triage.**
-   - A PDF that was already ingested (same sha256, or same edition id) is a `duplicate` and is skipped. It is never ingested twice.
+   - A PDF that was already ingested (same sha256, or same edition id) is a `duplicate` and is skipped. It is never ingested twice. That includes an unpublished candidate built from the same bytes on the current base, under any catalog id.
    - A broken file is `rejected` with a reason. The rest of the batch continues.
 2. **validate.** The verdict is `ready_for_audit`, `needs_review` or `blocked`.
    - Report the numbers from `quality.md`: records, manual review share, price evidence coverage, image quality classes and the gate reasons.

@@ -72,7 +72,7 @@ export type BatchItem = {
   edition: Edition | null;
   status: "new" | "duplicate" | "rejected";
   reason: string | null;
-  priorRuns: { runId: string; status: string; dryRun: boolean; version: string | null }[];
+  priorRuns: { runId: string; status: string; dryRun: boolean; catalogId: string | null; base: string | null; version: string | null }[];
   run?: { runId: string; status: string; base: string | null; version: string | null; inDatasets: boolean; publishable: boolean; reasons: string[]; failed: { step: string; error: string | null }[] };
 };
 
@@ -95,7 +95,14 @@ export function planBatch(root: string, input: string, opts: BatchOptions = {}):
     item.sha256 = sha;
     item.priorRuns = runs
       .filter((r) => r.steps.checksum.output?.pdfSha256 === sha)
-      .map((r) => ({ runId: r.runId, status: r.status, dryRun: r.options.dryRun, version: (r.steps.assemble.output?.version as string | undefined) ?? null }));
+      .map((r) => ({
+        runId: r.runId,
+        status: r.status,
+        dryRun: r.options.dryRun,
+        catalogId: (r.steps.checksum.output?.catalogId as string | undefined) ?? null,
+        base: r.base,
+        version: (r.steps.assemble.output?.version as string | undefined) ?? null,
+      }));
     try {
       item.edition = identifyEdition(file, opts.catalogId);
     } catch (e) {
@@ -108,6 +115,14 @@ export function planBatch(root: string, input: string, opts: BatchOptions = {}):
     const live = base?.catalogs.find((c) => c.sourcePdfSha256 === sha) ?? null;
     if (live) return { ...item, status: "duplicate", reason: `already catalog ${live.id} in ${pointer!.current}` };
     if (base?.builtFrom.extractRuns.some((r) => r.pdfSha256 === sha)) return { ...item, status: "duplicate", reason: `already extracted into ${pointer!.current}` };
+    // the same bytes already became an unpublished candidate on the current base (under any catalog id): continue
+    // with that run instead of building a second candidate. A failed/running run proceeds (resume); a candidate on
+    // an older base or one whose version is gone is rebuilt.
+    const versions = listVersions(root);
+    const cand = item.priorRuns.find((p) => p.status === "done" && !p.dryRun && p.version && versions.includes(p.version) && p.base === (pointer?.current ?? null));
+    if (cand) return { ...item, status: "duplicate", reason: `already ingested by ${cand.runId} into candidate ${cand.version} (not published: continue with that run)` };
+    const dry = opts.dryRun ? item.priorRuns.find((p) => p.status === "done" && p.dryRun && p.catalogId === item.edition!.catalogId) : undefined;
+    if (dry) return { ...item, status: "duplicate", reason: `already dry-run as ${dry.runId}; re-run without --dry-run` };
     // same edition id already published: without a recorded checksum (catalogs imported before S7) it is the same
     // edition, with a different recorded checksum it is a re-issue that needs a deliberate new id
     const sameId = base?.catalogs.find((c) => c.id === item.edition!.catalogId) ?? null;
