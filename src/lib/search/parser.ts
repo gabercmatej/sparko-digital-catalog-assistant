@@ -220,8 +220,9 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
         s = fix;
       }
     }
-    // A strict head noun is its own word: "vodka" is not a diminutive of "voda".
-    const dim = known || correction || STRICT_NOUN_STEMS.has(s) ? [] : bases;
+    // A strict head noun is its own word: "vodka" is not a diminutive of "voda". So is a catalog brand word: a brand
+    // is a name, not a small form of the noun it resembles.
+    const dim = known || correction || STRICT_NOUN_STEMS.has(s) || brandWords.has(w) ? [] : bases;
     // Spelling variants (cola / kola) are not a second meaning; only a real synonym (jogi → jogurt) is.
     const ambiguous = lexWords.has(w) && synStems.some((a) => editDistance(a, s, 1) > 1 && editDistance(a, w, 1) > 1);
     const alt = [...new Set([...synStems, ...occ.map(stem), ...dim])].filter((a) => a !== s);

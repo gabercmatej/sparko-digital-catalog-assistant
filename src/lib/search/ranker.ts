@@ -837,9 +837,12 @@ export function rankProducts(products: readonly Product[], query: ParsedQuery, o
   }
 
   const key = (h: Scored) => h.weight - h.fuzzy.length * 0.5 - h.missingVariants * VARIANT_PENALTY;
+  // A row that IS the asked product comes before rows that only touch the words: "pica" lists the pizza before the
+  // pizza tray ("Pekač za pico") and the flour whose alias says "pica".
   return kept
     .sort(
       (a, b) =>
+        Number(b.confident) - Number(a.confident) ||
         key(b) - key(a) ||
       b.score - a.score ||
       a.product.editorialRank - b.product.editorialRank ||

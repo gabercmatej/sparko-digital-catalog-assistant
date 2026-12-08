@@ -212,7 +212,7 @@ export const IDIOMS: [RegExp, string][] = [
   [/\bair\s*fryer\w*\b/g, " zracni cvrtnik "],
   // "mineralka" is the everyday word for mineral water, sold as "mineralna voda"
   [/\bmineralk[aeiou]?\b/g, " mineralna voda "],
-  // A free-from adjective is "brez" + its noun: "brezglutenska" = brez glutena, "brezlaktozni" = brez laktoze.
+  // A free-from adjective is "brez" + its noun: "brezglutenska" = brez glutena, "brezlaktozni" = brez + laktoza.
   // "brezalkoholno" stays one word: it is a variant of its own (alcohol-free beer is printed that way).
   [/\bbrez(?!alkohol)([a-z]{3,}?)(?:sk|n)[aeiou]?\b/g, " brez $1 "],
   // "žgane pijače" (spirits) are printed as "alkoholna pijača"; a bare "pijače" would match every drink
