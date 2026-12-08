@@ -73,10 +73,20 @@ describe("H-1 / H-9: the receipts are bound to their products, a refused op touc
 
 describe("H-2 / H-3: line totals and pack contents are facts of their product", () => {
   it("a line total (ref line:<productId>) backs the amount of that product only", () => {
-    const l = ledger();
-    l.add([{ kind: "total", ref: "line:m", cents: 238, label: "line" }]);
+    // one milk in the ledger: "Mleko" names it unambiguously
+    const l = new FactLedger(AS_OF, ["Koliko me stane mleko?"]);
+    l.add([{ kind: "total", ref: "line:m", cents: 238, label: "line" }, { kind: "price", productId: "b", offerId: "o-b", cents: 249, label: "price" }]);
+    l.addName("m", "Mleko 1 l");
+    l.addName("b", "Maslo 250 g");
     expect(blocked("Mleko te stane 2,38 €.", opts({ ledger: l }))).toBe(false);
     expect(blocked("Maslo te stane 2,38 €.", opts({ ledger: l }))).toBe(true);
+  });
+
+  it("R6-01: with two milks in the ledger, one milk's line total does not back the shared word or the other milk", () => {
+    const l = ledger(); // "Mleko 1 l" (m) and "Mleko brez laktoze 1 l" (lf)
+    l.add([{ kind: "total", ref: "line:m", cents: 238, label: "line" }]);
+    expect(blocked("Mleko te stane 2,38 €.", opts({ ledger: l }))).toBe(true);
+    expect(blocked("Mleko brez laktoze te stane 2,38 €.", opts({ ledger: l }))).toBe(true);
   });
 });
 
@@ -145,6 +155,30 @@ describe("dates and phase words are bound to the offer of their clause", () => {
   it("an ordinal day word is a date", () => {
     expect(blocked("Maslo je v akciji do devetega decembra.")).toBe(false);
     expect(blocked("Maslo je v akciji do dvajsetega decembra.")).toBe(true);
+  });
+  it("R6-10: with no product named, an offer's date does not stand; as_of and catalog windows do", () => {
+    expect(reasons("Ponudba velja do 9. decembra.")).toEqual(["date not bound to its offer: 9. decembra."]);
+    expect(blocked("Akcija traja do 20. decembra.")).toBe(true);
+    expect(blocked("Danes je 7. decembra.")).toBe(false);
+    const l = ledger();
+    l.add([{ kind: "date", ref: "spar-4926", iso: "2026-12-09", label: "valid_to" }]);
+    expect(blocked("Katalog velja do 9. decembra.", opts({ ledger: l }))).toBe(false);
+  });
+  it("R6-10: a date every dated product of the turn shares stands without a product", () => {
+    const l = new FactLedger(AS_OF, ["Kaj je v akciji?"]);
+    l.add([
+      { kind: "price", productId: "m", offerId: "o-m", cents: 119, label: "price" },
+      { kind: "price", productId: "b", offerId: "o-b", cents: 249, label: "price" },
+      { kind: "date", ref: "o-m", iso: "2026-12-01", label: "valid_from" },
+      { kind: "date", ref: "o-m", iso: "2026-12-14", label: "valid_to" },
+      { kind: "date", ref: "o-b", iso: "2026-12-03", label: "valid_from" },
+      { kind: "date", ref: "o-b", iso: "2026-12-14", label: "valid_to" },
+    ]);
+    l.addName("m", "Mleko 1 l");
+    l.addName("b", "Maslo 250 g");
+    expect(blocked("Obe ponudbi veljata do 14. decembra.", opts({ ledger: l }))).toBe(false);
+    expect(blocked("Obe ponudbi veljata od 1. decembra.", opts({ ledger: l }))).toBe(true);
+    expect(blocked("Mleko je v akciji od 1. decembra.", opts({ ledger: l }))).toBe(false);
   });
   it("a future offer described as current is blocked; as future it passes", () => {
     expect(blocked("Kava je trenutno v akciji.")).toBe(true);

@@ -935,6 +935,11 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
       return own.size ? own : sentencePids.size ? sentencePids : carry;
     };
     const asOfFacts = dateFacts.filter((f) => f.label === "as_of");
+    // R6-10: an offer's validity date is bound like its price. Without a named product only a date no offer owns
+    // (as_of, a catalog / archive / basket / recipe window) or a date every dated product of the turn shares stands.
+    const offerRefs = new Set([...offersOf.values()].flatMap((os) => [...os]));
+    const freeDates = dateFacts.filter((f) => !offerRefs.has(f.ref));
+    const datedProducts = [...offersOf.values()].map((os) => [...os].flatMap((o) => datesByRef.get(o) ?? [])).filter((ds) => ds.length);
     const inDate = (n: NumberToken) => dates.some((d) => n.start >= d.start && n.end <= d.end);
     // "do devetega (decembra)": ordinal day words after do/od/dne, or before a month word
     const ordinalDates: { start: number; end: number; day: number; month: number | null; year: null }[] = [];
@@ -949,12 +954,17 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
     for (const d of [...dates, ...ordinalDates]) {
       const offerDates: Extract<IdFact, { kind: "date" }>[] = [];
       for (const pid of clausePids(d.start)) for (const o of offersOf.get(pid) ?? []) offerDates.push(...(datesByRef.get(o) ?? []));
-      const pool = offerDates.length ? [...offerDates, ...asOfFacts] : dateFacts;
+      const pool = offerDates.length ? [...offerDates, ...asOfFacts] : freeDates;
       const sameDay = (m: string, dd: string) => Number(dd) === d.day && (d.month === null || Number(m) === d.month);
-      const hit = pool.find((f) => {
+      const matches = (f: Extract<IdFact, { kind: "date" }>) => {
         const [y, m, dd] = f.iso.split("-");
         return sameDay(m, dd) && (d.year === null || Number(y) === d.year);
-      });
+      };
+      let hit = pool.find(matches);
+      if (!hit && !offerDates.length && datedProducts.length) {
+        const shared = datedProducts.map((ds) => ds.find(matches));
+        if (shared.every(Boolean)) hit = shared[0];
+      }
       const raw = body.slice(d.start, d.end);
       const fromUser = [...ledger.userDates].some((key) => {
         const [m, dd] = key.split("-");
@@ -964,7 +974,13 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
       else if (fromUser) trace(raw, "date", null, "user");
       else {
         trace(raw, "date", null, "none");
-        bad(offerDates.length ? `date is not a validity date of this offer: ${raw}` : `date not from a tool: ${raw}`);
+        bad(
+          offerDates.length
+            ? `date is not a validity date of this offer: ${raw}`
+            : dateFacts.some(matches)
+              ? `date not bound to its offer: ${raw}`
+              : `date not from a tool: ${raw}`,
+        );
       }
     }
     // phase: "trenutno / ta teden / še / že / je v akciji" needs a current offer; "samo še danes", "do konca meseca" its end date
