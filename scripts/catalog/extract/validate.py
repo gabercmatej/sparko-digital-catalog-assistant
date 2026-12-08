@@ -63,6 +63,7 @@ QUESTIONS = {
     "deposit_present": "A deposit (kavcija) is printed with this price. Check the price and the deposit amount.",
     "percent_unbound": "A percent badge was found but it is not inside this offer's tile (or does not match the prices). Does it belong to this offer?",
     "evidence_missing": "A field value has no printed evidence. Confirm the value from the page.",
+    "reviewer_decision_fails_checks": "An earlier reviewer marked this offer verified, but after this re-run its values fail a consistency check. Check the offer again.",
 }
 CRITICAL = ("name", "priceCents")
 _INSTR = re.compile(r"\b(ignore|disregard|system prompt|assistant|instruction|navodil|prezri|ignoriraj)\b", re.I)

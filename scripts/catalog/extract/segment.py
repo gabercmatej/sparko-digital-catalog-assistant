@@ -215,9 +215,9 @@ def name_blocks(facts, used_span_ids, furniture=frozenset()):
     return out
 
 
-def _cost(block_bbox, core_bbox):
+def _cost(block_bbox, core_bbox, limit=NAME_LIMIT):
     g = box_gap(block_bbox, core_bbox)
-    if g > NAME_LIMIT:
+    if g > limit:
         return None
     if core_bbox[2] <= block_bbox[0] + 0.5:      # price entirely left of the name
         return g * 2.0 + 40.0
@@ -228,12 +228,18 @@ def _cost(block_bbox, core_bbox):
 
 def _assign(blocks, anchors):
     """Greedy one-to-one name<->anchor assignment with a uniqueness margin."""
-    costs = {}
+    costs, rivals = {}, {}
     for b in blocks:
         for a in anchors:
             c = _cost(b["bbox"], a["core"])
             if c is not None:
                 costs[(b["id"], a["id"])] = c
+            # 1.4.0: rivals for the uniqueness test are looked for past NAME_LIMIT (up
+            # to EXT_REACH). A candidate just outside the pairing limit that is nearer
+            # (or nearly as near) as the chosen one means the pairing is not established.
+            r = _cost(b["bbox"], a["core"], EXT_REACH)
+            if r is not None:
+                rivals[(b["id"], a["id"])] = r
     pairs = sorted(costs.items(), key=lambda kv: (kv[1], kv[0]))
     used_b, used_a, result = set(), set(), {}
     for (bi, ai), c in pairs:
@@ -241,8 +247,8 @@ def _assign(blocks, anchors):
             continue
         # alternatives are counted over ALL candidates, also ones already paired: a
         # block taken by a neighbour must not make a far second choice look unique
-        alt_b = min((v for (b2, a2), v in costs.items() if b2 == bi and a2 != ai), default=None)
-        alt_a = min((v for (b2, a2), v in costs.items() if a2 == ai and b2 != bi), default=None)
+        alt_b = min((v for (b2, a2), v in rivals.items() if b2 == bi and a2 != ai), default=None)
+        alt_a = min((v for (b2, a2), v in rivals.items() if a2 == ai and b2 != bi), default=None)
         margin = 1.5 * c + 10.0
         unique = (alt_b is None or alt_b >= margin) and (alt_a is None or alt_a >= margin)
         result[ai] = {"block": bi, "cost": round(c, 1), "unique": unique,

@@ -19,7 +19,7 @@ The pipeline lives in `scripts/catalog/extract/` (Python 3.12 + PyMuPDF; stdlib 
 | S1 facts | `facts.py` | spans (font, size, colour, direction, opacity), lines, filled rects, image boxes, in PDF points with a top-left origin, rounded to 0.1 |
 | meta | `meta.py` | catalog validity window, per-page validity rules ("strani 20–21 veljajo do…"), printed page labels and headings, each with evidence |
 | S2 tokens | `tokens.py` | typed tokens: PRICE (euro + raised cents), REGULAR (`redna cena`), PC (lowest 30-day), PERCENT, LOYALTY (SPAR plus), COUPON, APP, POINTS, UNIT, MULTI_*, FROM, RANGE, STORE, INSTR |
-| S3 segment | `segment.py` | offer groups. Headline prices are anchors. Small labels attach to the nearest anchor only when it is clearly nearer than the runner-up. Name blocks pair with anchors by a directional layout cost, greedily one-to-one. A pairing is `unique` only when both sides' next-best alternatives are clearly worse. |
+| S3 segment | `segment.py` | offer groups. Headline prices are anchors. Small labels attach to the nearest anchor only when it is clearly nearer than the runner-up. Name blocks pair with anchors by a directional layout cost, greedily one-to-one. A pairing is `unique` only when both sides' next-best alternatives are clearly worse. Since 1.4.0, those alternatives are searched up to `EXT_REACH`, past the pairing limit `NAME_LIMIT`, so a rival just outside the limit still breaks uniqueness. |
 | S3b text rules | `rules.py` | flags from all printed text in and next to each tile (quantity conditions, from/unit/deposit markers, out-of-tile percent badges, unparsed price-like tokens) and the per-page price-token reconciliation (1.3.0) |
 | S4 parse | `parse.py` | fields with evidence: name, brand, variant, pack, prices, discount, loyalty, multibuy, conditions, origin, quality marks |
 | S5 vision | `vision.py` | crop-hash cache interface; the provider is disabled (see below) |
@@ -47,7 +47,7 @@ There is no `confidence` key (removed in 1.3.0): a number that every verified fi
 
 Evidence with `kind: "inferred"` (1.3.0) marks a value the page does not print verbatim: a validity year that is not printed (only on the field whose year was inferred; `inference` says from what), and a derived loyalty `none`. These values still pass the same checks; the marker tells the reader they are not a quote.
 
-`loyaltyRequired = "none"` is a derived negative fact: no loyalty, coupon or app label lies within the group's label radius. A POINTS badge with no loyalty text makes it `null` with the flag `loyalty_unclear`. This is because SPAR often prints the card mark only as artwork.
+`loyaltyRequired = "none"` is a derived negative fact: no loyalty, coupon or app label lies within the group's label radius. A POINTS badge with no loyalty text makes it `null` with the flag `loyalty_unclear`. This is because SPAR often prints the card mark only as artwork. Since 1.4.0, the page facts also record `glyphArt`. These are filled vector paths that look like a line of lettering (30 or more items, 5 to 14 pt high, at least twice as wide as high) and are not duplicated by a native span. A tile with glyph art within 20 pt cannot derive `none`, so it gets `needs_review / loyalty_undetermined`, because the lettering may be a SPAR plus mark that cannot be read without OCR.
 
 ## Publication-level rules (1.1.0)
 
@@ -58,6 +58,15 @@ These rules are generic. They depend only on printed text and layout, never on c
   - Page-range rules ("Ponudba na straneh 2-3 velja do …") are mapped through printed page labels and stored in `catalogMeta.pageRules`.
   - Every record has a `validitySource` field: `catalog`, `page_rule` or `offer`.
   - When the cover and footer disagree, validFrom and validTo stay `null` and the record gets `validity_conflict`.
+  - Several cover windows (1.4.1). A cover may print the catalog's own window next to a side campaign, for example "43/26 PONUDBA KATALOGA VELJA OD SREDE 21.10.2026" and "Zbiranje nalepk od 6. 10. do 3. 11. 2026".
+    - A cover window counts as anchored when either of these holds:
+      - The catalog footer starts on the same day, and also ends on the same day if the cover prints an end.
+      - The window starts in the ISO week of the cover's catalog number `NN/YY`.
+    - If exactly one window is anchored, it is the catalog window.
+      - The other windows get scope `cover_promo`, with a note in `resolution.notes`.
+      - Each of them also becomes a dated mention on its page, so tiles on that page still get `validity_scope_unclear`.
+    - If no window or more than one window is anchored, the result stays `validity_conflict`.
+    - The chosen window must still agree with the footer.
   - When a date window of its own is printed near a tile (a day-specific line or another period), the record gets `validity_scope_unclear`.
 - **Loyalty programme.**
   - Wide, small footer lines (y ≥ 0.85H, size ≤ 7, width ≥ 0.30W) and body statements ("… za imetnike SPAR plus kartice") are classified, with evidence, into `catalogMeta.loyaltyProgramme`.
@@ -85,6 +94,21 @@ Validation could only see text the token grammars knew. A tile printing "2 za", 
 **Page reconciliation.** Every visible price-like span on a page is either accounted (used by a token bound to a group, or a deposit amount) or not. `run.json → reconciliation` holds `perPage {priceLike, accounted, unaccounted}`, `warningPages`, `warningCount`, `priceLike` and `accounted`; each page with unaccounted spans is logged as a WARNING. An unaccounted span has also put the nearest group (or its own record) in review, so the warning is a pointer for the reviewer, not a lost offer.
 
 **Brand (H3).** A descriptor segment before the pack size is a brand only when it is a known brand (the lexicon of brands in `src/data/catalog.json`, read-only) or the same words head the product name. A capitalised descriptor alone ("Brez kofeina", "Hladno stiskano") is not a brand.
+
+**Brand from known brands (1.4.2).** When H3 finds no brand, a brand is taken from the **safe lexicon** only.
+
+The safe lexicon is the dataset brands, folded (accents and punctuation removed, lower case), minus every brand whose words appear in the name or descriptor of a dataset product with a different brand. That removes, for example, Nutella (Ferrero), Ljubljanske mlekarne (Mu / SPAR) and Perutnina Ptuj (Natur Premium).
+
+A safe brand counts when it is printed in one of three places:
+- as the last words of the bold name ("TUNA RIO MARE");
+- as the first words of the bold name ("PERSIL ZA PRANJE");
+- as a whole descriptor segment ("…, Knorr, …").
+
+Two guards apply:
+- Exactly one distinct brand may be found, otherwise the brand stays empty.
+- A descriptor brand is ignored when the name ends in a word that is the last word of another dataset brand ("PEČENICE ANTON" vs. "Mesar Anton").
+
+The value is the dataset spelling ("Nestle" printed -> "Nestlé"). The evidence is the printed line. The variant is not changed.
 
 ## Validators (S6)
 

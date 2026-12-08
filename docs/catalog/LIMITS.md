@@ -1,4 +1,120 @@
-# Known limits (pipeline 1.3.1, measured 2026-12-07)
+# Known limits (pipeline 1.4.2, measured 2026-12-08)
+
+## 1.4.2: brand from known brands printed on the tile
+
+The only change is in `parse.py` (`safe_lexicon`, `_lexicon_brand`; see DESIGN.md, "Brand"). Brand never affects state. Price, loyalty, validity and all checks are unchanged.
+
+**Trigger.** QA re-scored set D on 1.4.1. Every stated brand was correct (15/15), but brand was empty on about 77 % of records where the catalog prints one. Brand was the only failure in 47 of the 56 records that were not all-critical-correct.
+
+**Regression, all 3421 records (dev, A, B, C, D).** Records are identical to 1.4.1 except for `brand` and the version string: state, name, prices, loyalty and dates are unchanged.
+
+| set (consumed) | verified | wrong price | brand correct / stated (1.4.1 -> 1.4.2) | brand wrong | all critical correct |
+|---|---|---|---|---|---|
+| dev | 493 | 0 | 128/137 -> 245/254 | 9 -> 9 (the same old sub-brand cases) | 486 -> 486 |
+| A | 70 | 0 | missing 36/39 -> 32/39 | 0 | 27 -> 30 |
+| B | 16 | 0 | missing 11/12 -> 10/12 | 0 | 4 -> 5 |
+| C | 12 | 0 | missing 4/4 -> 4/4 | 0 | 7 |
+
+The dev gain is partly circular, because the lexicon comes from the dev gold.
+
+**Set D (own runs, not scored).** Verified records that carry a brand:
+- 4326: 31 -> 47 of 179;
+- 4426: 38 -> 69 of 211.
+
+No 1.4.1 brand changed. Every new value was checked by hand against its printed evidence line (`logs/r2-142-d-brands.log`). One needs-review non-offer record (a 4426 legal footer) got "SPAR".
+
+**Remaining risk.** The catalog may print the maker (for example "Nestlé,") where the gold expects a sub-brand. The dev gold uses the maker in that case (Nestlé for Nescafé and Kit Kat, Rauch for Cafemio).
+
+**Not fixed: variant-word fragments.** In 4426, page 19, the price tile of "VINO TRAMINEC" splits off as its own group, "Polsladko", which is verified with the price. A rule that holds back one-word non-capital names would also demote dev "Sladko" (4826, matched to gold), so dev verified would drop by 1. It was left out under the no-drop rule.
+
+
+## 1.4.1: catalog validity versus cover promotion windows
+
+The only change is in `meta.py` `catalog_meta` (see DESIGN.md, "Several cover windows"). No other check changed.
+
+**Trigger.** Set D is now CONSUMED; QA scored it once on 1.4.0. Its two SPAR weekly covers each print two windows:
+- the catalog's open-ended start, "43/26 … VELJA OD SREDE 21.10.2026";
+- a sticker campaign, "Zbiranje SPAR AS nalepk od 6. 10. do 3. 11. 2026".
+
+1.4.0 called this a cover conflict and sent every record to review.
+
+**Regression on the consumed sets (dev, A, B, C).** The 2534 records are identical to 1.4.0 apart from the version string:
+- dev: 493/763 verified, 0 wrong prices, all critical fields correct on 486;
+- A: 70 verified, 0 wrong, 27 all-critical-correct;
+- B: 16 verified, 0 wrong, 4 all-critical-correct;
+- C: 12 verified, 0 wrong, 7 all-critical-correct.
+
+The online catalog 4826 still has a cover conflict: two windows both start in week 48, which is genuinely ambiguous.
+
+**Set D (consumed), our own runs, all tiles rather than gold-matched.** These counts are not scored against gold.
+
+| catalog | 1.4.0 verified / needs review / rejected | 1.4.1 verified / needs review / rejected |
+|---|---|---|
+| SPAR 4326 | 0 / 370 / 50 | 179 / 191 / 50 |
+| SPAR 4426 | 0 / 384 / 51 | 211 / 173 / 51 |
+| DESPAR Koper 1626 | 2 / 29 / 1 | 2 / 29 / 1 (unchanged; no cover conflict) |
+
+**What still goes to review.**
+- The 13 tiles on each SPAR cover go to review with `validity_scope_unclear`, because the campaign window is now a dated mention on that page.
+- DESPAR `regular_unproven` is a layout limit of DESPAR and the online catalogs, not of the SPAR weekly catalogs:
+  - The pill badge stacks the regular price, the percent and the promo price, for example 1,29 / −31 % / 0,89.
+  - It has no strike-through and no "redna cena" label, so the pairing is not proven.
+  - The cases: 13 of 32 tiles on 1626, 8 of 32 on 1926, and 2 of 7 on each online catalog. None on the SPAR, INTERSPAR, MEGA or seasonal catalogs.
+  - Proving the pairing from the stacked percent and the arithmetic would loosen C2. It is left for a future change that needs its own evidence.
+
+## 1.4.0 (sprint 7 recovery R2): what changed and what it measured
+
+**Every set below is a CONSUMED regression set**: dev, plus held-out A, B and C, all scored before. None of these numbers is independent evidence. A fresh set (D) is scored once by QA on the frozen 1.4.0, and only that score says anything about unseen layouts. All runs used vision off, 0 calls, 0 USD.
+
+### Changes (all generic: no catalog, page or publication special cases; none fills a field, each one only blocks or explains)
+
+- **Fix A: far-rival association uniqueness (`segment.py`).** A name-to-price pairing was declared `unique` even when its runner-up price lay just past `NAME_LIMIT` (gap 122 vs limit 120). The uniqueness check now also looks at alternatives within the extended reach. This fixes the one wrong-verified price on set A.
+- **Fix B: outlined-lettering loyalty blocker (`facts.py`, `meta.py`).**
+  - Some catalogs draw "s SPAR plus kartico" as a single filled vector path (30+ items, 5 to 14 pt high, at least twice as wide as high).
+  - The page facts now record such paths as `glyphArt`, except where a native span duplicates them.
+  - A tile with glyph art within `GLYPH_REACH` (20 pt) cannot derive loyalty `none`. It goes to `needs_review / loyalty_undetermined`, and the reason names the box.
+  - `GLYPH_MIN_H = 5` ignores hairline ornaments. Without it, 4 correct gold-scored dev tiles were demoted.
+- **Review (see REVIEW.md):**
+  - Every queue item and CSV row lists all of its blocking reasons (`reviewReasons` and the `reasons` column).
+  - Rejected tiles go to a second sheet, `*-rejected.csv` (H5), together with unattached price text.
+  - Reviewer decisions are anchored to page and box and survive regrouping (M1).
+  - A reviewer `verified` that fails a hard check is demoted, never silently kept.
+
+### Before (1.3.1, commit e281f00) and after (1.4.0)
+
+| set | coverage | auto-verified | wrong-verified price | all critical fields correct, among verified |
+|---|---|---|---|---|
+| dev (4 catalogs, bench `--split all`) | 758/763 → 758/763 | 493/763 → 493/763 | 0/493 → 0/493 | 486/493 → 486/493 |
+| A (mega, interspar, online-4426) | 147/149 → 147/149 | 79/149 → 70/149 | **1/79 → 0/70** | 27/79 → 27/70 |
+| B (vino, igra, darila, online-4826) | 143/147 → 143/147 | 16/147 → 16/147 | 0/16 → 0/16 | 4/16 → 4/16 |
+| C (vino, igra, darila) | 118/122 → 118/122 | 12/122 → 12/122 | 0/12 → 0/12 | 7/12 → 7/12 |
+
+- On A, the 9 records that are no longer verified are exactly:
+  - the wrong-price tile;
+  - the 8 tiles with a wrong loyalty `none`.
+- On A, no record with all critical fields correct was lost.
+- On A, loyalty errors among verified went from 8/79 to 0/70.
+- Field errors among verified records on A, B and C did not grow.
+- **Disclosure (dev):** Fix B demotes 85 dev records that the gold does not score. They are mostly `percent_off_product` tiles that carry the vector SPAR plus mark and were verified as loyalty `none` in 1.3.1.
+  - `verifiedWithoutGold` fell from 87 to 2.
+  - Dev verified records fell from 580 to 495, and dev `needs_review` rose from 433 to 518.
+  - Those 1.3.1 records were very probably wrong on loyalty, but gold cannot prove it.
+
+### Still unreliable in 1.4.0
+
+- **Set C: 1 verified loyalty error** (darila p011, gold `spar_plus`, extracted `none`). Neither the tile nor its neighbourhood prints a SPAR plus mark that the pipeline could read. A probe that grouped per-letter outlined paths caught the SPAR/INTERSPAR logo footer instead of a loyalty mark, so it was dropped. No precise generic fix is known.
+- Names among verified: 7/493 wrong on dev, 0/70 on A, 2/16 on B, 1/12 on C. The variant or descriptor is missing from the name (for example a vintage year, or "Brut").
+- Brand is almost never stated outside dev (1.4.2: A 32 of 39 missing, B 10 of 12, C 4 of 4):
+  - A: 36 of 39;
+  - B: 11 of 12;
+  - C: 4 of 4.
+- Pack is not stated on 91/423 dev records and 11/20 A records.
+- Auto-verify remains low on the wine, toy and gift layouts:
+  - B: 16/147;
+  - C: 12/122;
+  - the online tiles: 0.
+- **Unattended publication stays disabled.** Every record goes through review.
+
 
 ## Held-out measurements of 1.2.0 to 1.3.1 (run by the coordinator, gold never shown to the implementers)
 

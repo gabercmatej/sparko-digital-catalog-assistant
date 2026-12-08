@@ -18,7 +18,7 @@ EXPORT_FIELDS = [
     "discountPercent", "loyaltyRequired", "packQuantity", "packUnit", "validFrom", "validTo",
 ]
 BASE_COLUMNS = ["pdfSha256", "groupId", "pdfPageIndex", "printedPageLabel", "kind",
-                "stateReason", "question", "failed_checks"]
+                "stateReason", "question", "failed_checks", "reasons"]
 REVIEW_COLUMNS = ["decision", "override_field", "override_value", "note"]
 CSV_COLUMNS = BASE_COLUMNS + EXPORT_FIELDS + REVIEW_COLUMNS
 
@@ -200,6 +200,28 @@ def _failed_rules(rec: dict) -> list[str]:
     return [c.get("rule", "") for c in rec.get("checks") or [] if not c.get("pass", True)]
 
 
+def review_reasons(rec: dict) -> list[str]:
+    """Every specific reason a tile is not verified (1.4.0): each failed check with its
+    detail, then each flag whose detail is not already given by a check. Never empty for
+    a record that is not verified."""
+    out: list[str] = []
+
+    def add(s: str) -> None:
+        if s and s not in out:
+            out.append(s)
+    for c in rec.get("checks") or []:
+        if not c.get("pass", True):
+            add(str(c.get("rule", "")) + (f": {c['detail']}" if c.get("detail") else ""))
+    for fl in rec.get("flags") or []:
+        rule, _, detail = str(fl).partition(":")
+        if detail and any(detail in r for r in out):
+            continue
+        add(rule + (f": {detail}" if detail else ""))
+    if not out and rec.get("state") != "verified":
+        add(str(rec.get("stateReason") or "needs_review"))
+    return out
+
+
 def _question(rec: dict, queued: dict | None) -> str:
     if queued and queued.get("question"):
         return str(queued["question"])
@@ -259,11 +281,83 @@ def export_csv(run_dir: str, csv_path: str) -> int:
             w.writerow([_neutral(c) for c in (
                 s.get("pdfSha256", ""), s.get("groupId", ""), s.get("pdfPageIndex", ""),
                 s.get("printedPageLabel") or "", r.get("kind", ""), r.get("stateReason") or "",
-                _question(r, q), ";".join(_failed_rules(r)),
+                _question(r, q), ";".join(_failed_rules(r)), " | ".join(review_reasons(r)),
                 *[_cell(r, fn) for fn in EXPORT_FIELDS], "", "", "", "",
             )])
     os.replace(tmp, csv_path)
     return len(rows)
+
+
+# H5: price-like text = a digit next to a decimal comma/point or a euro sign, or a euro sign
+_PRICE_LIKE_RE = re.compile(r"\d\s*[,.]\s*(?:\d{2}|-)|\d\s*(?:€|eur\b)|€", re.I)
+
+
+def _record_text(rec: dict) -> list[str]:
+    texts = list(rec.get("groupText") or [])
+    for f in (rec.get("fields") or {}).values():
+        if isinstance(f, dict):
+            texts += [str(e.get("text") or "") for e in f.get("evidence") or [] if isinstance(e, dict)]
+    return [t for t in texts if t]
+
+
+def _rejected_question(rec: dict) -> str:
+    reason = rec.get("stateReason") or "rejected"
+    if reason == "non_offer":
+        txt = " / ".join(_record_text(rec))[:160]
+        pl = any(_PRICE_LIKE_RE.search(t) for t in _record_text(rec))
+        return ("Rejected as page text (no price found)" + (", but it contains price-like text" if pl else "")
+                + f": '{txt}'. If it is an offer, report the missed offer (page text cannot be "
+                "verified in this sheet; the is_offer check refuses it).")
+    if reason == "duplicate":
+        dup = next((c.get("detail") for c in rec.get("checks") or [] if c.get("rule") == "not_duplicate"), "")
+        return f"Rejected as a duplicate of {dup}. If it is a different offer, report it as missed."
+    return (f"Rejected ({reason}): " + "; ".join(review_reasons(rec))
+            + ". To keep it, correct the values (override_field/override_value) and set decision=verified.")
+
+
+def export_rejected_csv(run_dir: str, csv_path: str) -> int:
+    """H5: nothing is dropped without a reviewer seeing it. Every rejected record (page text,
+    duplicates, inconsistent values) plus every price-like token the page reconciliation
+    could not attach to any record. Rejected rows whose text is price-like come first.
+    Unattached-token rows have an empty groupId: they cannot be decided here, a missed
+    offer is reported instead. Same columns as the review sheet."""
+    records = _read_jsonl(os.path.join(run_dir, "records.jsonl"))
+    rej = [r for r in records if r.get("state") == "rejected"]
+    rej.sort(key=lambda r: (not any(_PRICE_LIKE_RE.search(t) for t in _record_text(r)), _rec_key(r)))
+    stray: list[tuple] = []
+    run_path = os.path.join(run_dir, "run.json")
+    if os.path.exists(run_path):
+        with open(run_path, encoding="utf-8") as f:
+            run = json.load(f)
+        per = ((run.get("reconciliation") or {}).get("perPage") or {})
+        for pi in sorted(per, key=lambda k: int(k)):
+            for u in per[pi].get("unaccounted") or []:
+                stray.append((int(pi), str(u.get("text", "")), u.get("bbox")))
+    sha = ""
+    if records:
+        sha = (records[0].get("source") or {}).get("pdfSha256", "")
+    os.makedirs(os.path.dirname(os.path.abspath(csv_path)), exist_ok=True)
+    tmp = csv_path + ".tmp"
+    with open(tmp, "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(CSV_COLUMNS)
+        for r in rej:
+            s = r.get("source") or {}
+            w.writerow([_neutral(c) for c in (
+                s.get("pdfSha256", ""), s.get("groupId", ""), s.get("pdfPageIndex", ""),
+                s.get("printedPageLabel") or "", r.get("kind", ""), r.get("stateReason") or "",
+                _rejected_question(r), ";".join(_failed_rules(r)), " | ".join(review_reasons(r)),
+                *[_cell(r, fn) for fn in EXPORT_FIELDS], "", "", "", "",
+            )])
+        for pi, text, bbox in stray:
+            q = (f"Price-like text '{text}' at {bbox} on page {pi + 1} is not attached to any record. "
+                 "If it belongs to an offer, report the missed offer (it cannot be decided in this sheet).")
+            w.writerow([_neutral(c) for c in (
+                sha, "", pi, "", "unattached_price_text", "unaccounted_price_like_text", q, "", "",
+                *["" for _ in EXPORT_FIELDS], "", "", "", "",
+            )])
+    os.replace(tmp, csv_path)
+    return len(rej) + len(stray)
 
 
 # ---------------------------------------------------------------- csv -> overrides
@@ -281,6 +375,9 @@ def csv_to_overrides(csv_path: str, by: str, at: str | None = None) -> list[dict
             note = (row.get("note") or "").strip() or None
             if decision in ("", "blank") and not field:
                 continue
+            if not (row.get("groupId") or "").strip():
+                raise ValueError(f"row {n}: no groupId (an unattached price-like text row cannot be "
+                                 "decided here; report the missed offer)")
             base = {"pdfSha256": row.get("pdfSha256", ""), "groupId": row.get("groupId", ""),
                     "by": by, "at": at, "note": note}
             new = []
@@ -331,6 +428,100 @@ def _validate_override(o: Any, groups: dict[str, str]) -> str | None:
 
 def _okey(o: dict) -> tuple:
     return (o["pdfSha256"], o["groupId"], o["field"])
+
+
+# M1 (1.4.0): a decision carries an anchor, the tile's page and box when it was made. A
+# re-run may number tiles differently (segmentation changes, new version): the decision
+# follows its tile by box overlap, never by groupId alone, and a decision whose tile is
+# gone is reported in run.json as orphaned. overrides.jsonl itself is never rewritten by
+# a run, so no decision is lost.
+ANCHOR_MIN_IOU = 0.8
+
+
+def _anchor(rec: dict) -> dict | None:
+    s = rec.get("source") or {}
+    b = s.get("groupBbox")
+    if not b or len(b) != 4:
+        return None
+    return {"pdfPageIndex": s.get("pdfPageIndex"), "groupBbox": [round(float(v), 1) for v in b]}
+
+
+def _iou(a: list, b: list) -> float:
+    ix = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+    iy = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    inter = ix * iy
+    ua = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+    return inter / ua if ua > 0 else 0.0
+
+
+def _locate(o: dict, by_gid: dict[str, dict]) -> tuple[str | None, str]:
+    """(target groupId or None, how): 'same' | 'relocated' | 'unanchored' | why orphaned."""
+    gid, anc = o.get("groupId"), o.get("anchor")
+    if not isinstance(anc, dict) or not isinstance(anc.get("groupBbox"), list) or len(anc["groupBbox"]) != 4:
+        return (gid, "unanchored") if gid in by_gid else (None, f"unknown groupId {gid!r} and no anchor")
+    page, box = anc.get("pdfPageIndex"), anc["groupBbox"]
+
+    def score(r: dict) -> float:
+        s = r.get("source") or {}
+        if s.get("pdfPageIndex") != page or s.get("pdfSha256") != o.get("pdfSha256") or not s.get("groupBbox"):
+            return 0.0
+        return _iou(box, s["groupBbox"])
+    if gid in by_gid and score(by_gid[gid]) >= ANCHOR_MIN_IOU:
+        return gid, "same"
+    cands = sorted(((score(r), g) for g, r in by_gid.items()), key=lambda t: (-t[0], t[1]))
+    if cands and cands[0][0] >= ANCHOR_MIN_IOU and (len(cands) < 2 or cands[1][0] < ANCHOR_MIN_IOU):
+        return cands[0][1], "relocated"
+    if cands and len(cands) > 1 and cands[1][0] >= ANCHOR_MIN_IOU:
+        return None, "anchor matches several tiles"
+    return None, f"no tile on page {page} overlaps the anchor box (IoU >= {ANCHOR_MIN_IOU})"
+
+
+def resolve_overrides(records: list[dict], lines: list) -> tuple[dict[str, list[dict]], dict]:
+    """Map reviewer decisions onto the records of this run. Returns (per groupId the
+    overrides to apply, with groupId set to the tile they now belong to; a report with
+    applied / relocated / orphaned / invalid / unanchored). Deterministic."""
+    by_gid = {r["source"]["groupId"]: r for r in records}
+    groups = {g: r["source"].get("pdfSha256") for g, r in by_gid.items()}
+    report: dict[str, Any] = {"applied": 0, "relocated": [], "orphaned": [], "invalid": [], "unanchored": 0}
+    chosen: dict[tuple, tuple] = {}
+    for i, o in enumerate(lines, 1):
+        if not isinstance(o, dict):
+            report["invalid"].append({"line": i, "error": "not an object"})
+            continue
+        tgt, how = _locate(o, by_gid)
+        if tgt is None:
+            report["orphaned"].append({"line": i, "groupId": o.get("groupId"), "field": o.get("field"),
+                                       "reason": how})
+            continue
+        o2 = {**o, "groupId": tgt}
+        err = _validate_override(o2, groups)
+        if err:
+            report["invalid"].append({"line": i, "groupId": o.get("groupId"), "field": o.get("field"),
+                                      "error": err})
+            continue
+        key = (tgt, o2["field"])
+        rank = (str(o.get("at") or ""), i)
+        prev = chosen.get(key)
+        if prev:
+            old_rank, old_i, _, _ = prev
+            loser = old_i if rank > old_rank else i
+            report["orphaned"].append({"line": loser, "groupId": lines[loser - 1].get("groupId"),
+                                       "field": o2["field"], "reason": f"superseded by a later decision for {tgt}"})
+            if rank <= old_rank:
+                continue
+        chosen[key] = (rank, i, o2, how)
+    per: dict[str, list[dict]] = {}
+    for key in sorted(chosen):
+        _, i, o2, how = chosen[key]
+        per.setdefault(key[0], []).append(o2)
+        report["applied"] += 1
+        if how == "relocated":
+            report["relocated"].append({"line": i, "from": lines[i - 1].get("groupId"), "to": key[0],
+                                        "field": key[1]})
+        elif how == "unanchored":
+            report["unanchored"] += 1
+    report["orphaned"].sort(key=lambda e: e["line"])
+    return per, report
 
 
 def _apply_to_record(rec: dict, ovs: list[dict]) -> dict:
@@ -435,6 +626,7 @@ def apply_overrides(run_dir: str, overrides_path: str, by: str | None = None,
     ov_path = os.path.join(run_dir, "overrides.jsonl")
     records = _read_jsonl(rec_path)
     groups = {r["source"]["groupId"]: r["source"].get("pdfSha256") for r in records}
+    by_gid = {r["source"]["groupId"]: r for r in records}
     if not by or not str(by).strip():
         raise ValueError("--by <name> is required")
     at = _check_at(at) if at else _now_iso()
@@ -458,6 +650,9 @@ def apply_overrides(run_dir: str, overrides_path: str, by: str | None = None,
         rec_o = {k: o.get(k) for k in ("pdfSha256", "groupId", "field", "value", "note")}
         rec_o["by"] = o.get("by") or by
         rec_o["at"] = o_at
+        anc = _anchor(by_gid[o["groupId"]])
+        if anc:
+            rec_o["anchor"] = anc  # M1: the decision follows its tile across re-runs
         accepted.append(rec_o)
 
     merged = {_okey(o): o for o in _read_jsonl(ov_path)}  # existing (already valid)
@@ -465,23 +660,27 @@ def apply_overrides(run_dir: str, overrides_path: str, by: str | None = None,
         merged[_okey(o)] = o  # last wins
     merged_list = [merged[k] for k in sorted(merged)]
 
-    per_rec: dict[str, list[dict]] = {}
-    for o in merged_list:
-        if o["groupId"] in groups and groups[o["groupId"]] == o["pdfSha256"]:
-            per_rec.setdefault(o["groupId"], []).append(o)
+    # earlier decisions may come from a run that numbered tiles differently (M1)
+    per_rec, ov_report = resolve_overrides(records, merged_list)
     touched = {o["groupId"] for o in accepted}
     for r in records:
         ovs = per_rec.get(r["source"]["groupId"])
         if ovs:
             _apply_to_record(r, ovs)
             gid = r["source"]["groupId"]
-            if gid in touched and r.get("state") == "verified":
+            if r.get("state") == "verified":
                 bad = _hard_failures(r)
-                if bad:
+                if bad and gid in touched:
                     errors.append({"line": line_of.get((r["source"]["pdfSha256"], gid, "state"), 0),
                                    "error": f"{gid}: cannot verify, failed hard checks: " + ", ".join(bad)
                                    + " (supply corrected values in the same file)",
                                    "override": None})
+                elif bad:
+                    # an earlier decision (possibly relocated) no longer holds: never verified
+                    r["state"], r["stateReason"] = "needs_review", "reviewer_decision_fails_checks"
+                    c = {"rule": "reviewer_decision_consistent", "pass": False, "detail": ", ".join(bad)}
+                    if c not in r.setdefault("checks", []):
+                        r["checks"].append(c)
     if errors:
         errors.sort(key=lambda e: e["line"])
         return {"applied": 0, "errors": errors, "overridesTotal": len(_read_jsonl(ov_path)),
@@ -496,6 +695,7 @@ def apply_overrides(run_dir: str, overrides_path: str, by: str | None = None,
             q = dict(r)
             old = old_queue.get(r["source"]["groupId"])
             q["question"] = _question(r, old)
+            q["reviewReasons"] = review_reasons(r)
             queue.append(q)
 
     _write_jsonl(ov_path, merged_list)
@@ -507,10 +707,13 @@ def apply_overrides(run_dir: str, overrides_path: str, by: str | None = None,
         with open(run_path, encoding="utf-8") as f:
             run = json.load(f)
         run["counts"] = _counts(records, run.get("counts"))
+        run["overridesApplied"] = ov_report["applied"]
+        run["overrides"] = {**ov_report, "demoted": (run.get("overrides") or {}).get("demoted", [])}
         _atomic_write(run_path, json.dumps(run, ensure_ascii=False, sort_keys=True, indent=2) + "\n")
 
     return {"applied": len(accepted), "errors": errors, "overridesTotal": len(merged_list),
-            "needs_review": len(queue), "records": len(records)}
+            "needs_review": len(queue), "records": len(records),
+            "relocated": len(ov_report["relocated"]), "orphaned": len(ov_report["orphaned"])}
 
 
 # ---------------------------------------------------------------- CLI
@@ -535,6 +738,9 @@ def main(argv: list[str] | None = None) -> int:
         if a.export:
             n = export_csv(a.dir, a.export)
             print(f"exported {n} rows to {a.export}")
+            rej_path = os.path.splitext(a.export)[0] + "-rejected.csv"
+            m = export_rejected_csv(a.dir, rej_path)
+            print(f"exported {m} rejected / unattached rows to {rej_path}")
         elif a.apply:
             if not os.path.isfile(a.apply):
                 print(f"error: no such file: {a.apply}", file=sys.stderr)
