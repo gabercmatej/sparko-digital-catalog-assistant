@@ -341,7 +341,7 @@ const num = (v: unknown): number | null => (typeof v === "number" && Number.isFi
 const int = (v: unknown): number | null => (typeof v === "number" && Number.isInteger(v) ? v : null);
 const decimal = (n: number) => String(n).replace(".", ",");
 
-function packOf(f: Record<string, unknown>): { packSize: string; quantity: Candidate["quantity"] } | null {
+export function packOf(f: Record<string, unknown>): { packSize: string; quantity: Candidate["quantity"] } | null {
   const q = num(f.packQuantity);
   const unit = typeof f.packUnit === "string" && UNITS.has(f.packUnit) ? (f.packUnit as NonNullable<Candidate["quantity"]>["unit"]) : null;
   if (q == null || q <= 0 || !unit) return null;

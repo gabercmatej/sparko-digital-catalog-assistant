@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { listVersions, readPointer } from "../../scripts/ingest/lib/dataset";
 import { renameRetry } from "../../scripts/ingest/lib/fsutil";
 import { runPipeline } from "../../scripts/ingest/lib/pipeline";
-import { qualityReport, writeReviewPage } from "../../scripts/ingest/lib/quality";
+import { alternativesFor, qualityReport, writeReviewPage } from "../../scripts/ingest/lib/quality";
 import { FIXTURE_RUN, makeRoot, removeRoot, REPO, TODAY, writeCatalogAssets } from "./helpers/ingestRoot";
 
 const T = 300_000;
@@ -63,6 +63,25 @@ describe("ingest review --html", () => {
     const pagesDir = path.join(path.dirname(r.file), "review-assets", "pages");
     expect(fs.readdirSync(pagesDir).filter((f) => /^page-\d\d\.webp$/.test(f))).toHaveLength(2);
   }, T);
+});
+
+describe("review alternatives", () => {
+  const prod = (id: string, name: string, brand: string | null, descriptor: string | null, packSize: string) =>
+    ({ id, name, brand, descriptor, packSize }) as unknown as Parameters<typeof alternativesFor>[1][number];
+  const products = [
+    prod("kava-a", "Kava v zrnu", "Barcaffe", null, "1 kg"),
+    prod("kava-b", "Kava v zrnu", "Barcaffe", null, "500 g"),
+    prod("caj-c", "Čaj", "Teekanne", null, "20 g"),
+  ];
+  it("lists exact identity first, then probable (other pack) only; unrelated products never appear", () => {
+    const alts = alternativesFor({ name: "Kava v zrnu", brand: "Barcaffe", packQuantity: 1, packUnit: "kg" }, products);
+    expect(alts.map((a) => a.label)).toEqual(["exact match", "probable (other variant/pack)"]);
+    expect(alts[0].detail).toMatch(/^kava-a /);
+    expect(alts[1].detail).toMatch(/^kava-b /);
+  });
+  it("no name, no alternatives", () => {
+    expect(alternativesFor({ line: 3, problem: "bad json" }, products)).toEqual([]);
+  });
 });
 
 describe("renameRetry", () => {

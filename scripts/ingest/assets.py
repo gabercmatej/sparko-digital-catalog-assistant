@@ -41,6 +41,10 @@ def _write_atomic(path: str, data: bytes) -> None:
     os.replace(tmp, path)
 
 
+# Untrusted-input bound: SPAR leaflets have 4-100 pages; anything far beyond is refused before rendering.
+MAX_PAGES = int(os.environ.get("SPARKO_MAX_PDF_PAGES", "400"))
+
+
 def _webp(img, quality: int) -> bytes:
     buf = io.BytesIO()
     img.save(buf, "WEBP", quality=quality, method=6)
@@ -90,6 +94,9 @@ def cmd_pages(pdf: str, out: str, jobs: int) -> int:
     n = pymupdf.open(stream=pdf_bytes, filetype="pdf").page_count
     if n < 1:
         print("input error: PDF has no pages", file=sys.stderr)
+        return 2
+    if n > MAX_PAGES:
+        print(f"input error: PDF has {n} pages (limit {MAX_PAGES}); not a leaflet, refusing to render", file=sys.stderr)
         return 2
     jobs = max(1, min(jobs, n))
     chunks = [list(range(k, n, jobs)) for k in range(jobs)]

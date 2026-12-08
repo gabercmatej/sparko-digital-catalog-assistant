@@ -17,6 +17,9 @@ export type ReviewHtmlItem = {
   bbox: { x: number; y: number; width: number; height: number } | null;
   /** relative URL (from the html file) of the source crop image, or null */
   cropSrc: string | null;
+  /** relative URL of the normalised product image staged by this run (WebP), and its quality class; optional */
+  imageSrc?: string | null;
+  imageQuality?: string | null;
   /** extracted values to display (name, brand, priceCents, ...). Values are untrusted PDF text. */
   fields: Record<string, unknown>;
   missing: string[];
@@ -239,6 +242,9 @@ function renderDetail() {
   } else c1.appendChild(el('div', 'page image unavailable'));
   var cimg = img(it.cropSrc, 'crop');
   if (cimg) { c1.appendChild(el('div', 'source crop:')); c1.appendChild(cimg); }
+  var nimg = img(it.imageSrc || null, 'crop');
+  if (nimg) { c1.appendChild(el('div', 'normalised image (' + (it.imageQuality || 'acceptable_source') + '):')); c1.appendChild(nimg); }
+  else c1.appendChild(el('div', 'normalised image: not staged (record awaiting review, or image missing; an image failure never drops a valid offer)'));
   detail.appendChild(c1);
 
   var c2 = el('div', null, 'card');

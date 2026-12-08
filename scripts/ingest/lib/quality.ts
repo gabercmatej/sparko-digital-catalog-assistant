@@ -9,7 +9,9 @@ import { parseTexts, readVersionTexts, type Texts, validateDataset } from "./dat
 import { webpSize, writeAtomic, writeJson } from "./fsutil";
 import { assetFile, DATA_FILES, publicDir, runDir } from "./paths";
 import { CSV_COLUMNS, exportReviewCsv, parseCsv, readRunState, type RunState } from "./pipeline";
-import { type ExtractionRecord, readExtraction, type ReviewItem } from "./records";
+import { matchConfidence } from "../../../src/lib/catalog/identity";
+import type { Product } from "../../../src/lib/types";
+import { type ExtractionRecord, packOf, readExtraction, type ReviewItem } from "./records";
 import { buildReviewHtml, type ReviewHtmlItem, type ReviewHtmlPage } from "./reviewHtml";
 import type { Check } from "./types";
 
@@ -157,6 +159,63 @@ function listOrNone(v: unknown): string {
   return Array.isArray(v) ? (v.length ? v.join(", ") : "none") : v == null ? "?" : String(v);
 }
 
+const PRODUCT_ID_RE = /^[a-z0-9][a-z0-9-]{0,159}$/;
+
+/** groupId -> staged normalised product image (from the run's assets step), if any. */
+function stagedProductImages(dir: string): Map<string, { productId: string; quality: string }> {
+  const m = new Map<string, { productId: string; quality: string }>();
+  try {
+    const a = JSON.parse(fs.readFileSync(path.join(dir, "assets.json"), "utf8")) as { products?: Record<string, { groupId?: string; quality?: string }> };
+    for (const [pid, v] of Object.entries(a.products ?? {})) if (v.groupId && PRODUCT_ID_RE.test(pid)) m.set(v.groupId, { productId: pid, quality: v.quality ?? "acceptable_source" });
+  } catch {
+    /* no assets step yet: no normalised images */
+  }
+  return m;
+}
+
+function stagedImage(s: { productId: string; quality: string } | undefined, dir: string, assetsOut: string): { imageSrc: string | null; imageQuality: string | null } {
+  if (!s) return { imageSrc: null, imageQuality: null };
+  const from = path.join(dir, "public", "products", `${s.productId}.webp`);
+  if (!fs.existsSync(from)) return { imageSrc: null, imageQuality: s.quality };
+  fs.copyFileSync(from, path.join(assetsOut, "products", `${s.productId}.webp`));
+  return { imageSrc: `review-assets/products/${s.productId}.webp`, imageQuality: s.quality };
+}
+
+/** Products of the run's draft dataset (base + this edition); empty before the identity step. */
+function knownProducts(dir: string): Product[] {
+  try {
+    const c = JSON.parse(fs.readFileSync(path.join(dir, "work", "catalog.json"), "utf8")) as { products?: Product[] };
+    return Array.isArray(c.products) ? c.products : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Existing products the reviewer may mean: exact identity first, then probable (same family, other variant/pack).
+ * Shown as hints only; nothing is merged from here (only exact identity merges, in the pipeline).
+ */
+export function alternativesFor(fields: Record<string, unknown>, products: Product[], max = 5): { label: string; detail: string }[] {
+  const name = typeof fields.name === "string" ? fields.name.trim() : "";
+  if (!name) return [];
+  const input = {
+    name,
+    brand: typeof fields.brand === "string" && fields.brand.trim() ? fields.brand.trim() : null,
+    descriptor: typeof fields.variant === "string" && fields.variant.trim() ? fields.variant.trim() : null,
+    packSize: packOf(fields)?.packSize ?? "",
+  };
+  const out: { label: string; detail: string; rank: number }[] = [];
+  for (const p of products) {
+    const m = matchConfidence(input, { name: p.name, brand: p.brand ?? null, descriptor: p.descriptor ?? null, packSize: p.packSize ?? "" });
+    if (m === "none") continue;
+    out.push({ label: m === "exact" ? "exact match" : "probable (other variant/pack)", detail: `${p.id} · ${[p.brand, p.name, p.descriptor, p.packSize].filter(Boolean).join(" ")}`, rank: m === "exact" ? 0 : 1 });
+  }
+  return out
+    .sort((a, b) => a.rank - b.rank || a.detail.localeCompare(b.detail))
+    .slice(0, max)
+    .map(({ label, detail }) => ({ label, detail }));
+}
+
 export function writeReviewPage(root: string, runId: string): { file: string; items: number; pages: number } {
   const s = readRunState(root, runId);
   const dir = runDir(root, runId);
@@ -170,6 +229,9 @@ export function writeReviewPage(root: string, runId: string): { file: string; it
   const assetsOut = path.join(dir, "review-assets");
   fs.mkdirSync(path.join(assetsOut, "pages"), { recursive: true });
   fs.mkdirSync(path.join(assetsOut, "crops"), { recursive: true });
+  fs.mkdirSync(path.join(assetsOut, "products"), { recursive: true });
+  const staged = stagedProductImages(dir);
+  const known = knownProducts(dir);
   const roots = [path.join(dir, "public"), publicDir(root)];
   const pages: ReviewHtmlPage[] = [];
   for (const idx of [...new Set(items.map((i) => i.pdfPageIndex).filter((i) => i >= 0))].sort((a, b) => a - b)) {
@@ -210,7 +272,8 @@ export function writeReviewPage(root: string, runId: string): { file: string; it
       missing: (REQUIRED[it.kind] ?? []).filter((k) => fields[k] == null || fields[k] === ""),
       conflicts: (r?.checks ?? []).filter((c) => !c.pass).map((c) => `${c.rule}${c.detail ? `: ${c.detail}` : ""}`),
       confidence: typeof r?.fields.priceCents?.confidence === "number" ? r.fields.priceCents.confidence : null,
-      alternatives: [],
+      ...stagedImage(staged.get(it.groupId), dir, assetsOut),
+      alternatives: alternativesFor(fields, known),
       csvRow: rows.get(it.key) ?? Object.fromEntries(CSV_COLUMNS.map((c) => [c, ""])),
     };
   });
