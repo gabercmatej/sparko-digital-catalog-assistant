@@ -30,6 +30,8 @@ export type QueryTerm =
        * kavi"). It narrows the head but is not what the user buys, so it weighs less than the head.
        */
       modifier?: boolean;
+      /** The request itself is a purpose ("nekaj za pranje perila"): no head word came before "za". */
+      purposeRequest?: boolean;
       /** Variant word (zero, light, bio, brez laktoze …): products lacking it rank below products having it. */
       variant?: boolean;
       /** Known dictionary word (synonym / occasion / category key / brand word): never matched by typo tolerance. */
@@ -181,6 +183,7 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
   let afterFor = false;
   let inPurpose = false;
   let afterWithout = false;
+  let purposeRequest = false;
   let lastNegated = false;
   for (const typed of wordTokens(text)) {
     // A misspelt brand word is matched as the brand word; text stays what the user typed, correction says the fix.
@@ -198,11 +201,15 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
       lastNegated = false;
       inPurpose = false;
       if (w === "za" || w === "h" || w === "k") afterFor = sawHead;
+      if (w === "za" && !sawHead) purposeRequest = true;
       continue;
     }
     let s = stem(w);
     const bases = diminutiveBases(s);
-    const syn = SYNONYMS[w] ?? SYNONYMS[s] ?? bases.map((b) => SYNONYMS[b]).find(Boolean) ?? [];
+    // A diminutive base reaches SYNONYMS only for a word that is not itself a product noun: "kolač" is a kind of its
+    // own (cake), not the small form of "kola" (cola).
+    const typedKind = brandCorrection === null && isKindWord(w);
+    const syn = SYNONYMS[w] ?? SYNONYMS[s] ?? (typedKind ? [] : bases.map((b) => SYNONYMS[b]).find(Boolean)) ?? [];
     const occ = OCCASIONS[w] ?? OCCASIONS[s] ?? [];
     const synStems = syn.map(stem);
     // Diminutive bases are candidates only when the word itself is not a known dictionary word.
@@ -212,7 +219,7 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
     // typo-matching a flavour ("pomaranča" in a juice). Same length only, so "jagodni" / "breskov" stay themselves.
     let correction: string | null = brandCorrection;
     // A known product noun ("kumina", "ribez", "koper") is a real word, never a typo of another one.
-    const kindWord = !brandCorrection && isKindWord(w);
+    const kindWord = typedKind;
     if (!known && !kindWord && !PRODUCE_STEMS[s] && !lexWords.has(w) && s.length >= 6) {
       const fix = Object.keys(PRODUCE_STEMS).find((k) => k.length === s.length && editDistance(k, s, 1) <= 1);
       if (fix) {
@@ -259,6 +266,7 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
       category,
       ...(intentWord ? { categories } : {}),
       ...(modifier ? { modifier } : {}),
+      ...(purposeRequest ? { purposeRequest } : {}),
       ...(variant ? { variant } : {}),
       ...(noFuzzy ? { noFuzzy } : {}),
       ...(strict ? { strict } : {}),

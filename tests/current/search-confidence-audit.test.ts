@@ -16,7 +16,7 @@ import { createCatalogTools } from "@/lib/assistant/v2/tools";
 import type { SearchData, SearchResult } from "@/lib/assistant/v2/tools/searchProducts";
 import { allKnowledge, getKnowledge, valueOf, type DietFlag } from "@/lib/catalog/knowledge";
 import { getCatalogRepository } from "@/lib/catalog/repository";
-import { CATEGORY_WORDS, diminutiveBases, fold, stem, wordTokens } from "@/lib/search/normalize";
+import { CATEGORY_WORDS, SYNONYMS, diminutiveBases, fold, stem, wordTokens } from "@/lib/search/normalize";
 import type { Product } from "@/lib/types";
 import { DEV_AS_OF } from "./search-absent-probes.cases";
 
@@ -71,9 +71,21 @@ const forms = (word: string) => {
   const s = stem(fold(word));
   return new Set([s, ...diminutiveBases(s)]);
 };
+/** Stem forms of the search lexicon's synonyms of one lemma ("keks" ~ "piškot", "kokice" ~ "pokovka"). */
+const synonymForms = (word: string) => {
+  const syn = SYNONYMS[fold(word)] ?? SYNONYMS[stem(fold(word))] ?? [];
+  return new Set(syn.flatMap((w) => [...forms(w)]));
+};
+const overlaps = (x: Set<string>, y: Set<string>) => [...y].some((f) => x.has(f));
+/**
+ * Same kind: the lemmas agree up to diminutives, or the SAME lexicon the search uses (SYNONYMS, either direction)
+ * declares them synonyms. AUDIT_OLD_JUDGE=1 turns the synonym rule off (the judge of the first R2 audit) so a ranker
+ * change can be measured against both judges.
+ */
 const sameKind = (a: string, b: string) => {
-  const fa = forms(a);
-  return [...forms(b)].some((f) => fa.has(f));
+  if (overlaps(forms(a), forms(b))) return true;
+  if (process.env.AUDIT_OLD_JUDGE) return false;
+  return overlaps(synonymForms(a), forms(b)) || overlaps(synonymForms(b), forms(a));
 };
 
 /** Departments of the plain kind named by `lemma` (see the header). */
