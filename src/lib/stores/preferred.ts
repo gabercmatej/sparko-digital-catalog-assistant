@@ -6,10 +6,17 @@
  * Server-side (uses the Upstash auth store). Tests inject `createMemoryPreferenceKv()`.
  */
 import { getStore as getKvStore, type Store } from "@/lib/auth/store";
+import { RETENTION_DAYS } from "@/lib/personalization/store";
 import { getStore as getStoreRecord } from "./repository";
 import { storeIdSchema } from "./schema";
 
 export type AccountRef = { id: string } | string;
+
+/**
+ * A-09: the key expires with the same inactivity retention as the personalization profile (RETENTION_DAYS, 180 d),
+ * refreshed on every write. "Delete all personalization data" also deletes it (deleteAllPersonalization).
+ */
+export const PREFERRED_STORE_TTL_SECONDS = RETENTION_DAYS * 86_400;
 
 export type PreferenceKv = {
   key: (accountId: string) => string;
@@ -44,7 +51,7 @@ export function kvFromAuthStore(store: Store): PreferenceKv {
       return typeof v === "string" ? v : null;
     },
     set: async (k, v) => {
-      await store.run("SET", k, v);
+      await store.run("SET", k, v, "EX", PREFERRED_STORE_TTL_SECONDS);
     },
     del: async (k) => {
       await store.run("DEL", k);
@@ -64,7 +71,7 @@ export function createMemoryPreferenceKv(prefix = "sparko:v2:"): PreferenceKv & 
   };
 }
 
-function defaultKv(): PreferenceKv {
+export function defaultPreferenceKv(): PreferenceKv {
   const store = getKvStore();
   if (!store) throw new PreferredStoreError("preference store not configured", "unavailable");
   return kvFromAuthStore(store);
@@ -74,7 +81,7 @@ function defaultKv(): PreferenceKv {
  * The account's preferred store ID, or null. A stored ID that is no longer in the verified repository (or inactive)
  * reads as null, so callers never act on a stale store.
  */
-export async function getPreferredStoreId(account: AccountRef, kv: PreferenceKv = defaultKv()): Promise<string | null> {
+export async function getPreferredStoreId(account: AccountRef, kv: PreferenceKv = defaultPreferenceKv()): Promise<string | null> {
   const id = await kv.get(kv.key(accountIdOf(account)));
   if (!id) return null;
   const rec = getStoreRecord(id);
@@ -82,7 +89,7 @@ export async function getPreferredStoreId(account: AccountRef, kv: PreferenceKv 
 }
 
 /** Sets (or with null clears) the preferred store. Only IDs of active records in the repository are accepted. */
-export async function setPreferredStoreId(account: AccountRef, storeId: string | null, kv: PreferenceKv = defaultKv()): Promise<void> {
+export async function setPreferredStoreId(account: AccountRef, storeId: string | null, kv: PreferenceKv = defaultPreferenceKv()): Promise<void> {
   const key = kv.key(accountIdOf(account));
   if (storeId === null) return kv.del(key);
   const parsed = storeIdSchema.safeParse(storeId);

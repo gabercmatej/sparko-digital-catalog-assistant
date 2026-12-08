@@ -13,6 +13,7 @@ import { chatHintsFromProfile, type ChatPersonalizationHints } from "./chatConte
 import { applyEvent, applyStated, clearInferred, confidence, isActivePref, isLongTerm, prune, type ApplyOutcome } from "./learn";
 import { rankRecommendations, type RecContext, type RecItem } from "./rank";
 import { DIETARY_OPTIONS, PRICE_SENSITIVITY, shoppingEventSchema, type Pref, type Profile, type ProfileStats, type ShoppingEvent } from "./schema";
+import { defaultPreferenceKv, PreferredStoreError, setPreferredStoreId, type PreferenceKv } from "@/lib/stores/preferred";
 import { defaultRepo, type ProfileRepo } from "./store";
 import { getPreferredStoreIdForPersonalization, type AccountRef } from "./storeAdapter";
 
@@ -22,7 +23,8 @@ export type { ShoppingEvent } from "./schema";
 export type { AccountRef } from "./storeAdapter";
 export { isPersonalizationAvailable } from "./flag";
 
-export type PersonalizationDeps = { repo?: ProfileRepo | null; now?: Date };
+/** `preferenceKv` (A-09) is only used by deleteAllPersonalization: the preferred-store key it also deletes. */
+export type PersonalizationDeps = { repo?: ProfileRepo | null; now?: Date; preferenceKv?: PreferenceKv | null };
 
 const repoOf = (deps?: PersonalizationDeps) => (deps && "repo" in deps ? (deps.repo ?? null) : defaultRepo());
 const nowOf = (deps?: PersonalizationDeps) => deps?.now ?? serverNow();
@@ -111,12 +113,27 @@ export async function getChatPersonalizationContext(account: AccountRef, deps?: 
 
 // ------------------------------------------------------------------ user controls
 
-/** Deletes every personalization record of the account (also resets consent to OFF). */
+function preferenceKvOf(deps?: PersonalizationDeps): PreferenceKv | null {
+  if (deps && "preferenceKv" in deps) return deps.preferenceKv ?? null;
+  try {
+    return defaultPreferenceKv();
+  } catch (e) {
+    if (e instanceof PreferredStoreError && e.code === "unavailable") return null; // no durable store configured
+    throw e;
+  }
+}
+
+/**
+ * Deletes every personalization record of the account (also resets consent to OFF) and, A-09, the account's
+ * preferred-store key (`pref:<id>:store`), which personalization reads. Failures propagate: the caller must not
+ * report a deletion that did not happen.
+ */
 export async function deleteAllPersonalization(account: AccountRef, deps?: PersonalizationDeps): Promise<void> {
   // Works even when the feature switch is OFF: data written while it was ON must stay deletable.
   const repo = deps && "repo" in deps ? (deps.repo ?? null) : defaultRepo({ ignoreSwitch: true });
-  if (!repo) return;
-  await repo.remove(account.id);
+  if (repo) await repo.remove(account.id);
+  const kv = preferenceKvOf(deps);
+  if (kv) await setPreferredStoreId(account, null, kv);
 }
 
 export type PreferenceView = {

@@ -52,7 +52,7 @@ describe("preferred store (C3/C4)", () => {
     await setPreferredStoreId("r_aaa111", KOPER, kv);
     expect(await getPreferredStoreId("r_aaa111", kv)).toBe(KOPER);
     expect(calls).toEqual([
-      ["SET", "test-prefix:pref:r_aaa111:store", KOPER],
+      ["SET", "test-prefix:pref:r_aaa111:store", KOPER, "EX", 180 * 86_400],
       ["GET", "test-prefix:pref:r_aaa111:store"],
     ]);
   });

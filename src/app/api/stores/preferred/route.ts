@@ -4,14 +4,17 @@
  *
  * The signed-in account's preferred store (explicit setting, CONTRACTS C3). Only the store ID is stored; the
  * request never carries the user's location. Session required (also enforced by src/proxy.ts); PUT is CSRF-checked.
+ * A-09: 404 for both methods while NEXT_PUBLIC_SPARKO_STORE_FINDER is off (the feature does not exist then).
  */
 import { getSessionState, sameOrigin, storeUnavailableResponse } from "@/lib/auth/server";
+import { isStoreFinderEnabled } from "@/lib/features";
 import { getPreferredStoreId, PreferredStoreError, setPreferredStoreId } from "@/lib/stores";
 
 export const runtime = "nodejs";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: NO_STORE });
+const notFound = () => json({ error: "Ni najdeno.", code: "not_found" }, 404);
 
 async function session() {
   const state = await getSessionState();
@@ -30,6 +33,7 @@ function failure(e: unknown): Response {
 }
 
 export async function GET() {
+  if (!isStoreFinderEnabled()) return notFound();
   const s = await session();
   if (!s.account) return s.response;
   try {
@@ -40,6 +44,7 @@ export async function GET() {
 }
 
 export async function PUT(request: Request) {
+  if (!isStoreFinderEnabled()) return notFound();
   if (!sameOrigin(request)) return json({ ok: false }, 403);
   const s = await session();
   if (!s.account) return s.response;
