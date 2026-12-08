@@ -11,6 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { computeVersion, drift, fileHashes, listVersions, parseTexts, readManifest, readPointer, readSrcTexts, readVersionTexts } from "../../scripts/ingest/lib/dataset";
+import { applyAudit, csvCell, exportAudit } from "../../scripts/ingest/lib/audit";
 import { acquireLock, LockError, lockPath } from "../../scripts/ingest/lib/lock";
 import { DATA_FILES } from "../../scripts/ingest/lib/paths";
 import { applyReview, exportReviewCsv, parseCsv, readRunState, runPipeline } from "../../scripts/ingest/lib/pipeline";
@@ -58,6 +59,21 @@ function forgeVersion(root: string, mutate: (t: ReturnType<typeof readVersionTex
   fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify(m, null, 2));
   return version;
 }
+/** Human audit sign-off of `version` (every sampled offer `ok`) against the current pointer: since R6-03 only an audited
+ *  release may be the pointer target that repair / rollback / publish re-run copy into src/data. */
+function signOff(root: string, version: string): void {
+  const rows = parseCsv(exportAudit(root, version).csv);
+  const header = rows.shift()!;
+  const out = [header.join(",")];
+  for (const r of rows) {
+    const row = Object.fromEntries(header.map((h, i) => [h, r[i] ?? ""]));
+    row.decision = "ok";
+    out.push(header.map((h) => csvCell(row[h])).join(","));
+  }
+  const f = path.join(root, `audit-${version}.csv`);
+  fs.writeFileSync(f, out.join("\r\n") + "\r\n");
+  if (!applyAudit(root, version, f, "auditor").passed) throw new Error(`setup: audit of ${version} did not pass`);
+}
 const touch = (t: ReturnType<typeof readVersionTexts>) => ({ ...t, "future-promos.json": t["future-promos.json"] + "\n", "id-aliases.json": t["id-aliases.json"] + "\n" });
 
 // ------------------------------------------------------------------ P1 atomic, crash-safe publish (H8)
@@ -69,6 +85,7 @@ describe("P1 crash safety (additional to ingest-publish > crash recovery)", () =
     root = fresh("r3-crash");
     base = readPointer(root)!.current;
     v = forgeVersion(root, touch);
+    signOff(root, v);
     // the forged version stands in as the already-published current one; base is its predecessor
     syncSrcData(root, v);
     writePointer(root, { current: v, previous: base, publishedAt: "2026-12-08T00:00:00.000Z", publishedBy: "setup" });
@@ -87,9 +104,9 @@ describe("P1 crash safety (additional to ingest-publish > crash recovery)", () =
       expect(fs.existsSync(lockPath(root))).toBe(false); // lock released by the failing process
       expect(health(root).staging).toEqual([]); // staging dir cleaned in `finally`
       // heal and go back to the starting state for the next stage
-      repair(root, { by: "t" });
+      repair(root, { by: "t", yes: true });
       if (readPointer(root)!.current !== v) writePointer(root, { current: v, previous: base, publishedAt: "2026-12-08T00:00:00.000Z", publishedBy: "setup" });
-      repair(root, { by: "t" });
+      repair(root, { by: "t", yes: true });
       expect(health(root).srcDataDrift).toEqual([]);
     }
   }, T);
@@ -101,7 +118,7 @@ describe("P1 crash safety (additional to ingest-publish > crash recovery)", () =
     expect(mixed.length).toBeGreaterThan(0);
     expect(mixed.length).toBeLessThan(DATA_FILES.length);
     expect(health(root).ok).toBe(false);
-    const rep = repair(root, { by: "t" });
+    const rep = repair(root, { by: "t", yes: true });
     expect(rep.after.ok).toBe(true);
     expect(drift(root, v)).toEqual([]);
   }, T);
@@ -112,7 +129,7 @@ describe("P1 crash safety (additional to ingest-publish > crash recovery)", () =
     fs.mkdirSync(stage, { recursive: true });
     fs.writeFileSync(path.join(stage, "catalog.json"), "{ partial");
     expect(health(root)).toMatchObject({ ok: false, staging: ["staging-99999-deadbeef"] });
-    const rep = repair(root, { by: "t" }); // takes the stale lock over
+    const rep = repair(root, { by: "t", yes: true }); // takes the stale lock over
     expect(rep.before.staging).toHaveLength(1);
     expect(rep.after.ok).toBe(true);
     expect(fs.existsSync(stage)).toBe(false);
@@ -214,6 +231,7 @@ describe("P4 rollback guards and attribution", () => {
     root = fresh("r3-rollback");
     base = readPointer(root)!.current;
     v = forgeVersion(root, touch);
+    signOff(root, v);
     syncSrcData(root, v);
     writePointer(root, { current: v, previous: base, publishedAt: "2026-12-08T00:00:00.000Z", publishedBy: "setup" });
   });

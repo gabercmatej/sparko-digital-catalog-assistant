@@ -53,12 +53,17 @@ export function fileHashes(texts: Texts): DatasetManifest["files"] {
 
 /** `YYYYMMDD-<12 hex of sha256 over the sorted "name:sha" lines>`. Same bytes ⇒ same hash part. */
 export function computeVersion(texts: Texts, today = todayIso()): string {
+  return `${today.replace(/-/g, "")}-${filesDigest(texts).slice(0, 12)}`;
+}
+
+/** Full sha256 over the sorted "name:sha" lines of the data files; its first 12 hex are a version id's hash part. */
+export function filesDigest(texts: Texts): string {
   const files = fileHashes(texts);
   const lines = Object.keys(files)
     .sort()
     .map((f) => `${f}:${files[f].sha256}`)
     .join("\n");
-  return `${today.replace(/-/g, "")}-${sha256(lines).slice(0, 12)}`;
+  return sha256(lines);
 }
 
 export function listVersions(root: string): string[] {
@@ -355,7 +360,11 @@ export function verifyVersion(root: string, version: string): string[] {
 export function readPointer(root: string): DatasetPointer | null {
   const file = pointerPath(root);
   if (!fs.existsSync(file)) return null;
-  return pointerSchema.parse(JSON.parse(fs.readFileSync(file, "utf8")));
+  const parsed = pointerSchema.safeParse(JSON.parse(fs.readFileSync(file, "utf8")));
+  if (!parsed.success) throw new Error(`datasets/current.json is malformed: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
+  // R6-05: the pointer must name a version that exists in datasets/ (not only a well-formed id)
+  if (!listVersions(root).includes(parsed.data.current)) throw new Error(`datasets/current.json names ${parsed.data.current}, which is not a dataset version in datasets/`);
+  return parsed.data;
 }
 
 export function writePointer(root: string, p: DatasetPointer): void {
