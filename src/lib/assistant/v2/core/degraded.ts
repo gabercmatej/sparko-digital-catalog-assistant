@@ -6,7 +6,7 @@
  */
 import type { ToolResult } from "../contracts";
 import { buildFallback, FALLBACK_NOTICE, type FallbackReason } from "../fallback";
-import { contentWords, isSmallTalk } from "../state";
+import { contentWords, isSmallTalk } from "../words";
 import type { StateV3 } from "./stateV3";
 
 /** Shown when the user already has a shopping list: the limited mode does not edit it. */

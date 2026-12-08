@@ -1,0 +1,99 @@
+/**
+ * The message-word helpers shared by the legacy state (`./state`, which re-exports them) and the S7 core pipeline's
+ * degraded mode: fold, small talk and the product words of a message. Split out of state.ts so the core path does
+ * not load the legacy follow-up interpreter (C8 regex budget); the code is moved verbatim, behaviour is unchanged.
+ */
+import type { SessionState } from "./contracts";
+
+type Diet = NonNullable<SessionState["constraints"]["diet"]>[number];
+
+/** Greetings / thanks / meta questions (tested on folded text): nothing to look up. */
+export const SMALL_TALK = /^\s*(zivi?j+o+|zdravo+|hej+|hell?o+|hi+|ojla+|dober\s+(dan|vecer|jutro)|lep\s+pozdrav|hvala\w*|najlepsa\s+hvala|super|ok(ej)?|v\s+redu|adijo|nasvidenje|lp|kaj\s+(vse\s+)?znas|kdo\s+si|kaj\s+si|kako\s+si)\b[\s!?.,:;)(-]*(\w+[\s!?.,:;)(-]*){0,3}$/;
+
+/** True when the message is a greeting, thanks or a question about the assistant itself. */
+export function isSmallTalk(text: string): boolean {
+  return SMALL_TALK.test(fold(text).trim());
+}
+
+/** Lowercase + strip Slovenian diacritics (users often type "pokazi se druge"). */
+export function fold(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "");
+}
+
+export const CHEAPER = /\b(ceneje|cenejs\w*|cenejsi\w*|pocenej\w*|bolj\s+poceni|manj\s+drag\w*)\b/;
+export const SAME = /\b(enak\w*|isto|podobn\w*|tak\w*\s+kot)\b/;
+
+/** Euro amounts in words ("do dveh evrov"), folded; the inflected forms a budget phrase takes. */
+export const EURO_WORDS: Record<string, number> = {
+  en: 1, ena: 1, eno: 1, enega: 1, enem: 1,
+  dva: 2, dve: 2, dveh: 2, dvema: 2,
+  tri: 3, trije: 3, treh: 3, tremi: 3,
+  stiri: 4, stirih: 4, stirje: 4,
+  pet: 5, petih: 5, sest: 6, sestih: 6, sedem: 7, sedmih: 7, osem: 8, osmih: 8, devet: 9, devetih: 9,
+  deset: 10, desetih: 10, petnajst: 15, petnajstih: 15, dvajset: 20, dvajsetih: 20, trideset: 30, tridesetih: 30,
+  petdeset: 50, petdesetih: 50, sto: 100, stotih: 100,
+};
+export const EURO_WORD_RE = Object.keys(EURO_WORDS).sort((a, b) => b.length - a.length).join("|");
+// Unit: €, eur*, evr*, and the slang "jurj" ("do 2 jurja" = 2 €). Leads: a limit ("do", "pod", "največ"), what the user
+// has ("imam (samo) 5 evrov", "z 5 evri") and a whole-euro "za" ("zajtrk za 5 jurjev"); "za 1,19 €" names a price.
+export const EURO_UNIT = String.raw`\s*(?:€|eur\w*|evr\w*|jur(?:j\w*)?\b)`;
+export const BUDGET = new RegExp(
+  String.raw`(?:(?:\bdo\b|\bnajvec\b|\bmax\w*\b|\bproracun\w*\b|\bbudget\b|\bpod\b|\bimam\b(?:\s+(?:samo|le|se|kvecjemu))?|\b[zs]\b)\s*(?:je\s+|od\s+)?(\d{1,4}(?:[.,]\d{1,2})?|(?:${EURO_WORD_RE})\b)|\bza\s+(\d{1,3}|(?:${EURO_WORD_RE})\b)(?![.,]\d))${EURO_UNIT}`,
+);
+
+export const DIETS: [RegExp, Diet][] = [
+  [/\bbre[sz]\s+laktoz\w*|\blaktoz\w*\s+free|\bbre[sz]laktoz/, "lactose_free"],
+  [/\bbre[sz]\s+gluten\w*|\bbre[sz]gluten/, "gluten_free"],
+  [/\bvegan\w*/, "vegan"],
+  [/\bvegetarijan\w*|\bbrez\s+mes\w*/, "vegetarian"],
+  [/\bbio\b|\beko\b|\bekolos\w*|\bbiolos\w*/, "organic"],
+];
+
+/** "(potem pa) navadno" that names no product ("… navadno." / "navadno, do 2 €"): not a product word for contentWords. */
+export const PLAIN_BARE = /(?:^|\b(?:potem\s+pa|pa\s+kar|kar|raje|vseeno|lahko\s+tudi|tudi|samo|pa)\s+)navadn\w*(?=\s*(?:[.,;!?]|$))/g;
+
+/** "brez X" where X is not a diet word or a card/condition word → exclusion term. */
+export const EXCLUDE = /\b(?:brez|ne\s+maram|nocem|ne\s+zelim|izkljuci)\s+([a-z]{3,})/g;
+
+/** Words that carry no product meaning (verbs of the chat, pronouns, ordinals, constraint vocabulary). */
+export const FILLER = new Set(
+  (
+    "shrani shranis zapomni dodaj dodajte odstrani izbrisi zbrisi odpri pokazi prikazi daj najdi poisci isci iscem rad rada bi zelim hocem " +
+    "mi me ga jo ju jih ta to tisti tista tisto tistega tisto tega ono onega tole tale ki kar ker kaj kateri katera katero je so bo naj se sem si " +
+    "prosim hvala ok okej no pa in ali ampak raje vendar tudi samo le se vec manj bolj zelo kak kaksen kaksno nekaj neko " +
+    "v na za do od pod nad z s iz k h po pri med brez cez " +
+    "prvi prva prvo prvega drugi druga drugo drugega tretji tretja tretje tretjega cetrti peti sesti zadnji zadnja zadnje zadnjega stevilka st " +
+    "moj moja moje mojo moj katalog katalogu seznam seznamu shranjene shranjenih letak letaku izdelek izdelka izdelke " +
+    "eur evro evra evri evrov euro eura cena ceni ceneje cenejse cenejsi poceni budget proracun najvec max maksimalno " +
+    "enako enak enaka isto podobno podobnega druge drugih ostale ostalih naslednje naslednjo stran zadetke moznosti vecje manjse pakiranje " +
+    "koliko stane stanejo stal stala stalo stali skupaj skupno skupni znese znesek placam taksen taksna taksno taksni taksne taksnih takih " +
+    "teh tej bom bos bomo dodaj dodam kupi kupim vzemi vzamem rabim potrebujem ena eno dva dve tri stiri pet sest sedem osem devet deset " +
+    "kos kosa kosov komad komada kom moznost izbira izbiro alternativa alternativo alternative kaksna kaksne kaksnega kaksni kaksnih " +
+    "zdaj sedaj zdej cem pocem kej imate imas imajo imamo " +
+    // R7-5e: colloquial »(i)mate / maš / mam / rabim / kolko« and »al / oz.« are chat words, never product words.
+    "mate mas mam mamo maste rabis rabimo rabite kolko al oz " +
+    // "Which" (incl. colloquial kero/ktero) and "pays off most / best value": a ranking of what is shown, not a product.
+    "katere katerega kero kera keri kere kerega ktero ktera kteri ktere kterega najbolj najbol splaca splaci splacajo izplaca " +
+    "najugodnejse najugodnejsi najugodnejsa najugodnejso najcenejse najcenejsi najcenejsa najcenejso " +
+    // Letting a diet go ("v redu, potem pa navadno", "ni treba brez laktoze", "lahko tudi z laktozo").
+    // ("navadno" itself is stripped by contentWords only when it names no product: "navadni jogurt" is a product.)
+    "redu potem nato treba nujno potrebno pomembno laktozo laktoza glutenom " +
+    // Colloquial chat words ("dej ga v moj katalog", "Super, to bom kupil.", "kaj pa drug detergent?"): no product named.
+    "dej dejte dajte vrzi spravi super odlicno fajn kupil kupila kupili vzel vzela drug drugacen drugacna drugacno drugacnega " +
+    // List framing ("Delam seznam. Pokaži kave v akciji."): the product is what follows.
+    "delam delamo pripravljam"
+  ).split(/\s+/),
+);
+
+/** Product words of a message once constraints, referents and chat verbs are taken out ("vino do 5 €" → ["vino"]). */
+export function contentWords(text: string): string[] {
+  let f = fold(text).replace(BUDGET, " ").replace(new RegExp(CHEAPER.source, "g"), " ").replace(new RegExp(SAME.source, "g"), " ");
+  for (const [re] of DIETS) f = f.replace(new RegExp(re.source, "g"), " ");
+  f = f.replace(new RegExp(EXCLUDE.source, "g"), " ").replace(PLAIN_BARE, " ");
+  return f
+    .split(/[^a-z]+/)
+    .filter((w) => w.length >= 3 && !FILLER.has(w));
+}

@@ -6,7 +6,7 @@
 import { formatDate, formatPrice } from "@/lib/catalog";
 import type { ChatAction, MessageBlock } from "@/lib/types";
 import type { ToolResult } from "./contracts";
-import { contentWords } from "./state";
+import { contentWords } from "./words";
 
 export type FallbackReason = "not_configured" | "unavailable" | "rejected" | "quota" | "timeout";
 
