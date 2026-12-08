@@ -19,7 +19,7 @@ The pipeline lives in `scripts/catalog/extract/` (Python 3.12 + PyMuPDF; stdlib 
 | S1 facts | `facts.py` | spans (font, size, colour, direction, opacity), lines, filled rects, image boxes, in PDF points with a top-left origin, rounded to 0.1 |
 | meta | `meta.py` | catalog validity window, per-page validity rules ("strani 20–21 veljajo do…"), printed page labels and headings, each with evidence |
 | S2 tokens | `tokens.py` | typed tokens: PRICE (euro + raised cents), REGULAR (`redna cena`), PC (lowest 30-day), PERCENT, LOYALTY (SPAR plus), COUPON, APP, POINTS, UNIT, MULTI_*, FROM, RANGE, STORE, INSTR |
-| S3 segment | `segment.py` | offer groups. Headline prices are anchors. Small labels attach to the nearest anchor only when it is clearly nearer than the runner-up. Name blocks pair with anchors by a directional layout cost, greedily one-to-one. A pairing is `unique` only when both sides' next-best alternatives are clearly worse. |
+| S3 segment | `segment.py` | offer groups. Headline prices are anchors. Small labels attach to the nearest anchor only when it is clearly nearer than the runner-up. Name blocks pair with anchors by a directional layout cost, greedily one-to-one. A pairing is `unique` only when both sides' next-best alternatives are clearly worse. Since 1.4.0, those alternatives are searched up to `EXT_REACH`, past the pairing limit `NAME_LIMIT`, so a rival just outside the limit still breaks uniqueness. |
 | S3b text rules | `rules.py` | flags from all printed text in and next to each tile (quantity conditions, from/unit/deposit markers, out-of-tile percent badges, unparsed price-like tokens) and the per-page price-token reconciliation (1.3.0) |
 | S4 parse | `parse.py` | fields with evidence: name, brand, variant, pack, prices, discount, loyalty, multibuy, conditions, origin, quality marks |
 | S5 vision | `vision.py` | crop-hash cache interface; the provider is disabled (see below) |
@@ -47,7 +47,7 @@ There is no `confidence` key (removed in 1.3.0): a number that every verified fi
 
 Evidence with `kind: "inferred"` (1.3.0) marks a value the page does not print verbatim: a validity year that is not printed (only on the field whose year was inferred; `inference` says from what), and a derived loyalty `none`. These values still pass the same checks; the marker tells the reader they are not a quote.
 
-`loyaltyRequired = "none"` is a derived negative fact: no loyalty, coupon or app label lies within the group's label radius. A POINTS badge with no loyalty text makes it `null` with the flag `loyalty_unclear`. This is because SPAR often prints the card mark only as artwork.
+`loyaltyRequired = "none"` is a derived negative fact: no loyalty, coupon or app label lies within the group's label radius. A POINTS badge with no loyalty text makes it `null` with the flag `loyalty_unclear`. This is because SPAR often prints the card mark only as artwork. Since 1.4.0, the page facts also record `glyphArt`. These are filled vector paths that look like a line of lettering (30 or more items, 5 to 14 pt high, at least twice as wide as high) and are not duplicated by a native span. A tile with glyph art within 20 pt cannot derive `none`, so it gets `needs_review / loyalty_undetermined`, because the lettering may be a SPAR plus mark that cannot be read without OCR.
 
 ## Publication-level rules (1.1.0)
 
