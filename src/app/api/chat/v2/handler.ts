@@ -344,7 +344,19 @@ export async function defaultDeps(): Promise<V2Deps> {
     import("@/lib/assistant/v2/sessionStoreUpstash"),
   ]);
   const sessionStore = stores.selectSessionStore(process.env);
+  // C4 (integration): only with NEXT_PUBLIC_SPARKO_PERSONALIZATION on is the dependency provided at all, so with the
+  // flag off the handler runs exactly as before (no store read, nothing scheduled after the response). With it on,
+  // Lead 3's functions still return null / write nothing unless the user opted in. Only ids cross: never message text.
+  const { isPersonalizationAvailable } = await import("@/lib/personalization/flag");
+  const personalization: V2Personalization | undefined = isPersonalizationAvailable()
+    ? await import("@/lib/personalization").then((pers) => ({
+        chatHints: (id: string) => pers.getChatPersonalizationContext({ id }),
+        recordChatRequest: (id: string, eventId: string, productIds: string[]) =>
+          pers.recordShoppingEvent({ id }, { type: "chat_request", eventId, productIds }),
+      }))
+    : undefined;
   return {
+    ...(personalization ? { personalization } : {}),
     rejectUnauthenticated,
     account: async () => {
       const a = (await getSession())?.account;
