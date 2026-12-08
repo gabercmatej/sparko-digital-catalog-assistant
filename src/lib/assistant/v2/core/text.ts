@@ -317,6 +317,19 @@ export function numberWordValue(word: string): number | null {
   return null;
 }
 
+const ORDINAL_STEMS: Record<string, number> = { prv: 1, drug: 2, tretj: 3, cetrt: 4, pet: 5, sest: 6, sedm: 7, osm: 8, devet: 9, deset: 10 };
+
+/**
+ * Day of month (1-31) of a folded genitive ordinal word: "devetega" 9, "sestnajstega" 16, "dvajsetega" 20,
+ * "enaindvajsetega" 21; null otherwise ("enega" is a cardinal, not a day).
+ */
+export function ordinalDayValue(word: string): number | null {
+  if (!word.endsWith("ega")) return null;
+  const w = word.slice(0, -3);
+  const v = ORDINAL_STEMS[w] ?? (w.endsWith("najst") || w.endsWith("set") ? numberWordValue(w) : null);
+  return v !== null && v >= 1 && v <= 31 ? v : null;
+}
+
 /**
  * Number words followed by a money or percent unit ("dvanajst evrov", "petdeset odstotkov", "sto dvajset evrov"),
  * as number tokens (review H3). A number word without such a unit is not returned.

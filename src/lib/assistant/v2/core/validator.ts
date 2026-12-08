@@ -27,7 +27,7 @@
 import type { ListOpKind } from "../contracts";
 import { printedStatus } from "@/lib/offerPhase";
 import type { FactLedger, IdFact } from "./facts";
-import { dateKey, fold, isDigit, isLetter, numberWordValue, scanDates, scanNumbers, scanNumberWords, splitSentences, words, type NumberToken } from "./text";
+import { fold, isDigit, isLetter, monthOf, numberWordValue, ordinalDayValue, scanDates, scanNumbers, scanNumberWords, splitSentences, words, type NumberToken } from "./text";
 
 export type AmountKind = "money" | "percent" | "quantity" | "date" | "number";
 export type AmountTrace = { raw: string; kind: AmountKind; factId: string | null; source: "fact" | "user" | "name" | "bare" | "none" };
@@ -335,6 +335,61 @@ function nearestMark(marks: readonly { pos: number; mark: Exclude<CardMark, null
     ms.length ? ms.reduce((a, b) => (Math.abs(b.pos - pos) < Math.abs(a.pos - pos) ? b : a)).mark : null;
   return pick(marks.filter((m) => m.pos >= from && m.pos < to)) ?? pick(marks);
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Offer phase (M5): what a clause says about when an offer runs
+
+/** Words that put a clause in the past, the future or another catalog: it does not describe the offer as running now. */
+const NOT_NOW_STEMS = ["bil", "veljal", "koncal", "potekl", "iztekl", "minil", "zacne", "prihodnj", "naslednj", "prejsnj", "arhiv", "kmalu"];
+const NOT_NOW_WORDS = new Set(["bo", "bodo", "bosta", "sele", "od", "niso", "nima", "nimajo"]);
+const COPULA = new Set(["je", "so", "sta"]);
+
+type PhaseClaim = { current: boolean; endsToday: boolean; endsMonth: boolean; endsWeek: boolean };
+
+/**
+ * What one clause claims about the offer's phase: running now ("trenutno", "ta teden", "še v akciji", "že na voljo",
+ * "je v akciji", "danes"), or ending today / at the end of the month / week. A past, future, negated or archive clause
+ * claims none of it. `hasDate`: the clause states a date, so its "danes" is today's date, not the offer's.
+ */
+function phaseClaim(ws: readonly string[], hasDate: boolean): PhaseClaim {
+  const none = { current: false, endsToday: false, endsMonth: false, endsWeek: false };
+  if (ws.some((w) => NEGATIONS.has(w) || NOT_NOW_WORDS.has(w) || NOT_NOW_STEMS.some((s) => w.startsWith(s)))) return none;
+  const near = (i: number, k: number, p: (w: string) => boolean) => ws.slice(i + 1, i + 1 + k).some(p);
+  const isAkcij = (w: string) => w.startsWith("akcij");
+  const current =
+    ws.some((w) => w.startsWith("trenutn") || w.startsWith("aktualn") || w.startsWith("zacel")) ||
+    ws.some((w, i) => w === "velja" && (["zdaj", "sedaj", "se", "danes"].includes(ws[i - 1] ?? "") || ["zdaj", "sedaj"].includes(ws[i + 1] ?? ""))) ||
+    (ws.some(isAkcij) && ws.some((w) => w === "zdaj" || w === "sedaj")) ||
+    ws.some((w, i) => w === "ta" && ws[i + 1] === "teden") ||
+    (!hasDate && ws.includes("danes")) ||
+    ws.some((w, i) => w === "se" && near(i, 2, (x) => isAkcij(x) || x === "velja" || x === "voljo")) ||
+    (ws.includes("ze") && ws.some((w) => isAkcij(w) || w === "voljo" || w === "velja")) ||
+    (ws.some((w) => isAkcij(w) || w.startsWith("znizan")) && ws.some((w) => COPULA.has(w)));
+  const endsToday =
+    ws.some((w, i) => w === "danes" && ws[i - 1] === "se" && ["samo", "le"].includes(ws[i - 2] ?? "")) ||
+    ws.some((w, i) => w === "zadnji" && ws[i + 1] === "dan");
+  const toEndOf = (stem: string) => ws.some((w, i) => w === "do" && ws[i + 1] === "konca" && (ws[i + 2] ?? "").startsWith(stem));
+  return { current, endsToday, endsMonth: toEndOf("mesec"), endsWeek: toEndOf("tedn") };
+}
+
+/** ISO day `days` after `iso`. */
+function addDays(iso: string, days: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Last day of the month of `iso`, and the Sunday of its week. */
+function monthEnd(iso: string): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
+}
+function weekEnd(iso: string): string {
+  const day = new Date(`${iso}T00:00:00Z`).getUTCDay();
+  return addDays(iso, (7 - day) % 7);
+}
+
+const ORDINAL_DATE_BEFORE = new Set(["do", "od", "dne"]);
 
 // ---------------------------------------------------------------------------------------------------------------
 // List-change claims (H2)
@@ -692,43 +747,73 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
       if (cs.some((c, i) => support[i] && (c.kind === "action" || c.kind === "present"))) checkCounts();
     }
 
-    // ---- dates (M5)
-    const datePids = sentencePids.size ? sentencePids : carry;
-    const offerDates: Extract<IdFact, { kind: "date" }>[] = [];
-    for (const pid of datePids) for (const o of offersOf.get(pid) ?? []) offerDates.push(...(datesByRef.get(o) ?? []));
+    // ---- dates (M5): a date and a phase word are bound to the offers of their own clause
+    const clausePids = (pos: number): Set<string> => {
+      const c = roleClause(low, pos);
+      const own = unionPids(mentions.filter((m) => m.start >= c.from && m.end <= c.to));
+      return own.size ? own : sentencePids.size ? sentencePids : carry;
+    };
+    const asOfFacts = dateFacts.filter((f) => f.label === "as_of");
     const inDate = (n: NumberToken) => dates.some((d) => n.start >= d.start && n.end <= d.end);
-    for (const d of dates) {
-      const key = dateKey(d.day, d.month);
-      const pool = offerDates.length ? [...offerDates, ...dateFacts.filter((f) => f.label === "as_of")] : dateFacts;
+    // "do devetega (decembra)": ordinal day words after do/od/dne, or before a month word
+    const ordinalDates: { start: number; end: number; day: number; month: number | null; year: null }[] = [];
+    bodySpans.forEach((s, k) => {
+      const day = ordinalDayValue(s.w);
+      if (day === null) return;
+      const next = bodySpans[k + 1];
+      const month = next && next.start - s.end <= 2 ? monthOf(next.w) : null;
+      if (month === null && (day <= 2 || !ORDINAL_DATE_BEFORE.has(bodySpans[k - 1]?.w ?? ""))) return;
+      ordinalDates.push({ start: s.start, end: month === null ? s.end : next.end, day, month, year: null });
+    });
+    for (const d of [...dates, ...ordinalDates]) {
+      const offerDates: Extract<IdFact, { kind: "date" }>[] = [];
+      for (const pid of clausePids(d.start)) for (const o of offersOf.get(pid) ?? []) offerDates.push(...(datesByRef.get(o) ?? []));
+      const pool = offerDates.length ? [...offerDates, ...asOfFacts] : dateFacts;
+      const sameDay = (m: string, dd: string) => Number(dd) === d.day && (d.month === null || Number(m) === d.month);
       const hit = pool.find((f) => {
         const [y, m, dd] = f.iso.split("-");
-        return `${m}-${dd}` === key && (d.year === null || Number(y) === d.year);
+        return sameDay(m, dd) && (d.year === null || Number(y) === d.year);
       });
       const raw = body.slice(d.start, d.end);
+      const fromUser = [...ledger.userDates].some((key) => {
+        const [m, dd] = key.split("-");
+        return sameDay(m, dd);
+      });
       if (hit) trace(raw, "date", hit.id, "fact");
-      else if (ledger.userDates.has(key)) trace(raw, "date", null, "user");
+      else if (fromUser) trace(raw, "date", null, "user");
       else {
         trace(raw, "date", null, "none");
         bad(offerDates.length ? `date is not a validity date of this offer: ${raw}` : `date not from a tool: ${raw}`);
       }
     }
-    const saysCurrent =
-      ws.some((w) => w.startsWith("trenutn") || w.startsWith("aktualn")) ||
-      ws.some((w, i) => w === "velja" && ["zdaj", "sedaj", "se", "danes"].includes(ws[i - 1] ?? "")) ||
-      ws.some((w, i) => w === "velja" && ["zdaj", "sedaj"].includes(ws[i + 1] ?? "")) ||
-      (ws.some((w) => w.startsWith("akcij")) && ws.some((w) => w === "zdaj" || w === "sedaj"));
-    if (saysCurrent)
-      for (const pid of datePids) {
-        const windows: { from: string; to: string }[] = [];
-        for (const o of offersOf.get(pid) ?? []) {
-          const ds = datesByRef.get(o) ?? [];
-          const from = ds.find((x) => x.label === "valid_from")?.iso;
-          const to = ds.find((x) => x.label === "valid_to")?.iso;
-          if (from && to) windows.push({ from, to });
-        }
-        if (windows.length && !windows.some((w) => printedStatus(w, ledger.asOf) === "current"))
-          bad(`offer is described as current but is ${printedStatus(windows[0], ledger.asOf)} on ${ledger.asOf}: ${ledger.names.get(pid) ?? pid}`);
+    // phase: "trenutno / ta teden / še / že / je v akciji" needs a current offer; "samo še danes", "do konca meseca" its end date
+    const windowsOf = (pid: string) => {
+      const out: { from: string; to: string }[] = [];
+      for (const o of offersOf.get(pid) ?? []) {
+        const ds = datesByRef.get(o) ?? [];
+        const from = ds.find((x) => x.label === "valid_from")?.iso;
+        const to = ds.find((x) => x.label === "valid_to")?.iso;
+        if (from && to) out.push({ from, to });
       }
+      return out;
+    };
+    const clauseStarts = [...new Set(bodySpans.map((s) => roleClause(lowBody, s.start).from))];
+    for (const from of clauseStarts) {
+      const { to } = roleClause(lowBody, from);
+      const cws = bodySpans.filter((s) => s.start >= from && s.end <= to).map((s) => s.w);
+      const hasDate = [...dates, ...ordinalDates].some((d) => d.start >= from && d.end <= to);
+      const claim = phaseClaim(cws, hasDate);
+      if (!claim.current && !claim.endsToday && !claim.endsMonth && !claim.endsWeek) continue;
+      const end = claim.endsToday ? ledger.asOf : claim.endsMonth ? monthEnd(ledger.asOf) : claim.endsWeek ? weekEnd(ledger.asOf) : null;
+      for (const pid of clausePids(from)) {
+        const windows = windowsOf(pid);
+        if (!windows.length) continue;
+        const name = ledger.names.get(pid) ?? pid;
+        if (!windows.some((w) => printedStatus(w, ledger.asOf) === "current"))
+          bad(`offer is described as current but is ${printedStatus(windows[0], ledger.asOf)} on ${ledger.asOf}: ${name}`);
+        else if (end && !windows.some((w) => w.to === end)) bad(`the offer does not end on ${end}: ${name}`);
+      }
+    }
 
     // ---- numbers (H3)
     const tokens = [...scanNumbers(body).filter((n) => !inDate(n) && !isLetter(body[n.start - 1])), ...scanNumberWords(body)].sort((a, b) => a.start - b.start);
