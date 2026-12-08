@@ -4,6 +4,7 @@
  * hash; `--resume` (or re-running the same inputs) skips a done step whose input hash is unchanged.
  * The run never publishes: step 15 only states whether `ingest publish <version>` would be accepted.
  */
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { Catalog } from "../../../src/lib/types";
@@ -617,6 +618,7 @@ export const CSV_COLUMNS = [
   "category",
   "flags",
   "detail",
+  "fingerprint",
   "decision",
   "field",
   "value",
@@ -628,6 +630,10 @@ const fieldValue = (f: Record<string, unknown>, k: string) => {
   const x = f[k];
   return x && typeof x === "object" && "value" in x ? (x as { value: unknown }).value : x;
 };
+
+/** 16 hex chars over exactly the record values the sheet shows; a reviewer decision is only valid for the record as exported. */
+const rowFingerprint = (f: Record<string, unknown>) =>
+  crypto.createHash("sha256").update(JSON.stringify(RECORD_COLUMNS.map((k) => fieldValue(f, k) ?? null))).digest("hex").slice(0, 16);
 
 export function exportReviewCsv(root: string, runId: string): string {
   const dir = runDir(root, readRunState(root, runId).runId);
@@ -651,7 +657,10 @@ export function exportReviewCsv(root: string, runId: string): string {
       value: "",
       note: "",
     };
-    if (!invalid) for (const k of RECORD_COLUMNS) vals[k] = fieldValue(f, k);
+    if (!invalid) {
+      for (const k of RECORD_COLUMNS) vals[k] = fieldValue(f, k);
+      vals.fingerprint = rowFingerprint(f);
+    }
     rows.push(CSV_COLUMNS.map((k) => csvCell(vals[k])).join(","));
   }
   return rows.join("\r\n") + "\r\n";
@@ -697,11 +706,16 @@ export function applyReview(root: string, runId: string, file: string, by: strin
     const field = col(r, "field");
     if (it.kind === "invalid_record" && (field || decision === "accept"))
       rowProblems.push(`${row}: an invalid records.jsonl line can only be rejected (or fixed by re-running the extraction)`);
+    else if (it.kind !== "invalid_record" && (field || decision === "accept") && col(r, "fingerprint") !== rowFingerprint(it.fields))
+      rowProblems.push(`${row}: record changed since review export (or the fingerprint column is missing); re-export the review sheet`);
     else if (decision === "accept" && it.reason in NOT_ACCEPTABLE)
       // an accept would be recorded and then ignored by the next run, leaving the item pending without a word
       rowProblems.push(`${row}: ${NOT_ACCEPTABLE[it.reason]}`);
     else if (field) {
       if (field === "state") rowProblems.push(`${row}: use the decision column to accept or reject`);
+      else if (!(RECORD_COLUMNS as readonly string[]).includes(field))
+        // M3: a reviewer may only correct what the exported sheet showed (origin, qualityMarks, ... are not columns)
+        rowProblems.push(`${row}: unknown field "${cleanText(field, 40) ?? ""}" (not a column of the review sheet; allowed: ${RECORD_COLUMNS.join(", ")})`);
       else {
         const v = parseOverrideValue(field, col(r, "value"));
         if (v.ok) lines.push(JSON.stringify({ pdfSha256, groupId: it.groupId, field, value: v.value, by, at, note }));

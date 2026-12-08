@@ -2,7 +2,7 @@
 
 `scripts/ingest/cli.ts` (`npm run ingest -- …`) turns an extracted catalog into a new immutable dataset version and,
 only on a typed human command, makes it the live one. It is local only: no network, no scheduler, no deploy. Nothing
-reaches `src/data/` or `datasets/current.json` except through `publish`, `rollback` or `repair`, each with `--by`.
+reaches `src/data/` or `datasets/current.json` except through `publish`, `rollback` or `repair`, each with `--by` (rollback also `--reason "<why>"`).
 
 Storage (ADR-001): `datasets/<YYYYMMDD>-<sha12>/` holds the 7 data files and `manifest.json` and is never modified
 after it is written. `datasets/current.json` is the pointer; `src/data/` is a byte-identical copy of the pointed-to
@@ -40,7 +40,7 @@ npx tsx scripts/ingest/cli.ts publish <version> --yes --by <name>
 
 # 7. rollback: without --yes it only prints the plan
 npx tsx scripts/ingest/cli.ts rollback [--to <version>]
-npx tsx scripts/ingest/cli.ts rollback [--to <version>] --yes --by <name>
+npx tsx scripts/ingest/cli.ts rollback [--to <version>] --yes --by <name> --reason "<why>"
 
 # any time
 npx tsx scripts/ingest/cli.ts status
@@ -106,6 +106,7 @@ Without `--yes` the plan is printed: dataset diff, audit state, pending counts, 
 | Refusal | Way out |
 | --- | --- |
 | no `--by <name>` | add `--by` (without `--yes` the plan is still printed) |
+| no `--reason "<text>"` | add `--reason` (non-empty, max 200 characters; recorded in the history) |
 | target files do not match their manifest | pick another target |
 | `failed its build validation` | that version was never publishable |
 | `re-validation of <target> failed` | the target no longer validates (e.g. a missing asset); fix or pick another |

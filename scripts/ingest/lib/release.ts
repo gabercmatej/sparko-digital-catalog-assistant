@@ -36,6 +36,8 @@ export type HistoryEntry = {
   audit?: { state: AuditStatus["state"]; by?: string; at?: string; fileSha256?: string; marker?: string };
   allowPending?: { pending: number; runId: string | null };
   note?: string;
+  /** rollback only: why (required for new rollback entries; older entries have none) */
+  reason?: string;
 };
 
 export const historyPath = (root: string) => path.join(datasetsDir(root), "history.jsonl");
@@ -262,7 +264,7 @@ export type RollbackPlan = { from: string; to: string; diff: DatasetDiff | null;
  * Points current back at `previous` (or `to`) and regenerates src/data; deletes nothing. Needs `by`; without `yes`
  * it only returns the plan. The target's build validation must have passed, and it is re-validated now.
  */
-export function rollback(root: string, opts: { to?: string; by?: string; yes?: boolean } & Hooks = {}): RollbackPlan {
+export function rollback(root: string, opts: { to?: string; by?: string; reason?: string; yes?: boolean } & Hooks = {}): RollbackPlan {
   const go = (): RollbackPlan => {
     const pointer = readPointer(root);
     if (!pointer) throw new Error("no datasets/current.json; run `ingest init` first");
@@ -272,6 +274,8 @@ export function rollback(root: string, opts: { to?: string; by?: string; yes?: b
     const by = who(opts.by);
     const refused: string[] = [];
     if (!by) refused.push("--by <name> is required: the history records who rolled back");
+    const reason = cleanText(opts.reason ?? "", 200);
+    if (!reason) refused.push("--reason \"<text>\" is required: the history records why the pointer moved back");
     refused.push(...verifyVersion(root, target));
     if (target === pointer.current) {
       const drifted = drift(root, target);
@@ -297,7 +301,7 @@ export function rollback(root: string, opts: { to?: string; by?: string; yes?: b
     const at = new Date().toISOString();
     writePointer(root, { current: target, previous: pointer.current, publishedAt: at, publishedBy: by! });
     fail(opts, "before-history");
-    appendHistory(root, { at, action: "rollback", from: pointer.current, to: target, by: by! });
+    appendHistory(root, { at, action: "rollback", from: pointer.current, to: target, by: by!, reason: reason! });
     return { ...plan, done: true };
   };
   return opts.yes ? withLock(root, "ingest rollback", go) : go();
