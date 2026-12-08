@@ -203,6 +203,9 @@ for (const o of offers) offersByProduct.set(o.productId, [...(offersByProduct.ge
 const referencedImages = new Set<string>();
 for (const p of products) {
   checkImage(`product ${p.id}`, p.image);
+  // A-04/A-02: live catalog products always carry an image state (all 763 do since S7); new data cannot drop it.
+  // historical.json (pre-S7, 906 products) has none and is exempt; ProductImage renders an absent state as acceptable_source.
+  if (!p.image.quality) err(`product ${p.id}: no image.quality (verified_clean / acceptable_source / needs_review / missing)`);
   if (!sources.products[p.id]?.imageProvenance) err(`product ${p.id}: no packshot provenance in catalog-sources.json`);
   if (!p.identityKey) err(`product ${p.id}: identityKey missing`);
   referencedImages.add(p.image.src);

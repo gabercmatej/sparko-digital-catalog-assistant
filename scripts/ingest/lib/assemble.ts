@@ -227,7 +227,9 @@ export function assemble(base: Loaded, run: ExtractionRun, norm: Normalised, opt
       quantity: c.quantity,
       categories: [c.category],
       aliases,
-      image: { src: imgSrc, ...(webpSize(assetFile(roots, imgSrc)) ?? { width: 400, height: 400 }) },
+      // A-04: new data always carries an image state. Unknown until measured or reviewed => needs_review (a PDF run
+      // replaces it with the staged image's measured class in stageImages; `images apply` sets the reviewed state).
+      image: { src: imgSrc, ...(webpSize(assetFile(roots, imgSrc)) ?? { width: 400, height: 400 }), quality: "needs_review" },
       theme: null,
       editorialRank: i + 1,
       isNew: false,

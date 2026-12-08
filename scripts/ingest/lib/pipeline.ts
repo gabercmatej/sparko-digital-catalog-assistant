@@ -482,8 +482,8 @@ function assetFingerprint(c: Ctx): string {
 
 /**
  * Product images of the new products (packshot crop > offer-box crop > placeholder), staged in the run's public/;
- * the dataset rows get the real image sizes. Image quality goes to `assets.json` (and the review queue), not the
- * dataset: an image problem never drops a valid offer.
+ * the dataset rows get the real image sizes and the measured image class (`image.quality`, A-04; a staging failure
+ * gives `missing`). The detail goes to `assets.json` (and the review queue): an image problem never drops a valid offer.
  */
 function stageImages(c: Ctx, records: ExtractionRecord[], a: ReturnType<typeof assemble>) {
   const byGroup = new Map(records.map((r) => [r.source.groupId, r]));
@@ -498,9 +498,13 @@ function stageImages(c: Ctx, records: ExtractionRecord[], a: ReturnType<typeof a
   const byQuality: Record<ImageQuality, number> = { verified_clean: 0, acceptable_source: 0, needs_review: 0, missing: 0 };
   const fresh = new Set(a.newProductIds);
   for (const p of a.dataset.catalog.products) {
-    const r = fresh.has(p.id) ? res[p.id] : undefined;
-    if (!r) continue;
-    p.image = { ...p.image, width: r.width, height: r.height };
+    if (!fresh.has(p.id)) continue;
+    const r = res[p.id];
+    if (!r) {
+      p.image = { ...p.image, quality: "missing" };
+      continue;
+    }
+    p.image = { ...p.image, width: r.width, height: r.height, quality: r.quality };
     byQuality[r.quality]++;
   }
   const products = Object.fromEntries(

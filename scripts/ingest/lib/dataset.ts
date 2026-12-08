@@ -256,6 +256,18 @@ export function validateDataset(root: string, d: Loaded, prev: Loaded | null, as
   for (const o of a.offers) if (!offerWindow(o, catById.get(o.catalogId), firstPl.get(o.id))) win.push(`offer ${o.id}: no usable validity window`);
   add("validity_windows", win, `${a.offers.length} offers resolve to a printed window`);
 
+  // A-04/A-02: every product new to this dataset (an id the previous version did not have, or a live product of a
+  // catalog the previous version did not have) must carry an image state. Legacy rows (historical.json, pre-S7)
+  // have none and stay as they are; with no previous version (bootstrap snapshot, a rollback target re-validated
+  // on its own) there is nothing "new" to check.
+  if (prev) {
+    const prevIds = new Set([...prev.catalog.products, ...prev.historical.products].map((p) => p.id));
+    const prevCats = new Set([...prev.catalog.catalogs, ...prev.historical.catalogs].map((c) => c.id));
+    const newCatProducts = new Set(d.catalog.offers.filter((o) => !prevCats.has(o.catalogId)).map((o) => o.productId));
+    const noQuality = d.catalog.products.filter((p) => (!prevIds.has(p.id) || newCatProducts.has(p.id)) && !p.image.quality).map((p) => `${p.id}: no image.quality`);
+    add("image_quality", noQuality, "every new product carries an image state (verified_clean / acceptable_source / needs_review / missing)");
+  }
+
   // Live offers need an audit-trail entry. The pre-S6 historical catalogs (41/26, 14/26) never had one: reported, not blocking.
   const src: string[] = [];
   for (const o of d.catalog.offers) if (!d.sources.offers[o.id]) src.push(`offer ${o.id} has no source entry`);
