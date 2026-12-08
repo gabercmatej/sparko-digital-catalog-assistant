@@ -316,7 +316,7 @@ function CloseIcon() {
 
 type StoreChoice = { id: string; name: string; address: string };
 
-const STORE_CHOICES: StoreChoice[] = DEMO_STORES.map((s) => ({ id: s.id, name: s.name, address: `${s.address}, Ljubljana` }));
+const STORE_CHOICES: StoreChoice[] = DEMO_STORES.map((s) => ({ id: s.id, name: s.name, address: `${s.address}, ${s.city}` }));
 
 const DEMO_MAP_TITLE = "Simuliran demo zemljevid trgovine: postavitev oddelkov ni resnična.";
 
@@ -454,7 +454,7 @@ export function StoreMapCard({ sectionId }: { sectionId: string }) {
                   <span className={styles.legendPin} aria-hidden="true" />
                   {target.label}
                   <span className={styles.legendDot} aria-hidden="true" />
-                  Tvoja lokacija
+                  Izhodišče pri vhodu (primer)
                 </p>
               )}
               <p className={styles.caption}>Slika je simbolična.</p>

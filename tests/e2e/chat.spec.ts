@@ -111,14 +111,16 @@ test("starter flow: 'Koliko stane izdelek v katalogu?' → which product? → 'z
 test("nearest SPAR starter shows the store map card", async ({ page }) => {
   await fresh(page);
   await page.getByRole("button", { name: "Kje je meni najbližji SPAR?" }).click();
-  await expect(lastReply(page)).toContainText("Najbližji SPAR je na lokaciji Letališka cesta 26, Ljubljana");
+  await expect(lastReply(page)).toContainText("To je simuliran prikaz iskalnika najbližje trgovine");
   const card = lastReply(page).getByTestId("nearest-store-card");
   await expect(card).toBeVisible();
-  await expect(card).toContainText("SPAR Letališka cesta 26");
-  await expect(card.getByTestId("nearest-store-nav")).toContainText("Odpri navigacijo");
-  await expect(card.getByTestId("nearest-store-nav")).toHaveAttribute("href", /google\.com\/maps/);
+  await expect(card).toContainText("Demo SPAR A");
+  await expect(card).not.toContainText("Letališka");
+  // Demo stores are fictitious: the button opens the official locator, never directions to an invented store.
+  await expect(card.getByTestId("nearest-store-nav")).toContainText("Uradni iskalnik trgovin");
+  await expect(card.getByTestId("nearest-store-nav")).toHaveAttribute("href", "https://www.spar.si/trgovine");
   const all = card.getByTestId("nearest-store-all");
-  await expect(all).toContainText("Poglej vse SPAR trgovine");
+  await expect(all).toContainText("Poglej vse demo trgovine");
   await expectOneLineButtons(page, ["nearest-store-nav", "nearest-store-all"]);
   await page.setViewportSize({ width: 360, height: 740 });
   await expectOneLineButtons(page, ["nearest-store-nav", "nearest-store-all"]);
@@ -140,7 +142,7 @@ test("in-store location: starter asks which product, 'Kruh' shows the store map;
   const card = lastReply(page).getByTestId("store-map-card");
   await expect(card).toHaveAttribute("data-section", "pekarna");
   await expect(card).toContainText("Zemljevid trgovine");
-  await expect(card).toContainText("SPAR Letališka cesta 26");
+  await expect(card).toContainText("Demo SPAR A");
   await expect(card).toContainText("Slika je simbolična.");
   await expect(card.getByTestId("store-map-open")).toContainText("Odpri zemljevid trgovine");
   await expect(card.getByTestId("store-map-other")).toContainText("Poglej zemljevid druge trgovine");

@@ -8,6 +8,10 @@
  * Map coordinate space: x 0..100 (left → right), y 0..80 (back wall → entrance). The store
  * interior spans roughly x 4..96, y 2..74; the entrance gap is at the bottom centre.
  *
+ * S7 Lead 4: this is a SYMBOLIC EXAMPLE, not a real SPAR store. It is shown only behind the default-OFF
+ * NEXT_PUBLIC_SPARKO_DEMO_STORE_MAP flag and is never served as a StoreLayout (src/lib/stores/layout.ts, which is the
+ * real data contract; no real layouts exist yet). It used to be named after Letališka cesta 26 (SPAR head office).
+ *
  * Keep this file free of React imports — it may be imported server-side.
  */
 import { fold } from "@/lib/assistant/normalize";
@@ -38,7 +42,7 @@ export type Shelf = { x: number; y: number; w: number; h: number };
 
 export type IndoorStore = {
   id: string;
-  /** Display name, e.g. "SPAR Letališka cesta 26". */
+  /** Display name, e.g. "Demo SPAR A" (fictitious). */
   name: string;
   brand: string;
   address: string;
@@ -54,10 +58,10 @@ export type IndoorStore = {
 };
 
 export const DEMO_INDOOR_STORE: IndoorStore = {
-  id: "spar-letaliska-26",
-  name: "SPAR Letališka cesta 26",
+  id: "demo-a",
+  name: "Demo SPAR A",
   brand: "SPAR",
-  address: "Letališka cesta 26",
+  address: "Primerna ulica 1",
   outline: [
     { x: 44, y: 74 },
     { x: 4, y: 74 },
@@ -272,10 +276,10 @@ const ACCUSATIVE: Record<string, string> = {
 };
 
 /**
- * "Trenutno si v SPAR trgovini Letališka cesta 26. Kruh najdeš v oddelku Pekarna, desno od glavnega
- * vhoda, pri prehodu med sadjem in mlečnimi izdelki."
+ * "Na simboličnem primeru tlorisa: Kruh najdeš v oddelku Pekarna, desno od glavnega vhoda, ... Postavitev v tvoji
+ * trgovini je lahko drugačna, natančnega prehoda ne poznamo." Never claims the user is in a real store.
  */
-export function storeLocationText(productLabel: string, section: StoreSection, store: IndoorStore = DEMO_INDOOR_STORE): string {
+export function storeLocationText(productLabel: string, section: StoreSection): string {
   const product = ACCUSATIVE[productLabel] ?? productLabel;
-  return `Trenutno si v ${store.brand} trgovini ${store.address}. ${product} najdeš v oddelku ${section.label}, ${section.direction}.`;
+  return `Na simboličnem primeru tlorisa: ${product} najdeš v oddelku ${section.label}, ${section.direction}. Postavitev v tvoji trgovini je lahko drugačna, natančnega prehoda ne poznamo.`;
 }

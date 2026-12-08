@@ -67,19 +67,19 @@ export function geoReducer(state: GeoState, ev: GeoEvent): GeoState {
 export function geoMessage(s: GeoState): string | null {
   switch (s.status) {
     case "requesting":
-      return s.slow ? "Še iščem vašo lokacijo … Trgovino lahko izberete tudi ročno." : "Iščem vašo lokacijo …";
+      return s.slow ? "Še iščem tvojo lokacijo … Kraj lahko izbereš tudi ročno." : "Iščem tvojo lokacijo …";
     case "denied":
-      return "Dostop do lokacije ni dovoljen. Dovoljenje lahko spremenite v nastavitvah brskalnika ali trgovino izberete ročno.";
+      return "Dostop do lokacije ni dovoljen. Dovoljenje lahko spremeniš v nastavitvah brskalnika ali kraj izbereš ročno.";
     case "unavailable":
-      return "Lokacije ni bilo mogoče določiti. Izberite kraj ročno.";
+      return "Lokacije ni bilo mogoče določiti. Izberi kraj ročno.";
     case "timeout":
-      return "Določanje lokacije je trajalo predolgo. Poskusite znova ali izberite kraj ročno.";
+      return "Določanje lokacije je trajalo predolgo. Poskusi znova ali izberi kraj ročno.";
     case "unsupported":
-      return "Ta brskalnik ne podpira določanja lokacije. Izberite kraj ročno.";
+      return "Ta brskalnik ne podpira določanja lokacije. Izberi kraj ročno.";
     case "insecure":
-      return "Lokacija je na voljo samo prek varne povezave (https). Izberite kraj ročno.";
+      return "Lokacija je na voljo samo prek varne povezave (https). Izberi kraj ročno.";
     case "success":
-      if (s.outsideSlovenia) return "Vaša lokacija je zunaj Slovenije; razdalje so zato zelo velike.";
+      if (s.outsideSlovenia) return "Tvoja lokacija je zunaj Slovenije, zato so razdalje zelo velike.";
       if (s.inaccurate) return "Lokacija je približna (npr. na računalniku), zato so razdalje lahko netočne.";
       return null;
     default:
