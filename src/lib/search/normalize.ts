@@ -141,6 +141,13 @@ export const SYNONYMS: Record<string, string[]> = {
   mocarela: ["mozzarella"],
   mocarele: ["mozzarella"],
   mocarelo: ["mozzarella"],
+  pica: ["pizza"],
+  pice: ["pizza"],
+  pico: ["pizza"],
+  // "keksi" is the everyday word for "piškoti"; the Italian "vegetariana" is printed for vegetarian pizza
+  piskot: ["keks"],
+  keks: ["piskot"],
+  vegetarijansk: ["vegetarian"],
   // "kokice" is the everyday word for popcorn, sold as "pokovka"
   kokice: ["pokovka"],
   kokic: ["pokovka"],
@@ -203,6 +210,11 @@ export const IDIOMS: [RegExp, string][] = [
   [/\b(\d+)\s*pack\b/g, " $1 x "],
   // English appliance name: "air fryer" is sold as "zračni cvrtnik"
   [/\bair\s*fryer\w*\b/g, " zracni cvrtnik "],
+  // "mineralka" is the everyday word for mineral water, sold as "mineralna voda"
+  [/\bmineralk[aeiou]?\b/g, " mineralna voda "],
+  // A free-from adjective is "brez" + its noun: "brezglutenska" = brez glutena, "brezlaktozni" = brez + laktoza.
+  // "brezalkoholno" stays one word: it is a variant of its own (alcohol-free beer is printed that way).
+  [/\bbrez(?!alkohol)([a-z]{3,}?)(?:sk|n)[aeiou]?\b/g, " brez $1 "],
   // "žgane pijače" (spirits) are printed as "alkoholna pijača"; a bare "pijače" would match every drink
   [/\bzgan\w*\s+pijac\w*\b/g, " alkoholna pijaca "],
 ];

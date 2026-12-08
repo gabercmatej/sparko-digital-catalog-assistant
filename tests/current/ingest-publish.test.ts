@@ -273,12 +273,12 @@ describe("ingest → review → audit → publish → rollback", () => {
   it("rollback needs --by, prints a plan without --yes, and with both restores src/data byte-for-byte", () => {
     expect(rollback(root, {}).refused.join()).toMatch(/--by <name> is required/);
     expect(rollback(root, { yes: true }).done).toBe(false);
-    const plan = rollback(root, { by: "test" });
+    const plan = rollback(root, { by: "test", reason: "test reason" });
     expect(plan).toMatchObject({ from: v2, to: base, refused: [], done: false });
     expect(plan.diff!.lostIds.length).toBeGreaterThan(0); // reported, never silently dropped
     expect(readPointer(root)!.current).toBe(v2);
 
-    const res = rollback(root, { by: "test", yes: true });
+    const res = rollback(root, { by: "test", reason: "test reason", yes: true });
     expect(res).toMatchObject({ from: v2, to: base, done: true });
     expect(readPointer(root)).toMatchObject({ current: base, previous: v2 });
     expect(readSrcBytes()).toEqual(snapshot);
@@ -298,7 +298,7 @@ describe("ingest → review → audit → publish → rollback", () => {
     m.version = fake;
     m.validation = { passed: false, checks: [{ name: "assets", pass: false, detail: "1: missing" }] };
     fs.writeFileSync(mf, JSON.stringify(m, null, 2));
-    const plan = rollback(root, { to: fake, by: "test", yes: true });
+    const plan = rollback(root, { to: fake, by: "test", reason: "test reason", yes: true });
     expect(plan.done).toBe(false);
     expect(plan.refused.join()).toMatch(/failed its build validation/);
     expect(readPointer(root)!.current).toBe(base);
@@ -336,7 +336,7 @@ describe("ingest → review → audit → publish → rollback", () => {
 
     // pointer written, history line missing: health flags it, repair appends it (never rewrites)
     const before = fs.readFileSync(path.join(root, "datasets", "history.jsonl"), "utf8");
-    expect(() => rollback(root, { by: "test", yes: true, failAt: "before-history" })).toThrow(/before-history/);
+    expect(() => rollback(root, { by: "test", reason: "test reason", yes: true, failAt: "before-history" })).toThrow(/before-history/);
     expect(readPointer(root)!.current).toBe(base);
     expect(health(root)).toMatchObject({ historyMatchesPointer: false, ok: false, srcDataDrift: [] });
     const rep2 = repair(root, { by: "test" });
@@ -347,13 +347,13 @@ describe("ingest → review → audit → publish → rollback", () => {
 
     // rollback interrupted mid-swap: repeating the rollback command heals it as well
     publish(root, v2, { yes: true, by: "test" });
-    expect(() => rollback(root, { by: "test", yes: true, failAt: "mid-swap" })).toThrow(/mid-swap/);
+    expect(() => rollback(root, { by: "test", reason: "test reason", yes: true, failAt: "mid-swap" })).toThrow(/mid-swap/);
     expect(readPointer(root)!.current).toBe(v2);
     expect(health(root).srcDataDrift.length).toBeGreaterThan(0);
     const re = publish(root, v2, { yes: true, by: "test" }); // publish <current> re-syncs
     expect(re).toMatchObject({ resync: true, done: true });
     expect(health(root).ok).toBe(true);
-    expect(rollback(root, { by: "test", yes: true }).done).toBe(true);
+    expect(rollback(root, { by: "test", reason: "test reason", yes: true }).done).toBe(true);
     expect(readSrcBytes()).toEqual(snapshot);
     expect(repair(root, { by: "test" }).resynced).toEqual([]);
     expect(() => repair(root, {})).toThrow(/--by/);

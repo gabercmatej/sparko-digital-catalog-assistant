@@ -8,7 +8,7 @@
  *   tsx scripts/ingest/cli.ts audit <runId|version> [--export [file] [--n 60] [--seed <hex>] | --apply <file> --by <name>]
  *   tsx scripts/ingest/cli.ts diff <vA> <vB>
  *   tsx scripts/ingest/cli.ts publish <runId|version> [--yes --by <name>] [--allow-pending]
- *   tsx scripts/ingest/cli.ts rollback [--to <version>] [--yes --by <name>]
+ *   tsx scripts/ingest/cli.ts rollback [--to <version>] [--yes --by <name> --reason "<why>"]
  *   tsx scripts/ingest/cli.ts repair --by <name>
  *   tsx scripts/ingest/cli.ts status
  *
@@ -194,7 +194,7 @@ function main(argv: string[]): number {
       return plan.refused.length ? 1 : 0;
     }
     case "rollback": {
-      const r = rollback(root, { to: flag(a, "to"), by: by(a), yes: has(a, "yes") });
+      const r = rollback(root, { to: flag(a, "to"), by: by(a), reason: flag(a, "reason") === "true" ? undefined : flag(a, "reason"), yes: has(a, "yes") });
       print({
         ...r,
         note: r.done
