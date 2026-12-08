@@ -38,6 +38,11 @@ def _hex(c) -> str:
     return None
 
 
+GLYPH_MIN_ITEMS = 30   # path items for a filled path to count as outlined lettering
+GLYPH_MIN_H = 5.0      # pt; lower lettering is not a legible mark (rules, hairline ornaments)
+GLYPH_MAX_H = 14.0     # pt; one line of small print
+
+
 def page_facts(page) -> dict:
     """Return S1 facts for one page."""
     W, H = page.rect.width, page.rect.height
@@ -83,7 +88,7 @@ def page_facts(page) -> dict:
                     "dir": [round(ldir[0], 3) + 0.0, round(ldir[1], 3) + 0.0],
                     "text": clean_text("".join(spans[s]["text"] for s in line_span_ids)),
                 })
-    rects, strokes = [], []
+    rects, strokes, glyph_art = [], [], []
     for dr in page.get_drawings():
         # thin line work (strike-through evidence): straight "l" items and
         # thin rectangles, stroked or filled. Kept separate from rects.
@@ -108,6 +113,12 @@ def page_facts(page) -> dict:
         if r is None:
             continue
         w, h = r.width, r.height
+        # 1.4.0: outlined (vector) text. A single filled path with many items, one text
+        # line high and at least twice as wide, is lettering drawn as curves (e.g. a
+        # "s SPAR plus kartico" mark inside a percent badge). It cannot be read without
+        # OCR, so it is kept as a fact that blocks inferences from "no mark printed".
+        if len(dr.get("items", [])) >= GLYPH_MIN_ITEMS and GLYPH_MIN_H <= h <= GLYPH_MAX_H and w >= 2 * h:
+            glyph_art.append(rbox([r.x0, r.y0, r.x1, r.y1]))
         if w < 8 or h < 8 or (w > W * 0.95 and h > H * 0.95):
             continue
         # only closed rectangular-ish paths matter for tiles/badges
@@ -117,6 +128,11 @@ def page_facts(page) -> dict:
             "opacity": round(float(dr.get("fill_opacity") or 1.0), 2),
             "items": len(dr.get("items", [])),
         })
+    # outlined text that duplicates a native span of similar height is not hidden text
+    span_boxes = [sp["bbox"] for sp in spans]
+    glyph_art = [g for g in glyph_art if not any(
+        b[0] <= (g[0] + g[2]) / 2 <= b[2] and b[1] <= (g[1] + g[3]) / 2 <= b[3]
+        and (b[3] - b[1]) <= 2.5 * (g[3] - g[1]) for b in span_boxes)]
     images = []
     for im in page.get_image_info(xrefs=True):
         bb = im["bbox"]
@@ -130,4 +146,4 @@ def page_facts(page) -> dict:
     except Exception:  # noqa: BLE001
         label = None
     return {"size": [r1(W), r1(H)], "label": label, "spans": spans, "lines": lines,
-            "rects": rects, "strokes": strokes, "images": images}
+            "rects": rects, "strokes": strokes, "images": images, "glyphArt": glyph_art}

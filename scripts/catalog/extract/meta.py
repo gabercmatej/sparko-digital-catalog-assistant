@@ -647,6 +647,22 @@ def loyalty_programme(all_facts):
     return prog, stmts
 
 
+GLYPH_REACH = 20.0   # pt; outlined lettering this close to a tile may be that tile's mark
+
+
+def _glyph_blockers(offer_boxes, glyph_art):
+    """Tiles with outlined (vector) lettering on or next to them: the lettering may be a
+    loyalty mark that is not machine-readable, so 'no mark printed' is not established."""
+    out = {}
+    for gi, gb in offer_boxes.items():
+        near = [g for g in glyph_art if box_gap(g, gb) <= GLYPH_REACH]
+        if near:
+            g = near[0]
+            out[gi] = ("loyalty_undetermined:tile carries outlined (vector) lettering at "
+                       "[%.0f,%.0f,%.0f,%.0f] that may be a SPAR plus mark; check the badge" % tuple(g))
+    return out
+
+
 def _derived_none_blockers(prog, offer_boxes, loose_badges, discount_tiles, page_marked):
     """Why a derived 'none' (marked-only rule, tile without a mark) is not proven, per tile.
 
@@ -676,7 +692,7 @@ def _derived_none_blockers(prog, offer_boxes, loose_badges, discount_tiles, page
 
 
 def resolve_page_loyalty(meta, page_index, size, offer_boxes, loose_badges=(), discount_tiles=(),
-                         page_marked=False):
+                         page_marked=False, glyph_art=()):
     """Per-tile loyalty context for tiles WITHOUT a printed loyalty/coupon/app label.
 
     Returns {group_index: (value, evidence, flags)}; value None means undetermined
@@ -685,6 +701,11 @@ def resolve_page_loyalty(meta, page_index, size, offer_boxes, loose_badges=(), d
     prog = meta.get("loyaltyProgramme") or {"rule": "unclear", "evidence": [], "detail": "no programme detected"}
     blockers = _derived_none_blockers(prog, offer_boxes, loose_badges, discount_tiles, page_marked) \
         if prog["rule"] == "marked_only" else {}
+    # 1.4.0: both derived-'none' rules (marked-only, not mentioned) assume an absent mark
+    # would be readable; outlined lettering near the tile breaks that assumption
+    if prog["rule"] in ("marked_only", "not_mentioned"):
+        for gi, why in _glyph_blockers(offer_boxes, glyph_art).items():
+            blockers.setdefault(gi, why)
     stmts = [s for s in meta.get("loyaltyStatements", []) if s["pdfPageIndex"] == page_index]
     attached, unclear = {}, {}
     for k, s in enumerate(stmts):

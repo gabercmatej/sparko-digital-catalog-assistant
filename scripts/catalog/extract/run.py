@@ -129,7 +129,7 @@ def process_page(doc, pi, facts, meta, ctx):
     page_marked = any((fields.get("loyaltyRequired") or {}).get("value") == "spar_plus"
                       for _, kind, fields, _ in parsed if kind != "non_offer")
     per_loy = _meta.resolve_page_loyalty(meta, pi, facts["size"], offer_boxes, loose, discount_tiles,
-                                         page_marked)
+                                         page_marked, facts.get("glyphArt", ()))
     for g, kind, fields, flags in parsed:
         if kind == "non_offer" or "loyaltyRequired" in fields:
             continue
