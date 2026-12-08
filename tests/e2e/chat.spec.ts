@@ -430,7 +430,7 @@ test("'Kdaj je Perutnina Ptuj znižana?': green this-week and soft-blue next-wee
     await expect(up).toBeVisible();
     await expect(cur).toContainText("Znižano ta teden");
     await expect(up).toContainText("Znižano naslednji teden");
-    await expect(up).toContainText("To so prihodnje akcije. Cene veljajo od");
+    await expect(up).toContainText("Simulirane prihodnje akcije (demo podatki, ne uradni katalog). Prikazane cene bi veljale od");
 
     const info = await reply.evaluate((el) => {
       const probe = document.createElement("span");
