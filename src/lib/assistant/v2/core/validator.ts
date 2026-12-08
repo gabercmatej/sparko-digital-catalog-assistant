@@ -252,6 +252,91 @@ function kindOf(n: NumberToken): TokenKind {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Price roles: which price of an offer an amount says it is (regular or promotional, with or without the card)
+
+type PriceRole = "regular" | "promo" | null;
+type CardMark = "with" | "without" | null;
+/** Role clauses end at , ; ( – — but not at ":" ("Redna cena: 1,29 €" keeps its word). */
+const ROLE_DELIMITERS = new Set([",", ";", "–", "—", "(", ")"]);
+
+function roleClause(text: string, pos: number): { from: number; to: number } {
+  let from = 0;
+  for (let i = pos - 1; i >= 0; i--)
+    if (ROLE_DELIMITERS.has(text[i])) {
+      from = i + 1;
+      break;
+    }
+  let to = text.length;
+  for (let i = pos; i < text.length; i++)
+    if (ROLE_DELIMITERS.has(text[i])) {
+      to = i;
+      break;
+    }
+  return { from, to };
+}
+
+function isFull(w: string): boolean {
+  return w.startsWith("poln") && w.length <= 6;
+}
+
+/** The role one word gives the amount after it ("redna", "običajno", "akcijska", "znižana", "zdaj", "brez akcije"). */
+function roleWord(ws: readonly Span[], k: number): PriceRole {
+  const w = ws[k].w;
+  if (w.startsWith("redn") || w.startsWith("obicajn") || w.startsWith("prvotn") || isFull(w)) return "regular";
+  if (w.startsWith("akcij") || w.startsWith("popust")) return ws[k - 1]?.w === "brez" ? "regular" : "promo";
+  if (w.startsWith("znizan") || w.startsWith("trenutn") || w === "zdaj" || w === "sedaj") return "promo";
+  return null;
+}
+
+/** Nearest role word before the amount; "namesto" / "prej" count only right before it. */
+function roleBefore(before: readonly Span[]): PriceRole {
+  for (let k = before.length - 1; k >= 0; k--) {
+    const w = before[k].w;
+    if (w === "namesto" || w === "prej") {
+      if (before.length - 1 - k <= 2) return "regular";
+      continue;
+    }
+    const r = roleWord(before, k);
+    if (r) return r;
+  }
+  return null;
+}
+
+/** "0,99 € v akciji", "0,99 € akcijska cena", "1,29 € po redni ceni". */
+function roleAfter(after: readonly Span[]): PriceRole {
+  for (let k = 0; k < Math.min(3, after.length); k++) {
+    const w = after[k].w;
+    if (w === "namesto") return null;
+    if ((w === "akciji" || w === "akcijo") && (after[k - 1]?.w === "v" || after[k - 1]?.w === "na")) return "promo";
+    if (w.startsWith("akcijsk")) return "promo";
+    if (w.startsWith("redn") && after[k - 1]?.w === "po") return "regular";
+  }
+  return null;
+}
+
+/** Card marks of a span list: "s kartico" / "SPAR plus" (with), "brez kartice", "ne glede na kartico", "brez nje", "vsi kupci" (without). */
+function cardMarks(ws: readonly Span[]): { pos: number; mark: Exclude<CardMark, null> }[] {
+  const out: { pos: number; mark: Exclude<CardMark, null> }[] = [];
+  ws.forEach((s, k) => {
+    const w = s.w;
+    const next = ws[k + 1]?.w ?? "";
+    if (w.startsWith("kartic") || (w === "spar" && next === "plus")) {
+      const before = ws.slice(Math.max(0, k - 3), k).map((x) => x.w);
+      const without = before.includes("brez") || before.some((x) => x.startsWith("nima")) || before.some((x, j) => x === "ne" && before[j + 1] === "glede");
+      out.push({ pos: s.start, mark: without ? "without" : "with" });
+    } else if (w === "brez" && (next === "nje" || next === "njega")) out.push({ pos: s.start, mark: "without" });
+    else if ((w === "vsi" || w === "vsem" || w === "vse") && next.startsWith("kupc")) out.push({ pos: s.start, mark: "without" });
+  });
+  return out;
+}
+
+function nearestMark(marks: readonly { pos: number; mark: Exclude<CardMark, null> }[], pos: number, from: number, to: number): CardMark {
+  const pick = (ms: readonly { pos: number; mark: Exclude<CardMark, null> }[]) =>
+    ms.length ? ms.reduce((a, b) => (Math.abs(b.pos - pos) < Math.abs(a.pos - pos) ? b : a)).mark : null;
+  return pick(marks.filter((m) => m.pos >= from && m.pos < to)) ?? pick(marks);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // List-change claims (H2)
 
 /** Participles that state a list change, and the op kinds that make each true ("any" = from the list-word context). */
@@ -486,7 +571,26 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
     if (factId) used.add(factId);
   };
 
-  const totalWith = (label: (l: TotalLabel) => boolean, match: (cents: number) => boolean) => totals.find((f) => label(f.label) && match(f.cents));
+  // the promotional price of each offer, and the offers that also have a regular price
+  const offerPrice = new Map<string, number>();
+  const offerHasRegular = new Set<string>();
+  for (const p of prices) {
+    if (p.label === "price" && !offerPrice.has(p.offerId)) offerPrice.set(p.offerId, p.cents);
+    if (p.label === "regular") offerHasRegular.add(p.offerId);
+  }
+  const answerFolded = fold(text);
+  const answerNamesCard = answerFolded.includes("kartic") || answerFolded.includes("spar plus");
+
+  /** Per money amount: why a fact does not fit what the sentence says about the amount (role / card), or null. */
+  let misfit: (f: IdFact) => string | null = () => null;
+  let misfitSeen: string | null = null;
+  const fits = (f: IdFact) => {
+    const m = misfit(f);
+    if (m) misfitSeen ??= m;
+    return !m;
+  };
+
+  const totalWith = (label: (l: TotalLabel) => boolean, match: (cents: number) => boolean) => totals.find((f) => label(f.label) && match(f.cents) && fits(f));
   const budgetFact = (c: number) => totalWith((l) => l === "budget", (x) => x === c);
 
   /** The fact a class accepts for signed amount `v` (cents), or null. */
@@ -496,7 +600,7 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
       case "total":
         return totalWith((l) => TOTAL_LABELS.has(l), (x) => x === v) ?? null;
       case "weak_total":
-        return totalWith((l) => TOTAL_LABELS.has(l), (x) => x === v) ?? prices.find((p) => mentioned.has(p.productId) && p.cents === v) ?? null;
+        return totalWith((l) => TOTAL_LABELS.has(l), (x) => x === v) ?? prices.find((p) => mentioned.has(p.productId) && p.cents === v && fits(p)) ?? null;
       case "remaining":
         return v >= 0 ? (totalWith((l) => l === "remaining_budget", (x) => x === v) ?? null) : null;
       case "over":
@@ -517,7 +621,7 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
         return (
           totalWith((l) => l === "delta_if_replace", (x) => (cls === "ceneje" ? -x : x) === v) ??
           totalWith((l) => l === "difference" || l === "pairwise_difference", (x) => Math.abs(x) === abs) ??
-          prices.find((p) => mentioned.has(p.productId) && p.cents === abs) ??
+          prices.find((p) => mentioned.has(p.productId) && p.cents === abs && fits(p)) ??
           null
         );
       case "budget":
@@ -527,7 +631,7 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
 
   /** Price or line total of one of `pids`; with `totalsToo` also any calculated total. */
   const productFact = (pids: ReadonlySet<string>, v: number, totalsToo: boolean): IdFact | null => {
-    const p = prices.find((f) => pids.has(f.productId) && f.cents === v);
+    const p = prices.find((f) => pids.has(f.productId) && f.cents === v && fits(f));
     if (p) return p;
     const line = totals.find((f) => {
       if (f.label !== "line" || f.cents !== v || !f.ref.startsWith("line:")) return false;
@@ -632,8 +736,13 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
     type Binding = { classes: Set<AmountClass> } | { pids: Set<string>; totalsToo: boolean } | null;
     let prevBinding: Binding = null;
     let segStart = 0;
+    const sentenceMoney = new Set(tokens.filter((_, i) => kinds[i] === "money").map(moneyCents));
+    const marks = cardMarks(bodySpans);
+    let prevRole: PriceRole = null;
     tokens.forEach((n, idx) => {
       const kind = kinds[idx];
+      misfit = () => null;
+      misfitSeen = null;
       const segFrom = segStart;
       const segWords = bodySpans.filter((s) => s.start >= segFrom && s.end <= n.start);
       const seg = classesOfWords(segWords);
@@ -689,6 +798,83 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
         prevBinding = b;
         return true;
       };
+      const fail = (generic: string) => bad(misfitSeen ? `${misfitSeen}: ${n.raw}` : generic);
+
+      // what the sentence says this amount is: regular or promotional, with or without the card
+      const rc = roleClause(lowBody, n.start);
+      const roleFrom = Math.max(rc.from, segFrom);
+      const roleWords = bodySpans.filter((s) => s.start >= roleFrom && s.end <= n.start);
+      const clauseWords = bodySpans.filter((s) => s.start >= rc.from && s.end <= rc.to);
+      let role = roleBefore(roleWords) ?? roleAfter(bodySpans.filter((s) => s.start >= n.end && s.end <= rc.to));
+      if (!role) {
+        // "…, kar je akcijska cena": the clause after the amount names it
+        const nextClause = bodySpans.filter((s) => s.start > rc.to);
+        if (nextClause[0]?.w === "kar") {
+          const kc = roleClause(lowBody, nextClause[0].start);
+          const kw = bodySpans.filter((s) => s.start >= kc.from && s.end <= kc.to);
+          for (let k = 0; k < kw.length && !role; k++) role = roleWord(kw, k);
+        }
+      }
+      // "Papir je zdaj 3,49 €, Ariel pa 18,99 €": the "pa" clause keeps the role of the amount before
+      if (!role && prevRole && clauseWords.some((s) => s.w === "pa")) role = prevRole;
+      prevRole = role;
+      const mark = nearestMark(marks, n.start, rc.from, rc.to);
+      misfit = (f) => {
+        if (f.kind === "price") {
+          const card = opts.cardOffers?.has(f.offerId) ?? false;
+          if (f.label === "regular") {
+            if (role === "promo") return "the regular price is stated as the promotional price";
+            if (!role && card && mark === "with") return "the regular price is stated as the card price";
+            if (!role && !sentenceMoney.has(offerPrice.get(f.offerId) ?? -1)) return "the regular price is stated as the current price";
+          }
+          if (f.label === "price") {
+            if (role === "regular" && offerHasRegular.has(f.offerId)) return "the promotional price is stated as the regular price";
+            if (card && mark === "without") return "the card price is stated as the price without the card";
+            if (card && !mark && !answerNamesCard && opts.spPlus !== true) return "the card price is stated without the SPAR plus condition";
+          }
+          return null;
+        }
+        if (f.kind !== "total") return null;
+        if (f.label === "total_with_card" && mark === "without") return "the card total is stated as the total without the card";
+        if (f.label === "total_without_card" && mark === "with") return "the total without the card is stated as the card total";
+        if (f.label === "total" && mark) {
+          const same = mark === "with" ? "total_with_card" : "total_without_card";
+          const other = mark === "with" ? "total_without_card" : "total_with_card";
+          if (totals.some((t) => t.label === other && t.cents === f.cents) && !totals.some((t) => t.label === same && t.cents === f.cents))
+            return `the total is stated ${mark} the card but is the other one`;
+        }
+        if (f.label === "regular_total" && role !== "regular") return "the total at regular prices is stated as the total to pay";
+        if ((f.label === "total" || f.label === "total_with_card" || f.label === "total_without_card") && role === "regular")
+          return "the total to pay is stated as the total at regular prices";
+        return null;
+      };
+
+      // "0,99 € + 2,29 € = 3,28 €": a summand is a price, the amount after "=" the total
+      const charBefore = () => {
+        let k = n.start - 1;
+        while (k >= 0 && (body[k] === " " || body[k] === "€")) k--;
+        return body[k] ?? "";
+      };
+      const charAfter = () => {
+        let k = n.end;
+        while (k < body.length && (body[k] === " " || body[k] === "€")) k++;
+        return body[k] ?? "";
+      };
+      const cb = charBefore();
+      const ca = charAfter();
+      if (cb === "=") {
+        seg.classes.add("total");
+        seg.at.set("total", n.start);
+      }
+      const summand = cb === "+" || ca === "+" || ca === "=";
+      // "0,76 € več, kot imaš", "… premalo": the amount over the budget
+      const afterWords = bodySpans.filter((s) => s.start >= n.end).slice(0, 6);
+      if (afterWords[0]?.w === "vec" || afterWords[0]?.w === "prevec" || afterWords.slice(0, 3).some((s) => s.w.startsWith("premal"))) {
+        const k = afterWords.findIndex((s) => s.w === "kot");
+        const target = afterWords[k + 1]?.w ?? "";
+        if ((k > 0 && k <= 4 && ["imas", "imate", "imam", "imava"].includes(target)) || target.startsWith("proracun") || afterWords.slice(0, 3).some((s) => s.w.startsWith("premal")))
+          seg.classes.add("over");
+      }
       const prevWord = segWords[segWords.length - 1]?.w ?? "";
       const asBudget = () => {
         const f = budgetFact(v);
@@ -698,18 +884,38 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
         prevBinding = direct.length ? { classes: new Set(direct) } : null;
       };
       if ((["od", "iz", "z"].includes(prevWord) || seg.classes.has("budget")) && (budgetFact(v) || ledger.userCents.has(v))) return asBudget();
+      // the user's own amount in a budget comparison: "5 € ti ne zadošča", "po 5,49 €, ne po 4,99 €"
+      if (ledger.userCents.has(v)) {
+        const cw = clauseWords.map((s) => s.w);
+        const enough = cw.some((w) => w.startsWith("zados") || w === "dovolj" || w.startsWith("premal") || w === "imas" || w === "imate" || w === "imam");
+        const notThat = prevWord === "ne" || (segWords[segWords.length - 2]?.w === "ne" && (prevWord === "po" || prevWord === "za"));
+        if (enough || notThat) {
+          trace(n.raw, "money", null, "user");
+          prevBinding = null;
+          return;
+        }
+      }
+      if (summand) {
+        const pids = sentencePids.size ? sentencePids : carry;
+        if (accept(productFact(pids, v, false), { pids, totalsToo: true })) return;
+        trace(n.raw, "money", null, "none");
+        fail(`amount is not a price of these products: ${n.raw}`);
+        prevBinding = { pids, totalsToo: true };
+        return;
+      }
+      const direct2 = [...seg.classes].filter((cl) => cl !== "budget");
 
       // an aggregate word, unless a product is named after it ("skupaj za mleko 2,49 €" binds to the product)
       const lastMentionInSeg = Math.max(-1, ...mentions.filter((m) => m.start >= segFrom && m.start < n.start).map((m) => m.start));
       const totalAfterMention = (cl: AmountClass) => (cl === "total" || cl === "weak_total") && lastMentionInSeg > (seg.at.get(cl) ?? -1);
-      const strict = direct.filter((cl) => !totalAfterMention(cl));
-      const softTotal = direct.some(totalAfterMention);
+      const strict = direct2.filter((cl) => !totalAfterMention(cl));
+      const softTotal = direct2.some(totalAfterMention);
       if (strict.length) {
         for (const cl of strict) if (accept(classFact(cl, v, sentencePids), { classes: new Set(strict) })) return;
         trace(n.raw, "money", null, "none");
         if (strict.includes("remaining") && v < 0) bad(`a negative remainder needs over-budget wording: ${n.raw}`);
         else if (strict.includes("remaining") && totalWith((l) => l === "remaining_budget", (x) => x === -v)) bad(`the budget is exceeded, nothing remains: ${n.raw}`);
-        else bad(`amount is not the calculated ${strict.join("/")}: ${n.raw}`);
+        else fail(`amount is not the calculated ${strict.join("/")}: ${n.raw}`);
         prevBinding = { classes: new Set(strict) };
         return;
       }
@@ -739,14 +945,14 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
       if (binding && "classes" in binding) {
         for (const cl of binding.classes) if (accept(classFact(cl, v, sentencePids), binding)) return;
         trace(n.raw, "money", null, "none");
-        bad(`amount is not the calculated ${[...binding.classes].join("/")}: ${n.raw}`);
+        fail(`amount is not the calculated ${[...binding.classes].join("/")}: ${n.raw}`);
         return;
       }
       if (binding) {
         if (accept(productFact(binding.pids, v, binding.totalsToo), binding)) return;
         trace(n.raw, "money", null, "none");
         const elsewhere = prices.some((p) => p.cents === c) || totals.some((t) => Math.abs(t.cents) === c);
-        bad(elsewhere ? `amount belongs to another product or result: ${n.raw}` : `amount not from a tool: ${n.raw}`);
+        fail(elsewhere ? `amount belongs to another product or result: ${n.raw}` : `amount not from a tool: ${n.raw}`);
         prevBinding = binding;
         return;
       }
@@ -755,7 +961,7 @@ export function validateAnswer(text: string, opts: ValidateOptions): ValidationR
         totalWith((l) => l === "savings" || l === "difference" || l === "pairwise_difference" || l === "delta_if_replace", (x) => Math.abs(x) === c);
       if (accept(anyTotal ?? null, null)) return;
       trace(n.raw, "money", null, "none");
-      bad(prices.some((p) => p.cents === c) ? `price not bound to a product: ${n.raw}` : `amount not from a tool: ${n.raw}`);
+      fail(prices.some((p) => p.cents === c) ? `price not bound to a product: ${n.raw}` : `amount not from a tool: ${n.raw}`);
     });
 
     if (sentencePids.size) carry = sentencePids;
