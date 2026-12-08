@@ -203,13 +203,20 @@ describe("demo feature flags (S7: default OFF)", () => {
     expect(isDemoFeatureEnabled("storeMap")).toBe(false);
     expect(allForecasts()).toEqual([]);
     expect(buildDeterministicReply(req("Kje je najbližji SPAR?")).text).toBe(STORES_UNAVAILABLE_TEXT);
-    // S7 final (Lead 4 request): no verified floor plan -> department guidance only, aisle stated as unknown, no map card.
+    // A-14: with every flag off the in-store location answer is the s7-rc1 text (no department guidance).
+    const off = buildDeterministicReply(req("Kje v trgovini je kruh?"));
+    expect(off.text).toBe(STORE_MAP_UNAVAILABLE_TEXT);
+    expect(off.blocks).toEqual([]);
+    // S7 final (Lead 4 request), store finder ON: no verified floor plan -> department guidance only, aisle stated as
+    // unknown, no map card.
+    vi.stubEnv("NEXT_PUBLIC_SPARKO_STORE_FINDER", "on");
     const loc = buildDeterministicReply(req("Kje v trgovini je kruh?"));
     expect(loc.text).toBe(storeDepartmentText("Kruh", "Pekarna"));
     expect(loc.text).toContain("Natančnega prehoda ali police v tvoji trgovini ne poznam");
     expect(loc.text).not.toMatch(/\d/);
     expect(loc.blocks).toEqual([]);
     expect(buildDeterministicReply(req("Kje v trgovini je zobna pasta?")).text).toBe(STORE_MAP_UNAVAILABLE_TEXT);
+    vi.stubEnv("NEXT_PUBLIC_SPARKO_STORE_FINDER", "");
     // d-6: V2 cannot forecast, so the timing starter is not shown by default.
     expect(starterPrompts().map((p) => p.message)).not.toContain("Kdaj bo izdelek najbolj znižan?");
     expect(starterPrompts()).toEqual(STARTER_PROMPTS.slice(0, 2));

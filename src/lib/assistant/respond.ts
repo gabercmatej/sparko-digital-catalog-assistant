@@ -685,7 +685,8 @@ export const STORE_FINDER_TEXT =
 
 /**
  * In-store location without a verified floor plan (no real SPAR layouts exist; the simulated map is off): department
- * guidance only, and the text says the aisle is unknown. Never an aisle or shelf number.
+ * guidance only, and the text says the aisle is unknown. Never an aisle or shelf number. Shown only with the store
+ * finder on (A-14): with every flag off the answer stays the s7-rc1 STORE_MAP_UNAVAILABLE_TEXT.
  */
 export function storeDepartmentText(productLabel: string, departmentLabel: string): string {
   return `${productLabel}: v SPAR trgovinah običajno v oddelku ${departmentLabel}. Natančnega prehoda ali police v tvoji trgovini ne poznam, ker tlorisov trgovin nimam.`;
@@ -700,7 +701,7 @@ function handleNearestStore(): Draft {
 function handleStoreLocation(d: DetectedIntent): Draft {
   const found = findStoreSection(d.text);
   if (!isDemoFeatureEnabled("storeMap")) {
-    if (found && found.section.id !== "blagajne") return noModelDraft(storeDepartmentText(found.productLabel, found.section.label), []);
+    if (isStoreFinderEnabled() && found && found.section.id !== "blagajne") return noModelDraft(storeDepartmentText(found.productLabel, found.section.label), []);
     return noModelDraft(STORE_MAP_UNAVAILABLE_TEXT, []);
   }
   if (found) return noModelDraft(`${storeLocationText(found.productLabel, found.section)} ${DEMO_STORE_MAP_NOTE}`, [{ type: "store_map", sectionId: found.section.id }]);
