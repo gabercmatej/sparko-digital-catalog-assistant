@@ -119,7 +119,9 @@ The history is only ever appended to.
 
 `publish` and `rollback` work in this order: stage all files in `.ingest/staging-*`, check their sha256 against the
 manifest, rename them over `src/data/` one by one, write `datasets/current.json`, append to `datasets/history.jsonl`.
-A lock (`.ingest/datasets.lock`) keeps two commands from interleaving.
+A lock (`.ingest/datasets.lock`) keeps two commands from interleaving. A lock left by a dead process is taken over;
+the takeover is serialised by `.ingest/datasets.lock.takeover` and only removes the exact stale bytes it judged, so two
+commands cannot both take it over. An unreadable lock counts as stale only after 5 s (its creator may still be writing).
 
 After a crash, `status` shows `healthy: false` with the cause:
 

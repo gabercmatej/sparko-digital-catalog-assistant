@@ -1,12 +1,16 @@
 /**
  * R6 review fixes (sprint 7): repair / publish re-run / rollback only copy a validated, audited release into src/data
- * (R6-03). Runs on temp copies of the repository data (makeRoot); nothing here touches the worktree's data.
+ * (R6-03); the pointer names only an existing version id (R6-05); the legacy exemption is bound to a content digest
+ * (R6-04); stale-lock takeover is atomic (R6-06). Runs on temp copies of the repository data (makeRoot) or a temp
+ * dir; nothing here touches the worktree data.
  */
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { applyAudit, auditStatus, csvCell, exportAudit, LEGACY_VERSIONS, parseCsv } from "../../scripts/ingest/lib/audit";
 import { computeVersion, drift, fileHashes, filesDigest, readManifest, readPointer, readVersionTexts, verifyVersion, writePointer } from "../../scripts/ingest/lib/dataset";
+import { acquireLock, LockError, lockPath, readLock, takeOverStale, takeoverGuardPath } from "../../scripts/ingest/lib/lock";
 import { DATA_FILES } from "../../scripts/ingest/lib/paths";
 import { health, publish, readHistory, releaseRefusals, repair, rollback } from "../../scripts/ingest/lib/release";
 import { makeRoot, removeRoot } from "./helpers/ingestRoot";
@@ -214,4 +218,60 @@ describe("R6-04 the legacy exemption is bound to the grandfathered bytes, not on
     expect(r.refused.join()).toMatch(/not a release that repair may copy/);
     expect(srcBytes(root)).toEqual(src);
   }, T);
+});
+
+describe("R6-06: stale-lock takeover is serialised and byte-checked", () => {
+  const DEAD = 2 ** 22 + 12345;
+  const stale = JSON.stringify({ pid: DEAD, owner: "crashed run", at: "2026-12-08T00:00:00.000Z" });
+  let dir: string;
+  const age = (file: string, seconds: number) => {
+    const t = new Date(Date.now() - seconds * 1000);
+    fs.utimesSync(file, t, t);
+  };
+  const plant = (raw: string) => {
+    fs.mkdirSync(path.dirname(lockPath(dir)), { recursive: true });
+    fs.writeFileSync(lockPath(dir), raw);
+  };
+  beforeAll(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "sparko-r6-lock-"));
+  });
+  afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  it("a late taker that judged the same stale lock cannot remove the new holder's lock", () => {
+    plant(stale);
+    const release = acquireLock(dir, "A");
+    try {
+      expect(readLock(dir)?.owner).toBe("A");
+      expect(takeOverStale(dir, stale)).toBe(true); // got the guard, but the bytes are no longer the stale ones
+      expect(readLock(dir)?.owner).toBe("A");
+      expect(fs.existsSync(takeoverGuardPath(dir))).toBe(false);
+      expect(() => acquireLock(dir, "B")).toThrow(LockError);
+    } finally {
+      release();
+    }
+    expect(fs.existsSync(lockPath(dir))).toBe(false);
+  });
+
+  it("a live takeover guard blocks the takeover; one abandoned by a killed taker is cleared", () => {
+    plant(stale);
+    fs.writeFileSync(takeoverGuardPath(dir), "1");
+    expect(() => acquireLock(dir, "B")).toThrow(/taking over/);
+    expect(fs.readFileSync(lockPath(dir), "utf8")).toBe(stale);
+    age(takeoverGuardPath(dir), 60);
+    const release = acquireLock(dir, "B");
+    expect(readLock(dir)?.owner).toBe("B");
+    expect(fs.existsSync(takeoverGuardPath(dir))).toBe(false);
+    release();
+  });
+
+  it("an unparseable lock is 'being created' while young, stale once old", () => {
+    plant("");
+    expect(() => acquireLock(dir, "C")).toThrow(/being created/);
+    expect(fs.existsSync(lockPath(dir))).toBe(true);
+    age(lockPath(dir), 60);
+    const release = acquireLock(dir, "C");
+    expect(readLock(dir)?.owner).toBe("C");
+    release();
+    expect(fs.existsSync(lockPath(dir))).toBe(false);
+  });
 });
