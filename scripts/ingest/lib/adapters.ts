@@ -67,12 +67,33 @@ export function adapterFor(source: string): SourceAdapter {
  * Runs Lead 2's extractor on a PDF with vision OFF (0 USD), if this worktree has it. The paid-API switch is removed
  * from the child environment. Returns the output dir, or an error code the pipeline records as a failed step.
  */
-export function runExtractor(root: string, pdf: string, outDir: string): { ok: true; dir: string } | { ok: false; error: string } {
-  const entry = path.join(root, "scripts", "catalog", "extract", "__main__.py");
-  if (!fs.existsSync(entry)) return { ok: false, error: "extractor_unavailable: scripts/catalog/extract is not in this worktree; pass Lead 2's run directory instead" };
-  const env = { ...process.env };
-  delete env.SPARKO_PAID_API;
-  const r = spawnSync("python", ["-m", "scripts.catalog.extract", "--pdf", pdf, "--out", outDir, "--vision", "off"], { cwd: root, env, encoding: "utf8" });
+/** The repository holding the extractor code (not the data `--root`, which may be a temp copy without scripts/). */
+export const CODE_ROOT = path.resolve(__dirname, "..", "..", "..");
+
+export function runExtractor(
+  pdf: string,
+  outDir: string,
+  opts: { catalogId?: string; pages?: string; resume?: boolean; codeRoot?: string } = {},
+): { ok: true; dir: string } | { ok: false; error: string } {
+  const codeRoot = opts.codeRoot ?? CODE_ROOT;
+  const entry = path.join(codeRoot, "scripts", "catalog", "extract", "__main__.py");
+  if (!fs.existsSync(entry)) return { ok: false, error: "extractor_unavailable: scripts/catalog/extract is not in this checkout; pass an extraction run directory instead" };
+  const args = ["-m", "scripts.catalog.extract", pdf, "--out", outDir, "--vision", "off", "--quiet"];
+  if (opts.catalogId) args.push("--catalog-id", opts.catalogId);
+  if (opts.pages) args.push("--pages", opts.pages);
+  if (opts.resume) args.push("--resume");
+  const r = spawnSync(pythonBin(), args, { cwd: codeRoot, env: extractorEnv(), encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  if (r.error) return { ok: false, error: `extractor_unavailable: ${r.error.message}` };
   if (r.status !== 0) return { ok: false, error: `extractor_failed: exit ${r.status}: ${(r.stderr ?? "").slice(-400)}` };
   return { ok: true, dir: outDir };
+}
+
+/** `SPARKO_PYTHON` or `python`. */
+export const pythonBin = () => process.env.SPARKO_PYTHON || "python";
+
+/** Child environment for the extractor: the paid-API switch is always removed (vision stays OFF, 0 USD). */
+export function extractorEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env, PYTHONIOENCODING: "utf-8" };
+  delete env.SPARKO_PAID_API;
+  return env;
 }

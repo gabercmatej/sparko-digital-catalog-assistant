@@ -219,7 +219,7 @@ const STEP_DEFS: Record<StepName, StepDef> = {
     run: (c) => {
       let dir = path.join(c.dir, "input");
       if (o<string>(c, "fetch", "kind") === "pdf") {
-        const r = runExtractor(c.root, path.join(c.dir, "input", "source.pdf"), path.join(c.dir, "extract"));
+        const r = runExtractor(path.join(c.dir, "input", "source.pdf"), path.join(c.dir, "extract"));
         if (!r.ok) throw new Error(r.error);
         dir = r.dir;
       }

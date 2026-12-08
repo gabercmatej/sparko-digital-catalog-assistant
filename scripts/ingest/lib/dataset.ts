@@ -360,11 +360,26 @@ export function verifyVersion(root: string, version: string): string[] {
 export function readPointer(root: string): DatasetPointer | null {
   const file = pointerPath(root);
   if (!fs.existsSync(file)) return null;
-  const parsed = pointerSchema.safeParse(JSON.parse(fs.readFileSync(file, "utf8")));
+  let raw: unknown;
+  try {
+    raw = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch (e) {
+    throw new Error(`datasets/current.json is not valid JSON: ${(e as Error).message}`);
+  }
+  const parsed = pointerSchema.safeParse(raw);
   if (!parsed.success) throw new Error(`datasets/current.json is malformed: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
   // R6-05: the pointer must name a version that exists in datasets/ (not only a well-formed id)
   if (!listVersions(root).includes(parsed.data.current)) throw new Error(`datasets/current.json names ${parsed.data.current}, which is not a dataset version in datasets/`);
   return parsed.data;
+}
+
+/** L-R6-2: the pointer, or why it is unusable, without throwing (for status/health reports). */
+export function pointerState(root: string): { pointer: DatasetPointer | null; error: string | null } {
+  try {
+    return { pointer: readPointer(root), error: null };
+  } catch (e) {
+    return { pointer: null, error: (e as Error).message };
+  }
 }
 
 export function writePointer(root: string, p: DatasetPointer): void {

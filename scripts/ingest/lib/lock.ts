@@ -94,8 +94,12 @@ export function takeOverStale(root: string, seen: string): boolean {
     }
   }
   try {
-    fs.writeSync(fd, String(process.pid));
-    fs.closeSync(fd);
+    // L-R6-3: close the guard fd even when the write throws (no fd leak), before the guard is removed below
+    try {
+      fs.writeSync(fd, String(process.pid));
+    } finally {
+      fs.closeSync(fd);
+    }
     if (readRaw(lockPath(root)) === seen) fs.rmSync(lockPath(root), { force: true });
     return true;
   } finally {
@@ -111,7 +115,13 @@ export function acquireLock(root: string, owner: string): () => void {
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const fd = fs.openSync(file, "wx");
-      fs.writeSync(fd, JSON.stringify(info));
+      try {
+        fs.writeSync(fd, JSON.stringify(info));
+      } catch (err) {
+        fs.closeSync(fd);
+        fs.rmSync(file, { force: true }); // L-R6-3: never leave a half-written lock behind
+        throw err;
+      }
       fs.closeSync(fd);
       let released = false;
       return () => {

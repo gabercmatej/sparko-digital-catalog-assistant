@@ -18,7 +18,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { applyAudit, auditStatus, exportAudit } from "./lib/audit";
-import { diffVersions, init, listVersions, readManifest, readPointer } from "./lib/dataset";
+import { diffVersions, init, listVersions, pointerState, readManifest } from "./lib/dataset";
 import { readLock } from "./lib/lock";
 import { RUN_ID_RE, VERSION_RE } from "./lib/paths";
 import { applyReview, exportReviewCsv, listRuns, readRunState, runPipeline, STEPS } from "./lib/pipeline";
@@ -208,7 +208,9 @@ function main(argv: string[]): number {
       return r.refused.length ? 1 : 0;
     }
     case "repair": {
-      const r = repair(root, { by: by(a), yes: has(a, "yes") });
+      const yes = has(a, "yes");
+      const r = repair(root, { by: by(a), yes });
+      const planOnly = !yes && !r.refused.length && !r.before.ok;
       print({
         ...r,
         next: r.refused.length
@@ -217,12 +219,26 @@ function main(argv: string[]): number {
             ? null
             : r.before.ok
               ? "healthy; nothing to repair"
-              : "plan only; re-run with --yes --by <name> to re-sync src/data to the pointer and record it",
+              : "PLAN ONLY (no --yes): nothing changed. Re-run with --yes --by <name> to re-sync src/data to the pointer and record it",
       });
-      return r.refused.length ? 1 : r.done ? (r.after.ok ? 0 : 1) : 0;
+      if (planOnly) console.error("ingest repair: plan only, nothing changed; re-run with --yes --by <name>");
+      // L-R6-1: a repair that was needed but not applied is not a success (exit 2), so scripts cannot mistake it for one
+      return r.refused.length ? 1 : r.done ? (r.after.ok ? 0 : 1) : planOnly ? 2 : 0;
     }
     case "status": {
-      const p = readPointer(root);
+      const { pointer: p, error: pointerError } = pointerState(root);
+      if (pointerError) {
+        // L-R6-2: report an unusable pointer instead of crashing
+        print({
+          pointer: `invalid (${pointerError})`,
+          healthy: false,
+          versions: listVersions(root),
+          lastHistory: readHistory(root).slice(-3),
+          fix: "nothing was changed. Restore the pointer file (git checkout -- datasets/current.json, or rewrite it to name lastHistory's last `to` version), then run `ingest status` and `ingest repair --yes --by <name>`",
+          lock: readLock(root),
+        });
+        return 1;
+      }
       const m = p ? readManifest(root, p.current) : null;
       const h = health(root);
       print({
