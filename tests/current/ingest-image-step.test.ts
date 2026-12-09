@@ -18,7 +18,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { pythonBin } from "../../scripts/ingest/lib/adapters";
 import { applyAudit, csvCell, exportAudit, parseCsv } from "../../scripts/ingest/lib/audit";
 import { computeVersion, fileHashes, listVersions, parseTexts, readManifest, readPointer, readSrcTexts, readVersionTexts, splitChecks, validateDataset } from "../../scripts/ingest/lib/dataset";
-import { decisionsPath, decisionViolation, type ImageDecision, imageFromDecision, loadImageDecisions, restoreRefusal } from "../../scripts/ingest/lib/imageDecisions";
+import { decisionsPath, decisionViolation, type ImageDecision, imageFromDecision, loadImageDecisions, restoreRefusal, reviewedPrefix } from "../../scripts/ingest/lib/imageDecisions";
 import { DATA_FILES } from "../../scripts/ingest/lib/paths";
 import { applyStagedImages, imageJobs, runPipeline } from "../../scripts/ingest/lib/pipeline";
 import type { ExtractionRecord } from "../../scripts/ingest/lib/records";
@@ -253,17 +253,82 @@ describe("decisions: placeholder stays a placeholder, a restore is the reviewed 
     expect(imageFromDecision(restore({ recipe: { method: "v2" } }), img(), []).image.quality).toBe("needs_review");
   });
 
+  it("parity with recover.py valid_restore: unsafe defect, producer among the reviewers, quality above the ceiling -> refused", () => {
+    expect(restoreRefusal(restore())).toBeNull();
+    const refused: [Partial<ImageDecision>, RegExp][] = [
+      [{ reviews: [{ by: "R1", verdict: "pass", defects: ["price_badge"] }, { by: "R2", verdict: "pass" }] }, /unsafe defect/],
+      [{ reviews: [{ by: "R1", verdict: "pass" }, { by: "R2", verdict: "pass", defects: ["cut_off"] }] }, /unsafe defect/],
+      [{ reviews: [...reviews, { by: "P", verdict: "pass" }] }, /producer reviewed own candidate/], // two other passes do not excuse it
+      [{ quality: "verified_clean" }, /above ceiling acceptable_source/], // default ceiling
+      [{ quality: "verified_clean", ceiling: "acceptable_source" }, /above ceiling acceptable_source/],
+      [{ quality: "needs_review" }, /quality needs_review above ceiling/],
+      [{ quality: undefined }, /quality \(none\)/],
+      [{ ceiling: "needs_review" }, /ceiling needs_review is not a restorable quality/],
+      [{ reviews: [{ by: "R1", verdict: "pass" }, { verdict: "pass" }] }, /names no reviewer/],
+      [{ masterSha256: undefined }, /no reviewed pixel sha256/],
+    ];
+    for (const [extra, why] of refused) {
+      const d = restore(extra);
+      expect(restoreRefusal(d), JSON.stringify(extra)).toMatch(why);
+      expect(imageFromDecision(d, img("acceptable_source"), []).image.quality).toBe("needs_review");
+      const shown = { id: "x", image: { src: `/products/v3/x/${sha.slice(0, 12)}/320.webp`, width: 320, height: 320, quality: "acceptable_source" } } as Product;
+      expect(decisionViolation(shown, d)).toMatch(/is not reviewed/);
+    }
+    // a non-unsafe defect noted by a passing reviewer does not block (recover.py UNSAFE is the list)
+    expect(restoreRefusal(restore({ reviews: [{ by: "R1", verdict: "pass", defects: ["excess_empty_space"] }, { by: "R2", verdict: "pass" }] }))).toBeNull();
+  });
+
+  it("a hand-written restore line recover.py would refuse is refused at re-import (staging) and at publish validation", () => {
+    const root = rootWithLog("imgstep-forged-line");
+    const base = parseTexts(readSrcTexts(root));
+    const real = [...loadImageDecisions(root).decisions.values()].find((x) => restoreOk(x) && x.recipe?.method !== "v2" && base.catalog.products.some((p) => p.id === x.productId))!;
+    expect(real).toBeDefined();
+    // a release that shows exactly the reviewed asset at the reviewed quality: honoured while the real line is the latest
+    const shown = base.catalog.products.find((p) => p.id === real.productId)!;
+    shown.image = { ...shown.image, src: `${reviewedPrefix(real)}320.webp`, width: 320, height: 320, variants: undefined, quality: real.quality };
+    expect(validateDataset(root, base, null).find((x) => x.name === "image_decisions")!.pass).toBe(true);
+    const { line: _l, ...rest } = real;
+    const forged: Record<string, object> = {
+      price_badge: { ...rest, reviews: [{ by: "R1", verdict: "pass", defects: ["price_badge"] }, { by: "R2", verdict: "pass" }] },
+      producer: { ...rest, producer: "R1", reviews: [{ by: "R1", verdict: "pass" }, { by: "R2", verdict: "pass" }, { by: "R3", verdict: "pass" }] },
+      ceiling: { ...rest, quality: "verified_clean", ceiling: "acceptable_source", reviews: [{ by: "R1", verdict: "pass" }, { by: "R2", verdict: "pass" }] },
+    };
+    const original = logBytes(root);
+    const pub = fs.mkdtempSync(path.join(os.tmpdir(), "sparko-imgstep-pub-"));
+    dirs.push(pub);
+    const dir = path.join(pub, ...reviewedPrefix(real).split("/").filter(Boolean));
+    fs.mkdirSync(dir, { recursive: true });
+    for (const s of [160, 320, 640]) fs.writeFileSync(path.join(dir, `${s}.webp`), "");
+    for (const [name, line] of Object.entries(forged)) {
+      fs.writeFileSync(decisionsPath(root), Buffer.concat([original, Buffer.from(JSON.stringify(line) + "\n")]));
+      const log = loadImageDecisions(root);
+      expect(log.errors).toEqual([]);
+      expect(restoreRefusal(log.decisions.get(real.productId)!), name).not.toBeNull();
+      // re-import: the staged product gets no image although the reviewed asset files are present
+      const products = [{ id: real.productId, image: { src: "/products/new.webp", width: 300, height: 300 } }] as Product[];
+      const applied = applyStagedImages(products, new Set([real.productId]), { [real.productId]: { width: 300, height: 300, quality: "acceptable_source" } }, log, [pub]);
+      expect(products[0].image.quality, name).toBe("needs_review");
+      expect(applied[real.productId], name).toMatch(/^restore not honoured: /);
+      // publish validation: the release that shows the reviewed asset now breaks the (latest) decision
+      const c = validateDataset(root, base, null).find((x) => x.name === "image_decisions")!;
+      expect(c.pass, name).toBe(false);
+      expect(c.detail, name).toMatch(new RegExp(`${real.productId}.*is not reviewed`));
+    }
+    fs.writeFileSync(decisionsPath(root), original);
+    expect(validateDataset(root, base, null).find((x) => x.name === "image_decisions")!.pass).toBe(true);
+  });
+
   it("a reviewed v3 restore whose files exist -> exactly those files at the decision's quality", () => {
     const pub = fs.mkdtempSync(path.join(os.tmpdir(), "sparko-imgstep-pub-"));
     dirs.push(pub);
     const dir = path.join(pub, "products", "v3", "x", sha.slice(0, 12));
     fs.mkdirSync(dir, { recursive: true });
     for (const s of [160, 320, 640]) fs.writeFileSync(path.join(dir, `${s}.webp`), "");
-    const r = imageFromDecision(restore({ quality: "verified_clean" }), img("needs_review"), [pub]);
+    const r = imageFromDecision(restore({ quality: "verified_clean", ceiling: "verified_clean" }), img("needs_review"), [pub]);
     expect(r.image).toMatchObject({ src: `/products/v3/x/${sha.slice(0, 12)}/320.webp`, width: 320, quality: "verified_clean" });
     expect(r.image.variants!.map((v) => v.width)).toEqual([160, 320, 640]);
     const p = { id: "x", image: r.image } as Product;
-    expect(decisionViolation(p, restore({ quality: "verified_clean" }))).toBeNull();
+    expect(decisionViolation(p, restore({ quality: "verified_clean", ceiling: "verified_clean" }))).toBeNull();
     expect(decisionViolation(p, restore({ quality: "acceptable_source" }))).toMatch(/allows acceptable_source/); // never above the reviewed quality
   });
 

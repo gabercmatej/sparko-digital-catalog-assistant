@@ -9,7 +9,9 @@
  *                quality at most the decision's) or no image at all; never a different, unreviewed picture
  *
  * The latest line per productId wins (the log is append-only), as in recover.py `load_decisions`. A restore line
- * without two independent passing reviews (other than the producer) counts as a placeholder.
+ * that recover.py `valid_restore` would refuse counts as a placeholder: a failing review, a review listing an unsafe
+ * defect (UNSAFE below), the producer among the passing reviewers, fewer than two independent passing reviews, or a
+ * quality that is not restorable or above the line's ceiling (default acceptable_source).
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -24,6 +26,7 @@ export type ImageDecision = {
   decision: "restore" | "placeholder";
   producer?: string;
   quality?: ImageQuality;
+  ceiling?: string;
   masterSha256?: string;
   recipe?: { method?: string };
   reviews?: { by?: string; verdict?: string; defects?: string[] }[];
@@ -56,15 +59,29 @@ export function loadImageDecisions(root: string): DecisionLog {
   return { file, decisions, errors };
 }
 
-/** Why a restore line may not be honoured as a restore (null = it may): recover.py `valid_restore`, minus the ceiling. */
+/** Defects that keep the placeholder whatever the verdict: recover.py `UNSAFE` (= reviews.py / apply.final_quality). */
+export const UNSAFE_DEFECTS: ReadonlySet<string> = new Set(["cut_off", "partial_product", "wrong_product", "name_mismatch", "price_badge", "text_contamination", "neighbour_contamination"]);
+/** Qualities a restore may carry, lowest first (recover.py `valid_restore` order). */
+const RESTORABLE = ["acceptable_source", "verified_clean"] as const;
+
+/**
+ * Why a restore line may not be honoured as a restore (null = it may). Parity with recover.py `valid_restore`, in its
+ * order, plus two stricter checks: every review must name its reviewer, and the reviewed pixels must carry a sha256.
+ */
 export function restoreRefusal(d: ImageDecision): string | null {
   if (d.decision !== "restore") return "not a restore";
   const revs = d.reviews ?? [];
   if (revs.some((v) => v.verdict !== "pass")) return "a reviewer did not pass it";
-  const passes = new Set(revs.filter((v) => v.verdict === "pass").map((v) => v.by));
-  if (d.producer) passes.delete(d.producer);
-  if (passes.size < 2) return "fewer than two independent passing visual reviews";
-  if (!d.quality || !(d.quality in RANK)) return "no quality recorded";
+  if (revs.some((v) => (v.defects ?? []).some((x) => UNSAFE_DEFECTS.has(x)))) return "a reviewer reported an unsafe defect";
+  if (revs.some((v) => typeof v.by !== "string" || !v.by.trim())) return "a review names no reviewer";
+  const passes = new Set(revs.map((v) => v.by));
+  if (d.producer !== undefined && passes.has(d.producer)) return "producer reviewed own candidate";
+  if (passes.size < 2) return `${passes.size} independent passing reviews (< 2)`;
+  const ceiling = d.ceiling ?? "acceptable_source";
+  const qi = RESTORABLE.indexOf(d.quality as (typeof RESTORABLE)[number]);
+  const ci = RESTORABLE.indexOf(ceiling as (typeof RESTORABLE)[number]);
+  if (ci < 0) return `ceiling ${ceiling} is not a restorable quality`;
+  if (qi < 0 || qi > ci) return `quality ${d.quality ?? "(none)"} above ceiling ${ceiling}`;
   if (!d.masterSha256 || !/^[0-9a-f]{64}$/.test(d.masterSha256)) return "no reviewed pixel sha256";
   return null;
 }
