@@ -7,6 +7,11 @@
  * - rejected products and explicitly disliked categories/brands are excluded unless explicitly requested;
  * - a brand preference never hides a cheaper comparable product of the same category (one is added);
  * - diversity (at most 2 per primary category and per brand) and at least one exploration slot per 6;
+ * - novelty: products the user already saved, liked or accepted are not recommended again unless requested
+ *   (they are used only as a last resort to fill a short list);
+ * - a liked brand counts fully only inside the user's liked categories; a stated diet is a hard filter
+ *   plus a small tie-break, never an interest on its own when other interests exist;
+ * - the exploration slot prefers categories related to the user's interests over unrelated bargains;
  * - every reason text is derived from facts that were checked (profile evidence, saved list, offer data).
  * No stock or purchase claims are ever made.
  */
@@ -17,7 +22,7 @@ import { referenceDate } from "@/lib/promoCalendar";
 import { areCategoriesRelated } from "@/lib/recommendations";
 import type { Offer, Product } from "@/lib/types";
 import { compatibleWithDiets, printedDietLabelDiet } from "./diet";
-import { CONFIDENT, confidence, isActivePref, isLongTerm } from "./learn";
+import { CONFIDENT, confidence, isActivePref, isExpired, isLongTerm } from "./learn";
 import { reasonText, type ReasonCode } from "./reasons";
 import type { Pref, Profile } from "./schema";
 
@@ -67,7 +72,12 @@ export const RANK_WEIGHTS = {
   brand: 2,
   variant: 1,
   packSize: 0.5,
-  dietary: 2,
+  /** Tie-break only: a stated diet is enforced as a hard filter, the printed claim merely breaks ties. */
+  dietary: 0.5,
+  /** Factor for a liked brand on a product outside every liked category (brand loyalty is category specific). */
+  brandOutOfScope: 0.25,
+  /** Factor for a liked category that is only a secondary category of the product. */
+  secondaryCategory: 0.5,
   discount: 2,
   isNew: 0.5,
   restricted: -0.5,
@@ -130,6 +140,8 @@ type ProfileView = {
   products: Map<string, Pref>;
   useful: Map<string, Pref>;
   rejected: Set<string>;
+  /** Identity keys of products the profile holds as saved/liked/compared/accepted (decayed or not): not novel. */
+  known: Set<string>;
   dietary: string[];
   priceSensitivity: string | null;
   /** -0.5 ("ne") .. 1 (explicit "da"). */
@@ -149,12 +161,14 @@ function viewOf(profile: Profile | null, now: Date): ProfileView | null {
     products: new Map(),
     useful: new Map(),
     rejected: new Set(),
+    known: new Set(),
     dietary: [],
     priceSensitivity: null,
     discountInterest: 0,
     hasSignal: false,
   };
   for (const p of Object.values(profile.prefs)) {
+    if ((p.kind === "product" || p.kind === "useful") && p.polarity === "like" && !isExpired(p, now)) v.known.add(p.value);
     if (!isActivePref(p, now)) continue;
     const like = p.polarity === "like";
     switch (p.kind) {
@@ -201,6 +215,8 @@ function viewOf(profile: Profile | null, now: Date): ProfileView | null {
 type Scored = Candidate & {
   score: number;
   personal: number;
+  /** Part of `personal` that only comes from a category related to a liked one (adjacent discovery). */
+  related: number;
   brandBoost: number;
   requested: boolean;
   reason: { code: ReasonCode; args: Parameters<typeof reasonText>[1]; strength: number };
@@ -239,6 +255,7 @@ function scoreCandidate(c: Candidate, v: ProfileView | null, ctx: Required<Pick<
   const { product: p, offer: o } = c;
   const { now } = ctx;
   let personal = 0;
+  let related = 0;
   let brandBoost = 0;
   let best: Scored["reason"] = { code: "editorial", args: {}, strength: 0 };
   const consider = (code: ReasonCode, args: Scored["reason"]["args"], strength: number) => {
@@ -261,7 +278,7 @@ function scoreCandidate(c: Candidate, v: ProfileView | null, ctx: Required<Pick<
     let relatedDone = false;
     p.categories.forEach((cat, i) => {
       const pref = v.catLike.get(cat);
-      const factor = i === 0 ? 1 : 0.5;
+      const factor = i === 0 ? 1 : RANK_WEIGHTS.secondaryCategory;
       if (pref) {
         const conf = confidence(pref, now);
         const w =
@@ -276,7 +293,8 @@ function scoreCandidate(c: Candidate, v: ProfileView | null, ctx: Required<Pick<
     if (primary && !v.catLike.has(primary)) {
       for (const [cat, pref] of v.catLike) {
         if (relatedDone || !areCategoriesRelated(cat, primary)) continue;
-        personal += RANK_WEIGHTS.relatedCategory * confidence(pref, now);
+        related = RANK_WEIGHTS.relatedCategory * confidence(pref, now);
+        personal += related;
         relatedDone = true;
       }
     }
@@ -284,7 +302,8 @@ function scoreCandidate(c: Candidate, v: ProfileView | null, ctx: Required<Pick<
       const bp = v.brandLike.get(p.brand);
       if (bp) {
         const conf = confidence(bp, now);
-        brandBoost = RANK_WEIGHTS.brand * conf;
+        const inScope = v.catLike.size === 0 || p.categories.some((cat) => v.catLike.has(cat));
+        brandBoost = RANK_WEIGHTS.brand * conf * (inScope ? 1 : RANK_WEIGHTS.brandOutOfScope);
         personal += brandBoost;
         if (bp.source === "explicit") consider("explicit_preference", { brand: p.brand }, brandBoost);
         else if (bp.sourceTypes.some((t) => t === "save" || t === "like") && bp.count >= 2 && conf >= CONFIDENT) consider("preferred_brand", { brand: p.brand }, brandBoost);
@@ -298,7 +317,7 @@ function scoreCandidate(c: Candidate, v: ProfileView | null, ctx: Required<Pick<
     const printedDiet = printedDietLabelDiet(p, v.dietary);
     if (printedDiet) {
       personal += RANK_WEIGHTS.dietary;
-      consider("explicit_preference", { text: DIETARY_LABELS[printedDiet] }, RANK_WEIGHTS.dietary + 1);
+      consider("explicit_preference", { text: DIETARY_LABELS[printedDiet] }, RANK_WEIGHTS.dietary);
     }
     if (v.priceSensitivity === "varcno" && p.line && /budget/i.test(p.line)) personal += 0.5;
     if (v.priceSensitivity === "kakovost" && /premium/i.test(`${p.brand ?? ""} ${p.line ?? ""}`)) personal += 0.5;
@@ -310,7 +329,16 @@ function scoreCandidate(c: Candidate, v: ProfileView | null, ctx: Required<Pick<
   let score = personal + discount;
   if (p.isNew) score += RANK_WEIGHTS.isNew;
   if (o.availability?.restricted) score += RANK_WEIGHTS.restricted;
-  return { ...c, score, personal, brandBoost, requested, reason: best };
+  return { ...c, score, personal, related, brandBoost, requested, reason: best };
+}
+
+/** Score breakdown of one product for a profile (tests and diagnostics; no side effects, nothing stored). */
+export function scoreProduct(profile: Profile | null, productId: string, now: Date, request: RecContext["request"] = {}) {
+  const product = getProduct(productId);
+  const offer = product ? getPrimaryOffer(product.id) : undefined;
+  if (!product || !offer) return null;
+  const s = scoreCandidate({ product, offer }, viewOf(profile, now), { request, now, savedCats: new Set() });
+  return { score: s.score, personal: s.personal, related: s.related, brandBoost: s.brandBoost, reasonCode: s.reason.code };
 }
 
 const compareScored = (a: Scored, b: Scored) => b.score - a.score || a.product.editorialRank - b.product.editorialRank || a.product.id.localeCompare(b.product.id);
@@ -376,6 +404,8 @@ export function rankRecommendations(profile: Profile | null, ctx: RecContext = {
 
   const exclude = new Set(ctx.excludeIds ?? []);
   const requestedIds = new Set(request.productIds ?? []);
+  // Novelty: articles the profile already holds as liked/saved/accepted products (identity keys).
+  const known = v?.known ?? new Set<string>();
   let candidates = currentCandidates(now, ctx.catalogIds).filter(({ product: p }) => {
     if (exclude.has(p.id) || savedKeys.has(p.identityKey)) return false;
     // F2: a stated diet is a hard filter, even over an explicit request (fail closed, see ./diet).
@@ -390,8 +420,13 @@ export function rankRecommendations(profile: Profile | null, ctx: RecContext = {
   });
   if (surface === "discounts") candidates = candidates.filter((c) => pct(c.offer) >= DISCOUNTS_MIN_PERCENT);
 
-  const scored = candidates.map((c) => scoreCandidate(c, v, { request, now, savedCats })).sort(compareScored);
-  const personalizedPool = scored.filter((s) => s.personal > 0);
+  const allScored = candidates.map((c) => scoreCandidate(c, v, { request, now, savedCats })).sort(compareScored);
+  const isKnown = (s: Scored) => !s.requested && known.has(s.product.identityKey);
+  const scored = allScored.filter((s) => !isKnown(s));
+  const knownScored = allScored.filter(isKnown);
+  // Core = interest the profile or request holds directly; related-only items feed the exploration slot.
+  const personalizedPool = scored.filter((s) => s.personal - s.related > 0);
+  const adjacentPool = scored.filter((s) => s.personal - s.related <= 0 && s.related > 0);
   const taken = new Set(savedKeys);
   const perCat = new Map<string, number>();
   const perBrand = new Map<string, number>();
@@ -439,21 +474,20 @@ export function rankRecommendations(profile: Profile | null, ctx: RecContext = {
     if (s.product.brand) perBrand.set(s.product.brand, (perBrand.get(s.product.brand) ?? 0) + 1);
   }
 
-  // Exploration and cold-start fill: best current value outside the user's liked categories, then editorial order.
+  // Exploration and cold-start fill: first categories related to the user's interests (adjacent discovery), then
+  // the best current value outside the liked categories, then editorial order. Never labelled as personal.
   const liked = v ? new Set(v.catLike.keys()) : new Set<string>();
-  const fillPool = scored
-    .filter((s) => s.personal <= 0)
-    .sort((a, b) => b.score - a.score || a.product.editorialRank - b.product.editorialRank || a.product.id.localeCompare(b.product.id));
+  const fillPool = scored.filter((s) => s.personal <= 0);
   const explorePool = fillPool.filter((s) => !s.product.categories.some((c) => liked.has(c)));
-  const fill = diversifiedPick(explorePool.length ? explorePool : fillPool, limit - items.length, taken, perCat, perBrand);
+  const fill = diversifiedPick([...adjacentPool, ...(explorePool.length ? explorePool : fillPool)], limit - items.length, taken, perCat, perBrand);
   const isPersonalized = personalizedPool.length > 0;
   for (const s of fill) {
     const code: ReasonCode = pct(s.offer) > 0 ? "discount" : isPersonalized ? "exploration" : "editorial";
     items.push(toItem(s, { code, args: { percent: pct(s.offer) } }));
   }
   if (items.length < limit) {
-    // Relax diversity caps rather than return a short list.
-    for (const s of fillPool) {
+    // Relax diversity caps rather than return a short list; already-known products come last.
+    for (const s of [...adjacentPool, ...fillPool, ...knownScored]) {
       if (items.length >= limit) break;
       if (taken.has(s.product.identityKey)) continue;
       taken.add(s.product.identityKey);

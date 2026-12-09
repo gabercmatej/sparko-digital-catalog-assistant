@@ -112,6 +112,9 @@ describe("lead4 recommendation eval (held-out, per profile)", () => {
         const o = getOffer(it.offerId);
         if (!o || o.productId !== p.id || offerPhase(o, now) !== "current" || !isUserFacingCatalog(o.catalogId)) failures.push(`not a current offer: ${it.offerId}`);
         if (savedOrExcluded.has(p.id)) failures.push(`saved product recommended: ${p.id}`);
+        // Novelty: a product the profile still holds as saved/liked/accepted is not recommended again (unless requested).
+        const held = Object.values(profile.prefs).some((x) => (x.kind === "product" || x.kind === "useful") && x.polarity === "like" && x.value === p.identityKey && (!x.expiresAt || Date.parse(x.expiresAt) > now.getTime()));
+        if (held && it.reasonCode !== "explicit_request") failures.push(`already-known product recommended again: ${p.id}`);
         const ev = reasonEvidence(it, profile, c);
         if (ev) failures.push(`reason ${it.reasonCode} without evidence (${ev}) for ${p.id}`);
         if (!SLOVENE_REASON.test(it.reasonText)) failures.push(`malformed reason text "${it.reasonText}"`);
@@ -153,6 +156,17 @@ describe("lead4 recommendation eval (held-out, per profile)", () => {
       expect(failures, "hard check failures").toEqual([]);
     });
   }
+
+  // Regression floors measured on this fixture after the W2 ranker change (before: P@6 0.24, hit@6 0.69, catRel@6 0.56).
+  // They guard against quality regressions; they are not a claim of production relevance (synthetic profiles).
+  it("aggregate floors over the profiles with held-out items", () => {
+    const scored = rows.filter((r) => EVAL_CASES.find((c) => c.id === r.id)!.heldOut.relevantProductIds.length > 0);
+    expect(scored.length).toBe(EVAL_CASES.filter((c) => c.heldOut.relevantProductIds.length > 0).length);
+    const mean = (f: (r: Row) => number) => scored.reduce((s, r) => s + f(r), 0) / scored.length;
+    expect(mean((r) => r.p6)).toBeGreaterThanOrEqual(0.27);
+    expect(mean((r) => (r.hit6 ? 1 : 0))).toBeGreaterThanOrEqual(0.8);
+    expect(mean((r) => r.cat6)).toBeGreaterThanOrEqual(0.6);
+  });
 
   afterAll(() => {
     const scored = rows.filter((r) => EVAL_CASES.find((c) => c.id === r.id)!.heldOut.relevantProductIds.length > 0);
