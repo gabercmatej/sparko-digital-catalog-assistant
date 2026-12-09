@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-// @ts-expect-error plain ESM helper without types
 import { buildReport, flatNameToKey, indexFiles, nestedPathToKey, parseArgs, reportMarkdown } from "../../scripts/qa/screens-lib.mjs";
 
 describe("screens-lib", () => {
