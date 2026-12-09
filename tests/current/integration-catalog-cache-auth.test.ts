@@ -31,7 +31,7 @@ describe("catalog payload: no session, no shared caching (A-16)", () => {
   it.each(KINDS)("%s: without a session the answer is 401, no-store and carries no catalog data", async (kind, path) => {
     const { hash, body } = catalogPayload(kind);
     for (const q of ["", `?v=${catalogVersion()}`]) {
-      for (const headers of [{}, { "if-none-match": `"${hash}"` }]) {
+      for (const headers of [{}, { "if-none-match": `"${hash}"` }] as Record<string, string>[]) {
         const r = await catalogPayloadResponse(new Request(url(path, q), { headers }), kind);
         expect(r.status).toBe(401);
         expect(r.headers.get("cache-control")).toBe("no-store");
