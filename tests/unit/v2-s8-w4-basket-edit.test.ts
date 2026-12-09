@@ -44,3 +44,18 @@ describe("S8 review L3: a piece count on a multi-piece pack is not a pack edit",
     expect(interpretFollowUp(q, listState()).basket?.edit).toEqual({ kind: "set", n, packs });
   });
 });
+
+describe("S8 delta review L3: a large bare count after the noun is not a pack edit on a multi-piece pack", () => {
+  it.each(["jajc naj bo 10", "jajc naj bo 20", "jajca naj bodo 12", "jajc naj bo deset", "jajc raje 6", "jajc naj bo 10 prosim"])("%s", (q) => {
+    expect(interpretFollowUp(q, listState()).basket?.edit, q).toBeUndefined();
+  });
+
+  it.each([
+    ["jajc naj bo 4", 2, 4],
+    ["jajc naj bo 1 prosim", 2, 1],
+    ["jajca naj bodo 10 paketov", 2, 10],
+    ["mleka naj bo 10", 1, 10],
+  ])("%s still sets the pack count", (q, n, packs) => {
+    expect(interpretFollowUp(q, listState()).basket?.edit).toEqual({ kind: "set", n, packs });
+  });
+});

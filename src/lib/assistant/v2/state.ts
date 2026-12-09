@@ -394,10 +394,17 @@ function readBasketEdit(text: string, f: string, state: SessionState): BasketFol
   if (!target) return undefined;
   // Review L3: "naj bo 10 jajc" on an 18-egg pack counts eggs, not packs. A count followed by a word other than a
   // pack word is a pack count only when one pack is one piece; on a multi-piece pack the message is left to the model.
+  // Delta review L3: a bare count ("jajc naj bo 10", nothing after the number) is read as packs on a multi-piece pack
+  // only while it is small; "jajc naj bo 2" sets 2 packs, "jajc naj bo 10" (ten eggs or ten packs) goes to the model.
   const unit = countUnitWord(after ? after[1] : f);
-  if (unit !== null && !PACK_WORD.test(unit) && !EDIT_FILLER.test(unit) && !/^(prosim|hvala|in|pa|zdaj|potem)$/.test(unit) && isMultiPiece(target.productId)) return undefined;
+  const bare = unit === null || EDIT_FILLER.test(unit) || /^(prosim|hvala|in|pa|zdaj|potem)$/.test(unit);
+  const packWord = unit !== null && PACK_WORD.test(unit);
+  if (!packWord && (!bare || n > MAX_BARE_PACKS) && isMultiPiece(target.productId)) return undefined;
   return { includeBasket: true, edit: { kind: "set", n: target.n, packs: n } };
 }
+
+/** Largest bare count read as packs of a multi-piece product (see readBasketEdit). */
+const MAX_BARE_PACKS = 4;
 
 const PACK_WORD = /^(pak\w*|paket\w*|embalaz\w*|skatl\w*|skatel\w*|karton\w*|vreck\w*|vrec\w*|zavoj\w*|x)$/;
 
