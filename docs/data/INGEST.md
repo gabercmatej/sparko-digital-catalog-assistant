@@ -84,6 +84,40 @@ That builds a NEW version, which needs its own audit. The live version from befo
 grandfathered (`audit: legacy`) by its id and the full sha256 of its files (`LEGACY_VERSIONS` in `audit.ts`): a
 directory with that name but other bytes is not legacy and needs a human audit like any other version.
 
+## Image-only snapshots (`snapshot-images`)
+
+An image migration does not change offer data: new packshot paths, quality labels, variants or crops, written straight into `src/data/` by the image tooling. It is versioned with:
+
+```sh
+npx tsx scripts/ingest/cli.ts snapshot-images                       # plan: proof, asset check, version id
+npx tsx scripts/ingest/cli.ts snapshot-images --yes --by <name>     # version it and move the pointer
+```
+
+This is the only sanctioned way to version such a change. It refuses unless it proves all of the following against the live version:
+
+- The set of files, catalogs and product ids is identical.
+- Every non-image field of every record is deep-equal (prices, names, validity dates, units, placements' bbox, ...).
+- The only differences are:
+  - product `image.*` fields (`src`, `width`, `height`, `quality`, `variants`, `sourceCrop`, `provenance`);
+  - `placements[].geometry` whose `tap` box equals the unchanged `bbox`. Geometry is derived from the same page image, so it is counted separately.
+- Every referenced product image exists, with the recorded size.
+
+A refusal lists the differing fields by class, with examples. Nothing else is written.
+
+On success it does the following:
+
+- it writes the version (manifest + hashes, `base` = the live version), verified like any other version;
+- it appends an `image-snapshot` entry to `datasets/audit/<version>/log.jsonl`. The entry carries the note `image-only snapshot, no offer data changed, N image fields changed`, plus the sha256 of both versions' files;
+- it moves the pointer and appends `snapshot-images` to the history.
+
+The snapshot's audit state is `image_only`:
+
+- It is a release only while its files and its base's files still match the recorded digests, the base is itself a release (legacy, passed or image_only), and the proof still holds.
+- `publish` accepts it only over its own base.
+- `rollback` restores the base byte for byte.
+
+**It does not replace the human audit for offer data.** Any offer change goes through `ingest run`, review and audit.
+
 ## What each gate refuses
 
 `publish <version>` changes nothing and exits 1 when any of these holds (all reasons are listed together):

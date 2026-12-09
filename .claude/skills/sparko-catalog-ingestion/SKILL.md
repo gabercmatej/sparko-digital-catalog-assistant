@@ -52,6 +52,20 @@ npm run ingest -- status                                         # health, point
 4. **Audit.** The export holds every new or changed offer (100 % human review is the default since S7: 3 of 17 auto-verified INTERSPAR records had a wrong `validTo`). `--n <N>` lowers it to a seeded sample, but only when the user explicitly asks; say so in the report.
 5. **Never hand-edit** `datasets/`, `src/data/` or `datasets/current.json`. Use the CLI, which validates, locks and records history.
 
+## Image-only changes: `snapshot-images`
+
+`npm run ingest -- snapshot-images` (plan) and `npm run ingest -- snapshot-images --yes --by <name>` are **the only sanctioned way to version an image migration** (new packshot paths, image quality labels, variants, crops) that was made directly in `src/data/`.
+
+- It versions the current `src/data/` ONLY if it proves the change against the live version is image-only. The set of files, catalogs and product ids, and every non-image field of every record (prices, names, validity dates, units, ...), must be deep-equal.
+- Allowed to differ:
+  - the product `image.*` fields;
+  - `placements[].geometry`, but only with `geometry.tap` equal to the unchanged `bbox`.
+- Every referenced product image must exist in `public/` with the recorded size.
+- Anything else is refused with a per-field diff summary. Offer data changes need a normal pipeline run and the human audit.
+- It writes the version through the same machinery as `publish`, and appends an audit entry `image-only snapshot, no offer data changed, N image fields changed` plus a `snapshot-images` history line.
+- It is undone by `rollback`.
+- **It does not replace the human audit for offer data.** The snapshot inherits the audit state of its base (legacy or passed), never more. Run it only when the user authorises that exact command, like `publish --yes`.
+
 ## Reference (read on demand)
 
 - [references/commands.md](references/commands.md): every command, its inputs, outputs, files written and exit codes.

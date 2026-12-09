@@ -44,6 +44,7 @@
 | `publish <runId\|version>` | Nothing (plan only) | 1 if refused |
 | `publish <runId\|version> --yes --by <name> [--allow-pending]` | Atomically moves `datasets/current.json`, regenerates `src/data/`, appends `datasets/history.jsonl` | 1 if refused (nothing changed) |
 | `rollback [--to v] --yes --by <name> --reason "..."` | Same as publish, in reverse. Deletes nothing. | 1 if refused |
+| `snapshot-images [--yes --by <name>]` | Plan only without `--yes`. With `--yes`, it does two things. First, it versions the current `src/data/` as `datasets/<version>/` if it proves the change against the live version is image-only (product `image.*`, plus `placements[].geometry` whose `tap` is the unchanged `bbox`; every referenced image exists). Second, it appends the audit entry `image-snapshot`, moves the pointer and appends `snapshot-images` to the history. Undo with `rollback`. | 1 if refused (nothing changed) |
 | `repair [--yes --by <name>]` | Re-syncs `src/data/` to the pointer | 2 plan only · 1 refused |
 | `status` | Nothing | 1 if the pointer is invalid |
 
