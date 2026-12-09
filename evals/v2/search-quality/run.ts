@@ -5,13 +5,13 @@
 //
 // Wiring: createCatalogTools() -> search_products, default (retention-aware) repository, ToolContext as in
 // evals/v2/search-fresh.ts, wrapped in legacySurfaceContext() = the output shape the production model sees.
-// Default as-of = the set file's `asOf`; default limit = 10 (so MRR@10 is meaningful; production default is 8).
+// Default as-of = the set file's `asOf`; default limit = 8, the production default (S8 wave 2; wave-1 numbers used 10).
 // --verbose prints per-query rows (use ONLY on the tuning set). --json writes full rows (refused inside the repo).
 //
 // Metrics (per class and overall; n = queries counted):
 //   top1            share of PRESENT queries (expectedIds non-empty) whose first result is in expectedIds.
 //   hit@3 / hit@5   share of present queries with at least one expectedId among the first 3 / 5 results.
-//   MRR@10          mean over present queries of 1/rank of the first expectedId within the first 10 results (0 if none).
+//   MRR@10          mean over present queries of 1/rank of the first expectedId within the returned results (0 if none; at most limit).
 //   wrongKind@3     share of queries with non-empty wrongKindIds where any wrongKindId is in the first 3 results.
 //   absentFalseConf share of ABSENT queries (cls "absent") that return a confident wrong answer: results non-empty AND
 //                   not_in_catalog=false AND the top-1 row has match.unmatched empty (it claims to satisfy every query
@@ -71,7 +71,7 @@ async function main(argv: string[]): Promise<number> {
   }
   const set: SetFile = JSON.parse(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), `${which}.json`), "utf8"));
   const asOf = argValue(argv, "--as-of") ?? set.asOf;
-  const limit = Number(argValue(argv, "--limit") ?? 10);
+  const limit = Number(argValue(argv, "--limit") ?? 8);
   const jsonOut = argValue(argv, "--json");
   const search = createCatalogTools().find((t) => t.name === "search_products");
   if (!search) throw new Error("search_products tool not found");
