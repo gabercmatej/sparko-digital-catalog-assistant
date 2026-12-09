@@ -46,7 +46,9 @@ export const recordSchema = z
     /** Extractor warnings ("reason:detail"); an unknown reason on a verified record sends it to review. */
     flags: z.array(z.string()).optional(),
     review: z.object({ by: z.string().nullable(), at: z.string().nullable(), note: z.string().nullable() }).partial().optional(),
-    packshot: z.object({ method: z.string(), bbox: bbox.optional(), contentHash: z.string().optional() }).passthrough().optional(),
+    /** The extractor writes `{ method: "none", bbox: null, contentHash: null }` when it found no packshot (packshot.py,
+     *  run.py): that is a valid offer without a picture (image step: needs_review / missing), not an invalid record. */
+    packshot: z.object({ method: z.string(), bbox: bbox.nullable().optional(), contentHash: z.string().nullable().optional() }).passthrough().optional(),
   })
   .passthrough();
 export type ExtractionRecord = z.infer<typeof recordSchema>;

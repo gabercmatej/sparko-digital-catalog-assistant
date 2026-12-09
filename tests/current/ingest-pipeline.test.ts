@@ -219,6 +219,20 @@ describe("conservative extractor signals", () => {
     expect((r.state.steps.normalise.output!.counts as Record<string, number>).invalid).toBe(2);
   }, T);
 
+  it("a record without a packshot (extractor writes bbox/contentHash null) stays an offer, not an invalid_record", () => {
+    const counts = (name: string, patch?: Record<string, Record<string, unknown>>) => {
+      const r = runPipeline(root, { source: variant(name, { patch }), dryRun: true, today: TODAY });
+      expect(r.state.status).toBe("done");
+      return { n: r.state.steps.normalise.output!.counts as Record<string, number>, review: (r.state.steps.review.output as { byReason: Record<string, number> }).byReason };
+    };
+    const base = counts("packshot-base");
+    const none = { method: "none", bbox: null, contentHash: null };
+    const noPackshot = counts("packshot-none", { "p1-g1": { packshot: none }, "p1-g2": { packshot: none } });
+    expect(noPackshot.n.invalid).toBe(0);
+    expect(noPackshot.review.invalid_record ?? 0).toBe(0);
+    expect(noPackshot.n).toEqual(base.n);
+  }, T);
+
   it("a partial extraction is not assembled into a publishable version without --allow-partial", () => {
     const src = variant("partial", { run: { complete: false, pagesProcessed: 2 } });
     const r = runPipeline(root, { source: src, today: TODAY });

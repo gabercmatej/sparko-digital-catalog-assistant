@@ -22,6 +22,7 @@ import type {
   ProductKnowledge,
   Provenance,
 } from "../../src/lib/catalog/knowledge";
+import { guardedSpan, type DietGuardKind } from "./diet-negation";
 
 // ------------------------------------------------------------------ input shapes (minimal)
 
@@ -78,10 +79,11 @@ function spanOf(text: string, re: RegExp): string | null {
 }
 
 /** All provenance entries (one per printed field) in which the pattern matches. */
-function printedProvenance(p: SrcProduct, quote: string | null, re: RegExp, rule: string): Provenance[] {
+function printedProvenance(p: SrcProduct, quote: string | null, re: RegExp, rule: string, guard?: DietGuardKind): Provenance[] {
   const out: Provenance[] = [];
   for (const field of PRINTED_FIELDS) {
-    const span = spanOf(fieldText(p, quote, field), re);
+    const text = fieldText(p, quote, field);
+    const span = guard ? guardedSpan(text, re, guard) : spanOf(text, re);
     if (span) out.push({ field, span, rule });
   }
   return out;
@@ -250,11 +252,16 @@ const DIET_RULES: [DietFlag, string][] = [
 ];
 const VEGETARIAN_RE = new RegExp(`${L}vegetarijan\\p{L}*`, "iu");
 
+/** Variant ids that double as printed diet labels, guarded against negation ("ni vegansko", "brez oznake" ...). */
+const GUARDED_VARIANTS: Record<string, DietGuardKind> = {
+  vegan: "vegan", brez_laktoze: "lactose_free", brez_glutena: "gluten_free", brez_sladkorja: "sugar_free",
+};
+
 function extractVariants(p: SrcProduct, quote: string | null): Known<string[]> {
   const value: string[] = [];
   const provenance: Provenance[] = [];
   for (const [id, re] of VARIANT_RULES) {
-    const prov = printedProvenance(p, quote, re, `variant.${id}`);
+    const prov = printedProvenance(p, quote, re, `variant.${id}`, GUARDED_VARIANTS[id]);
     if (prov.length) {
       value.push(id);
       provenance.push(...prov);
@@ -267,7 +274,7 @@ function extractDiet(p: SrcProduct, quote: string | null): Partial<Record<DietFl
   const out: Partial<Record<DietFlag, Known<true>>> = {};
   for (const [flag, variantId] of DIET_RULES) {
     const re = flag === "vegetarian" ? VEGETARIAN_RE : VARIANT_RULES.find(([id]) => id === variantId)![1];
-    const prov = printedProvenance(p, quote, re, `diet.${variantId}`);
+    const prov = printedProvenance(p, quote, re, `diet.${variantId}`, flag);
     if (prov.length) out[flag] = { value: true, provenance: prov };
   }
   return out;

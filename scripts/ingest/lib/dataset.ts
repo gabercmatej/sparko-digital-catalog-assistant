@@ -15,6 +15,7 @@ import type { Catalog, Offer, Placement, Product } from "../../../src/lib/types"
 import { sha256, todayIso, webpSize, writeAtomic, writeJson } from "./fsutil";
 import { withLock } from "./lock";
 import { assetFile, DATA_FILES, type DataFile, datasetsDir, pointerPath, publicDir, srcDataDir, VERSION_RE, versionDir } from "./paths";
+import { decisionViolation, IMAGE_QUALITIES, type ImageQuality, loadImageDecisions } from "./imageDecisions";
 import { serializeDataset } from "./serialize";
 import { type Check, type DatasetManifest, type DatasetPointer, type Loaded, manifestSchema, pointerSchema } from "./types";
 
@@ -169,6 +170,10 @@ function assetChecks(root: string, d: Loaded, prev: Loaded | null, assetRoots?: 
 }
 
 /** Full validation of one dataset. `prev` = the version it replaces (append-only aliases, compatibility, new assets). */
+/** S8 image_metadata rule for one live product: src, positive width/height and an explicit image state. */
+export const imageMetadataComplete = (p: Product): boolean =>
+  typeof p.image?.src === "string" && !!p.image.src && p.image.width > 0 && p.image.height > 0 && IMAGE_QUALITIES.includes(p.image.quality as ImageQuality);
+
 export function validateDataset(root: string, d: Loaded, prev: Loaded | null, assetRoots?: string[]): Check[] {
   const checks: Check[] = [];
   const add = (name: string, problems: string[], ok: string) =>
@@ -268,6 +273,26 @@ export function validateDataset(root: string, d: Loaded, prev: Loaded | null, as
     add("image_quality", noQuality, "every new product carries an image state (verified_clean / acceptable_source / needs_review / missing)");
   }
 
+  // S8: complete image metadata on EVERY live product (not only new ones): src + positive width/height (schema) and
+  // an explicit image state. A row without a state is a pre-S7 legacy row the app would show as acceptable_source;
+  // such a dataset is refused (publish, validate and rollback alike), so a rollback can never bring back images that
+  // were reviewed and replaced by a placeholder.
+  const incomplete = d.catalog.products
+    .filter((p) => !imageMetadataComplete(p))
+    .map((p) => `${p.id}: ${p.image?.quality ? `image incomplete` : "no image.quality"}`);
+  add("image_metadata", incomplete, `all ${d.catalog.products.length} live products carry src, width, height and an image state`);
+
+  // S8: the reviewed decision log binds every dataset (see imageDecisions.ts); it is read, never written, here.
+  const log = loadImageDecisions(root);
+  const broken = [...log.errors];
+  const byId = new Map(d.catalog.products.map((p) => [p.id, p]));
+  for (const dec of log.decisions.values()) {
+    const p = byId.get(dec.productId);
+    const v = p ? decisionViolation(p, dec) : null;
+    if (v) broken.push(`${dec.productId}: ${v}`);
+  }
+  add("image_decisions", broken, log.file ? `${log.decisions.size} reviewed image decision(s) honoured` : "no image decision log");
+
   // Live offers need an audit-trail entry. The pre-S6 historical catalogs (41/26, 14/26) never had one: reported, not blocking.
   const src: string[] = [];
   for (const o of d.catalog.offers) if (!d.sources.offers[o.id]) src.push(`offer ${o.id} has no source entry`);
@@ -289,6 +314,19 @@ export function validateDataset(root: string, d: Loaded, prev: Loaded | null, as
     detail: `retention ${CATALOG_RETENTION.enabled ? "on" : "off"}; ${retained.length}/${CATALOG_RETENTION.retainedCatalogIds.length} retained ids are live${retained.length < CATALOG_RETENTION.retainedCatalogIds.length ? " (others are inert for this dataset)" : ""}`,
   });
   return checks;
+}
+
+/** Checks about the pictures (state, decisions, asset files); everything else is factual (ids, prices, dates, sources). */
+export const VISUAL_CHECKS: ReadonlySet<string> = new Set(["image_metadata", "image_quality", "image_decisions", "assets"]);
+
+export type ValidationSplit = { passed: boolean; failed: string[] };
+/** Factual and visual validation reported separately (a dataset needs both to pass). */
+export function splitChecks(checks: Check[]): { factual: ValidationSplit; visual: ValidationSplit } {
+  const part = (visual: boolean): ValidationSplit => {
+    const mine = checks.filter((c) => VISUAL_CHECKS.has(c.name) === visual);
+    return { passed: mine.every((c) => c.pass), failed: mine.filter((c) => !c.pass).map((c) => `${c.name}: ${c.detail}`) };
+  };
+  return { factual: part(false), visual: part(true) };
 }
 
 // ------------------------------------------------------------------ manifest + versions
