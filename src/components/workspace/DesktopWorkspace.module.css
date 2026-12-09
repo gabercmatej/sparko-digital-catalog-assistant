@@ -78,6 +78,19 @@
   font-weight: 600;
   white-space: nowrap;
 }
+.navBadge {
+  margin-left: 6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--c-green);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
 .navLink:hover { background: var(--c-surface-muted); color: var(--c-ink); }
 .navLink[aria-current="page"] { background: var(--c-green-050); color: var(--c-green-600); }
 .newChat { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }

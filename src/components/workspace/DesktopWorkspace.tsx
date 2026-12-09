@@ -206,6 +206,11 @@ export function DesktopWorkspace({ children, overlays }: { children: React.React
           {NAV.map((n) => (
             <Link key={n.href} href={n.href} className={styles.navLink} aria-current={pathname === n.href ? "page" : undefined}>
               {n.label}
+              {n.href === "/moj-katalog" && count > 0 && (
+                <span className={styles.navBadge} aria-label={`${count} izdelkov`}>
+                  {count > 99 ? "99+" : count}
+                </span>
+              )}
             </Link>
           ))}
         </nav>
