@@ -65,6 +65,9 @@ export async function fetchProfile(): Promise<ProfileView | null> {
 }
 
 async function send(method: string, path: string, body?: unknown): Promise<ProfileView | null> {
+  // S8 defense in depth: with the flag OFF nothing is sent, except the erase-everything DELETE (erasure must stay
+  // possible even when the feature is switched off; the server keeps that one route available too).
+  if (!isPersonalizationAvailable() && !(method === "DELETE" && path === "")) return null;
   const res = await fetch(BASE + path, {
     method,
     headers: headers(),
@@ -130,6 +133,7 @@ export async function fetchRecommendations(req: {
 
 /** Sends events right away (used by the settings for explicitly stated preferences); throws on failure. */
 export async function sendEventsNow(events: ShoppingEvent[]): Promise<void> {
+  if (!isPersonalizationAvailable()) return;
   const res = await fetch(`${BASE}/events`, { method: "POST", headers: headers(), credentials: "same-origin", cache: "no-store", body: JSON.stringify({ events }) });
   if (!res.ok) throw new Error(String(res.status));
   notifyPersonalizationChanged();

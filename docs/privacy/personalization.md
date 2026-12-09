@@ -66,6 +66,27 @@ signals count less. Evidence decays with a 21-day half-life. Max 500 events per 
 | Explicit settings and explicit likes / dislikes | Until the user changes or removes them, or the profile expires. |
 | Switching personalization off | Immediately deletes all inferred preferences; explicit settings are kept (stated in the UI). |
 
+## 6a. Retention and deletion (S8)
+
+These rules are enforced in code (`src/lib/personalization/store.ts`, `index.ts`, `keys.ts`) and supersede the
+whole-profile and opt-out rows of section 6.
+
+- **Sliding inactivity TTL:** `RETENTION_DAYS = 180`, re-armed on every write of an enabled profile.
+- **Absolute ceiling:** `MAX_PROFILE_AGE_DAYS = 365` from `consentAt`. Every write sets the TTL to
+  `min(180 days, consentAt + 365 days - now)` (at least 1 second). A profile older than `consentAt + 365 days`
+  is deleted when it is next loaded or written and is treated as absent: nothing is learned again until the user
+  consents anew (a fresh `consentAt`).
+- **Opting out:** the profile keeps ONLY non-sensitive explicit settings (explicit category, brand, variant,
+  pack size and product preferences). Inferred preferences, dietary needs, price sensitivity, discount interest,
+  rejected / useful articles, the processed-event ring and all counters are removed. The remaining record gets a
+  short TTL, `DISABLED_RETENTION_DAYS = 30`. Turning it on again requires a new opt-in (new `consentAt`).
+- **Before consent:** with no profile or with personalization off, events, stated preferences and recommendation
+  or chat requests create no key and learn nothing; existing accounts are never given a profile automatically.
+- **Delete all** ("Izbriši podatke za priporočila", also `delete-disposable` for disposable test accounts) erases
+  these per-account keys with one `DEL`: `sparko:v2:pers:{accountId}:profile` and `sparko:v2:pref:{accountId}:store`
+  (the preferred store). No other per-account personalization keys exist (no per-account metrics are stored).
+- Account ids are validated (`[A-Za-z0-9_-]`, 1 to 64 characters); anything else is rejected and nothing is written.
+
 ## 7. User controls (Nastavitve → "Priporočila zate")
 
 On/off; view all stored preferences with source ("tvoja izbira" / "iz tvojih dejanj"), term and expiry; correct a

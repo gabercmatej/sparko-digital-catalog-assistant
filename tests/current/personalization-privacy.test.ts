@@ -171,3 +171,17 @@ describe("storage robustness", () => {
     expect((await getRecommendations(A, {}, deps)).length).toBe(6);
   });
 });
+
+describe("S8 retention (current dataset)", () => {
+  it("a disabled profile no longer keeps dietary, price sensitivity or rejections (stricter than S7)", async () => {
+    const { setEnabled, recordShoppingEvent } = await import("@/lib/personalization");
+    const { makeRepo, RELEASE_NOW } = await import("./helpers/personalization");
+    const { redis, repo, deps } = makeRepo();
+    await setEnabled({ id: "acc-ret" }, true, deps());
+    await recordShoppingEvent({ id: "acc-ret" }, [{ type: "stated_preference", eventId: "r:1", preference: { kind: "dietary", value: "vegansko", polarity: "like" } }], deps());
+    await setEnabled({ id: "acc-ret" }, false, deps());
+    const p = (await repo.load("acc-ret", RELEASE_NOW))!;
+    expect(Object.keys(p.prefs)).toEqual([]);
+    expect(redis.ttl("test:pers:acc-ret:profile")).toBe(30 * 86_400);
+  });
+});

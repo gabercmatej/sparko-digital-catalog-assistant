@@ -23,6 +23,7 @@ import {
 } from "../../src/lib/auth/accounts";
 import { getStats } from "../../src/lib/auth/analytics";
 import { hashPassword } from "../../src/lib/auth/password";
+import { personalizationKeys } from "../../src/lib/personalization/keys";
 import { DEFAULT_PREFIX, createStore, storeCredentials, type Command, type Store } from "../../src/lib/auth/store";
 
 export class UsageError extends Error {}
@@ -340,6 +341,7 @@ export async function deleteDisposable(store: Store, name: string): Promise<Dele
     store.key("stats", account.id),
     store.key("visits", account.id),
     store.key("active", account.id),
+    ...personalizationKeys(store, account.id), // S7 A-10: pers:{id}:profile, pref:{id}:store
   ];
   const cmds: Command[] = [...delKeys.map((k) => ["DEL", k]), ["SREM", store.key("accounts"), account.id]];
   const replies = await store.pipeline(cmds);
