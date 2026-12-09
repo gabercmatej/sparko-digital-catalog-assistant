@@ -12,7 +12,7 @@ import { getKnowledge, valueOf } from "@/lib/catalog/knowledge";
 import { kindOf } from "@/lib/search/kinds";
 import { fold } from "@/lib/search/normalize";
 import { chatHintsFromProfile } from "@/lib/personalization/chatContext";
-import { compatibleWithDiet, compatibleWithDiets } from "@/lib/personalization/diet";
+import { compatibleWithDiet, compatibleWithDiets, printedDietClaim } from "@/lib/personalization/diet";
 import { applyEvent, applyStated } from "@/lib/personalization/learn";
 import { rankRecommendations, type RecSurface } from "@/lib/personalization/rank";
 import { DIETARY_OPTIONS, newProfile, type Profile, type ShoppingEvent } from "@/lib/personalization/schema";
@@ -181,5 +181,30 @@ describe("chat hints follow the diet", () => {
   it("without a diet the meat hints are kept (no behaviour change)", () => {
     const hints = chatHintsFromProfile(meatLover([]), RELEASE_NOW, null)!;
     expect(hints.categories.map((c) => c.slug)).toContain("meso");
+  });
+});
+
+describe("S8 WP-A: vegan tightening and printed-only dietary reasons (live dataset)", () => {
+  it("the QA R2 products are never compatible for vegans", () => {
+    for (const id of ["instant-bela-kava-benquick-300g-p15-4926", "bozicni-kruh-z-brusnicami-340g-p11-spec2026", "proteinski-kruh-zito-350g-p08-4926", "testenine-pujsa-pepa-500g-p13-4926"]) {
+      const p = getProduct(id);
+      expect(p, id).toBeTruthy();
+      expect(compatibleWithDiet(p!, "vegansko"), id).toBe(false);
+    }
+  });
+
+  it("a dietary reason on any surface names a diet the user stated and is printed on the product", () => {
+    const labels: Record<string, string> = { vegetarijansko: "vegetarijansko", vegansko: "vegansko", "brez laktoze": "brez-laktoze", "brez glutena": "brez-glutena" };
+    for (const diets of [["vegansko"], ["vegansko", "vegetarijansko"], ["vegetarijansko", "brez-laktoze", "brez-glutena"]] as (typeof DIETARY_OPTIONS)[number][][]) {
+      const profile = meatLover(diets);
+      for (const surface of SURFACES) {
+        for (const r of rankRecommendations(profile, { now: RELEASE_NOW, surface, limit: 12 })) {
+          const m = /^Po tvoji nastavitvi: (vegetarijansko|vegansko|brez laktoze|brez glutena)\.$/.exec(r.reasonText);
+          if (!m) continue;
+          expect(diets).toContain(labels[m[1]]);
+          expect(printedDietClaim(getProduct(r.productId)!, labels[m[1]]), `${r.productId}: ${r.reasonText}`).toBe(true);
+        }
+      }
+    }
   });
 });

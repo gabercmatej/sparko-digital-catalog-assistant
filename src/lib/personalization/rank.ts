@@ -15,9 +15,8 @@ import { catalogs, getCatalog, getPrimaryOffer, getProduct, leafletShortTitle, p
 import { offerPhase, isUserFacingCatalog } from "@/lib/catalogRetention";
 import { referenceDate } from "@/lib/promoCalendar";
 import { areCategoriesRelated } from "@/lib/recommendations";
-import { fold } from "@/lib/search/normalize";
 import type { Offer, Product } from "@/lib/types";
-import { compatibleWithDiets } from "./diet";
+import { compatibleWithDiets, printedDietLabelDiet } from "./diet";
 import { CONFIDENT, confidence, isActivePref, isLongTerm } from "./learn";
 import { reasonText, type ReasonCode } from "./reasons";
 import type { Pref, Profile } from "./schema";
@@ -74,11 +73,12 @@ export const RANK_WEIGHTS = {
   restricted: -0.5,
 } as const;
 
-const DIETARY_TERMS: Record<string, { terms: string[]; label: string }> = {
-  "brez-glutena": { terms: ["brez glutena"], label: "brez glutena" },
-  "brez-laktoze": { terms: ["brez laktoze"], label: "brez laktoze" },
-  vegetarijansko: { terms: ["vegetar", "vegan"], label: "vegetarijansko" },
-  vegansko: { terms: ["vegan"], label: "vegansko" },
+/** Label of a stated diet. Shown only when the product's own printed data states exactly that diet (see printedDietClaim). */
+const DIETARY_LABELS: Record<string, string> = {
+  "brez-glutena": "brez glutena",
+  "brez-laktoze": "brez laktoze",
+  vegetarijansko: "vegetarijansko",
+  vegansko: "vegansko",
 };
 
 // ------------------------------------------------------------------ helpers
@@ -110,13 +110,6 @@ export function comparablePrice(p: Product, o: Offer): { perUnit: number; unit: 
   const factor = q.unit === "kg" || q.unit === "l" ? 1000 : 1;
   const unit = q.unit === "kg" || q.unit === "g" ? "g" : q.unit === "l" || q.unit === "ml" ? "ml" : "kos";
   return { perUnit: o.priceCents / (q.amount * factor), unit };
-}
-
-function matchesDietary(p: Product, value: string): boolean {
-  const spec = DIETARY_TERMS[value];
-  if (!spec) return false;
-  const hay = fold([p.name, p.descriptor ?? "", p.line ?? "", ...p.aliases].join(" "));
-  return spec.terms.some((t) => hay.includes(t));
 }
 
 function catalogTitle(catalogId: string): string {
@@ -301,10 +294,11 @@ function scoreCandidate(c: Candidate, v: ProfileView | null, ctx: Required<Pick<
     }
     const pk = primary ? v.packSize.get(`${primary}|${p.packSize}`) : undefined;
     if (pk) personal += RANK_WEIGHTS.packSize * confidence(pk, now);
-    for (const d of v.dietary) {
-      if (!matchesDietary(p, d)) continue;
+    // One dietary reason at most, naming the most specific diet the user stated that the product itself prints.
+    const printedDiet = printedDietLabelDiet(p, v.dietary);
+    if (printedDiet) {
       personal += RANK_WEIGHTS.dietary;
-      consider("explicit_preference", { text: DIETARY_TERMS[d].label }, RANK_WEIGHTS.dietary + 1);
+      consider("explicit_preference", { text: DIETARY_LABELS[printedDiet] }, RANK_WEIGHTS.dietary + 1);
     }
     if (v.priceSensitivity === "varcno" && p.line && /budget/i.test(p.line)) personal += 0.5;
     if (v.priceSensitivity === "kakovost" && /premium/i.test(`${p.brand ?? ""} ${p.line ?? ""}`)) personal += 0.5;
