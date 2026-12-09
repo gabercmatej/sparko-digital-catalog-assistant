@@ -1,7 +1,7 @@
 /**
  * R6 review fixes (sprint 7): repair / publish re-run / rollback only copy a validated, audited release into src/data
  * (R6-03); the pointer names only an existing version id (R6-05); the legacy exemption is bound to a content digest
- * (R6-04); stale-lock takeover is atomic (R6-06). Runs on temp copies of the repository data (makeRoot) or a temp
+ * (R6-04); stale-lock takeover is atomic (R6-06). Runs on temp copies of the repository data in the sprint 6 release state (makeSprint6Root) or a temp
  * dir; nothing here touches the worktree data.
  */
 import fs from "node:fs";
@@ -13,12 +13,12 @@ import { computeVersion, drift, fileHashes, filesDigest, readManifest, readPoint
 import { acquireLock, LockError, lockPath, readLock, takeOverStale, takeoverGuardPath } from "../../scripts/ingest/lib/lock";
 import { DATA_FILES } from "../../scripts/ingest/lib/paths";
 import { health, publish, readHistory, releaseRefusals, repair, rollback } from "../../scripts/ingest/lib/release";
-import { makeRoot, removeRoot } from "./helpers/ingestRoot";
+import { makeSprint6Root, removeRoot } from "./helpers/ingestRoot";
 
 const T = 300_000;
 const roots: string[] = [];
 const fresh = (label: string) => {
-  const r = makeRoot(label);
+  const r = makeSprint6Root(label);
   roots.push(r);
   return r;
 };

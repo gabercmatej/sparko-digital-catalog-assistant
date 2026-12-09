@@ -1,6 +1,6 @@
 /**
  * R3 verification of the ingest pipeline's safety properties (sprint 7). Everything runs on temp copies of the
- * repository data (makeRoot); nothing here touches src/data, datasets/ or public/ of the worktree.
+ * repository data in the sprint 6 release state (makeSprint6Root); nothing here touches src/data, datasets/ or public/ of the worktree.
  * Properties already proved elsewhere are cited, not repeated:
  * - P1 crash at every publish/rollback step: ingest-publish.test.ts > "crash recovery: a failure at every step ..."
  * - P6 schema-invalid lines: ingest-pipeline.test.ts > "schema-invalid lines become invalid_record review items ...",
@@ -18,12 +18,12 @@ import { applyReview, exportReviewCsv, parseCsv, readRunState, runPipeline } fro
 import { health, type HistoryEntry, publish, readHistory, repair, rollback } from "../../scripts/ingest/lib/release";
 import { syncSrcData } from "../../scripts/ingest/lib/release";
 import { writePointer } from "../../scripts/ingest/lib/dataset";
-import { FIXTURE_RUN, makeRoot, removeRoot, TODAY, writeCatalogAssets, writeProductAssets } from "./helpers/ingestRoot";
+import { FIXTURE_RUN, makeSprint6Root, removeRoot, TODAY, writeCatalogAssets, writeProductAssets } from "./helpers/ingestRoot";
 
 const T = 300_000;
 const roots: string[] = [];
 const fresh = (label: string) => {
-  const r = makeRoot(label);
+  const r = makeSprint6Root(label);
   roots.push(r);
   return r;
 };
