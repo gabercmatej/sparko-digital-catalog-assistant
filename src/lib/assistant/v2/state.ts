@@ -11,7 +11,7 @@ import { allKnowledge, valueOf } from "@/lib/catalog/knowledge";
 import { packPrice, unitPrice } from "@/lib/pricing";
 import { offerWindow } from "@/lib/promoCalendar";
 import type { Referent, SessionState } from "./contracts";
-import { BUDGET, CHEAPER, contentWords, DIETS, EURO_WORDS, EXCLUDE, fold, SAME } from "./words";
+import { CHEAPER, contentWords, DIETS, EURO_WORDS, EXCLUDE, fold, matchBudget, SAME } from "./words";
 export { contentWords, fold, isSmallTalk, SMALL_TALK } from "./words";
 
 export type Constraints = SessionState["constraints"];
@@ -350,13 +350,13 @@ type BasketLines = NonNullable<SessionState["basket"]>["lines"];
 
 // Generic grammar of changing the open list: remove verbs, and "ne 2, ampak 3" / "raje 3" / "naj bodo 3" / "samo 1".
 const BASKET_REMOVE = /\b(odstrani\w*|izbrisi\w*|zbrisi\w*|brez|crtaj\w*|pozabi\w*|vrzi\s+ven|ne\s+rabim|ne\s+potrebujem|ne\s+zelim|ne\s+hocem|ne\s+bom\s+(?:kupil\w*|vzel\w*)|nocem)\b/;
-const BASKET_SET = /\b(ampak|raje|naj\s+bod\w*|samo|popravi\w*|spremeni\w*|namesto)\b/;
+const BASKET_SET = /\b(ampak|raje|naj\s+bo(?:d\w*)?|samo|popravi\w*|spremeni\w*|namesto)\b/;
 const SAVED_LIST = /\b(moj\w*\s+katalog\w*|shranjen\w*)\b/;
 const EDIT_FILLER = /^(ne|ampak|raje|naj|bodo|bo|samo|popravi\w*|spremeni\w*|namesto|nocem|ne\w*|vrzi|ven|pozabi\w*|crtaj\w*|na)$/;
 
 /** The list line a message points at: a named product / item word, an ordinal, else the line changed last. */
 function editTarget(text: string, f: string, lines: BasketLines, state: SessionState): BasketLines[number] | undefined {
-  const words = contentWords(text).filter((w) => !EDIT_FILLER.test(w) && !/^\d+$/.test(w));
+  const words = contentWords(text).filter((w) => !EDIT_FILLER.test(w) && !PACK_WORD.test(w) && !/^\d+$/.test(w));
   if (words.length) {
     const hits = lines.filter((l) => {
       const name = getProduct(l.productId)?.name ?? "";
@@ -391,7 +391,38 @@ function readBasketEdit(text: string, f: string, state: SessionState): BasketFol
   const n = packCount(after ? after[1] : f);
   if (n === null) return undefined;
   const target = editTarget(text, f, lines, state);
-  return target ? { includeBasket: true, edit: { kind: "set", n: target.n, packs: n } } : undefined;
+  if (!target) return undefined;
+  // Review L3: "naj bo 10 jajc" on an 18-egg pack counts eggs, not packs. A count followed by a word other than a
+  // pack word is a pack count only when one pack is one piece; on a multi-piece pack the message is left to the model.
+  // Delta review L3: a bare count ("jajc naj bo 10", nothing after the number) is read as packs on a multi-piece pack
+  // only while it is small; "jajc naj bo 2" sets 2 packs, "jajc naj bo 10" (ten eggs or ten packs) goes to the model.
+  const unit = countUnitWord(after ? after[1] : f);
+  const bare = unit === null || EDIT_FILLER.test(unit) || /^(prosim|hvala|in|pa|zdaj|potem)$/.test(unit);
+  const packWord = unit !== null && PACK_WORD.test(unit);
+  if (!packWord && (!bare || n > MAX_BARE_PACKS) && isMultiPiece(target.productId)) return undefined;
+  return { includeBasket: true, edit: { kind: "set", n: target.n, packs: n } };
+}
+
+/** Largest bare count read as packs of a multi-piece product (see readBasketEdit). */
+const MAX_BARE_PACKS = 4;
+
+const PACK_WORD = /^(pak\w*|paket\w*|embalaz\w*|skatl\w*|skatel\w*|karton\w*|vreck\w*|vrec\w*|zavoj\w*|x)$/;
+
+/** The word right after the count packCount reads ("10 jajc" → "jajc"), or null when the count ends the message. */
+function countUnitWord(text: string): string | null {
+  const f = text.replace(/\b(\d{1,2}|[a-z]+)\s+(oseb\w*|ljudi|clan\w*)\b/g, " ");
+  const digit = /(?<![\d.,#])(\d{1,2})(?![\d.,])(?!\s*(?:€|%|(?:eur\w*|evr\w*|jur\w*|kg|dag|g|ml|cl|dl|l|x)\b))\s*([a-z]+)?/.exec(f);
+  if (digit) return digit[2] ?? null;
+  const words = f.split(/[^a-z]+/).filter(Boolean);
+  const i = words.findIndex((w) => NUMBER_WORDS[w]);
+  return i >= 0 ? (words[i + 1] ?? null) : null;
+}
+
+/** One pack holds several pieces the user may count ("18 kosov" eggs, "6 x 100 g"). */
+function isMultiPiece(productId: string): boolean {
+  const p = getProduct(productId);
+  if (!p) return true;
+  return (p.quantity?.unit === "kos" && p.quantity.amount >= 2) || /\d+\s*[x×]\s*\d/.test(p.packSize);
 }
 
 function readBasketFollowUp(text: string, f: string, state: SessionState, focus: Referent | undefined): BasketFollowUp | undefined {
@@ -557,9 +588,9 @@ export function interpretFollowUp(text: string, state: SessionState): FollowUp {
   }
 
   // Budget ("naj bo do 10 evrov").
-  const b = f.match(BUDGET);
+  const b = matchBudget(f);
   if (b) {
-    const cents = parseEuroCents(b[1] ?? b[2]);
+    const cents = parseEuroCents(b[1] ?? b[2] ?? b[3]);
     if (cents > 0) {
       out.kinds.push("budget");
       out.constraints.budgetCents = cents;

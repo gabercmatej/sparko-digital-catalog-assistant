@@ -35,14 +35,16 @@ describe("image quality in data paths", () => {
     }
   });
 
-  it("get_product_details on the legacy surface keeps the pinned 41f5bd0 shape (image src, no image_quality)", async () => {
+  // S8 A-08 (coordinator spec change): the legacy surface now sends image null for needs_review, as the core surface
+  // does; key set and key order stay the pinned 41f5bd0 shape.
+  it("get_product_details on the legacy surface keeps the pinned 41f5bd0 key shape (no image_quality; image null for needs_review)", async () => {
     const tool = createCatalogTools().find((t) => t.name === "get_product_details")!;
     const pick = (q: string) => data.products.find((p) => p.image.quality === q && data.offers.some((o) => o.productId === p.id))!;
     for (const q of ["needs_review", "verified_clean"]) {
       const p = pick(q);
       const r = (await tool.run({ product_id: p.id, include_expired: true }, legacySurfaceContext(ctx))) as { ok: boolean; data: Record<string, unknown> };
       expect(r.ok).toBe(true);
-      expect(r.data.image).toBe(p.image.src);
+      expect(r.data.image).toBe(q === "needs_review" ? null : p.image.src);
       expect("image_quality" in r.data).toBe(false);
       const keys = Object.keys(r.data);
       expect(keys.indexOf("image")).toBe(keys.indexOf("is_new") - 1);

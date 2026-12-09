@@ -508,7 +508,7 @@ function negatedMatch(term: Extract<QueryTerm, { kind: "word" }>, e: IndexEntry)
   return NO_MATCH;
 }
 
-function matchTerm(term: QueryTerm, e: IndexEntry, genus = false): TermMatch {
+function matchTerm(term: QueryTerm, e: IndexEntry, genus = false, slip: ReadonlySet<string> = NO_SLIP): TermMatch {
   if (term.kind === "word" && term.negated) return negatedMatch(term, e);
   switch (term.kind) {
     case "percent":
@@ -535,10 +535,10 @@ function matchTerm(term: QueryTerm, e: IndexEntry, genus = false): TermMatch {
       // A broad intent word ("sladkega", "slanega") names a kind of product. Its literal stem in a name (sladka
       // smetana, slani krekerji outside the category) is only weak evidence and never outranks a category member.
       if (intent) {
-        const lit = literalMatch(term, e);
+        const lit = literalMatch(term, e, 0, slip);
         return { ...lit, value: Math.min(lit.value, INTENT_LITERAL_CAP), direct: undefined };
       }
-      const lit = literalMatch(term, e, best);
+      const lit = literalMatch(term, e, best, slip);
       // Category membership satisfies the word (recall) but names what the product IS only for a genus word ("meso",
       // "sadje": a category of many kinds). For a kind word ("voda", "sir") the product's own name or kind must say it.
       if (best === 0) return lit;
@@ -549,8 +549,9 @@ function matchTerm(term: QueryTerm, e: IndexEntry, genus = false): TermMatch {
   }
 }
 
-/** Name / field / prefix / fuzzy match of a word term, starting from an already found value. */
-function literalMatch(term: Extract<QueryTerm, { kind: "word" }>, e: IndexEntry, start = 0): TermMatch {
+/** Name / field / prefix / fuzzy match of a word term, starting from an already found value. `slip`: the kind stems a
+ * one-vowel slip of this term may stand for on its own (see vowelSlipTargets). */
+function literalMatch(term: Extract<QueryTerm, { kind: "word" }>, e: IndexEntry, start = 0, slip: ReadonlySet<string> = NO_SLIP): TermMatch {
   let best = start;
   let strong = false;
   let head = false;
@@ -633,7 +634,7 @@ function literalMatch(term: Extract<QueryTerm, { kind: "word" }>, e: IndexEntry,
       }
       if (editDistance(c, t, max) > max) continue;
       const v = e.weights.get(t)! * FUZZY;
-      if (c.length >= SOLE_FUZZY_LENGTH || isSwap(c, t)) best = Math.max(best, v);
+      if (c.length >= SOLE_FUZZY_LENGTH || isSwap(c, t) || (slip.has(t) && isVowelSlip(c, t) && fold(term.text).length === c.length)) best = Math.max(best, v);
       else dependentBest = Math.max(dependentBest, v);
     }
   }
@@ -712,6 +713,37 @@ function isSwap(a: string, b: string): boolean {
   return diff.length === 2 && diff[1] === diff[0] + 1 && a[diff[0]] === b[diff[1]] && a[diff[1]] === b[diff[0]];
 }
 
+/** One vowel typed for another in a short word ("kroh" → "kruh"): the consonant frame is intact, so the guess is safe. */
+function isVowelSlip(a: string, b: string): boolean {
+  if (a.length !== b.length || a.length < 4) return false;
+  const diff = [...a].flatMap((ch, i) => (ch === b[i] ? [] : [i]));
+  return diff.length === 1 && /[aeiou]/.test(a[diff[0]]) && /[aeiou]/.test(b[diff[0]]);
+}
+
+const NO_SLIP: ReadonlySet<string> = new Set();
+/** Products of one kind needed before a one-vowel slip may stand for that kind on its own. */
+const SLIP_MIN_KIND_PRODUCTS = 3;
+
+/**
+ * Review L1: the kind stems a short word with one vowel typed for another may stand for on its own ("kroh" → kruh,
+ * "kiks" → keksi). Only when the typed word itself matches nothing in the catalogue (no exact or prefix hit on any
+ * product), and only toward a kind word that names at least SLIP_MIN_KIND_PRODUCTS products: "most" is not lard
+ * ("mast", a word inside one name), "tost" is not pizza dough ("testo"), "mant" is not mouthwash ("mint").
+ */
+function vowelSlipTargets(t: QueryTerm, index: IndexEntry[]): ReadonlySet<string> {
+  if (t.kind !== "word" || t.negated || t.noFuzzy) return NO_SLIP;
+  const cands = [t.stem, ...t.alt].filter((c) => c.length >= MIN_FUZZY_LENGTH && !/^\d/.test(c));
+  if (cands.length === 0) return NO_SLIP;
+  return memo(index, `slip|${cands.join(",")}`, () => {
+    const known = index.some((e) => [...e.stems].some((s) => cands.some((c) => s === c || s.startsWith(c) || (s.length >= 4 && c.startsWith(s)))));
+    if (known) return NO_SLIP;
+    const kinds = new Map<string, number>();
+    for (const e of index) if (e.headType && cands.some((c) => isVowelSlip(c, e.headType!))) kinds.set(e.headType, (kinds.get(e.headType) ?? 0) + 1);
+    const out = new Set([...kinds].filter(([, n]) => n >= SLIP_MIN_KIND_PRODUCTS).map(([k]) => k));
+    return out.size > 0 ? out : NO_SLIP;
+  });
+}
+
 export function rankProducts(products: readonly Product[], query: ParsedQuery, options: RankOptions = {}): SearchHit[] {
   const terms = query.terms;
   if (terms.length === 0) return [];
@@ -727,6 +759,7 @@ export function rankProducts(products: readonly Product[], query: ParsedQuery, o
   const hits: Scored[] = [];
   const index = getIndex(products);
   const genus = terms.map((t) => isGenusWord(t, index));
+  const slips = terms.map((t) => vowelSlipTargets(t, index));
   const singleHead = terms.filter(isHeadCapable).length < 2;
   const namesKind = terms.some((t) => isHeadCapable(t) && !isModifier(t));
   const plain = terms.map((t) => (singleHead && isHeadCapable(t) ? plainDepartments(t, index) : null));
@@ -751,7 +784,7 @@ export function rankProducts(products: readonly Product[], query: ParsedQuery, o
     let headHit = false;
     let headByKind = false;
     let dependentFuzzy = false;
-    const results = terms.map((t, i) => matchTerm(t, e, genus[i]));
+    const results = terms.map((t, i) => matchTerm(t, e, genus[i], slips[i]));
     // In a negated noun phrase ("brez dodanega sladkorja") the adjective is answered by its noun.
     for (let i = terms.length - 2; i >= 0; i--) {
       const [t, n] = [terms[i], terms[i + 1]];

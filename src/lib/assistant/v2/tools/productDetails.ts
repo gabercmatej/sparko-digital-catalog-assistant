@@ -18,14 +18,15 @@ const inputSchema = s.object({
 
 /**
  * Core pipeline: image_quality, and no src for needs_review / missing. The legacy pipeline's tool output is the pinned
- * 41f5bd0 contract (R6-02), so it keeps `image: src | null` and no image_quality key (the UI's ProductImage hides
- * unreviewed crops itself).
+ * 41f5bd0 contract (R6-02), so it keeps the key set `image: src | null` and no image_quality key; S8 A-08: it too
+ * returns `image: null` for a needs_review / missing image, so the model never sees the URL of an unreviewed crop.
  */
 function imageFields(image: Product["image"] | undefined, legacy: boolean): Pick<ProductDetailsData, "image" | "image_quality"> {
-  if (legacy) return { image: image?.src ?? null };
+  const quality = image ? (image.quality ?? "acceptable_source") : null;
+  const shown = image && (quality === "verified_clean" || quality === "acceptable_source") ? image.src : null;
+  if (legacy) return { image: shown };
   if (!image) return { image: null, image_quality: null };
-  const quality = image.quality ?? "acceptable_source";
-  return { image: quality === "verified_clean" || quality === "acceptable_source" ? image.src : null, image_quality: quality };
+  return { image: shown, image_quality: quality };
 }
 
 export type ProductDetailsData = ProductDto & {

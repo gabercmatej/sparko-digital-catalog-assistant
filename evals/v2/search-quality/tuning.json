@@ -1,0 +1,1642 @@
+{
+ "asOf": "2026-12-09",
+ "catalogVersion": "3",
+ "items": [
+  {
+   "id": "q001",
+   "query": "suhe fige",
+   "cls": "exact_name",
+   "expectedIds": [
+    "suhe-fige-200g-p01-4926"
+   ],
+   "wrongKindIds": [],
+   "note": "Product 'Suhe fige' by name."
+  },
+  {
+   "id": "q002",
+   "query": "pirina moka",
+   "cls": "exact_name",
+   "expectedIds": [
+    "pirina-moka-zito-1kg-p12-4926"
+   ],
+   "wrongKindIds": [],
+   "note": "Pirina moka Zito (name)."
+  },
+  {
+   "id": "q003",
+   "query": "mortadela",
+   "cls": "exact_name",
+   "expectedIds": [
+    "mortadela-z-olivami-despar-p05-4926",
+    "mortadela-100g-p14-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Mortadela + Mortadela z olivami (names)."
+  },
+  {
+   "id": "q004",
+   "query": "kislo zelje",
+   "cls": "exact_name",
+   "expectedIds": [
+    "kislo-zelje-spar-500g-p02-4926",
+    "kislo-zelje-1kg-p11-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Kislo zelje SPAR 500 g / 1 kg (names)."
+  },
+  {
+   "id": "q008",
+   "query": "coca cola",
+   "cls": "exact_name",
+   "expectedIds": [
+    "coca-cola-15l-p20-4926"
+   ],
+   "wrongKindIds": [],
+   "note": "Coca Cola 1,5 l."
+  },
+  {
+   "id": "q011",
+   "query": "jetrna pašteta",
+   "cls": "exact_name",
+   "expectedIds": [
+    "jetrna-pasteta-gavrilovic-50g-p12-4926",
+    "jetrna-pasteta-gavrilovic-30g-p14-4926"
+   ],
+   "wrongKindIds": [],
+   "note": "Jetrna pasteta Gavrilovic 30 g/50 g."
+  },
+  {
+   "id": "q012",
+   "query": "piščančji fingersi",
+   "cls": "exact_name",
+   "expectedIds": [
+    "perutnina-ptuj-piscancji-fingersi-750g-p21-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Piscancji fingersi Perutnina Ptuj."
+  },
+  {
+   "id": "q013",
+   "query": "tolminski želodec",
+   "cls": "exact_name",
+   "expectedIds": [
+    "tolminski-zelodec-spar-premium-80g-p07-4926",
+    "tolminski-zelodec-narezek-80g-p02-spec2026"
+   ],
+   "wrongKindIds": [],
+   "note": "Tolminski zelodec narezek."
+  },
+  {
+   "id": "q014",
+   "query": "barcaffe",
+   "cls": "brand",
+   "expectedIds": [
+    "barcaffe-classic-100g-p01-4926",
+    "kava-barcaffe-classic-300g-p27-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Brand Barcaffe: Classic coffees."
+  },
+  {
+   "id": "q015",
+   "query": "lego",
+   "cls": "brand",
+   "expectedIds": [
+    "lego-technic-modri-chevrolet-corvette-stingray-p16-4926",
+    "lego-duplo-z-dedkom-pujsom-na-vlaku-p16-4926",
+    "lego-classic-ustvarjalna-skatla-sestavi-in-se-igraj-p16-4926",
+    "lego-city-tovorni-vlak-z-zerjavom-in-tovornjakom-p17-4926",
+    "lego-ninjago-spopad-za-ninja-zmaja-riyuja-p17-4926",
+    "lego-friends-center-za-koale-p17-4926",
+    "lego-disney-pujskova-zabava-za-rojstni-dan-p17-4926",
+    "lego-botanicals-cvetlicna-stena-p17-4926",
+    "lego-minecraft-dungeons-ii-p17-4926",
+    "lego-shrek-donkey-puss-in-boots-p17-4926",
+    "lego-star-wars-zvezdni-lovec-nove-republike-x-wing-p17-4926",
+    "lego-speed-champions-2-fast-2-furious-honda-s2000-p17-4926",
+    "lego-city-tovornjak-za-reciklazo-p17-4926",
+    "lego-76424-letec-ford-anglia-p36-4926",
+    "lego-76469-osvobojeni-hisni-vilinec-trapets-p36-4926"
+   ],
+   "wrongKindIds": [],
+   "note": "Brand LEGO (41 products, capped 15). [40 acceptable, capped at 15]"
+  },
+  {
+   "id": "q016",
+   "query": "milka",
+   "cls": "brand",
+   "expectedIds": [
+    "keksi-milka-150-156g-p15-4926",
+    "bonboniera-milka-i-love-p18-4926",
+    "biskvitno-pecivo-milka-p18-4926",
+    "bozicni-mix-milka-plisasta-igraca-96g-p18-4926",
+    "milka-cokoladni-miklavz-90g-p01-4826",
+    "milka-velike-tablice-p01-4826",
+    "rogljic-milka-choco-croissant-p23-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Brand Milka."
+  },
+  {
+   "id": "q018",
+   "query": "dr. oetker",
+   "cls": "brand",
+   "expectedIds": [
+    "zelatina-v-listicih-dr-oetker-10g-p12-4926",
+    "zelatina-fix-dr-oetker-20g-p12-4926",
+    "gustiin-dr-oetker-200g-p12-4926",
+    "sladkor-v-prahu-dr-oetker-200g-p12-4926",
+    "dr-oetker-proteinski-puding-400g-p20-4826",
+    "dr-oetker-puding-paula-4x125g-p20-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Brand Dr. Oetker."
+  },
+  {
+   "id": "q020",
+   "query": "ave",
+   "cls": "brand",
+   "expectedIds": [
+    "mleto-mesano-meso-ave-1kg-p04-4926",
+    "hrenovke-v-naravnem-ovoju-ave-p04-4926",
+    "piscancje-hrenovke-hot-dog-ave-1kg-p05-4926",
+    "ave-sarajevski-cevapcici-480g-p15-4826",
+    "ave-pleskavice-xxl-720g-p15-4826",
+    "ave-mariniran-steak-400g-p15-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Brand AVE meats."
+  },
+  {
+   "id": "q021",
+   "query": "coolhouse",
+   "cls": "brand",
+   "expectedIds": [
+    "oslic-file-coolhouse-p06-4926",
+    "kozice-repi-10-20-coolhouse-p06-4926",
+    "lovke-orjaskega-lignja-coolhouse-p06-4926",
+    "sardela-brez-glave-coolhouse-p06-4926",
+    "kuhana-hobotnica-coolhouse-p08-spec2026",
+    "grebenasta-pokrovaca-p09-spec2026",
+    "redeci-okun-brez-glave-coolhouse-1kg-p16-4826",
+    "vitki-som-file-coolhouse-1kg-p16-4826",
+    "kuhane-klapavice-coolhouse-1kg-p16-4826",
+    "tun-file-zrezek-coolhouse-200g-p16-4826",
+    "oslic-brez-glave-coolhouse-1kg-p16-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Brand Coolhouse frozen fish."
+  },
+  {
+   "id": "q022",
+   "query": "rio mare",
+   "cls": "brand",
+   "expectedIds": [
+    "tuna-ekstra-devisko-olje-rio-mare-4x65g-p12-4926",
+    "rio-mare-tunina-v-oljcnem-olju-3x60g-p22-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Brand Rio Mare tuna."
+  },
+  {
+   "id": "q023",
+   "query": "union",
+   "cls": "brand",
+   "expectedIds": [
+    "union-svetlo-pivo-6x05l-p21-4926",
+    "union-ipa-premium-05l-p21-4926",
+    "union-radler-bezeg-05l-p21-4926"
+   ],
+   "wrongKindIds": [],
+   "note": "Brand Union beers (also Radler)."
+  },
+  {
+   "id": "q025",
+   "query": "lattafa",
+   "cls": "brand",
+   "expectedIds": [
+    "lattafa-eclaire-100ml-p23-4926",
+    "lattafa-fakhar-100ml-p23-4926",
+    "lattafa-yara-candy-100ml-p23-4926",
+    "lattafa-yara-100ml-p23-4926",
+    "lattafa-khamrah-100ml-p23-4926",
+    "lattafa-asad-100ml-p23-4926",
+    "lattafa-eclaire-parfumska-100ml-p07-4826",
+    "lattafa-fakhar-lattafa-parfumska-100ml-p07-4826",
+    "lattafa-yara-candy-parfumska-100ml-p07-4826",
+    "lattafa-yara-parfumska-100ml-p07-4826",
+    "lattafa-khamrah-parfumska-100ml-p07-4826",
+    "lattafa-asad-parfumska-100ml-p07-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Brand Lattafa perfumes."
+  },
+  {
+   "id": "q027",
+   "query": "philips",
+   "cls": "brand",
+   "expectedIds": [
+    "philips-mesalnik-hr2040-00-p11-4826",
+    "philips-lumea-ipl-bri977-00-p41-4826",
+    "philips-lumea-ipl-bri973-00-p41-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Brand Philips appliances."
+  },
+  {
+   "id": "q029",
+   "query": "vino",
+   "cls": "generic_kind",
+   "expectedIds": [
+    "vino-tga-za-jug-075l-p24-4926",
+    "vino-refosk-vinakoper-1l-p24-4926",
+    "vino-sivi-pinot-tilia-075l-p24-4926",
+    "vino-teran-colja-075l-p24-4926",
+    "vino-rumeni-muskat-verduc-quercus-p24-4926",
+    "vino-rumeni-muskat-pullus-075l-p24-4926",
+    "sampanjec-brut-moet-chandon-075l-p01-spec2026",
+    "stara-brajda-zgp-belo-p12-spec2026",
+    "bagueri-merlot-rebula-p12-spec2026",
+    "mumm-cordon-rouge-brut-p12-spec2026",
+    "prosecco-polsuho-fantinel-p13-spec2026",
+    "brda-bjana-brut-rose-p13-spec2026",
+    "radgonske-gorice-zero-p13-spec2026",
+    "simcic-chardonnay-merlot-p13-spec2026",
+    "veuve-bonneval-rose-p13-spec2026"
+   ],
+   "wrongKindIds": [],
+   "note": "Category vino. [22 acceptable, capped at 15]"
+  },
+  {
+   "id": "q030",
+   "query": "moka",
+   "cls": "generic_kind",
+   "expectedIds": [
+    "pirina-moka-zito-1kg-p12-4926",
+    "posebna-bela-moka-zito-1kg-p12-4926",
+    "psenicna-moka-manitoba-tip-00-mlinotest-1kg-p13-4926",
+    "psenicna-moka-tip-500-mlinotest-1kg-p13-4926",
+    "intes-stajerska-moka-1kg-p22-4826",
+    "moka-mesanica-schar-p23-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Items named moka."
+  },
+  {
+   "id": "q032",
+   "query": "klobasa",
+   "cls": "generic_kind",
+   "expectedIds": [
+    "klobasa-radost-ave-p04-4926",
+    "piscancja-klobasa-za-pecenje-pivka-400g-p14-4826",
+    "tirolska-klobasa-gavrilovic-1kg-p15-4826",
+    "bloska-klobasa-kras-230g-p15-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Items with klobas in name."
+  },
+  {
+   "id": "q033",
+   "query": "šampon",
+   "cls": "generic_kind",
+   "expectedIds": [
+    "gliss-sampon-ali-balzam-p26-4926",
+    "head-shoulders-sampon-800ml-p26-4926",
+    "4kidsandus-sampon-balzam-za-lase-250ml-p28-4926",
+    "gliss-sampon-in-balzam-400-200ml-p07-4826",
+    "sampon-ali-balzam-schauma-400ml-p30-4826",
+    "sampon-za-lase-head-shoulders-400ml-p30-4826",
+    "sampon-ali-balzam-pantene-400ml-p30-4826",
+    "sampon-za-lase-ilirija-230ml-p32-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Items with sampon in name."
+  },
+  {
+   "id": "q034",
+   "query": "losos",
+   "cls": "generic_kind",
+   "expectedIds": [
+    "losos-v-marinadi-p06-4926",
+    "bio-dimljen-losos-naturpur-100g-p06-4926",
+    "dimljeni-losos-despar-premium-80g-p08-spec2026",
+    "atlantski-losos-file-p09-spec2026",
+    "atlantski-losos-kosi-100g-p16-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Salmon items (not salmon pasta/salad)."
+  },
+  {
+   "id": "q035",
+   "query": "tuna",
+   "cls": "generic_kind",
+   "expectedIds": [
+    "tuna-ekstra-devisko-olje-rio-mare-4x65g-p12-4926",
+    "rumenoplavuti-tun-file-p09-spec2026",
+    "tun-file-zrezek-coolhouse-200g-p16-4826",
+    "rio-mare-tunina-v-oljcnem-olju-3x60g-p22-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Tuna items."
+  },
+  {
+   "id": "q036",
+   "query": "pašteta",
+   "cls": "generic_kind",
+   "expectedIds": [
+    "ribja-pasteta-jadranske-kozice-spar-premium-165g-p07-4926",
+    "jetrna-pasteta-gavrilovic-50g-p12-4926",
+    "jetrna-pasteta-gavrilovic-30g-p14-4926",
+    "argeta-kokosja-pasteta-junior-95g-p03-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Paste items."
+  },
+  {
+   "id": "q039",
+   "query": "torta",
+   "cls": "generic_kind",
+   "expectedIds": [
+    "cokoladna-torta-slascice-spar-900g-p08-4926",
+    "cokoladna-torta-spar-slascice-900g-p19-4926",
+    "visnjeva-torta-spar-slascice-1000g-p19-4926",
+    "karamelna-torta-spar-slascice-800g-p19-4926",
+    "coko-banana-torta-spar-slascice-940g-p19-4926",
+    "jagodna-torta-spar-slascice-1000g-p19-4926",
+    "chefova-torta-cheesecake-mango-1kg-p15-spec2026",
+    "slascice-visnjeva-torta-1000g-p18-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Tortas."
+  },
+  {
+   "id": "q041",
+   "query": "klementine",
+   "cls": "generic_kind",
+   "expectedIds": [
+    "klementine-1kg-p03-4926",
+    "klementine-darilno-15kg-p03-4926",
+    "bio-klementine-1kg-p12-4826",
+    "klementine-1kg-p42-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Clementines."
+  },
+  {
+   "id": "q042",
+   "query": "pizza",
+   "cls": "generic_kind",
+   "expectedIds": [
+    "despar-pizza-zamrznjena-p17-4826",
+    "pinsa-spar-premium-p24-4826"
+   ],
+   "wrongKindIds": [
+    "slani-donut-pizza-margerita-100g-p18-4826"
+   ],
+   "note": "Frozen pizza + Pinsa; pastry donut is not pizza."
+  },
+  {
+   "id": "q043",
+   "query": "pršut",
+   "cls": "generic_kind",
+   "expectedIds": [
+    "kuhan-prsut-extra-kras-p05-4926",
+    "kraski-prsut-narezek-kras-250g-p05-4926",
+    "pecen-prsut-kras-100g-p15-4926",
+    "prsut-san-daniele-ali-parma-s-kostjo-p01-spec2026",
+    "prsut-parma-narezek-100g-p02-spec2026",
+    "prsut-s-kostjo-prsutarna-lokev-1kg-p02-spec2026",
+    "kuhan-prsut-s-celim-tartufom-1kg-p03-spec2026",
+    "krasky-prsut-selection-v-kosu-p03-spec2026",
+    "prsut-s-kostjo-jamon-serrano-6kg-p03-spec2026",
+    "pecen-prsut-100g-p14-4826",
+    "delikatesni-kraski-prsut-kras-1kg-p15-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Items with prsut in name."
+  },
+  {
+   "id": "q045",
+   "query": "parfum",
+   "cls": "generic_kind",
+   "expectedIds": [
+    "dg-light-blue-25ml-p22-4926",
+    "ck-eternity-flame-zenske-50ml-p22-4926",
+    "karl-lagerfeld-for-her-85ml-p22-4926",
+    "guess-seductive-blue-50ml-p22-4926",
+    "lattafa-eclaire-100ml-p23-4926",
+    "lattafa-fakhar-100ml-p23-4926",
+    "lattafa-yara-candy-100ml-p23-4926",
+    "lacoste-pour-femme-90ml-p23-4926",
+    "hugo-boss-ma-vie-75ml-p23-4926",
+    "lattafa-yara-100ml-p23-4926",
+    "cavalli-just-cavalli-him-30ml-p23-4926",
+    "ck-eternity-flame-moski-100ml-p23-4926",
+    "hugo-boss-in-motion-100ml-p23-4926",
+    "lattafa-khamrah-100ml-p23-4926",
+    "lattafa-asad-100ml-p23-4926"
+   ],
+   "wrongKindIds": [],
+   "note": "Perfumes (parfumska/toaletna voda). [32 acceptable, capped at 15]"
+  },
+  {
+   "id": "q046",
+   "query": "chips",
+   "cls": "generic_kind",
+   "expectedIds": [
+    "lays-cips-130g-p21-4926",
+    "cips-patatine-despar1926",
+    "chio-tortilla-cips-300g-omaka-s-sirom-200ml-p11-4826",
+    "cips-x-cut-crunchips-130g-p28-4826",
+    "cips-slani-chio-200g-p28-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "English for cips."
+  },
+  {
+   "id": "q049",
+   "query": "yogurt",
+   "cls": "generic_kind",
+   "expectedIds": [
+    "navadni-jogurt-mu-1kg-p10-4926",
+    "sadni-jogurt-lca-500g-p10-4926",
+    "jogurt-oki-doki-150g-p10-4926",
+    "de-longhi-aparat-za-jogurt-p33-4926",
+    "zelene-doline-navadni-jogurt-1kg-p20-4826",
+    "mu-sadni-jogurti-500g-p20-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "English for jogurt."
+  },
+  {
+   "id": "q050",
+   "query": "wine",
+   "cls": "generic_kind",
+   "expectedIds": [
+    "vino-tga-za-jug-075l-p24-4926",
+    "vino-refosk-vinakoper-1l-p24-4926",
+    "vino-sivi-pinot-tilia-075l-p24-4926",
+    "vino-teran-colja-075l-p24-4926",
+    "vino-rumeni-muskat-verduc-quercus-p24-4926",
+    "vino-rumeni-muskat-pullus-075l-p24-4926",
+    "sampanjec-brut-moet-chandon-075l-p01-spec2026",
+    "stara-brajda-zgp-belo-p12-spec2026",
+    "bagueri-merlot-rebula-p12-spec2026",
+    "mumm-cordon-rouge-brut-p12-spec2026",
+    "prosecco-polsuho-fantinel-p13-spec2026",
+    "brda-bjana-brut-rose-p13-spec2026",
+    "radgonske-gorice-zero-p13-spec2026",
+    "simcic-chardonnay-merlot-p13-spec2026",
+    "veuve-bonneval-rose-p13-spec2026"
+   ],
+   "wrongKindIds": [],
+   "note": "English for vino. [22 acceptable, capped at 15]"
+  },
+  {
+   "id": "q051",
+   "query": "toast",
+   "cls": "generic_kind",
+   "expectedIds": [
+    "klasicni-toast-500g-p08-4926"
+   ],
+   "wrongKindIds": [],
+   "note": "Klasicni toast."
+  },
+  {
+   "id": "q053",
+   "query": "poceni pivo",
+   "cls": "generic_kind",
+   "expectedIds": [
+    "union-svetlo-pivo-6x05l-p21-4926",
+    "union-ipa-premium-05l-p21-4926",
+    "ludgers-brezalkoholno-pivo-6x025l-p21-4926",
+    "union-radler-bezeg-05l-p21-4926",
+    "ozujsko-pivo-4x05l-p21-4926",
+    "corona-extra-pivo-033l-p21-4926",
+    "staropramen-pivo-4x05l-p21-4926",
+    "mexiqana-svetlo-pivo-6x033l-p11-4826",
+    "temno-pivo-zlatorog-lasko-0-5l-p28-4826",
+    "pivo-maerzen-pittinger-0-5l-p28-4826",
+    "pivo-ale-s-budget-0-5l-p28-4826",
+    "brezalkoholno-pivo-heineken-4x0-33l-p28-4826",
+    "radler-be-cool-0-5l-p28-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Price-y; all beers acceptable."
+  },
+  {
+   "id": "q054",
+   "query": "najcenejši sir",
+   "cls": "generic_kind",
+   "expectedIds": [
+    "sir-mascarpone-zanetti-250g-p09-4926",
+    "sir-livada-postrezno-1kg-p10-4926",
+    "sir-ementalec-300g-p10-4926",
+    "sir-v-rezinah-250g-p11-4926",
+    "sir-edamec-postrezno-1kg-p11-4926",
+    "sir-jost-350g-370g-p11-4926",
+    "sir-brie-president-1kg-p01-spec2026",
+    "cesnjeve-paprike-polnjene-s-sirom-140g-p02-spec2026",
+    "ovcji-sir-pecorino-p05-spec2026",
+    "sir-cambozola-p05-spec2026",
+    "sir-raclette-p05-spec2026",
+    "sir-camembert-president-250g-p05-spec2026",
+    "kozji-sir-chevrette-frico-p05-spec2026",
+    "kozji-sir-tincl-180g-p05-spec2026",
+    "darilno-pakiranje-sir-kosec-kozovc-600g-p05-spec2026"
+   ],
+   "wrongKindIds": [],
+   "note": "Price-y; all cheeses acceptable. [33 acceptable, capped at 15]"
+  },
+  {
+   "id": "q055",
+   "query": "poceni kava",
+   "cls": "generic_kind",
+   "expectedIds": [
+    "barcaffe-classic-100g-p01-4926",
+    "instant-bela-kava-benquick-300g-p15-4926",
+    "cappuccino-jacobs-milka-p20-4926",
+    "kava-zlatna-dzezva-mleta-300g-p20-4926",
+    "kava-illy-iperespresso-kapsule-p20-4926",
+    "cafemio-kavni-napitek-250ml-p22-4926",
+    "nescafe-dolce-gusto-kavne-kapsule-p23-4926",
+    "borbone-kava-v-zrnu-p01-despar1926",
+    "kava-barcaffe-classic-300g-p27-4826",
+    "instant-kava-nescafe-gold-190g-p27-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Price-y; all coffees acceptable."
+  },
+  {
+   "id": "q056",
+   "query": "mleko",
+   "cls": "wrongkind_trap",
+   "expectedIds": [
+    "alpsko-mleko-barista-1l-p09-4926",
+    "trajno-pomursko-mleko-1l-p10-4926",
+    "alpsko-mleko-brez-laktoze-1l-p41-4926",
+    "spar-trajno-mleko-1-5-1l-p20-4826"
+   ],
+   "wrongKindIds": [
+    "beauty-kiss-tekoce-milo-300ml-p28-4926",
+    "lindt-mlecna-cokolada-100g-p11-spec2026",
+    "ferrero-kinder-maxi-king-3x35g-p20-4826",
+    "muller-mlecni-riz-200g-p20-4826",
+    "mlecni-karamelni-namaz-spar-premium-p24-4826"
+   ],
+   "note": "Milks only; milk chocolate/dairy desserts/Mleko&Med soap are wrong."
+  },
+  {
+   "id": "q057",
+   "query": "pivo",
+   "cls": "wrongkind_trap",
+   "expectedIds": [
+    "union-svetlo-pivo-6x05l-p21-4926",
+    "union-ipa-premium-05l-p21-4926",
+    "ludgers-brezalkoholno-pivo-6x025l-p21-4926",
+    "union-radler-bezeg-05l-p21-4926",
+    "ozujsko-pivo-4x05l-p21-4926",
+    "corona-extra-pivo-033l-p21-4926",
+    "staropramen-pivo-4x05l-p21-4926",
+    "mexiqana-svetlo-pivo-6x033l-p11-4826",
+    "temno-pivo-zlatorog-lasko-0-5l-p28-4826",
+    "pivo-maerzen-pittinger-0-5l-p28-4826",
+    "pivo-ale-s-budget-0-5l-p28-4826",
+    "brezalkoholno-pivo-heineken-4x0-33l-p28-4826",
+    "radler-be-cool-0-5l-p28-4826"
+   ],
+   "wrongKindIds": [
+    "piscancji-polpeti-pivka-400g-p04-4926",
+    "piscancja-klobasa-za-pecenje-pivka-400g-p14-4826",
+    "piscancja-nabodala-ik-pivka-400g-p14-4826"
+   ],
+   "note": "Beers; Pivka brand products must not match."
+  },
+  {
+   "id": "q058",
+   "query": "sir",
+   "cls": "wrongkind_trap",
+   "expectedIds": [
+    "sir-mascarpone-zanetti-250g-p09-4926",
+    "sir-livada-postrezno-1kg-p10-4926",
+    "sir-ementalec-300g-p10-4926",
+    "sir-v-rezinah-250g-p11-4926",
+    "sir-edamec-postrezno-1kg-p11-4926",
+    "sir-jost-350g-370g-p11-4926",
+    "sir-brie-president-1kg-p01-spec2026",
+    "cesnjeve-paprike-polnjene-s-sirom-140g-p02-spec2026",
+    "ovcji-sir-pecorino-p05-spec2026",
+    "sir-cambozola-p05-spec2026",
+    "sir-raclette-p05-spec2026",
+    "sir-camembert-president-250g-p05-spec2026",
+    "kozji-sir-chevrette-frico-p05-spec2026",
+    "kozji-sir-tincl-180g-p05-spec2026",
+    "darilno-pakiranje-sir-kosec-kozovc-600g-p05-spec2026"
+   ],
+   "wrongKindIds": [
+    "sirup-jabolko-cimet-05l-p15-spec2026",
+    "chio-tortilla-cips-300g-omaka-s-sirom-200ml-p11-4826"
+   ],
+   "note": "Cheeses; sirup and sir-flavoured chips are wrong. [33 acceptable, capped at 15]"
+  },
+  {
+   "id": "q059",
+   "query": "olje",
+   "cls": "wrongkind_trap",
+   "expectedIds": [
+    "ekstra-devisko-oljcno-olje-monini-750ml-p06-4926",
+    "soncnicno-olje-spar-1l-p06-4926",
+    "ekstra-devisko-oljcno-olje-750ml-p11-4926",
+    "oljcno-olje-istra-olium-075l-p04-spec2026",
+    "kikkoman-sezamovo-olje-125ml-p13-4826",
+    "jeruzalem-bucno-olje-500ml-p16-4826",
+    "spar-rastlinsko-olje-2l-p16-4826",
+    "zvijezda-soncnicno-olje-1-2l-p16-4826"
+   ],
+   "wrongKindIds": [
+    "tuna-ekstra-devisko-olje-rio-mare-4x65g-p12-4926",
+    "fileti-slanih-incunov-spar-premium-212g-p08-spec2026",
+    "rio-mare-tunina-v-oljcnem-olju-3x60g-p22-4826"
+   ],
+   "note": "Oils; fish/olives in oil are wrong."
+  },
+  {
+   "id": "q060",
+   "query": "čokolada",
+   "cls": "wrongkind_trap",
+   "expectedIds": [
+    "jedilna-cokolada-spar-250g-p14-4926",
+    "cokolada-dorina-100g-p18-4926",
+    "kit-kat-cokolada-99g-p38-4926",
+    "veggie-veganska-cokolada-75g-p41-4926",
+    "lindt-mlecna-cokolada-100g-p11-spec2026",
+    "milka-cokoladni-miklavz-90g-p01-4826",
+    "milka-velike-tablice-p01-4826",
+    "hauswirth-cokoladni-miklavz-100g-p02-4826",
+    "hauswirth-cokoladni-miklavz-50g-p02-4826",
+    "minis-cokolada-snickers-twix-227g-p06-4826",
+    "spar-premium-temna-cokolada-z-lesniki-180g-p09-4826",
+    "cokoladni-miklavz-hauswirth-100g-p26-4826",
+    "cokoladni-miklavz-hauswirth-50g-p26-4826",
+    "vroca-cokolada-benquick-8x30g-p27-4826"
+   ],
+   "wrongKindIds": [
+    "cokoladna-torta-slascice-spar-900g-p08-4926",
+    "krof-cokolada-vanilija-lesnik-75g-p08-4926",
+    "cokoladni-napitek-spar-350g-p09-4926",
+    "cokoladni-preliv-spar-250g-p09-4926",
+    "cokoladna-torta-spar-slascice-900g-p19-4926",
+    "pecjak-navihanci-1kg-p21-4826"
+   ],
+   "note": "Chocolate bars/figures; cake, drink, topping, pastry wrong."
+  },
+  {
+   "id": "q062",
+   "query": "jajca",
+   "cls": "wrongkind_trap",
+   "expectedIds": [
+    "jajca-hlevske-reje-18-kosov-p11-4926",
+    "jajca-prosto-reje-m-humek-10-p13-4826"
+   ],
+   "wrongKindIds": [
+    "kinder-cokoladni-jajcek-20g-p03-4826"
+   ],
+   "note": "Eggs; chocolate egg wrong."
+  },
+  {
+   "id": "q063",
+   "query": "čaj",
+   "cls": "wrongkind_trap",
+   "expectedIds": [
+    "ledeni-caj-sola-breskev-15l-p20-4926",
+    "ledeni-caj-sola-1-5l-p27-4826"
+   ],
+   "wrongKindIds": [
+    "pomurske-slovensko-cajno-maslo-ik-250g-p03-4826"
+   ],
+   "note": "No tea bags in catalog; ledeni caj acceptable; cajno maslo wrong."
+  },
+  {
+   "id": "q065",
+   "query": "jabolka",
+   "cls": "wrongkind_trap",
+   "expectedIds": [
+    "jabolka-gala-1kg-p02-4926",
+    "slovenska-jabolka-kiku-1kg-p10-4826"
+   ],
+   "wrongKindIds": [
+    "sirup-jabolko-cimet-05l-p15-spec2026",
+    "granatno-jabolko-1kg-p12-4826"
+   ],
+   "note": "Fresh apples; pomegranate/apple syrup wrong."
+  },
+  {
+   "id": "q066",
+   "query": "kruh",
+   "cls": "wrongkind_trap",
+   "expectedIds": [
+    "craft-kruh-mlinotest-400g-p01-4926",
+    "proteinski-kruh-zito-350g-p08-4926",
+    "kruh-droznik-zito-400g-p08-4926",
+    "kruh-s-semeni-brez-kvasa-400g-p08-4926",
+    "drozeni-kruh-hise-denk-400g-p01-spec2026",
+    "bozicni-kruh-z-brusnicami-340g-p11-spec2026",
+    "rzeni-kruh-z-orehi-in-drozmi-500g-p15-spec2026",
+    "spar-premium-drozeni-kruh-hise-denk-400g-p09-4826",
+    "zito-kruh-hribovc-1kg-p18-4826",
+    "brezkvasni-kruh-s-semeni-400g-p18-4826",
+    "brezkvasni-kruh-s-semeni-400g-p19-4826",
+    "zito-stoletni-kruh-750g-p19-4826",
+    "kruh-brez-glutena-schar-p23-4826"
+   ],
+   "wrongKindIds": [
+    "gorenje-opekac-kruha-t850lpb-p32-4926",
+    "vorner-opekac-kruha-vst-0591-p33-4926",
+    "gorenje-opekac-kruha-t700xg-p41-4826"
+   ],
+   "note": "Breads; toaster wrong."
+  },
+  {
+   "id": "q067",
+   "query": "mešalnik",
+   "cls": "wrongkind_trap",
+   "expectedIds": [
+    "gorenje-palicasti-mesalnik-hb800lb-p32-4926",
+    "gorenje-rocni-mesalnik-m450lb-p32-4926",
+    "philips-mesalnik-hr2040-00-p11-4826"
+   ],
+   "wrongKindIds": [
+    "mesanica-mango-colada-150g-p03-4926",
+    "mesanica-arasidov-oreskov-bucnih-semen-125g-p03-4926",
+    "mleto-mesano-meso-ave-1kg-p04-4926",
+    "mesana-solata-tris-despar1926",
+    "mms-adventni-koledar-361g-p02-4826",
+    "mesana-solata-150g-p10-4826",
+    "mesani-sopek-p10-4826",
+    "mleto-mesano-meso-1kg-p14-4826",
+    "maggi-mesanice-zacimb-27g-50g-p22-4826",
+    "moka-mesanica-schar-p23-4826",
+    "adventni-koledar-mms-361g-p26-4826"
+   ],
+   "note": "Blender; mixed salad/meat/bouquet wrong."
+  },
+  {
+   "id": "q069",
+   "query": "tortilja",
+   "cls": "wrongkind_trap",
+   "expectedIds": [
+    "enjoy-piscancja-tortilja-despar1926",
+    "tortilje-la-fiesta-245g-p11-4826",
+    "spar-to-go-piscancja-tortilja-p17-4826"
+   ],
+   "wrongKindIds": [
+    "chio-tortilla-cips-300g-omaka-s-sirom-200ml-p11-4826"
+   ],
+   "note": "Tortillas; tortilla chips wrong."
+  },
+  {
+   "id": "q071",
+   "query": "kis",
+   "cls": "wrongkind_trap",
+   "expectedIds": [
+    "balzamicni-kis-oro-due-vittorie-250ml-p04-spec2026",
+    "balzamicni-kis-ponti-p23-4826"
+   ],
+   "wrongKindIds": [
+    "kislo-zelje-spar-500g-p02-4926",
+    "kisla-repa-pozar-1kg-p02-4926",
+    "kisla-repa-v-vrecki-500g-p11-4826",
+    "kislo-zelje-1kg-p11-4826"
+   ],
+   "note": "Vinegar; kislo zelje/kisla repa wrong."
+  },
+  {
+   "id": "q072",
+   "query": "hrana za mačke",
+   "cls": "wrongkind_trap",
+   "expectedIds": [
+    "hrana-za-macke-felix-4x80g-p29-4826",
+    "briketi-za-macke-purina-one-750g-p29-4826",
+    "hrana-za-macke-gourmet-gold-85g-p29-4826",
+    "whiskas-temptations-60g-p24-4926",
+    "felix-party-mix-40-60g-p24-4926",
+    "prigrizek-s-presenecenjem-joy-toy-20g-p29-4826",
+    "molly-priboljsek-blazinice-150g-p37-4826",
+    "molly-poslastica-macke-70g-p37-4826",
+    "molly-priboljsek-macja-trava-70g-p37-4826",
+    "molly-priboljsek-palcke-50g-p37-4826"
+   ],
+   "wrongKindIds": [
+    "lego-40813-srecna-macka-p34-4826",
+    "vitakraft-brusilec-krempljev-50cm-p37-4826",
+    "vitakraft-miska-9cm-2-kosa-p37-4826"
+   ],
+   "note": "Cat food; LEGO cat and cat toys wrong."
+  },
+  {
+   "id": "q074",
+   "query": "sladkor",
+   "cls": "wrongkind_trap",
+   "expectedIds": [
+    "sladkorne-mini-penice-100g-p09-4926",
+    "sladkor-v-prahu-dr-oetker-200g-p12-4926",
+    "sladkor-v-prahu-agragold-p23-4826"
+   ],
+   "wrongKindIds": [
+    "cokoladni-napitek-spar-350g-p09-4926"
+   ],
+   "note": "Sugar; candy/low-sugar drink wrong."
+  },
+  {
+   "id": "q075",
+   "query": "avokado",
+   "cls": "absent",
+   "expectedIds": [],
+   "wrongKindIds": [],
+   "note": "Not in catalog (verified name/alias/cat scan)."
+  },
+  {
+   "id": "q076",
+   "query": "tofu",
+   "cls": "absent",
+   "expectedIds": [],
+   "wrongKindIds": [],
+   "note": "Not in catalog."
+  },
+  {
+   "id": "q077",
+   "query": "ananas",
+   "cls": "absent",
+   "expectedIds": [],
+   "wrongKindIds": [],
+   "note": "Not in catalog."
+  },
+  {
+   "id": "q078",
+   "query": "lubenica",
+   "cls": "absent",
+   "expectedIds": [],
+   "wrongKindIds": [],
+   "note": "Not in catalog."
+  },
+  {
+   "id": "q080",
+   "query": "brokoli",
+   "cls": "absent",
+   "expectedIds": [],
+   "wrongKindIds": [],
+   "note": "Not in catalog."
+  },
+  {
+   "id": "q082",
+   "query": "puranji zrezek",
+   "cls": "absent",
+   "expectedIds": [],
+   "wrongKindIds": [],
+   "note": "No turkey in catalog."
+  },
+  {
+   "id": "q083",
+   "query": "ovseni kosmiči",
+   "cls": "absent",
+   "expectedIds": [],
+   "wrongKindIds": [
+    "kosmici-nestle-kit-kat-nesquik-325-375g-p14-4926"
+   ],
+   "note": "No oat flakes; sweet cereals (Nesquik kosmici) are wrong."
+  },
+  {
+   "id": "q084",
+   "query": "whisky",
+   "cls": "absent",
+   "expectedIds": [],
+   "wrongKindIds": [
+    "whiskas-temptations-60g-p24-4926"
+   ],
+   "note": "No spirits; Whiskas cat treats is a lexical trap."
+  },
+  {
+   "id": "q086",
+   "query": "pepsi",
+   "cls": "absent",
+   "expectedIds": [],
+   "wrongKindIds": [
+    "coca-cola-15l-p20-4926"
+   ],
+   "note": "No Pepsi; Coca Cola is not an accepted substitute."
+  },
+  {
+   "id": "q087",
+   "query": "žganje",
+   "cls": "absent",
+   "expectedIds": [],
+   "wrongKindIds": [],
+   "note": "No spirits."
+  },
+  {
+   "id": "q089",
+   "query": "papirnati robčki",
+   "cls": "absent",
+   "expectedIds": [],
+   "wrongKindIds": [],
+   "note": "No tissues."
+  },
+  {
+   "id": "q090",
+   "query": "baterije",
+   "cls": "absent",
+   "expectedIds": [],
+   "wrongKindIds": [],
+   "note": "No batteries."
+  },
+  {
+   "id": "q094",
+   "query": "poper",
+   "cls": "absent",
+   "expectedIds": [],
+   "wrongKindIds": [],
+   "note": "No pepper (only Sonnentor generic Bio zacimba)."
+  },
+  {
+   "id": "q096",
+   "query": "sladki krompir",
+   "cls": "absent",
+   "expectedIds": [],
+   "wrongKindIds": [
+    "krompir-za-kuhanje-pecenje-25kg-p03-4926",
+    "prazen-krompir-spar-to-go-1kg-p08-4926",
+    "cips-slani-chio-200g-p28-4826",
+    "krompirjev-prigrizek-crizzlies-pom-bar-150g-p28-4826"
+   ],
+   "note": "No sweet potato; regular potatoes are not acceptable."
+  },
+  {
+   "id": "q099",
+   "query": "mleko 3,5",
+   "cls": "inflected",
+   "expectedIds": [
+    "trajno-pomursko-mleko-1l-p10-4926"
+   ],
+   "wrongKindIds": [],
+   "note": "3,5 % milk (Trajno pomursko mleko); 1,5 % wrong."
+  },
+  {
+   "id": "q100",
+   "query": "klobase",
+   "cls": "inflected",
+   "expectedIds": [
+    "klobasa-radost-ave-p04-4926",
+    "piscancja-klobasa-za-pecenje-pivka-400g-p14-4826",
+    "tirolska-klobasa-gavrilovic-1kg-p15-4826",
+    "bloska-klobasa-kras-230g-p15-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Plural of klobasa."
+  },
+  {
+   "id": "q101",
+   "query": "hruške",
+   "cls": "inflected",
+   "expectedIds": [
+    "slovenske-hruske-sweet-sensation-1kg-p10-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Slovenske hruske."
+  },
+  {
+   "id": "q102",
+   "query": "kruha",
+   "cls": "inflected",
+   "expectedIds": [
+    "craft-kruh-mlinotest-400g-p01-4926",
+    "proteinski-kruh-zito-350g-p08-4926",
+    "kruh-droznik-zito-400g-p08-4926",
+    "kruh-s-semeni-brez-kvasa-400g-p08-4926",
+    "drozeni-kruh-hise-denk-400g-p01-spec2026",
+    "bozicni-kruh-z-brusnicami-340g-p11-spec2026",
+    "rzeni-kruh-z-orehi-in-drozmi-500g-p15-spec2026",
+    "spar-premium-drozeni-kruh-hise-denk-400g-p09-4826",
+    "zito-kruh-hribovc-1kg-p18-4826",
+    "brezkvasni-kruh-s-semeni-400g-p18-4826",
+    "brezkvasni-kruh-s-semeni-400g-p19-4826",
+    "zito-stoletni-kruh-750g-p19-4826",
+    "kruh-brez-glutena-schar-p23-4826"
+   ],
+   "wrongKindIds": [
+    "gorenje-opekac-kruha-t850lpb-p32-4926",
+    "vorner-opekac-kruha-vst-0591-p33-4926",
+    "gorenje-opekac-kruha-t700xg-p41-4826"
+   ],
+   "note": "Genitive of kruh."
+  },
+  {
+   "id": "q105",
+   "query": "salame",
+   "cls": "inflected",
+   "expectedIds": [
+    "grajska-salama-ave-p04-4926",
+    "ght-salama-meso-kamnik-p05-4926",
+    "ogrska-salama-lucana-salumi-p05-4926",
+    "tirolska-salama-meso-kamnik-400g-p05-4926",
+    "domaca-salama-alpija-230g-p02-spec2026",
+    "domaca-salama-narezek-80g-p02-spec2026",
+    "milanska-salama-alpija-80g-p15-4826",
+    "kmecka-salama-100g-p15-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Genitive of salama."
+  },
+  {
+   "id": "q106",
+   "query": "pršuta",
+   "cls": "inflected",
+   "expectedIds": [
+    "kuhan-prsut-extra-kras-p05-4926",
+    "kraski-prsut-narezek-kras-250g-p05-4926",
+    "pecen-prsut-kras-100g-p15-4926",
+    "prsut-san-daniele-ali-parma-s-kostjo-p01-spec2026",
+    "prsut-parma-narezek-100g-p02-spec2026",
+    "prsut-s-kostjo-prsutarna-lokev-1kg-p02-spec2026",
+    "kuhan-prsut-s-celim-tartufom-1kg-p03-spec2026",
+    "krasky-prsut-selection-v-kosu-p03-spec2026",
+    "prsut-s-kostjo-jamon-serrano-6kg-p03-spec2026",
+    "pecen-prsut-100g-p14-4826",
+    "delikatesni-kraski-prsut-kras-1kg-p15-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Genitive of prsut."
+  },
+  {
+   "id": "q107",
+   "query": "kave",
+   "cls": "inflected",
+   "expectedIds": [
+    "barcaffe-classic-100g-p01-4926",
+    "instant-bela-kava-benquick-300g-p15-4926",
+    "cappuccino-jacobs-milka-p20-4926",
+    "kava-zlatna-dzezva-mleta-300g-p20-4926",
+    "kava-illy-iperespresso-kapsule-p20-4926",
+    "cafemio-kavni-napitek-250ml-p22-4926",
+    "nescafe-dolce-gusto-kavne-kapsule-p23-4926",
+    "borbone-kava-v-zrnu-p01-despar1926",
+    "kava-barcaffe-classic-300g-p27-4826",
+    "instant-kava-nescafe-gold-190g-p27-4826"
+   ],
+   "wrongKindIds": [
+    "linea-kavni-aparat-lecm0661-p33-4926",
+    "krups-kavni-aparat-kp123810-dolce-gusto-p41-4826"
+   ],
+   "note": "Genitive of kava."
+  },
+  {
+   "id": "q111",
+   "query": "cokolada",
+   "cls": "typo_nodiacritic",
+   "expectedIds": [
+    "jedilna-cokolada-spar-250g-p14-4926",
+    "cokolada-dorina-100g-p18-4926",
+    "kit-kat-cokolada-99g-p38-4926",
+    "veggie-veganska-cokolada-75g-p41-4926",
+    "lindt-mlecna-cokolada-100g-p11-spec2026",
+    "milka-cokoladni-miklavz-90g-p01-4826",
+    "milka-velike-tablice-p01-4826",
+    "hauswirth-cokoladni-miklavz-100g-p02-4826",
+    "hauswirth-cokoladni-miklavz-50g-p02-4826",
+    "minis-cokolada-snickers-twix-227g-p06-4826",
+    "spar-premium-temna-cokolada-z-lesniki-180g-p09-4826",
+    "cokoladni-miklavz-hauswirth-100g-p26-4826",
+    "cokoladni-miklavz-hauswirth-50g-p26-4826",
+    "vroca-cokolada-benquick-8x30g-p27-4826"
+   ],
+   "wrongKindIds": [
+    "cokoladna-torta-slascice-spar-900g-p08-4926",
+    "krof-cokolada-vanilija-lesnik-75g-p08-4926",
+    "cokoladni-napitek-spar-350g-p09-4926",
+    "cokoladni-preliv-spar-250g-p09-4926",
+    "cokoladna-torta-spar-slascice-900g-p19-4926",
+    "pecjak-navihanci-1kg-p21-4826"
+   ],
+   "note": "No diacritics."
+  },
+  {
+   "id": "q112",
+   "query": "sampon",
+   "cls": "typo_nodiacritic",
+   "expectedIds": [
+    "gliss-sampon-ali-balzam-p26-4926",
+    "head-shoulders-sampon-800ml-p26-4926",
+    "4kidsandus-sampon-balzam-za-lase-250ml-p28-4926",
+    "gliss-sampon-in-balzam-400-200ml-p07-4826",
+    "sampon-ali-balzam-schauma-400ml-p30-4826",
+    "sampon-za-lase-head-shoulders-400ml-p30-4826",
+    "sampon-ali-balzam-pantene-400ml-p30-4826",
+    "sampon-za-lase-ilirija-230ml-p32-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "No diacritics."
+  },
+  {
+   "id": "q113",
+   "query": "sampinjoni",
+   "cls": "typo_nodiacritic",
+   "expectedIds": [
+    "sampinjoni-250g-p03-4926",
+    "rjavi-sampinjoni-400g-p11-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "No diacritics."
+  },
+  {
+   "id": "q114",
+   "query": "piscancje prsi",
+   "cls": "typo_nodiacritic",
+   "expectedIds": [
+    "piscancje-prsi-narezek-spar-100g-p05-4926",
+    "piscancje-prsi-slim-fit-250g-p15-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "No diacritics."
+  },
+  {
+   "id": "q115",
+   "query": "klementne",
+   "cls": "typo_nodiacritic",
+   "expectedIds": [
+    "klementine-1kg-p03-4926",
+    "klementine-darilno-15kg-p03-4926",
+    "bio-klementine-1kg-p12-4826",
+    "klementine-1kg-p42-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Typo of klementine."
+  },
+  {
+   "id": "q116",
+   "query": "mozzarela",
+   "cls": "typo_nodiacritic",
+   "expectedIds": [
+    "burata-despar-premium-p05-spec2026",
+    "mozzarella-bufala-despar1926",
+    "galbani-mozzarella-400g-p21-4826",
+    "ljubljanske-mlekarne-sir-mozzarella-ribana-330g-p21-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Typo (one l); burata accepted as fresh cheese."
+  },
+  {
+   "id": "q117",
+   "query": "nutela",
+   "cls": "typo_nodiacritic",
+   "expectedIds": [
+    "nutella-ferrero-1kg-p15-4926",
+    "nutella-muffin-croissant-264g-340g-p21-4826",
+    "nutella-peanut-371g-p24-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Typo of Nutella."
+  },
+  {
+   "id": "q118",
+   "query": "kroh",
+   "cls": "typo_nodiacritic",
+   "expectedIds": [
+    "craft-kruh-mlinotest-400g-p01-4926",
+    "proteinski-kruh-zito-350g-p08-4926",
+    "kruh-droznik-zito-400g-p08-4926",
+    "kruh-s-semeni-brez-kvasa-400g-p08-4926",
+    "drozeni-kruh-hise-denk-400g-p01-spec2026",
+    "bozicni-kruh-z-brusnicami-340g-p11-spec2026",
+    "rzeni-kruh-z-orehi-in-drozmi-500g-p15-spec2026",
+    "spar-premium-drozeni-kruh-hise-denk-400g-p09-4826",
+    "zito-kruh-hribovc-1kg-p18-4826",
+    "brezkvasni-kruh-s-semeni-400g-p18-4826",
+    "brezkvasni-kruh-s-semeni-400g-p19-4826",
+    "zito-stoletni-kruh-750g-p19-4826",
+    "kruh-brez-glutena-schar-p23-4826"
+   ],
+   "wrongKindIds": [
+    "gorenje-opekac-kruha-t850lpb-p32-4926",
+    "vorner-opekac-kruha-vst-0591-p33-4926",
+    "gorenje-opekac-kruha-t700xg-p41-4826"
+   ],
+   "note": "Typo of kruh."
+  },
+  {
+   "id": "q119",
+   "query": "paradiznik",
+   "cls": "typo_nodiacritic",
+   "expectedIds": [
+    "bio-paradiznikova-kasa-natur-pur-680g-p14-4926",
+    "paradiznikovi-koscki-s-budget-400g-p14-4926",
+    "paradiznikova-omaka-datterino-despar1926",
+    "barilla-paradiznikova-omaka-z-olivami-400g-p22-4826",
+    "omaka-passata-datterino-p24-4826",
+    "susen-paradiznik-spar-premium-p24-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "No diacritics; all items with paradiznik in name."
+  },
+  {
+   "id": "q120",
+   "query": "spageti",
+   "cls": "typo_nodiacritic",
+   "expectedIds": [
+    "spageti-capellini-barilla-500g-p13-4926",
+    "spageti-alla-chitarra-p24-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "No diacritics of spageti."
+  },
+  {
+   "id": "q122",
+   "query": "olivno olje za solato",
+   "cls": "multiword",
+   "expectedIds": [
+    "ekstra-devisko-oljcno-olje-monini-750ml-p06-4926",
+    "ekstra-devisko-oljcno-olje-750ml-p11-4926",
+    "oljcno-olje-istra-olium-075l-p04-spec2026"
+   ],
+   "wrongKindIds": [
+    "tuna-ekstra-devisko-olje-rio-mare-4x65g-p12-4926",
+    "fileti-slanih-incunov-spar-premium-212g-p08-spec2026",
+    "rio-mare-tunina-v-oljcnem-olju-3x60g-p22-4826"
+   ],
+   "note": "Olive oil items."
+  },
+  {
+   "id": "q125",
+   "query": "ledeni čaj breskev",
+   "cls": "multiword",
+   "expectedIds": [
+    "ledeni-caj-sola-breskev-15l-p20-4926"
+   ],
+   "wrongKindIds": [
+    "pomurske-slovensko-cajno-maslo-ik-250g-p03-4826"
+   ],
+   "note": "Peach iced tea."
+  },
+  {
+   "id": "q126",
+   "query": "čokoladne praline",
+   "cls": "multiword",
+   "expectedIds": [
+    "lindt-swiss-luxury-selection-143g-p10-spec2026",
+    "mms-adventni-koledar-361g-p02-4826",
+    "rovelli-kakavove-praline-hello-santa-200g-p02-4826",
+    "spar-premium-cokoladne-praline-morski-sadezi-250g-p09-4826",
+    "cokoladne-praline-s-budget-1kg-p25-4826",
+    "adventni-koledar-mms-361g-p26-4826",
+    "kakavove-praline-hello-santa-rovelli-200g-p26-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Chocolate pralines."
+  },
+  {
+   "id": "q127",
+   "query": "zobna pasta elmex",
+   "cls": "multiword",
+   "expectedIds": [
+    "zobna-pasta-elmex-complete-care-75ml-p30-4826",
+    "zobna-pasta-elmex-professional-75ml-p30-4826",
+    "zobna-pasta-elmex-repair-prevent-75ml-p30-4826",
+    "otroska-zobna-pasta-elmex-junior-75ml-p30-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Elmex toothpastes."
+  },
+  {
+   "id": "q128",
+   "query": "kraški pršut",
+   "cls": "multiword",
+   "expectedIds": [
+    "kraski-prsut-narezek-kras-250g-p05-4926",
+    "krasky-prsut-selection-v-kosu-p03-spec2026",
+    "delikatesni-kraski-prsut-kras-1kg-p15-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Kraski prsut items."
+  },
+  {
+   "id": "q129",
+   "query": "bela kava",
+   "cls": "multiword",
+   "expectedIds": [
+    "instant-bela-kava-benquick-300g-p15-4926"
+   ],
+   "wrongKindIds": [
+    "linea-kavni-aparat-lecm0661-p33-4926",
+    "krups-kavni-aparat-kp123810-dolce-gusto-p41-4826"
+   ],
+   "note": "Instant bela kava."
+  },
+  {
+   "id": "q130",
+   "query": "sončnično olje",
+   "cls": "multiword",
+   "expectedIds": [
+    "soncnicno-olje-spar-1l-p06-4926",
+    "zvijezda-soncnicno-olje-1-2l-p16-4826"
+   ],
+   "wrongKindIds": [
+    "tuna-ekstra-devisko-olje-rio-mare-4x65g-p12-4926",
+    "fileti-slanih-incunov-spar-premium-212g-p08-spec2026",
+    "rio-mare-tunina-v-oljcnem-olju-3x60g-p22-4826"
+   ],
+   "note": "Sunflower oil x2."
+  },
+  {
+   "id": "q132",
+   "query": "brezalkoholno pivo",
+   "cls": "multiword",
+   "expectedIds": [
+    "ludgers-brezalkoholno-pivo-6x025l-p21-4926",
+    "brezalkoholno-pivo-heineken-4x0-33l-p28-4826",
+    "radler-be-cool-0-5l-p28-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Alcohol-free beers."
+  },
+  {
+   "id": "q133",
+   "query": "2 kg krompirja",
+   "cls": "quantity_phrase",
+   "expectedIds": [
+    "krompir-za-kuhanje-pecenje-25kg-p03-4926",
+    "prazen-krompir-spar-to-go-1kg-p08-4926"
+   ],
+   "wrongKindIds": [],
+   "note": "Potatoes."
+  },
+  {
+   "id": "q135",
+   "query": "6 jajc",
+   "cls": "quantity_phrase",
+   "expectedIds": [
+    "jajca-hlevske-reje-18-kosov-p11-4926",
+    "jajca-prosto-reje-m-humek-10-p13-4826"
+   ],
+   "wrongKindIds": [
+    "kinder-cokoladni-jajcek-20g-p03-4826"
+   ],
+   "note": "Eggs."
+  },
+  {
+   "id": "q137",
+   "query": "2 l olja",
+   "cls": "quantity_phrase",
+   "expectedIds": [
+    "ekstra-devisko-oljcno-olje-monini-750ml-p06-4926",
+    "soncnicno-olje-spar-1l-p06-4926",
+    "ekstra-devisko-oljcno-olje-750ml-p11-4926",
+    "oljcno-olje-istra-olium-075l-p04-spec2026",
+    "kikkoman-sezamovo-olje-125ml-p13-4826",
+    "jeruzalem-bucno-olje-500ml-p16-4826",
+    "spar-rastlinsko-olje-2l-p16-4826",
+    "zvijezda-soncnicno-olje-1-2l-p16-4826"
+   ],
+   "wrongKindIds": [
+    "tuna-ekstra-devisko-olje-rio-mare-4x65g-p12-4926",
+    "fileti-slanih-incunov-spar-premium-212g-p08-spec2026",
+    "rio-mare-tunina-v-oljcnem-olju-3x60g-p22-4826"
+   ],
+   "note": "Oils."
+  },
+  {
+   "id": "q138",
+   "query": "0,5 l piva",
+   "cls": "quantity_phrase",
+   "expectedIds": [
+    "union-svetlo-pivo-6x05l-p21-4926",
+    "union-ipa-premium-05l-p21-4926",
+    "ludgers-brezalkoholno-pivo-6x025l-p21-4926",
+    "union-radler-bezeg-05l-p21-4926",
+    "ozujsko-pivo-4x05l-p21-4926",
+    "corona-extra-pivo-033l-p21-4926",
+    "staropramen-pivo-4x05l-p21-4926",
+    "mexiqana-svetlo-pivo-6x033l-p11-4826",
+    "temno-pivo-zlatorog-lasko-0-5l-p28-4826",
+    "pivo-maerzen-pittinger-0-5l-p28-4826",
+    "pivo-ale-s-budget-0-5l-p28-4826",
+    "brezalkoholno-pivo-heineken-4x0-33l-p28-4826",
+    "radler-be-cool-0-5l-p28-4826"
+   ],
+   "wrongKindIds": [
+    "piscancji-polpeti-pivka-400g-p04-4926",
+    "piscancja-klobasa-za-pecenje-pivka-400g-p14-4826",
+    "piscancja-nabodala-ik-pivka-400g-p14-4826"
+   ],
+   "note": "Beers."
+  },
+  {
+   "id": "q139",
+   "query": "500 g špagetov",
+   "cls": "quantity_phrase",
+   "expectedIds": [
+    "spageti-capellini-barilla-500g-p13-4926",
+    "spageti-alla-chitarra-p24-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Spaghetti."
+  },
+  {
+   "id": "q140",
+   "query": "1 kg moke",
+   "cls": "quantity_phrase",
+   "expectedIds": [
+    "pirina-moka-zito-1kg-p12-4926",
+    "posebna-bela-moka-zito-1kg-p12-4926",
+    "psenicna-moka-manitoba-tip-00-mlinotest-1kg-p13-4926",
+    "psenicna-moka-tip-500-mlinotest-1kg-p13-4926",
+    "intes-stajerska-moka-1kg-p22-4826",
+    "moka-mesanica-schar-p23-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Flour."
+  },
+  {
+   "id": "q141",
+   "query": "250 g masla",
+   "cls": "quantity_phrase",
+   "expectedIds": [
+    "maslo-spar-250g-p10-4926",
+    "free-from-maslo-brez-laktoze-250g-p41-4926",
+    "pomurske-slovensko-cajno-maslo-ik-250g-p03-4826",
+    "natur-pur-bio-maslo-250g-p20-4826"
+   ],
+   "wrongKindIds": [
+    "francoska-strucka-s-cesnovim-maslom-185g-p08-4926",
+    "margarina-pro-activ-225g-p10-4926",
+    "becel-margarina-400g-p06-4826",
+    "spar-ocvirkova-mast-450g-p15-4826",
+    "nutella-peanut-371g-p24-4826"
+   ],
+   "note": "Butter."
+  },
+  {
+   "id": "q142",
+   "query": "kaj imate za zajtrk",
+   "cls": "category_ask",
+   "expectedIds": [
+    "jajca-hlevske-reje-18-kosov-p11-4926",
+    "sir-v-rezinah-250g-p11-4926",
+    "rogljicki-midi-7-days-70g-80g-p12-4926",
+    "bio-lesnikov-namaz-20-chocolate-200g-p13-4926",
+    "sadna-granola-sante-350g-p14-4926",
+    "kosmici-nestle-kit-kat-nesquik-325-375g-p14-4926",
+    "francoski-rogljicki-z-marelicnim-nadevom-pecjak-900g-p15-4926",
+    "nutella-ferrero-1kg-p15-4926",
+    "alpsko-mleko-brez-laktoze-1l-p41-4926",
+    "pomurske-slovensko-cajno-maslo-ik-250g-p03-4826",
+    "jajca-prosto-reje-m-humek-10-p13-4826",
+    "cokolino-zitarice-p23-4826",
+    "marmeladni-namaz-belsad-p23-4826",
+    "nutella-peanut-371g-p24-4826",
+    "mulino-bianco-keksi-krhko-testo-p25-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Category zajtrk (capped sample)."
+  },
+  {
+   "id": "q144",
+   "query": "sladkarije",
+   "cls": "category_ask",
+   "expectedIds": [
+    "sladkorne-mini-penice-100g-p09-4926",
+    "keksi-milka-150-156g-p15-4926",
+    "biskvitno-pecivo-lasta-p18-4926",
+    "piskoti-baiocchi-mulino-bianco-p18-4926",
+    "bonboniera-toffifee-125g-p18-4926",
+    "bonboniera-bajadera-kras-300g-p18-4926",
+    "ledene-kocke-fontana-194g-p18-4926",
+    "keksi-karolina-moto-192g-p18-4926",
+    "cokolada-dorina-100g-p18-4926",
+    "collection-172g-p18-4926",
+    "prestige-166g-p18-4926",
+    "pocket-coffee-400g-p18-4926",
+    "mon-cheri-315g-p18-4926",
+    "raffaello-cubo-xmas-70g-p18-4926",
+    "pecivo-barni-150g-p18-4926"
+   ],
+   "wrongKindIds": [],
+   "note": "Category sladkarije (capped sample). [57 acceptable, capped at 15]"
+  },
+  {
+   "id": "q145",
+   "query": "kaj za kosilo",
+   "cls": "category_ask",
+   "expectedIds": [
+    "prazen-krompir-spar-to-go-1kg-p08-4926",
+    "pecena-piscancja-bedra-spar-to-go-1kg-p08-4926",
+    "piscancji-medaljoni-750g-p11-4926",
+    "ravioli-rana-250g-p12-4926",
+    "lososova-solata-delamaris-170g-p12-4926",
+    "tuna-ekstra-devisko-olje-rio-mare-4x65g-p12-4926",
+    "spageti-capellini-barilla-500g-p13-4926",
+    "rezanci-yakisoba-saikebon-93g-p13-4926",
+    "bistre-juhe-knorr-36g-105g-p13-4926",
+    "ajdovi-njoki-divita-500g-p13-4926",
+    "testenine-pujsa-pepa-500g-p13-4926",
+    "mesna-lazanja-despar1926",
+    "zelenjavna-enolonscnica-bio-logico-despar1926",
+    "enjoy-piscancja-tortilja-despar1926",
+    "kozice-black-tiger-despar1926"
+   ],
+   "wrongKindIds": [],
+   "note": "Category kosilo (capped sample). [37 acceptable, capped at 15]"
+  },
+  {
+   "id": "q146",
+   "query": "pijače",
+   "cls": "category_ask",
+   "expectedIds": [
+    "smoothie-breskev-jagoda-s-budget-250g-p08-4926",
+    "cokoladni-napitek-spar-350g-p09-4926",
+    "alpsko-mleko-barista-1l-p09-4926",
+    "trajno-pomursko-mleko-1l-p10-4926",
+    "instant-bela-kava-benquick-300g-p15-4926",
+    "ledeni-caj-sola-breskev-15l-p20-4926",
+    "napitek-kombuca-belife-330ml-p20-4926",
+    "energijski-napitek-red-bull-250ml-p20-4926",
+    "gazirana-voda-jamnica-15l-p20-4926",
+    "coca-cola-15l-p20-4926",
+    "cappuccino-jacobs-milka-p20-4926",
+    "kava-zlatna-dzezva-mleta-300g-p20-4926",
+    "kava-illy-iperespresso-kapsule-p20-4926",
+    "ludgers-brezalkoholno-pivo-6x025l-p21-4926",
+    "union-radler-bezeg-05l-p21-4926"
+   ],
+   "wrongKindIds": [],
+   "note": "Category pijace (capped sample). [29 acceptable, capped at 15]"
+  },
+  {
+   "id": "q147",
+   "query": "zamrznjeno",
+   "cls": "category_ask",
+   "expectedIds": [
+    "oslic-file-coolhouse-p06-4926",
+    "kozice-repi-10-20-coolhouse-p06-4926",
+    "lovke-orjaskega-lignja-coolhouse-p06-4926",
+    "sardela-brez-glave-coolhouse-p06-4926",
+    "piscancji-medaljoni-750g-p11-4926",
+    "francoski-rogljicki-z-marelicnim-nadevom-pecjak-900g-p15-4926",
+    "kuhana-hobotnica-coolhouse-p08-spec2026",
+    "grebenasta-pokrovaca-p09-spec2026",
+    "chefov-sladoled-520g-p15-spec2026",
+    "redeci-okun-brez-glave-coolhouse-1kg-p16-4826",
+    "vitki-som-file-coolhouse-1kg-p16-4826",
+    "kuhane-klapavice-coolhouse-1kg-p16-4826",
+    "tun-file-zrezek-coolhouse-200g-p16-4826",
+    "oslic-brez-glave-coolhouse-1kg-p16-4826",
+    "despar-lazanja-bolognese-500g-p17-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Category zamrznjeno (capped sample). [20 acceptable, capped at 15]"
+  },
+  {
+   "id": "q148",
+   "query": "čistila",
+   "cls": "category_ask",
+   "expectedIds": [
+    "somat-excellence-tablete-p22-4926",
+    "lenor-mehcalec-perlice-p27-4926",
+    "persil-pranje-perila-p27-4926",
+    "bref-wc-obesanke-p27-4926",
+    "mr-muscle-cistilo-za-odtoke-1l-p27-4926",
+    "pril-detergent-pomivanje-12l-p27-4926",
+    "finish-tekocina-za-sijaj-800ml-p27-4926",
+    "woolite-detergent-36l-p27-4926",
+    "vanish-oxi-action-p27-4926",
+    "dash-pranje-perila-p29-4926",
+    "persil-pranje-perila-p03-4826",
+    "sampy-mehcalec-2l-80-pranj-p07-4826",
+    "finish-za-strojno-pomivanje-posode-2x900ml-p07-4826",
+    "ariel-za-pranje-perila-p31-4826",
+    "vanish-oxi-action-madezi-p31-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Category cistila (capped sample). [25 acceptable, capped at 15]"
+  },
+  {
+   "id": "q150",
+   "query": "hišni ljubljenčki",
+   "cls": "category_ask",
+   "expectedIds": [
+    "whiskas-temptations-60g-p24-4926",
+    "felix-party-mix-40-60g-p24-4926",
+    "scotty-briketi-za-pse-10kg-p24-4926",
+    "hrana-za-macke-felix-4x80g-p29-4826",
+    "briketi-za-macke-purina-one-750g-p29-4826",
+    "hrana-za-macke-gourmet-gold-85g-p29-4826",
+    "prigrizek-s-presenecenjem-joy-toy-20g-p29-4826",
+    "molly-priboljsek-blazinice-150g-p37-4826",
+    "molly-poslastica-macke-70g-p37-4826",
+    "molly-priboljsek-macja-trava-70g-p37-4826",
+    "molly-priboljsek-palcke-50g-p37-4826",
+    "vitakraft-brusilec-krempljev-50cm-p37-4826",
+    "vitakraft-miska-9cm-2-kosa-p37-4826"
+   ],
+   "wrongKindIds": [],
+   "note": "Category hisni-ljubljencki (capped sample)."
+  }
+ ]
+}

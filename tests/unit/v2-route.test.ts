@@ -184,6 +184,20 @@ describe("parseBody", () => {
     expect(parseBody({ ...BODY, history: [{ role: "system", text: "x" }] })).toBeNull();
   });
 
+  // S8 review L6: a malformed entry outside the kept last-24 tail used to be dropped silently by the slice; every entry
+  // is validated now, so the whole request is rejected (400), while a long well-formed history is still trimmed.
+  it("validates every history entry, not only the kept last 24", () => {
+    const ok = Array.from({ length: 30 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", text: `m${i}` }));
+    for (const bad of [{ role: "system", text: "x" }, { role: "user", text: 5 }, null, "x", { role: "assistant" }]) {
+      expect(parseBody({ ...BODY, history: [bad, ...ok] }), JSON.stringify(bad)).toBeNull();
+      expect(parseBody({ ...BODY, history: [...ok.slice(0, 3), bad, ...ok] }), JSON.stringify(bad)).toBeNull();
+    }
+    const b = parseBody({ ...BODY, history: ok });
+    expect(b?.history.length).toBe(24);
+    expect(b?.history[0].text).toBe("m6");
+    expect(b?.history[23].text).toBe("m29");
+  });
+
   // F-5 (RELEASE-RUNBOOK §6): the handler still forwards client-supplied assistant turns within the caps (24 entries,
   // 4000 chars each); the session state holds no assistant texts to check them against. The prompt layer never gives
   // them the assistant role: `buildMessages` quotes them as unverified client context inside the user message
