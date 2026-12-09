@@ -39,8 +39,13 @@ Per-user V2 can be narrowed without turning it off: `CHAT_V2_MODE=internal` (adm
 
 ## Step 2 — Full rollback (the release itself is broken: build, UI, auth, WP0)
 
+Run from the main checkout (the one with `.vercel`). Pick the newest known-good deployment:
+
 ```bash
-npx vercel rollback sparko-digital-catalog-assistant-8gagx7hmw-matej-gaberc.vercel.app
+# S8 Milestone 1 (commit 76a3d43, live 2026-12-09 18:29 CET): the anchor for anything released after it
+npx --yes vercel promote https://sparko-digital-catalog-assistant-rzvedpy5f-matej-gaberc.vercel.app
+# S6 (commit 41f5bd0): only if Milestone 1 itself is the problem
+npx --yes vercel promote https://sparko-digital-catalog-assistant-8rh7phild-matej-gaberc.vercel.app
 ```
 
 or Vercel dashboard → Deployments → that deployment → "Promote to Production". Then:
@@ -62,7 +67,7 @@ or Vercel dashboard → Deployments → that deployment → "Promote to Producti
 
 ## Rollback triggers (S8)
 
-Production at the time of writing is `41f5bd0` (S6 line, an ancestor of the S7/S8 candidate). Decide in this order; the smaller step wins.
+Production since 2026-12-09 18:29 CET is `76a3d43` (S8 Milestone 1); before that it was `41f5bd0` (S6 line, an ancestor of every S7/S8 candidate). Later S8 milestones roll back to Milestone 1 first. Decide in this order; the smaller step wins.
 
 | Observation after a deploy | Step |
 |---|---|
