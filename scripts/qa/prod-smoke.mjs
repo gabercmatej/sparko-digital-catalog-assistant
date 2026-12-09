@@ -289,8 +289,14 @@ async function main() {
     // 5. A second, fresh browser is rejected even with the correct password.
     const other = await browser.newContext();
     await step("second browser", async () => {
-      const r = await other.request.post(`${BASE}/api/auth/login`, { data: { identifier: creds.username, password: creds.password, next: "/domov" } });
-      check("second browser login rejected", r.status() >= 400, String(r.status()));
+      // Send Origin: without it the same-origin guard answers 403 "forbidden" before the device check ever runs,
+      // and the step would pass without testing the one-browser rule.
+      const r = await other.request.post(`${BASE}/api/auth/login`, {
+        headers: { Origin: new URL(BASE).origin },
+        data: { identifier: creds.username, password: creds.password, next: "/domov" },
+      });
+      const body = await r.json().catch(() => ({}));
+      check("second browser login rejected as device_limit", r.status() === 403 && body.code === "device_limit", `${r.status()} ${body.code ?? "no code"}`);
     });
     await other.close();
   } finally {
