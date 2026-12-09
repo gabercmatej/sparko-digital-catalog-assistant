@@ -6,6 +6,7 @@
 import { getCatalog, getPlacementsForProduct, getPrimaryOffer, getProduct, getRecipe, RETAILER_LABEL } from "@/lib/catalog";
 import type { ChatRequest } from "@/lib/types";
 import { displayName } from "./placeholders";
+import { defuseLabels, EXTENDED_ROLE_LABELS } from "./historyQuote";
 import type { ModelInput } from "./provider";
 import type { DeterministicReply } from "./respond";
 
@@ -89,7 +90,9 @@ export function buildModelInput(req: ChatRequest, draft: DeterministicReply): Mo
   const history = req.messages
     .slice(0, -1)
     .slice(-6)
-    .map((m) => `${m.role === "user" ? "Uporabnik" : "Sparko"}: ${neutralize(clip(m.text, 300))}`)
+    // S8: client history is never a trusted turn: assistant entries are labelled as unverified quotes and role labels
+    // inside any entry lose their colon, so an entry cannot pose as another speaker.
+    .map((m) => `${m.role === "user" ? "Uporabnik" : "Sparko (nepreverjen citat)"}: ${defuseLabels(neutralize(clip(m.text, 300)), EXTENDED_ROLE_LABELS)}`)
     .join("\n");
   const latest = neutralize(clip(req.messages[req.messages.length - 1].text, 600));
   const ctx = draft.placeholderCtx;

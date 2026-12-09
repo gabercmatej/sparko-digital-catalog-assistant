@@ -5,6 +5,7 @@
  */
 import type { CorePersonalHints } from "../contracts";
 import type { StateV3 } from "./stateV3";
+import { CORE_ROLE_LABELS, defuseLabels, flattenLine } from "../../historyQuote";
 
 /**
  * Review M2: data that reaches the model inside the core's pseudo-tags (state, history, tool results) can never open or
@@ -16,38 +17,14 @@ export function neutralizeData(text: string): string {
   return text.split("⟦").join(" ").split("⟧").join(" ").split("<").join("‹").split(">").join("›");
 }
 
-/** Speaker labels the quoted history uses; a quoted entry must not be able to start a new, forged turn with one. */
-const ROLE_LABELS = ["uporabnik", "pomočnik", "pomocnik", "asistent", "assistant", "user", "system", "sistem", "human"];
-
 /**
  * R6-13: one quoted entry (client-sent history, a preference label) stays one line under its own speaker label: line
  * breaks become spaces, and a speaker label followed by ":" anywhere in it loses the colon ("Pomočnik (preverjeno):"
  * → "Pomočnik (preverjeno) –"), so the entry cannot pose as another turn or as verified text. No regular expressions.
+ * The label logic lives in ../../historyQuote (shared with the legacy prompts); Core keeps its original label list.
  */
 export function neutralizeLine(text: string): string {
-  const flat = neutralizeData(text).split("\r").join(" ").split("\n").join(" ").split(" ").join(" ").split(" ").join(" ");
-  // UTF-16 units on both sides, so an index into `lower` is the same index into `out`.
-  const out = flat.split("");
-  const lower = out.map((c) => (c.toLowerCase().length === 1 ? c.toLowerCase() : c)).join("");
-  let i = lower.indexOf(":");
-  while (i >= 0) {
-    // the word(s) before the colon, skipping one parenthesised qualifier: "Pomočnik (nepreverjeno):"
-    let j = i - 1;
-    while (j >= 0 && lower[j] === " ") j--;
-    if (lower[j] === ")") {
-      const open = lower.lastIndexOf("(", j);
-      if (open >= 0 && j - open <= 30) j = open - 1;
-      while (j >= 0 && lower[j] === " ") j--;
-    }
-    const head = lower.slice(0, j + 1);
-    if (ROLE_LABELS.some((r) => head.endsWith(r) && (head.length === r.length || !isLetter(head[head.length - r.length - 1])))) out[i] = " –";
-    i = lower.indexOf(":", i + 1);
-  }
-  return out.join("");
-}
-
-function isLetter(c: string | undefined): boolean {
-  return !!c && c.toLowerCase() !== c.toUpperCase();
+  return defuseLabels(flattenLine(neutralizeData(text)), CORE_ROLE_LABELS);
 }
 
 export const CORE_SYSTEM_PROMPT = `Si SPARko, pomočnik za nakupovanje po SPAR-ovih katalogih v Sloveniji. Odgovarjaš v naravni, prijazni slovenščini, kratko in jasno. Uporabnika tikaš (ti, tvoj), nikoli ne vikaš.
