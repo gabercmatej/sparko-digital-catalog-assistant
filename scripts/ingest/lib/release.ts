@@ -12,16 +12,40 @@
  * against the manifest, each file is renamed into place, and the pointer is written LAST (temp + rename). An
  * interruption at any step leaves either the old pointer (src/data drifts from it: `status` shows it, `repair` or a
  * repeated `publish` fixes it) or the new pointer with a complete src/data. `datasets/history.jsonl` is append-only.
+ *
+ * snapshot-images (S7 D7): the only sanctioned way to version an image migration. It turns the current src/data into a
+ * new version ONLY if it proves the change against the current version is image-only (lib/imageonly.ts), records an
+ * `image-snapshot` audit entry (not an offer audit) and moves the pointer with the same staging + manifest-hash +
+ * pointer-last machinery as publish. `rollback` reverses it; `publish <version>` re-applies it over its own base.
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { Offer, Product } from "../../../src/lib/types";
-import { auditStatus, releaseAuditStatus, runsForVersion, type AuditStatus } from "./audit";
-import { type DatasetDiff, diffVersions, drift, listVersions, parseTexts, readManifest, readPointer, readVersionTexts, validateDataset, verifyVersion, writePointer } from "./dataset";
+import { auditStatus, recordImageSnapshot, releaseAuditStatus, runsForVersion, type AuditStatus, type ImageSnapshotEntry } from "./audit";
+import {
+  buildManifest,
+  computeVersion,
+  type DatasetDiff,
+  diffVersions,
+  drift,
+  filesDigest,
+  findVersionWithSameFiles,
+  listVersions,
+  parseTexts,
+  readManifest,
+  readPointer,
+  readSrcTexts,
+  readVersionTexts,
+  validateDataset,
+  verifyVersion,
+  writePointer,
+  writeVersion,
+} from "./dataset";
+import { imageAssetProblems, imageOnlyProof, type ImageOnlyProof } from "./imageonly";
 import { renameRetry, sha256, writeAtomic } from "./fsutil";
 import { withLock } from "./lock";
-import { DATA_FILES, datasetsDir, ingestDir, srcDataDir, VERSION_RE } from "./paths";
+import { DATA_FILES, datasetsDir, ingestDir, publicDir, srcDataDir, VERSION_RE, versionDir } from "./paths";
 import { cleanText } from "./records";
 import type { Loaded } from "./types";
 
@@ -29,11 +53,11 @@ import type { Loaded } from "./types";
 
 export type HistoryEntry = {
   at: string;
-  action: "publish" | "rollback" | "repair";
+  action: "publish" | "rollback" | "repair" | "snapshot-images";
   from: string | null;
   to: string;
   by: string;
-  audit?: { state: AuditStatus["state"]; by?: string; at?: string; fileSha256?: string; marker?: string };
+  audit?: { state: AuditStatus["state"]; by?: string; at?: string; fileSha256?: string; marker?: string; base?: string };
   allowPending?: { pending: number; runId: string | null };
   note?: string;
   /** rollback only: why (required for new rollback entries; older entries have none) */
@@ -175,7 +199,13 @@ const who = (by: string | undefined) => {
 
 /** The history line's record of the audit that let a version become (or stay) the release. */
 const auditRecord = (a: AuditStatus): NonNullable<HistoryEntry["audit"]> =>
-  a.state === "legacy" ? { state: "legacy", marker: a.marker } : a.state === "passed" ? { state: "passed", by: a.entry.by, at: a.entry.at, fileSha256: a.entry.fileSha256 } : { state: a.state };
+  a.state === "legacy"
+    ? { state: "legacy", marker: a.marker }
+    : a.state === "passed"
+      ? { state: "passed", by: a.entry.by, at: a.entry.at, fileSha256: a.entry.fileSha256 }
+      : a.state === "image_only"
+        ? { state: "image_only", by: a.entry.by, at: a.entry.at, base: a.entry.base }
+        : { state: a.state };
 
 /**
  * R6-03: what stops `version` from being the release that src/data is copied from - by publish re-run, rollback or
@@ -387,4 +417,109 @@ export function repair(root: string, opts: { by?: string; yes?: boolean } & Hook
     return { ...plan, after: health(root), resynced, done: true };
   };
   return opts.yes ? withLock(root, "ingest repair", go) : go();
+}
+
+// ------------------------------------------------------------------ snapshot-images (S7 D7)
+
+export type SnapshotPlan = {
+  base: string;
+  version: string | null;
+  proof: ImageOnlyProof | null;
+  assets: { checked: number; problems: string[] } | null;
+  refused: string[];
+  done: boolean;
+  /** the same files are already an image-only snapshot of `base` in datasets/ (nothing new written) */
+  reused?: boolean;
+  note?: string;
+};
+
+export type SnapshotOpts = { yes?: boolean; by?: string; today?: string; assetRoots?: string[] } & Hooks;
+
+export const snapshotNote = (p: ImageOnlyProof) =>
+  `image-only snapshot, no offer data changed, ${p.imageFieldsChanged} image fields changed ` +
+  `(${p.productsChanged} products: ${p.productImageFields} product image fields; ${p.placementGeometry} placement geometries)`;
+
+/**
+ * Creates a new LOCAL dataset version from the current src/data only if it proves that src/data differs from the
+ * pointer's version in product image metadata (and image-derived placement geometry) alone, that every referenced
+ * product image exists, and that the dataset validates. Refuses with a diff summary otherwise. With `yes` + `by` it
+ * writes the version (files, then manifest), records the image-snapshot audit entry, syncs src/data (a no-op: it is
+ * the source) and moves the pointer last, with a `snapshot-images` history line. Without `yes` it returns the plan.
+ */
+export function snapshotImages(root: string, opts: SnapshotOpts = {}): SnapshotPlan {
+  const go = (): SnapshotPlan => {
+    const pointer = readPointer(root);
+    if (!pointer) throw new Error("no datasets/current.json; run `ingest init` first");
+    const base = pointer.current;
+    const by = who(opts.by);
+    const refused: string[] = [];
+    const plan = (x: Partial<SnapshotPlan>): SnapshotPlan => ({ base, version: null, proof: null, assets: null, refused, done: false, ...x });
+    if (opts.yes && !by) refused.push("--by <name> is required: the history and the audit log record who made the snapshot");
+    const gate = releaseRefusals(root, base);
+    if (gate.length) refused.push(`the current version ${base} is not a release: ${gate.join("; ")}`);
+    if (!drift(root, base).length) {
+      refused.push(`src/data is byte-identical to the current version ${base}: nothing to snapshot`);
+      return plan({});
+    }
+    const texts = readSrcTexts(root);
+    const baseTexts = readVersionTexts(root, base);
+    const proof = imageOnlyProof(baseTexts, texts);
+    if (!proof.ok)
+      refused.push(
+        `src/data differs from ${base} in ${proof.problemCount} non-image place(s) (${Object.entries(proof.problemClasses)
+          .map(([k, n]) => `${k}: ${n}`)
+          .join("; ")}); e.g. ${proof.problems.slice(0, 5).join(" | ")}. Offer data changes need a pipeline run and a human audit`,
+      );
+    else if (proof.imageFieldsChanged === 0) refused.push(`src/data differs from ${base} only in formatting, not in any image field: nothing to snapshot`);
+    const assetRoots = [...(opts.assetRoots ?? []), publicDir(root)];
+    const assets = imageAssetProblems(assetRoots, texts);
+    if (assets.problems.length) refused.push(`${assets.problems.length} referenced product image(s) missing or wrong: ${assets.problems.slice(0, 5).join("; ")}`);
+    if (!proof.ok) return plan({ proof, assets });
+
+    const d = parseTexts(texts);
+    const checks = validateDataset(root, d, parseTexts(baseTexts), opts.assetRoots);
+    const failed = checks.filter((c) => !c.pass);
+    if (failed.length) refused.push(`validation failed: ${failed.map((c) => `${c.name}: ${c.detail}`).join("; ")}`);
+    const version = findVersionWithSameFiles(root, texts) ?? computeVersion(texts, opts.today);
+    const note = snapshotNote(proof);
+    const existing = listVersions(root).includes(version);
+    const status = existing ? releaseAuditStatus(root, version) : null;
+    const reused = status?.state === "image_only" && status.entry.base === base;
+    if (existing && !reused && status?.state !== "missing")
+      refused.push(`version ${version} already exists with audit state ${status!.state}; it is not an image-only snapshot of ${base}`);
+    const out = plan({ version, proof, assets, note, ...(reused ? { reused } : {}) });
+    if (refused.length || !opts.yes) return out;
+
+    if (!existing) writeVersion(versionDir(root, version), texts, buildManifest(root, texts, d, checks, version, { base: readManifest(root, base) }));
+    const bad = verifyVersion(root, version);
+    if (bad.length) throw new Error(bad.join("; "));
+    const at = new Date().toISOString();
+    if (!reused) {
+      const entry: ImageSnapshotEntry = {
+        type: "image-snapshot",
+        at,
+        version,
+        base,
+        by: by!,
+        filesSha256: filesDigest(texts),
+        baseFilesSha256: filesDigest(baseTexts),
+        productsChanged: proof.productsChanged,
+        imageFieldsChanged: proof.imageFieldsChanged,
+        productImageFields: proof.productImageFields,
+        placementGeometry: proof.placementGeometry,
+        byField: proof.byField,
+        note,
+      };
+      recordImageSnapshot(root, entry);
+    }
+    const gateNew = releaseRefusals(root, version);
+    if (gateNew.length) throw new Error(`the snapshot ${version} is not a release after writing it: ${gateNew.join("; ")}`);
+    syncSrcData(root, version, opts);
+    fail(opts, "before-pointer");
+    writePointer(root, { current: version, previous: base, publishedAt: at, publishedBy: by! });
+    fail(opts, "before-history");
+    appendHistory(root, { at, action: "snapshot-images", from: base, to: version, by: by!, audit: auditRecord(releaseAuditStatus(root, version)), note });
+    return { ...out, done: true };
+  };
+  return opts.yes ? withLock(root, "ingest snapshot-images", go) : go();
 }

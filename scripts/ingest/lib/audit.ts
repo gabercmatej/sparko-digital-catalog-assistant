@@ -12,12 +12,19 @@
  * built the version, and the corrected run produces a NEW version that needs its own audit.
  *
  * The sprint 6 live version predates the CLI and is grandfathered explicitly by id and content digest (LEGACY_VERSIONS).
+ *
+ * Image-only snapshots (`ingest snapshot-images`, S7 D7): a version whose files differ from an audited (or legacy) base
+ * ONLY in product image metadata (and the image-derived placement geometry) carries an `image-snapshot` entry instead
+ * of a sign-off. It is not an offer audit: its status (`image_only`) is valid only while the files still hash to the
+ * recorded digest, the base is itself an audited/legacy release, and the image-only proof (lib/imageonly.ts) still
+ * holds between the two. Any offer change needs a normal human audit.
  */
 import fs from "node:fs";
 import path from "node:path";
 import type { Catalog, Offer, Placement, Product } from "../../../src/lib/types";
 import { filesDigest, listVersions, parseTexts, readPointer, readVersionTexts, readManifest } from "./dataset";
 import { sha256, writeAtomic } from "./fsutil";
+import { imageOnlyProof } from "./imageonly";
 import { datasetsDir, RUN_ID_RE, VERSION_RE } from "./paths";
 import { cleanText, OVERRIDE_FIELDS, parseOverrideValue } from "./records";
 import type { Loaded, SourceOffer } from "./types";
@@ -302,7 +309,23 @@ export type SignoffEntry = {
   file: string;
   corrections: string | null;
 };
-export type AuditEntry = ExportEntry | SignoffEntry;
+/** S7 D7: the record of an image-only snapshot (no offer data changed). Not a human offer audit. */
+export type ImageSnapshotEntry = {
+  type: "image-snapshot";
+  at: string;
+  version: string;
+  base: string;
+  by: string;
+  filesSha256: string;
+  baseFilesSha256: string;
+  productsChanged: number;
+  imageFieldsChanged: number;
+  productImageFields: number;
+  placementGeometry: number;
+  byField: Record<string, number>;
+  note: string;
+};
+export type AuditEntry = ExportEntry | SignoffEntry | ImageSnapshotEntry;
 
 export function readAuditLog(root: string, version: string): AuditEntry[] {
   const f = auditLogPath(root, version);
@@ -318,6 +341,11 @@ export function readAuditLog(root: string, version: string): AuditEntry[] {
 function appendLog(root: string, version: string, e: AuditEntry): void {
   fs.mkdirSync(auditDir(root, version), { recursive: true });
   fs.appendFileSync(auditLogPath(root, version), JSON.stringify(e) + "\n");
+}
+
+/** Appends the image-snapshot record to the log of `entry.version` (append-only, like every audit entry). */
+export function recordImageSnapshot(root: string, entry: ImageSnapshotEntry): void {
+  appendLog(root, entry.version, entry);
 }
 
 // ------------------------------------------------------------------ export
@@ -507,7 +535,34 @@ export type AuditStatus =
   | { state: "passed"; entry: SignoffEntry }
   | { state: "missing" }
   | { state: "failed"; entry: SignoffEntry }
-  | { state: "stale"; entry: SignoffEntry; reason: string };
+  | { state: "stale"; entry: SignoffEntry | ImageSnapshotEntry; reason: string }
+  | { state: "image_only"; entry: ImageSnapshotEntry; baseState: "legacy" | "passed" | "image_only" };
+
+/**
+ * The status an image-snapshot entry gives `version` (no sign-off exists for it). Valid only if the files are still the
+ * recorded bytes, the base is in datasets/ and is itself a release (legacy, passed or image_only, checked recursively),
+ * and the image-only proof between base and version still holds.
+ */
+function imageSnapshotStatus(root: string, version: string, seen: Set<string>): AuditStatus {
+  const snap = readAuditLog(root, version)
+    .filter((e): e is ImageSnapshotEntry => e.type === "image-snapshot")
+    .at(-1);
+  if (!snap) return { state: "missing" };
+  const stale = (reason: string): AuditStatus => ({ state: "stale", entry: snap, reason });
+  if (snap.version !== version) return stale(`the image-snapshot entry names ${snap.version}`);
+  const texts = readVersionTexts(root, version);
+  if (filesDigest(texts) !== snap.filesSha256) return stale(`the files of ${version} are not the bytes the image-only snapshot recorded`);
+  if (!snap.base || snap.base === version || !listVersions(root).includes(snap.base)) return stale(`the image-only base ${snap.base} is not in datasets/`);
+  if (seen.has(snap.base)) return stale(`image-only snapshot chain loops at ${snap.base}`);
+  const baseTexts = readVersionTexts(root, snap.base);
+  if (filesDigest(baseTexts) !== snap.baseFilesSha256) return stale(`the files of the image-only base ${snap.base} changed`);
+  const b = releaseStatus(root, snap.base, new Set([...seen, version]));
+  if (b.state !== "legacy" && b.state !== "passed" && b.state !== "image_only") return stale(`the image-only base ${snap.base} is not an audited release (${b.state})`);
+  const proof = imageOnlyProof(baseTexts, texts);
+  if (!proof.ok) return stale(`${proof.problemCount} non-image difference(s) from ${snap.base}`);
+  if (proof.imageFieldsChanged === 0) return stale(`no image field differs from ${snap.base}`);
+  return { state: "image_only", entry: snap, baseState: b.state };
+}
 
 /**
  * A failed sign-off is final for the version (a wrong value is in its immutable files; the fix is a new version with
@@ -520,7 +575,16 @@ export function auditStatus(root: string, version: string): AuditStatus {
   const failed = signoffs.find((e) => !e.passed);
   if (failed) return { state: "failed", entry: failed };
   const last = signoffs.at(-1);
-  if (!last) return { state: "missing" };
+  if (!last) {
+    // an image-only snapshot covers publishing it only over its own base (or re-running it while it is current):
+    // over any other version its offers would replace offers it was never compared with
+    const s = imageSnapshotStatus(root, version, new Set());
+    if (s.state !== "image_only") return s;
+    const current = readPointer(root)?.current ?? null;
+    if (current !== s.entry.base && current !== version)
+      return { state: "stale", entry: s.entry, reason: `the image-only snapshot was proven against ${s.entry.base}, the current version is now ${current ?? "none"}` };
+    return s;
+  }
   const pop = auditPopulation(root, version);
   if (pop.sha256 !== last.populationSha256) return { state: "stale", entry: last, reason: `audited against ${last.base ?? "none"}, the current version is now ${pop.base ?? "none"}` };
   return { state: "passed", entry: last };
@@ -533,13 +597,17 @@ export function auditStatus(root: string, version: string): AuditStatus {
  * (publish re-run, rollback, repair) requires `passed` or `legacy` here.
  */
 export function releaseAuditStatus(root: string, version: string): AuditStatus {
+  return releaseStatus(root, version, new Set());
+}
+
+function releaseStatus(root: string, version: string, seen: Set<string>): AuditStatus {
   const legacy = legacyMarker(root, version);
   if (legacy) return { state: "legacy", marker: legacy };
   const signoffs = readAuditLog(root, version).filter((e): e is SignoffEntry => e.type === "signoff");
   const failed = signoffs.find((e) => !e.passed);
   if (failed) return { state: "failed", entry: failed };
   const last = signoffs.at(-1);
-  if (!last) return { state: "missing" };
+  if (!last) return imageSnapshotStatus(root, version, seen);
   if (last.base && !listVersions(root).includes(last.base)) return { state: "stale", entry: last, reason: `the audit base ${last.base} is no longer in datasets/` };
   const pop = auditPopulation(root, version, last.base);
   if (pop.sha256 !== last.populationSha256) return { state: "stale", entry: last, reason: `the offers ${last.by} audited against ${last.base ?? "none"} no longer match the files of ${version}` };

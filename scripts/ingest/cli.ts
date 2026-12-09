@@ -15,6 +15,8 @@
  *   tsx scripts/ingest/cli.ts publish <runId|version> [--yes --by <name>] [--allow-pending]
  *   tsx scripts/ingest/cli.ts rollback [--to <version>] [--yes --by <name> --reason "<why>"]
  *   tsx scripts/ingest/cli.ts repair [--yes --by <name>]
+ *   tsx scripts/ingest/cli.ts snapshot-images [--yes --by <name>]
+ *        version an image-only change of src/data (image metadata / placement geometry only; refuses anything else)
  *   tsx scripts/ingest/cli.ts status
  *
  * Global: --root <dir> (default: the repository root). <source> is a directory with run.json + records.jsonl
@@ -32,7 +34,7 @@ import { runBatch } from "./lib/batch";
 import { discover, uploadPdf } from "./lib/discover";
 import { applyReview, exportReviewCsv, listRuns, readRunState, runPipeline, STEPS } from "./lib/pipeline";
 import { qualityReport, writeReviewPage } from "./lib/quality";
-import { health, publish, readHistory, repair, rollback } from "./lib/release";
+import { health, publish, readHistory, repair, rollback, snapshotImages } from "./lib/release";
 
 type Args = { _: string[]; flags: Map<string, string[]> };
 const BOOL = new Set(["dry-run", "yes", "json", "help", "allow-partial", "allow-pending", "html"]);
@@ -259,6 +261,24 @@ function main(argv: string[]): number {
             : r.from === r.to
               ? "already current and src/data matches; nothing to do"
               : "plan only; re-run with --yes --by <name> to roll back",
+      });
+      return r.refused.length ? 1 : 0;
+    }
+    case "snapshot-images": {
+      const r = snapshotImages(root, { by: by(a), yes: has(a, "yes") });
+      print({
+        base: r.base,
+        version: r.version,
+        reused: r.reused ?? false,
+        imageFields: r.proof && { ok: r.proof.ok, products: r.proof.productsChanged, total: r.proof.imageFieldsChanged, byField: r.proof.byField },
+        nonImageDifferences: r.proof && r.proof.problemCount ? { count: r.proof.problemCount, classes: r.proof.problemClasses, examples: r.proof.problems } : null,
+        assets: r.assets && { checked: r.assets.checked, problems: r.assets.problems.length, examples: r.assets.problems.slice(0, 10) },
+        refused: r.refused,
+        note: r.done
+          ? `${r.note}; pointer moved to ${r.version} (local only; nothing deployed). Undo: ingest rollback --yes --by <name> --reason "<why>"`
+          : r.refused.length
+            ? "REFUSED: nothing changed"
+            : "plan only; re-run with --yes --by <name> to write the version and move the pointer",
       });
       return r.refused.length ? 1 : 0;
     }
