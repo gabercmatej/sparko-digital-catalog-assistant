@@ -9,6 +9,7 @@ import path from "node:path";
 import {
   EXPECTED_DATA_RE, HOLDOUT_DIR_MARKER, HOLDOUT_PATH_RE, HOLDOUT_V7_MARKER, devArtifactReason, forbiddenPathReason,
   e2eRunnerEnvProblems, humanSize, inPlaceAssetChanges, isIgnored, keyBlankingProblems, parseDiffAdded, parseIgnore, parseLsTree, scanLine, summaryLine,
+  TYPECHECKED_RE, ignoredImportProblems, tsconfigPaths,
 } from "./lib.mjs";
 
 const args = process.argv.slice(2);
@@ -308,6 +309,40 @@ if (SKIP_BUILD) {
   if (runner) for (const p of e2eRunnerEnvProblems(runner)) { status = "FAIL"; details.push(`FAIL scripts/e2e/run.mjs: ${p}`); }
   details.unshift(`server launchers checked: ${launchers.join(", ") || "none"}`);
   add("j", "Test servers blank the paid API key", status, `${launchers.length} launcher file(s), ${details.length - 1} problem(s)`, cap(details, 20));
+}
+
+// ------------------------------------------------------- k. kept TS files never import .vercelignore'd files
+// next build type-checks every uploaded **/*.ts|tsx|mts; one importing an excluded file fails only on Vercel
+// (2026-12-09: scripts/perf/chat-route-latency.ts and scripts/qa/screens-provision.ts -> tests/e2e/auth-credentials).
+{
+  const details = [];
+  let status = "PASS";
+  const tracked = new Set(treeAll.map((f) => f.path));
+  const keptTs = treeAll.map((f) => f.path).filter((p) => TYPECHECKED_RE.test(p) && !p.startsWith("node_modules/") && !isIgnored(p, ignoreRules));
+  let paths = { "@/*": ["./src/*"] };
+  try {
+    const parsed = tsconfigPaths(git("show", `${sha}:tsconfig.json`));
+    if (parsed) paths = parsed;
+    else { status = "FAIL"; details.push("FAIL tsconfig.json cannot be parsed: path aliases unknown"); }
+  } catch { details.push("tsconfig.json missing at this commit: assuming paths { \"@/*\": [\"./src/*\"] }"); }
+  // One git process for all blobs: `git cat-file --batch` prints "<oid> blob <size>\n<bytes>\n" per request.
+  const out = execFileSync("git", ["cat-file", "--batch"], { input: keptTs.map((p) => `${sha}:${p}`).join("\n") + "\n", maxBuffer: 512 * 1024 * 1024 });
+  const sources = new Map();
+  let pos = 0;
+  for (const p of keptTs) {
+    const nl = out.indexOf(10, pos);
+    const header = out.subarray(pos, nl).toString("utf8");
+    const m = /^[0-9a-f]+ blob (\d+)$/.exec(header);
+    if (!m) { status = "FAIL"; details.push(`FAIL cannot read ${p} (${header})`); pos = nl + 1; continue; }
+    const size = Number(m[1]);
+    sources.set(p, out.subarray(nl + 1, nl + 1 + size).toString("utf8"));
+    pos = nl + 1 + size + 1;
+  }
+  const problems = ignoredImportProblems(sources, tracked, ignoreRules, paths);
+  for (const p of problems) { status = "FAIL"; details.push(`FAIL ${p.from} imports "${p.spec}" -> ${p.target} (excluded by .vercelignore)`); }
+  if (problems.length) details.push("Fix: also exclude the importing file in .vercelignore (if dev-only), or stop excluding the imported file.");
+  add("k", "Uploaded TS never imports a .vercelignore'd file", status,
+    `${sources.size} kept type-checked files scanned; ${problems.length} import(s) of excluded files`, cap(details, 20));
 }
 
 // ------------------------------------------------------------------------------------------ output
