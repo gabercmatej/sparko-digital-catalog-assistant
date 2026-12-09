@@ -110,12 +110,16 @@ export function parseBody(raw: unknown): Body | null {
   const history: Body["history"] = [];
   if (b.history !== undefined) {
     if (!Array.isArray(b.history)) return null;
-    for (const h of b.history.slice(-MAX_HISTORY)) {
+    // Review L6: every entry is validated, not only the kept tail, so a malformed entry anywhere rejects the request
+    // (400) instead of being silently dropped by the slice. The body is capped at MAX_BODY_BYTES, so this stays cheap;
+    // a long but well-formed history is still accepted and only its last MAX_HISTORY entries are used.
+    for (const h of b.history as unknown[]) {
       if (!h || typeof h !== "object") return null;
       const m = h as { role?: unknown; text?: unknown };
       if ((m.role !== "user" && m.role !== "assistant") || typeof m.text !== "string") return null;
       history.push({ role: m.role, text: m.text.slice(0, MAX_HISTORY_TEXT) });
     }
+    history.splice(0, Math.max(0, history.length - MAX_HISTORY));
   }
   const saved = Array.isArray(b.savedProductIds) ? b.savedProductIds.filter((x): x is string => typeof x === "string" && ID.test(x)).slice(0, 200) : [];
   const sp = b.spPlus as SpPlusSetting | boolean | undefined;
