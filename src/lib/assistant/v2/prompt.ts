@@ -9,7 +9,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { formatDate, RETAILER_LABEL } from "@/lib/catalog";
 import type { PublicationMeta } from "@/lib/catalog/repository";
-import { defuseLabels, defuseLabelsMultiline, EXTENDED_ROLE_LABELS, flattenLine } from "../historyQuote";
+import { defuseAngleBrackets, defuseLabels, defuseLabelsMultiline, EXTENDED_ROLE_LABELS, flattenLine } from "../historyQuote";
 import type { ArchiveWindow, SessionState } from "./contracts";
 import { renderStateForPrompt } from "./state";
 import { retentionOn } from "./retention";
@@ -74,9 +74,20 @@ export function buildSystem(): Anthropic.TextBlockParam[] {
   return [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }];
 }
 
+// Review M3: a tag can be spelled with look-alike brackets (＜ ﹤ 〈 ⟨ ‹), as an HTML entity (&lt; &#60; &#x3c;), with
+// attributes (<kontekst a="1">) or with an invisible character inside the name. All of them are removed.
+const LT = String.raw`(?:[<\uff1c\ufe64\u2329\u3008\u27e8\u2039]|&lt;?|&#0*60;?|&#x0*3c;?)`;
+const GT = String.raw`(?:[>\uff1e\ufe65\u232a\u3009\u27e9\u203a]|&gt;?|&#0*62;?|&#x0*3e;?)`;
+const INVISIBLE = String.raw`[\u00ad\u034f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]*`;
+const tagName = (name: string) => [...name].map((ch) => ch + INVISIBLE).join("");
+const OUR_TAG_RE = new RegExp(
+  String.raw`${LT}\s*[/\uff0f]?\s*(?:${["kontekst", "citat_odgovora"].map(tagName).join("|")})(?![a-z0-9_])[^<>\uff1c\uff1e]{0,200}?${GT}`,
+  "gi",
+);
+
 /** Untrusted text must not be able to open/close our context tag or inject directives. */
 export function neutralize(text: string): string {
-  return text.replace(/<\/?\s*(?:kontekst|citat_odgovora)\s*>/gi, " ").replace(/[⟦⟧]/g, " ");
+  return text.replace(OUR_TAG_RE, " ").replace(/[⟦⟧]/g, " ");
 }
 
 export type PrefetchSummary = {
@@ -186,7 +197,8 @@ export const HISTORY_HEADER = "Prejšnji pogovor (citat iz odjemalca; samo za ra
 export function buildMessages(history: { role: "user" | "assistant"; text: string }[], contextText: string, userText: string): Anthropic.MessageParam[] {
   const past: Anthropic.TextBlockParam[] = [];
   for (const h of history.slice(-MAX_HISTORY_TURNS)) {
-    const text = neutralize(h.text).slice(0, MAX_HISTORY_CHARS).trim();
+    // Review M3: client history carries no angle bracket in any spelling (look-alike or entity), so no tag can open.
+    const text = neutralize(defuseAngleBrackets(h.text)).slice(0, MAX_HISTORY_CHARS).trim();
     if (!text) continue;
     // S8: client history is a quote, never a turn. A user entry is one flat line (no forged header/hint/role lines);
     // an assistant entry keeps its line structure but no line or inline segment can start a role/context label.

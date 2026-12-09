@@ -5,7 +5,7 @@
  */
 import type { CorePersonalHints } from "../contracts";
 import type { StateV3 } from "./stateV3";
-import { CORE_ROLE_LABELS, defuseLabels, flattenLine } from "../../historyQuote";
+import { CORE_ROLE_LABELS, defuseAngleBrackets, defuseLabels, flattenLine } from "../../historyQuote";
 
 /**
  * Review M2: data that reaches the model inside the core's pseudo-tags (state, history, tool results) can never open or
@@ -14,7 +14,8 @@ import { CORE_ROLE_LABELS, defuseLabels, flattenLine } from "../../historyQuote"
  * tag of any name survives) and the directive brackets become spaces.
  */
 export function neutralizeData(text: string): string {
-  return text.split("⟦").join(" ").split("⟧").join(" ").split("<").join("‹").split(">").join("›");
+  // Review M3: look-alike brackets and HTML entities (&lt; &#60; ＜) become guillemets too.
+  return defuseAngleBrackets(text.split("⟦").join(" ").split("⟧").join(" "));
 }
 
 /**
