@@ -260,13 +260,21 @@ def _embedded(doc, page, pb):
     best = max(draws, key=lambda d: _iou(d.bbox, pb), default=None)
     if best is None or _iou(best.bbox, pb) < MATCH_IOU:
         return {"source": "embedded:no image drawn at the packshot rect", "rejected": ["no_embedded_match"]}, None
-    src = f"embedded:xref={best.xref}{f',smask={best.smask}' if best.smask else ''}@p{page.number}" + \
-        "[" + ",".join(f"{v:.1f}" for v in best.bbox) + "]"
+    where = f"@p{page.number}[" + ",".join(f"{v:.1f}" for v in best.bbox) + "]"
+    if best.xref <= 0:
+        # pymupdf reports xref 0 for an inline image (BI..ID..EI) or one it cannot map to an object: there are no
+        # own pixels to read, so this candidate is unavailable and the printed packshot (mask / page crop) decides
+        return {"source": f"embedded:no xref{where}", "rejected": ["embedded_no_xref"]}, None
+    src = f"embedded:xref={best.xref}{f',smask={best.smask}' if best.smask else ''}{where}"
     rej = []
     r = pymupdf.Rect(best.bbox)
     if not (page.rect + (-1, -1, 1, 1)).contains(r):
         rej.append("page_clipped")  # part of the picture lies outside the printed page
-    img, _, _ = S.compose(doc, [best], max_side=EMBED_MAX_SIDE)
+    try:
+        img, _, _ = S.compose(doc, [best], max_side=EMBED_MAX_SIDE)
+    except (ValueError, RuntimeError, OSError) as exc:
+        # an unreadable image object fails this one candidate, never the whole batch
+        return {"source": src, "rejected": [f"embedded_unreadable:{type(exc).__name__}"]}, None
     if best.smask:
         rej += _edge_contact(img)
     else:

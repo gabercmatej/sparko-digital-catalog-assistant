@@ -78,6 +78,14 @@ describe("candidate chain: embedded -> mask -> page_crop, each recorded with sou
           "pg.insert_image(pymupdf.Rect(100,100,300,300),filename=d+'/pack.png')",
           "pg.insert_image(pymupdf.Rect(100,400,300,600),filename=d+'/pack.png')",
           "pg.draw_rect(pymupdf.Rect(100,400,200,600),color=(1,0,0),fill=(1,0,0))",
+          // a second page with an INLINE image (BI..ID..EI): pymupdf reports it with xref 0, which Pixmap(doc, 0)
+          // refuses with 'bad xref' (seen on spar-4026: 95 of 355 products); a red square on white, drawn at y 100..300
+          "pg2=doc.new_page(width=600,height=800)",
+          "px=[(200,30,30) if 10<=x<30 and 10<=y<30 else (255,255,255) for y in range(40) for x in range(40)]",
+          "ii=b'q 200 0 0 200 100 500 cm BI /W 40 /H 40 /CS /RGB /BPC 8 ID '+bytes(v for p in px for v in p)+b' EI Q'",
+          "x=doc.get_new_xref(); doc.update_object(x,'<<>>'); doc.update_stream(x,ii,compress=False)",
+          "o=doc.xref_object(pg2.xref); doc.update_object(pg2.xref,o.replace('>>',' /Contents %d 0 R >>'%x)) if '/Contents' not in o else None",
+          "assert [i['xref'] for i in doc[1].get_image_info(xrefs=True)]==[0]",
           "doc.save(d+'/source.pdf')",
         ].join("\n"),
         d,
@@ -97,6 +105,7 @@ describe("candidate chain: embedded -> mask -> page_crop, each recorded with sou
         { productId: "pagecrop", contentHash: H_PHOTO, pageIndex: 0, bbox: null, packshotBbox: null },
         { productId: "overprinted", contentHash: null, pageIndex: 0, bbox: [90, 390, 310, 610], packshotBbox: [100, 400, 300, 600] },
         { productId: "nothing", contentHash: null, pageIndex: 0, bbox: null, packshotBbox: null },
+        { productId: "inline", contentHash: null, pageIndex: 1, bbox: [90, 90, 310, 310], packshotBbox: [100, 100, 300, 300] },
       ],
       path.join(d, "public"),
     );
@@ -129,6 +138,15 @@ describe("candidate chain: embedded -> mask -> page_crop, each recorded with sou
 
     expect(res.nothing).toMatchObject({ quality: "missing", selected: null, method: "none" });
     expect(res.nothing.candidates.every((c) => !c.accepted && c.sha256 === null)).toBe(true);
+  });
+
+  it("an image without an xref (inline image) rejects only the embedded candidate; the batch goes on to the print", () => {
+    const r = res.inline; // before the fix the whole batch died with 'input error: bad xref'
+    expect(r.candidates[0]).toMatchObject({ method: "embedded", accepted: false, sha256: null, rejected: ["embedded_no_xref"] });
+    expect(r.candidates[0].source).toBe("embedded:no xref@p1[100.0,100.0,300.0,300.0]");
+    expect(r.candidates.length).toBeGreaterThan(1);
+    expect(r.candidates[1].method).toBe("mask"); // the printed packshot is tried next, under the same checks
+    expect(r.candidates[1].sha256).toMatch(HEX64);
   });
 
   it("every candidate carries its source, and a pixel sha256 whenever it produced pixels; the written file is hashed too", () => {
