@@ -9,6 +9,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { formatDate, RETAILER_LABEL } from "@/lib/catalog";
 import type { PublicationMeta } from "@/lib/catalog/repository";
+import { defuseLabels, defuseLabelsMultiline, EXTENDED_ROLE_LABELS, flattenLine } from "../historyQuote";
 import type { ArchiveWindow, SessionState } from "./contracts";
 import { renderStateForPrompt } from "./state";
 import { retentionOn } from "./retention";
@@ -187,9 +188,17 @@ export function buildMessages(history: { role: "user" | "assistant"; text: strin
   for (const h of history.slice(-MAX_HISTORY_TURNS)) {
     const text = neutralize(h.text).slice(0, MAX_HISTORY_CHARS).trim();
     if (!text) continue;
+    // S8: client history is a quote, never a turn. A user entry is one flat line (no forged header/hint/role lines);
+    // an assistant entry keeps its line structure but no line or inline segment can start a role/context label.
     past.push({
       type: "text",
-      text: h.role === "user" ? `- uporabnik je napisal: ${text}` : `- prejšnji odgovor (nepreverjen citat):\n<citat_odgovora>\n${text}\n</citat_odgovora>`,
+      text:
+        h.role === "user"
+          ? `- uporabnik je napisal: ${defuseLabels(flattenLine(text), EXTENDED_ROLE_LABELS).trim()}`
+          : `- prejšnji odgovor (nepreverjen citat):
+<citat_odgovora>
+${defuseLabelsMultiline(text)}
+</citat_odgovora>`,
     });
   }
   const content: Anthropic.TextBlockParam[] = [];

@@ -111,6 +111,7 @@ export function parseBody(raw: unknown): Body | null {
   if (b.history !== undefined) {
     if (!Array.isArray(b.history)) return null;
     for (const h of b.history.slice(-MAX_HISTORY)) {
+      if (!h || typeof h !== "object") return null;
       const m = h as { role?: unknown; text?: unknown };
       if ((m.role !== "user" && m.role !== "assistant") || typeof m.text !== "string") return null;
       history.push({ role: m.role, text: m.text.slice(0, MAX_HISTORY_TEXT) });
