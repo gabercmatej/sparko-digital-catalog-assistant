@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   EXPECTED_DATA_RE, HOLDOUT_DIR_MARKER, HOLDOUT_PATH_RE, HOLDOUT_V7_MARKER, devArtifactReason, forbiddenPathReason,
-  humanSize, inPlaceAssetChanges, isIgnored, parseDiffAdded, parseIgnore, parseLsTree, scanLine, summaryLine,
+  e2eRunnerEnvProblems, humanSize, inPlaceAssetChanges, isIgnored, keyBlankingProblems, parseDiffAdded, parseIgnore, parseLsTree, scanLine, summaryLine,
 } from "./lib.mjs";
 
 const args = process.argv.slice(2);
@@ -284,6 +284,30 @@ if (SKIP_BUILD) {
     modified.length
       ? [...cap(modified.map((f) => `WARN ${f}`), 15), "Browsers that cached these may show the old image for up to ~1 day: publish under a new path (e.g. new week suffix) instead."]
       : []);
+}
+
+// ------------------------------------------------------------- j. test servers blank the paid API key
+// S8 cost-control: no Playwright project, e2e runner or QA/perf script may start a Next server that can reach a paid
+// provider. Every launch under scripts/, tests/ and playwright*.ts must force ANTHROPIC_API_KEY and SPARKO_PAID_API to "",
+// and scripts/e2e/run.mjs must pass its blanked env to the build and every Playwright run. Read from the commit, not the tree.
+{
+  const details = [];
+  let status = "PASS";
+  const SELF = "tests/unit/e2e-key-guard.test.ts"; // synthetic launch strings on purpose
+  const cand = (spawnSync("git", ["grep", "-lE", "next|npm (run )?(dev|start)", sha, "--", "scripts", "tests", "playwright*.ts"], { encoding: "utf8" }).stdout || "")
+    .split("\n").filter(Boolean).map((l) => l.replace(/^[^:]+:/, "")).filter((f) => /\.(?:[cm]?[jt]s)$/.test(f) && f !== SELF);
+  const launchers = [];
+  for (const f of cand) {
+    const r = keyBlankingProblems(git("show", `${sha}:${f}`));
+    if (r.launches) launchers.push(f);
+    for (const p of r.problems) { status = "FAIL"; details.push(`FAIL ${f}: ${p}`); }
+  }
+  if (!launchers.includes("playwright.config.ts")) { status = "FAIL"; details.push("FAIL playwright.config.ts starts no Next server any more: the guard is blind, update it"); }
+  let runner = "";
+  try { runner = git("show", `${sha}:scripts/e2e/run.mjs`); } catch { status = "FAIL"; details.push("FAIL scripts/e2e/run.mjs missing"); }
+  if (runner) for (const p of e2eRunnerEnvProblems(runner)) { status = "FAIL"; details.push(`FAIL scripts/e2e/run.mjs: ${p}`); }
+  details.unshift(`server launchers checked: ${launchers.join(", ") || "none"}`);
+  add("j", "Test servers blank the paid API key", status, `${launchers.length} launcher file(s), ${details.length - 1} problem(s)`, cap(details, 20));
 }
 
 // ------------------------------------------------------------------------------------------ output

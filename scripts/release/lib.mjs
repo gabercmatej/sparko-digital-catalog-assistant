@@ -290,3 +290,54 @@ export function inPlaceAssetChanges(nameStatusText) {
   }
   return out;
 }
+
+// ---------------------------------------------------------------------------- paid-API key blanking (j)
+// A test/QA server must never reach a paid provider: every launch of a Next server from scripts/ or tests/ (and the
+// Playwright config) must force ANTHROPIC_API_KEY and SPARKO_PAID_API to "". An empty string in process.env survives
+// .env loading (@next/env only fills keys that are undefined), so "" is an effective block.
+const LAUNCH_RE = /\bnext\s+(?:start|dev)\b|["'`]next["'`]\s*,\s*\[?\s*["'`](?:start|dev)["'`]|next\/dist\/bin\/next["'`]\s*,\s*["'`](?:start|dev)["'`]|\bnpm\s+(?:run\s+)?(?:dev|start)\b/;
+const BLANK = (k) => new RegExp(String.raw`\b${k}\s*:\s*(?:""|''|${"``"})`, "g");
+const NONBLANK = (k) => new RegExp(String.raw`\b${k}\s*:\s*(?!""|''|${"``"})[^\s,}]`);
+
+/** Code lines only: drops whole-line comments and ` // ...` trailing comments (a URL's `://` is kept). */
+function codeLines(text) {
+  return String(text).split(/\r?\n/).map((l) => l.replace(/\s\/\/\s.*$/, "")).filter((l) => !/^\s*(?:\/\/|\/\*|\*)/.test(l));
+}
+
+/**
+ * Problems with paid-key blanking in one file's text. A file that launches N Next servers (next start/dev, npm run
+ * dev/start, node_modules/next/dist/bin/next start) must contain at least N `ANTHROPIC_API_KEY: ""` and N
+ * `SPARKO_PAID_API: ""` entries and no non-empty assignment of either. Returns { launches, problems[] }.
+ */
+export function keyBlankingProblems(text) {
+  const code = codeLines(text);
+  const launches = code.filter((l) => LAUNCH_RE.test(l)).length;
+  const problems = [];
+  if (!launches) return { launches, problems }; // unit tests that set fake keys to exercise gates start no server
+  const joined = code.join("\n");
+  for (const k of ["ANTHROPIC_API_KEY", "SPARKO_PAID_API"]) {
+    if (NONBLANK(k).test(joined)) problems.push(`${k} is assigned a non-empty value`);
+    const blanks = (joined.match(BLANK(k)) || []).length;
+    if (launches && blanks < launches) problems.push(`${launches} server launch(es) but ${blanks} \`${k}: ""\``);
+  }
+  return { launches, problems };
+}
+
+/**
+ * scripts/e2e/run.mjs: its `base` env must force both keys to "" and every run(...) call must pass `base` or `{ ...base, ...}`
+ * (playwright.config.ts then blanks them again for `next start`).
+ */
+export function e2eRunnerEnvProblems(text) {
+  const code = codeLines(text).join("\n");
+  const problems = [];
+  const base = /const\s+base\s*=\s*\{([^}]*)\}/.exec(code);
+  if (!base) problems.push("no `const base = { ...process.env, ... }` env object");
+  else for (const k of ["ANTHROPIC_API_KEY", "SPARKO_PAID_API"]) if (!BLANK(k).test(base[1])) problems.push(`base env does not force ${k}: ""`);
+  const calls = [...code.matchAll(/(?<![\w.])run\(([^;]*?)\)\s*(?:!==|===|;|\))/g)].filter((m) => !/^\s*cmd\b/.test(m[1]));
+  for (const m of calls) {
+    const arg2 = m[1].replace(/^`[^`]*`(?:\.trim\(\))?|^"[^"]*"|^'[^']*'/, "").replace(/^\s*,\s*/, "");
+    if (!/^(?:base\b|\{\s*\.\.\.base\b)/.test(arg2)) problems.push(`run(...) without the blanked base env: run(${m[1].slice(0, 60)})`);
+  }
+  if (!calls.length) problems.push("no run(...) calls found (runner layout changed: update the guard)");
+  return problems;
+}
