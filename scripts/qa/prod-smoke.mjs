@@ -14,7 +14,8 @@
  * (S8) Home / catalog / Moj katalog also count product images: an <img> that finished loading with naturalWidth 0
  * fails the run; placeholder fallbacks (span[data-quality][role=img]) are reported. Catalog constants re-verified
  * against d6e4fca (retained set = NEW_CATALOG_IDS = src/config/catalogRetention.ts).
- * Uses 2 Chat V2 turns of the disposable account's quota. Exit code 0 = all checks passed.
+ * Cost cap (S8): at most ONE chat turn that reaches the model per run (desktop pass only; the mobile pass checks the
+ * engine probe and that the chat input renders, without sending). --no-chat sends none. Exit code 0 = all checks passed.
  */
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -157,7 +158,11 @@ async function catalogChecks(page, tag) {
   await imageChecks(page, tag, "catalog");
 }
 
-async function chatChecks(page, tag) {
+// Hard cap: one model-reaching chat turn per run, whatever the call sites do.
+const MAX_CHAT_TURNS = 1;
+let chatTurnsSent = 0;
+
+async function chatChecks(page, tag, { send = true } = {}) {
   const probe = await page.request.get(`${BASE}/api/chat/v2`);
   const body = (probe.headers()["content-type"] ?? "").includes("json") ? await probe.json() : {};
   check(`${tag} chat: engine probe = ${EXPECT_ENGINE}`, probe.status() === 200 && body.engine === EXPECT_ENGINE, `${probe.status()} ${body.engine ?? "-"}`);
@@ -165,6 +170,11 @@ async function chatChecks(page, tag) {
   await page.goto(`${BASE}/domov`, { waitUntil: "networkidle" });
   const input = page.getByPlaceholder(CHAT_PLACEHOLDER);
   await input.first().waitFor({ state: "visible", timeout: 15_000 });
+  if (!send || chatTurnsSent >= MAX_CHAT_TURNS) {
+    check(`${tag} chat: input visible (no turn sent: cap ${MAX_CHAT_TURNS} per run)`, await input.first().isVisible(), "input");
+    return;
+  }
+  chatTurnsSent += 1;
   const endpoint = EXPECT_ENGINE === "v2" ? "/api/chat/v2" : "/api/chat";
   const posted = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === endpoint, { timeout: 60_000 });
   await input.first().fill("Katere mlečne izdelke imate v akciji?");
@@ -267,7 +277,7 @@ async function main() {
     const mpage = await mctx.newPage();
     await step("mobile home", () => homeChecks(mpage, "mobile"));
     await step("mobile catalog", () => catalogChecks(mpage, "mobile"));
-    await step("mobile chat", () => chatChecks(mpage, "mobile"));
+    await step("mobile chat", () => chatChecks(mpage, "mobile", { send: false }));
     await step("mobile moj katalog", () => mojKatalogChecks(mpage, "mobile"));
     await step("mobile session refresh", async () => {
       await mpage.reload({ waitUntil: "networkidle" });

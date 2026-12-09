@@ -1,12 +1,16 @@
 # PROD-SMOKE - post-deploy production smoke (one disposable account)
 
 Run by the release operator after a deploy has gone live. It exercises one throwaway reviewer end to end:
-create -> activation + password login -> Home / catalog / product images -> Moj katalog -> 2 chat turns -> delete.
+create -> activation + password login -> Home / catalog / product images -> Moj katalog -> at most 1 chat turn -> delete.
 Derived from `S6-RELEASE-RUNBOOK.md` section 4, `ROLLBACK.md`, `docs/ACCESS.md`, `scripts/auth/provision.ts`
 and `scripts/qa/prod-smoke.mjs`. Do this from a checkout that has `.env.upstash.local` (store access) and Playwright.
 
 ## Guarantees
 
+- **Cost cap: the one disposable account sends at most ONE chat turn that reaches the model per run.** It is sent in the
+  desktop pass only. The mobile pass checks the engine probe (GET, no model call) and that the chat input renders, but does
+  not send. `scripts/qa/prod-smoke.mjs` enforces this with `MAX_CHAT_TURNS = 1`. `--no-chat` sends none. Do not rerun the
+  script in a loop: one run per deploy, and repeat only by hand after a failure has been understood.
 - Only a username starting with `s5disp-` is ever used. Real reviewer accounts and their activation links are never read, reset,
   rotated, revoked or deleted by this procedure, and no real activation link is opened.
 - What enforces the prefix (be precise):
@@ -56,7 +60,7 @@ echo "smoke exit: $SMOKE_RC"; grep -c s5disp- handover/s8/logs/accounts-after.tx
 ```
 
 Never run `auth:provision -- reset`, `rotate-password` or `onboard` against a real reviewer as part of the smoke. `onboard` is for
-real reviewers (see `docs/release/REVIEWER-ONBOARDING.md`) and is not part of this procedure. `--no-chat` skips the 2 chat turns;
+real reviewers (see `docs/release/REVIEWER-ONBOARDING.md`) and is not part of this procedure. `--no-chat` skips the chat turn;
 `--headed` shows the browser.
 
 ## What the smoke checks
@@ -69,7 +73,7 @@ real reviewers (see `docs/release/REVIEWER-ONBOARDING.md`) and is not part of th
    - catalog viewer: page image loads, switcher lists no old catalog;
    - product images (new): on Home, catalog and Moj katalog the script counts `<img>` that finished loading with `naturalWidth 0`
      (FAIL) and placeholder fallbacks `span[data-quality][role=img]` (reported as INFO with the count, not failed);
-   - chat: engine probe `v2`, a question posts to `/api/chat/v2` (200), non-empty reply;
+   - chat: engine probe `v2`; desktop only: one question posts to `/api/chat/v2` (200), non-empty reply (mobile: input visible, no send);
    - Moj katalog: add a product, listed, survives reload;
    - no pre-S6 catalog title or id visible anywhere.
 4. Session survives reload; a second fresh browser is rejected with the correct password.
