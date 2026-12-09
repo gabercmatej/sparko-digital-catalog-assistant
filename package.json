@@ -17,6 +17,7 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "validate:data": "tsx scripts/validate-data.ts",
+    "release:check": "node scripts/release/release-check.mjs",
     "auth:provision": "tsx scripts/auth/provision.ts",
     "auth:onboard": "tsx scripts/auth/onboard.ts",
     "test:e2e:release": "node scripts/e2e/run.mjs release",

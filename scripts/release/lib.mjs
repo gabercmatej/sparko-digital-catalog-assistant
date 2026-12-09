@@ -1,0 +1,292 @@
+// Pure helpers of scripts/release/release-check.mjs (no git, no fs, no network): importable by vitest.
+// Secret scanning never returns or prints the matched secret: findings carry only a redacted snippet.
+
+// ------------------------------------------------------------------------------------------ redaction
+/** Keeps at most 2 leading characters of a secret: "sk******(41)". Never returns the full value. */
+export function redact(value) {
+  const v = String(value);
+  if (v.length <= 4) return "****";
+  return `${v.slice(0, 2)}${"*".repeat(6)}(${v.length})`;
+}
+
+export function shannonEntropy(s) {
+  if (!s) return 0;
+  const counts = new Map();
+  for (const ch of s) counts.set(ch, (counts.get(ch) ?? 0) + 1);
+  let h = 0;
+  for (const n of counts.values()) {
+    const p = n / s.length;
+    h -= p * Math.log2(p);
+  }
+  return h;
+}
+
+// --------------------------------------------------------------------------------------- secret rules
+/**
+ * Known FAKE values used by test fixtures (tests/e2e/auth-credentials.ts, tests/support/*). Matches are ignored
+ * (exact value), so a real secret pasted next to them is still caught.
+ */
+export const KNOWN_FAKE_VALUES = new Set([
+  "fake-token",
+  "e2e-test-secret-0123456789-abcdefghijklmnopqrstuvwxyz",
+]);
+
+const PLACEHOLDER_RE = /^(?:<.*>|\$\{?.*|%.*%|\.{3}|x{3,}|\*{3,}|your[-_ ].*|change[-_ ]?me.*|redacted.*|placeholder.*|example.*|dummy.*|todo.*|process\.env.*|env\.|null|undefined|true|false)$/i;
+
+/** Test-fixture paths: assignment-style findings there are WARN (fake credentials by design); provider-prefix keys stay FAIL. */
+export function isTestFixturePath(file) {
+  return /^(?:tests\/|evals\/browser\/|playwright\/|scripts\/e2e\/)/.test(file) || /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file);
+}
+
+/** Bulk data trees: assignment-style rules are skipped (provider-prefix rules still apply). */
+export function isBulkDataPath(file) {
+  return /^(?:datasets|src\/data|public)\//.test(file);
+}
+
+const SECRET_ENV_NAMES = [
+  "UPSTASH_REDIS_REST_TOKEN",
+  "KV_REST_API_TOKEN",
+  "KV_REST_API_READ_ONLY_TOKEN",
+  "SPARKO_AUTH_SECRET",
+  "ANTHROPIC_API_KEY",
+  "OPENAI_API_KEY",
+  "VERCEL_TOKEN",
+  "VERCEL_OIDC_TOKEN",
+];
+
+/** Rules: `kind` "prefix" = a provider-specific shape (always FAIL); "assign" = value assigned to a secret-looking name (WARN in test fixtures). */
+export const SECRET_RULES = [
+  { id: "anthropic-key", kind: "prefix", re: /sk-ant-[A-Za-z0-9_-]{20,}/g, group: 0 },
+  { id: "openai-key", kind: "prefix", re: /\bsk-(?!ant-)(?:proj-|svcacct-)?[A-Za-z0-9_-]{32,}/g, group: 0, mixed: true },
+  { id: "vercel-token", kind: "prefix", re: /\bvc[pikra]_[A-Za-z0-9]{20,}/g, group: 0 },
+  { id: "github-token", kind: "prefix", re: /\b(?:ghp|gho|ghs|ghu|ghr)_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}/g, group: 0 },
+  { id: "aws-access-key", kind: "prefix", re: /\bAKIA[0-9A-Z]{16}\b/g, group: 0 },
+  { id: "slack-token", kind: "prefix", re: /\bxox[baprs]-[A-Za-z0-9-]{20,}/g, group: 0 },
+  { id: "private-key", kind: "prefix", re: /-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----/g, group: 0 },
+  { id: "redis-url-credentials", kind: "prefix", re: /\brediss?:\/\/[^\s:@/"'`<>]+:([^\s@/"'`<>]{3,})@/g, group: 1 },
+  {
+    id: "named-secret-env",
+    kind: "assign",
+    re: new RegExp(`\\b(?:${SECRET_ENV_NAMES.join("|")})\\b["']?\\s*[=:]\\s*["'\`]?([A-Za-z0-9+/=_.:-]{8,})`, "g"),
+    group: 1,
+  },
+  {
+    id: "high-entropy-assignment",
+    kind: "assign",
+    re: /\b[A-Za-z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|ACCESS_?KEY)[A-Za-z0-9_]*["']?\s*[=:]\s*["'`]([A-Za-z0-9+/=_-]{32,})["'`]/gi,
+    group: 1,
+    minEntropy: 3.5,
+  },
+];
+
+const MAX_SCAN_LINE = 20_000;
+
+/**
+ * Scans one added line. Returns [{ rule, kind, severity, snippet }] where snippet is the line with every matched secret
+ * replaced by its redaction (never contains a secret). severity: FAIL | WARN.
+ */
+export function scanLine(text, file = "") {
+  const findings = [];
+  const long = text.length > MAX_SCAN_LINE;
+  for (const rule of SECRET_RULES) {
+    if (long && rule.kind !== "prefix") continue;
+    if (rule.kind === "assign" && isBulkDataPath(file)) continue; // dataset JSON has "key"/"identityKey" slugs, not credentials
+    rule.re.lastIndex = 0;
+    let m;
+    while ((m = rule.re.exec(text))) {
+      const value = m[rule.group] ?? m[0];
+      if (m[0].length === 0) rule.re.lastIndex++;
+      if (KNOWN_FAKE_VALUES.has(value)) continue;
+      if (PLACEHOLDER_RE.test(value)) continue;
+      if (rule.id === "redis-url-credentials" && /^(?:pass(?:word)?|secret|token|x+|\*+|<.*>|\$.*)$/i.test(value)) continue;
+      if (rule.kind === "assign" && /^[A-Za-z_][A-Za-z0-9_.]*$/.test(value) && /^[A-Z][A-Z0-9_]*$/.test(value)) continue; // reference to a constant, not a value
+      if (rule.id === "named-secret-env" && value.length < 12 && !/\d/.test(value)) continue; // a plain word is not a token
+      if (rule.mixed && !(/[0-9]/.test(value) && /[A-Z]/.test(value) && /[a-z]/.test(value))) continue; // slugs are not keys
+      if (rule.minEntropy && (shannonEntropy(value) < rule.minEntropy || new Set(value).size < 8)) continue;
+      let severity = "FAIL";
+      if (rule.kind === "assign" && isTestFixturePath(file)) severity = "WARN";
+      findings.push({ rule: rule.id, kind: rule.kind, severity, snippet: snippetFor(text, m, value) });
+    }
+  }
+  return dedupe(findings);
+}
+
+function snippetFor(text, m, value) {
+  const start = m.index + m[0].lastIndexOf(value);
+  const redacted = text.slice(0, start) + redact(value) + text.slice(start + value.length);
+  const from = Math.max(0, start - 30);
+  const out = redacted.slice(from, start + 30).replace(/\s+/g, " ");
+  // Defence in depth: the output must never contain the full secret.
+  return value.length >= 8 && out.includes(value) ? "[snippet withheld]" : out;
+}
+
+function dedupe(list) {
+  const seen = new Set();
+  return list.filter((f) => (seen.has(f.rule + f.snippet) ? false : (seen.add(f.rule + f.snippet), true)));
+}
+
+/** Added file paths that must never be committed: .secrets/, .env* except .env.example, *.pem, credential files. */
+export function forbiddenPathReason(p) {
+  const norm = p.replace(/\\/g, "/");
+  const base = norm.split("/").pop() ?? "";
+  if (/(^|\/)\.secrets(\/|$)/.test(norm)) return ".secrets/ path";
+  if (/^\.env(\..*)?$/.test(base) && base !== ".env.example") return `env file ${base}`;
+  if (/\.pem$/i.test(base)) return "private key file (.pem)";
+  if (/(^|\/)sparko-credentials-.*\.txt$/.test(norm)) return "provisioning credentials file";
+  return null;
+}
+
+// ------------------------------------------------------------------------------------------ git diff
+/** Parses `git diff -U0` text into added lines: [{ file, line, text }]. Binary files and deletions are skipped. */
+export function parseDiffAdded(diff) {
+  const out = [];
+  let file = null;
+  let line = 0;
+  for (const raw of diff.split("\n")) {
+    if (raw.startsWith("+++ ")) {
+      const p = raw.slice(4).trim();
+      file = p === "/dev/null" ? null : p.replace(/^b\//, "").replace(/^"|"$/g, "");
+    } else if (raw.startsWith("@@")) {
+      const m = /\+(\d+)(?:,(\d+))?/.exec(raw);
+      line = m ? Number(m[1]) : 0;
+    } else if (file && raw.startsWith("+") && !raw.startsWith("+++")) {
+      out.push({ file, line, text: raw.slice(1).replace(/\r$/, "") });
+      line++;
+    }
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------------------------ dev artifacts
+/** Expected data trees: WARN with a total instead of FAIL. */
+export const EXPECTED_DATA_RE = /^public\/(?:catalog|products|home|brand)\//;
+export const DEV_ARTIFACT_RULES = [
+  { re: /(^|\/)\.next\//, why: ".next build output" },
+  { re: /(^|\/)node_modules\//, why: "node_modules" },
+  { re: /(^|\/)test-results\//, why: "Playwright test-results" },
+  { re: /(^|\/)playwright-report\//, why: "Playwright report" },
+  { re: /\.log$/i, why: "log file" },
+  { re: /(^|\/)\.tmp\//, why: ".tmp scratch dir" },
+  { re: /^work\//, why: "work/ scratch dir" },
+  { re: /(^|\/)handover\//, why: "handover/ evidence dir" },
+  { re: /\.zip$/i, why: "zip archive" },
+  { re: /\.(?:trace|webm)$/i, why: "trace / video recording" },
+  { re: /\.(?:png|jpe?g)$/i, why: "screenshot-like image outside expected dirs", screenshotOnly: true },
+];
+
+/** Returns the reason a path is a dev artifact, or null. Images under public/, docs/, assets/, src/ are expected. */
+export function devArtifactReason(p) {
+  const norm = p.replace(/\\/g, "/");
+  for (const r of DEV_ARTIFACT_RULES) {
+    if (!r.re.test(norm)) continue;
+    if (r.screenshotOnly) {
+      if (EXPECTED_DATA_RE.test(norm) || /^(?:public|docs|assets|tests\/fixtures|src)\//.test(norm)) continue;
+      if (!/(screenshot|screen-shot|snap|capture)/i.test(norm)) continue;
+    }
+    return r.why;
+  }
+  return null;
+}
+
+// ----------------------------------------------------------------------------------------- holdout
+// Built from parts so this file itself never matches its own markers.
+export const HOLDOUT_DIR_MARKER = new RegExp("sparko-" + "holdout", "i");
+export const HOLDOUT_V7_MARKER = new RegExp("hold" + "out[-_ ./]?v?[7-9]\\b|hold" + "out[-_ ]?v[1-9]\\d+", "i");
+export const HOLDOUT_PATH_RE = new RegExp("hold" + "out", "i");
+
+// ----------------------------------------------------------------------------------- .vercelignore
+/**
+ * Minimal gitignore-style matcher covering what .vercelignore uses: comments, blank lines, `!` negation, leading `/`
+ * (anchored to the root), trailing `/` (directory only), `*` and `?` globs (no `/`), `**`, and unanchored names that
+ * match at any depth. Directory matches exclude everything below (like gitignore).
+ */
+export function parseIgnore(text) {
+  const rules = [];
+  for (const raw of text.split(/\r?\n/)) {
+    let line = raw.replace(/\s+$/, "");
+    if (!line || line.startsWith("#")) continue;
+    let negate = false;
+    if (line.startsWith("!")) {
+      negate = true;
+      line = line.slice(1);
+    }
+    const dirOnly = line.endsWith("/");
+    if (dirOnly) line = line.slice(0, -1);
+    const anchored = line.startsWith("/") || line.includes("/");
+    line = line.replace(/^\//, "");
+    rules.push({ negate, dirOnly, anchored, re: new RegExp("^" + globToRegExp(line) + "$"), source: raw });
+  }
+  return rules;
+}
+
+function globToRegExp(glob) {
+  let re = "";
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i];
+    if (c === "*") {
+      if (glob[i + 1] === "*") {
+        i++;
+        if (glob[i + 1] === "/") {
+          i++;
+          re += "(?:.*/)?";
+        } else re += ".*";
+      } else re += "[^/]*";
+    } else if (c === "?") re += "[^/]";
+    else re += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+  }
+  return re;
+}
+
+/** True when `filePath` (posix, repo-relative) is excluded by the rules (last matching rule wins; parent directories count). */
+export function isIgnored(filePath, rules) {
+  const parts = filePath.split("/");
+  let ignored = false;
+  for (const rule of rules) {
+    let hit = false;
+    for (let n = 1; n <= parts.length && !hit; n++) {
+      const isFile = n === parts.length;
+      if (rule.dirOnly && isFile) continue;
+      const candidate = parts.slice(0, n).join("/");
+      hit = rule.anchored ? rule.re.test(candidate) : rule.re.test(parts[n - 1]) || rule.re.test(candidate);
+    }
+    if (hit) ignored = !rule.negate;
+  }
+  return ignored;
+}
+
+// ------------------------------------------------------------------------------------------ helpers
+export function humanSize(bytes) {
+  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${bytes} B`;
+}
+
+/** Parses `git ls-tree -r -l` lines: "<mode> blob <sha> <size>\t<path>" -> { path, size }. */
+export function parseLsTree(text) {
+  const out = [];
+  for (const line of text.split("\n")) {
+    const m = /^\d+ blob [0-9a-f]+\s+(\d+)\t(.+)$/.exec(line);
+    if (m) out.push({ path: m[2].replace(/^"|"$/g, ""), size: Number(m[1]) });
+  }
+  return out;
+}
+
+/** Compact result summary line. */
+export function summaryLine(sha, results) {
+  const fail = results.filter((r) => r.status === "FAIL").length;
+  const warn = results.filter((r) => r.status === "WARN").length;
+  return `RELEASE-CHECK ${sha} ${fail ? "FAIL" : "PASS"} (${fail} fail, ${warn} warn)`;
+}
+
+/**
+ * Paths modified in place (status M) under public/products/ or public/catalog/, from `git diff --name-status --no-renames`.
+ * Added (A) and deleted (D) files are not cache-masking risks: a new path is never in a browser cache.
+ */
+export function inPlaceAssetChanges(nameStatusText) {
+  const out = [];
+  for (const line of String(nameStatusText).split("\n")) {
+    const m = /^M\t(.+)$/.exec(line.trim());
+    if (m && /^public\/(?:products|catalog)\//.test(m[1])) out.push(m[1]);
+  }
+  return out;
+}

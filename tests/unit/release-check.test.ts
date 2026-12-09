@@ -1,0 +1,116 @@
+import { describe, expect, it } from "vitest";
+import {
+  forbiddenPathReason, isIgnored, parseDiffAdded, parseIgnore, parseLsTree, redact, scanLine, summaryLine, devArtifactReason, inPlaceAssetChanges,
+} from "../../scripts/release/lib.mjs";
+
+// Fake values are assembled at runtime so this file never contains a real-looking key literal.
+const fakeAnthropic = "sk-" + "ant-api03-" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4";
+const fakeVercel = "vc" + "p_" + "a1B2c3D4e5F6g7H8i9J0k1L2";
+
+describe("secret scanner", () => {
+  it("detects provider-prefixed keys and redacts them", () => {
+    const f = scanLine(`const k = "${fakeAnthropic}";`, "src/x.ts");
+    expect(f).toHaveLength(1);
+    expect(f[0].severity).toBe("FAIL");
+    expect(f[0].snippet).not.toContain(fakeAnthropic);
+    expect(f[0].snippet).not.toContain(fakeAnthropic.slice(8));
+    expect(scanLine(`VERCEL=${fakeVercel}`, "x.sh")[0].rule).toBe("vercel-token");
+  });
+  it("detects private keys, redis URLs with credentials and named env assignments", () => {
+    expect(scanLine("-----BEGIN RSA PRIVATE KEY-----", "a.txt")[0].rule).toBe("private-key");
+    const url = scanLine("redis://default:Zq8wLm2Xv9Kp@host.upstash.io:6379", "a.ts");
+    expect(url[0].rule).toBe("redis-url-credentials");
+    expect(url[0].snippet).not.toContain("Zq8wLm2Xv9Kp");
+    const env = scanLine("UPSTASH_REDIS_REST_TOKEN=AbCdEf123456GhIjKl7890", ".github/x.yml");
+    expect(env[0].severity).toBe("FAIL");
+    expect(env[0].snippet).not.toContain("AbCdEf123456GhIjKl7890");
+    expect(scanLine("SPARKO_AUTH_SECRET=Qw3rTy8UiOp5AsDf9GhJk", "ci.yml")).toHaveLength(1);
+  });
+  it("detects high-entropy secret assignments but not slugs or placeholders", () => {
+    expect(scanLine('const apiKey = "' + "Xk9" + "Qm2Lp7Zt4Vw8Rn5Bc3Hd6Jf1Ga0Se9Yu" + '";', "src/a.ts")).toHaveLength(1);
+    expect(scanLine('"identityKey": "mleko-alpsko-trajno-3-5-mm-1l-polnomastno-spar"', "src/a.ts")).toHaveLength(0);
+    expect(scanLine("UPSTASH_REDIS_REST_TOKEN=<your token here>", "README.md")).toHaveLength(0);
+    expect(scanLine("UPSTASH_REDIS_REST_TOKEN: E2E_UPSTASH_TOKEN,", "scripts/x.ts")).toHaveLength(0);
+    expect(scanLine("KV_REST_API_TOKEN=${KV_TOKEN}", "x.yml")).toHaveLength(0);
+  });
+  it("does not flag the known fake test values", () => {
+    expect(scanLine('const token = "fake-token";', "tests/support/x.ts")).toHaveLength(0);
+    expect(scanLine('SPARKO_AUTH_SECRET="e2e-test-secret-0123456789-abcdefghijklmnopqrstuvwxyz"', "tests/e2e/auth-credentials.ts")).toHaveLength(0);
+  });
+  it("downgrades assignment hits in test paths to WARN, never prefix keys", () => {
+    expect(scanLine("ANTHROPIC_API_KEY: 'test-key-value-1234'", "tests/unit/a.test.ts")[0]?.severity).toBe("WARN");
+    expect(scanLine(`k="${fakeAnthropic}"`, "tests/unit/a.test.ts")[0].severity).toBe("FAIL");
+  });
+  it("redact never returns the full value", () => {
+    expect(redact("supersecretvalue")).not.toContain("supersecretvalue");
+    expect(redact("abc")).toBe("****");
+  });
+  it("flags forbidden added paths", () => {
+    expect(forbiddenPathReason(".secrets/x.txt")).toBeTruthy();
+    expect(forbiddenPathReason(".env.local")).toBeTruthy();
+    expect(forbiddenPathReason("certs/a.pem")).toBeTruthy();
+    expect(forbiddenPathReason(".env.example")).toBeNull();
+    expect(forbiddenPathReason("src/env.ts")).toBeNull();
+  });
+});
+
+describe("diff parser and artifacts", () => {
+  it("parses added lines with line numbers", () => {
+    const diff = ["diff --git a/x.ts b/x.ts", "--- a/x.ts", "+++ b/x.ts", "@@ -1,0 +5,2 @@", "+one", "+two", "@@ -9 +20 @@", "-old", "+new"].join("\n");
+    expect(parseDiffAdded(diff)).toEqual([
+      { file: "x.ts", line: 5, text: "one" }, { file: "x.ts", line: 6, text: "two" }, { file: "x.ts", line: 20, text: "new" },
+    ]);
+  });
+  it("classifies dev artifacts and parses ls-tree", () => {
+    expect(devArtifactReason(".next/x.js")).toBeTruthy();
+    expect(devArtifactReason("a/test-results/b.png")).toBeTruthy();
+    expect(devArtifactReason("run.log")).toBeTruthy();
+    expect(devArtifactReason("src/app/page.tsx")).toBeNull();
+    expect(parseLsTree("100644 blob abcdef1234   1234\tpublic/a b.png\n")).toEqual([{ path: "public/a b.png", size: 1234 }]);
+  });
+  it("summary line", () => {
+    expect(summaryLine("abc1234", [{ status: "PASS" }, { status: "WARN" }, { status: "FAIL" }])).toBe("RELEASE-CHECK abc1234 FAIL (1 fail, 1 warn)");
+    expect(summaryLine("abc1234", [{ status: "PASS" }])).toBe("RELEASE-CHECK abc1234 PASS (0 fail, 0 warn)");
+  });
+});
+
+describe(".vercelignore matcher", () => {
+  const rules = parseIgnore(["# c", "/evals/browser", "node_modules", "*.log", "/work/", "docs/**/*.tmp", "!keep.log", "/public/x/"].join("\n"));
+  it("anchored dir excludes everything below", () => {
+    expect(isIgnored("evals/browser/a/b.ts", rules)).toBe(true);
+    expect(isIgnored("evals/cases/a.json", rules)).toBe(false);
+  });
+  it("unanchored names match at any depth", () => {
+    expect(isIgnored("a/b/node_modules/x/y.js", rules)).toBe(true);
+    expect(isIgnored("deep/dir/run.log", rules)).toBe(true);
+  });
+  it("negation wins when later", () => {
+    expect(isIgnored("keep.log", rules)).toBe(false);
+  });
+  it("dir-only rule does not match a file with the same name; globs", () => {
+    expect(isIgnored("work", rules)).toBe(false);
+    expect(isIgnored("work/a.txt", rules)).toBe(true);
+    expect(isIgnored("docs/a/b/c.tmp", rules)).toBe(true);
+    expect(isIgnored("docs/c.md", rules)).toBe(false);
+    expect(isIgnored("public/x/y.png", rules)).toBe(true);
+  });
+});
+
+describe("in-place cached asset changes", () => {
+  it("flags only modified files under public/products and public/catalog", () => {
+    const text = [
+      "M\tpublic/products/v2/suhe-fige-200g-p01-4926/320.webp",
+      "A\tpublic/products/v2/new-p01-5026/320.webp",
+      "D\tpublic/catalog/spar-4026/p01.webp",
+      "M\tpublic/catalog/spar-4926/katalog.pdf",
+      "M\tpublic/icons/logo.svg",
+      "M\tsrc/public/products/x.webp",
+      "",
+    ].join("\n");
+    expect(inPlaceAssetChanges(text)).toEqual([
+      "public/products/v2/suhe-fige-200g-p01-4926/320.webp",
+      "public/catalog/spar-4926/katalog.pdf",
+    ]);
+    expect(inPlaceAssetChanges("")).toEqual([]);
+  });
+});
