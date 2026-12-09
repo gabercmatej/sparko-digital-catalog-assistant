@@ -17,6 +17,7 @@ import {
   primaryCatalog,
 } from "@/lib/catalog";
 import { isUserFacingCatalog } from "@/lib/catalogRetention";
+import { gateQuery, isDesktopWorkspaceEnabled } from "@/lib/desktopWorkspace";
 import { pdfSizeLabel } from "@/config/pdfSizes";
 import { catalogValidity } from "@/lib/offerStatus";
 import { useStore } from "@/lib/store/store";
@@ -96,8 +97,10 @@ const SWIPE_HINT_KEY = "sparko:swipeHintSeen";
 /** Fallback when sessionStorage is unavailable: show at most once per page load. */
 let swipeHintClaimedInMemory = false;
 
-/** True exactly once per browser session (first leaflet open); marks the hint as seen. */
+/** True exactly once per browser session (first leaflet open); marks the hint as seen. Never on the desktop workspace
+ *  (mouse + keyboard: there is nothing to swipe), and the flag stays unclaimed there. */
 function claimSwipeHint(): boolean {
+  if (isDesktopWorkspaceEnabled() && window.matchMedia(gateQuery()).matches) return false;
   try {
     if (window.sessionStorage.getItem(SWIPE_HINT_KEY)) return false;
     window.sessionStorage.setItem(SWIPE_HINT_KEY, "1");

@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { activeProducts } from "@/lib/activeCatalog";
+import { useWorkspace } from "@/lib/useDesktopWorkspace";
 import { ProductMiniCard } from "../product/ProductMiniCard";
 import { Icon } from "../ui/Icon";
 import styles from "./ProductCarousel.module.css";
@@ -22,6 +23,39 @@ export function ProductCarousel({ onSelect }: { onSelect: (productId: string) =>
     return () => window.removeEventListener("resize", update);
   }, [update]);
 
+  // S8 desktop workspace: the carousel is ONE tab stop (roving tabindex; arrows, Home and End move between cards), so the
+  // keyboard reaches the composer in a few stops instead of after 200+ cards. Phones and tablets are unchanged.
+  const { active: roving } = useWorkspace();
+  const current = useRef(0);
+  const cards = () => [...(trackRef.current?.querySelectorAll<HTMLElement>('[role="listitem"] button') ?? [])].filter((b) => !b.closest("[aria-hidden=true]"));
+  useEffect(() => {
+    const list = cards();
+    if (!roving) {
+      for (const b of list) b.removeAttribute("tabindex");
+      return;
+    }
+    current.current = Math.min(current.current, Math.max(0, list.length - 1));
+    list.forEach((b, i) => (b.tabIndex = i === current.current ? 0 : -1));
+  });
+  const onFocus = (e: React.FocusEvent) => {
+    if (!roving) return;
+    const list = cards();
+    const i = list.indexOf(e.target as HTMLElement);
+    if (i < 0) return;
+    current.current = i;
+    list.forEach((b, j) => (b.tabIndex = j === i ? 0 : -1));
+  };
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (!roving) return;
+    const list = cards();
+    const i = list.indexOf(e.target as HTMLElement);
+    if (i < 0) return;
+    const to = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? list.length - 1 : null;
+    if (to === null) return;
+    e.preventDefault();
+    list[Math.max(0, Math.min(list.length - 1, to))]?.focus();
+  };
+
   const next = () => {
     const el = trackRef.current;
     if (!el) return;
@@ -31,7 +65,7 @@ export function ProductCarousel({ onSelect }: { onSelect: (productId: string) =>
   return (
     <section className={styles.wrap} aria-label="Izdelki iz kataloga">
       <div className={styles.trackWrap} data-at-end={atEnd || undefined}>
-        <div ref={trackRef} className={styles.track} onScroll={update} role="list" aria-label="Izdelki iz kataloga">
+        <div ref={trackRef} className={styles.track} onScroll={update} onFocus={onFocus} onKeyDown={onKeyDown} role="list" aria-label="Izdelki iz kataloga">
           {activeProducts().map((p) => (
             <div role="listitem" key={p.id} className={styles.item}>
               <ProductMiniCard productId={p.id} rail onSelect={() => onSelect(p.id)} ariaLabelPrefix="Pokaži" />

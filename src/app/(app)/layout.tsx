@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { preload } from "react-dom";
 import { AppShell } from "@/components/shell/AppShell";
@@ -7,7 +8,7 @@ import { storageScopeFor } from "@/lib/storageScope";
 import { CatalogGate } from "@/lib/catalog/CatalogGate";
 import { catalogVersion } from "@/lib/catalog/clientPayload";
 import { serverToday, testClockLabel } from "@/lib/clock";
-import { isDesktopWorkspaceEnabled } from "@/lib/desktopWorkspace";
+import { WORKSPACE_COOKIE, isDesktopWorkspaceEnabled, parseWorkspaceHint } from "@/lib/desktopWorkspace";
 
 /** Signed-in app (Domov / Sparko / Moj katalog / letak). Re-checks the session server-side behind the proxy. */
 export default async function AppLayout({
@@ -32,21 +33,20 @@ export default async function AppLayout({
     as: "fetch",
     crossOrigin: "anonymous",
   });
+  // S8 desktop workspace: a window that showed the workspace left a layout cookie, so render its composition
+  // on the server already (same tree as the hydrating client; src/lib/desktopWorkspace.ts). Ignored while switched off.
+  const wsHint = isDesktopWorkspaceEnabled() ? parseWorkspaceHint((await cookies()).get(WORKSPACE_COOKIE)?.value) : null;
   return (
-    <>
-      {/* S8 desktop workspace marker: on a wide fine-pointer screen globals.css keeps the page hidden until the
-          workspace has rendered (no flash of the stretched phone layout). Absent when the kill switch is off. */}
-      {isDesktopWorkspaceEnabled() && <span data-ws-gate hidden />}
-      <CatalogGate version={version}>
-        <AppShell
-          isAdmin={session.account.role === "admin"}
-          storageScope={storageScope}
-          today={serverToday()}
-          clockLabel={testClockLabel()}
-        >
-          {children}
-        </AppShell>
-      </CatalogGate>
-    </>
+    <CatalogGate version={version}>
+      <AppShell
+        isAdmin={session.account.role === "admin"}
+        storageScope={storageScope}
+        today={serverToday()}
+        clockLabel={testClockLabel()}
+        wsHint={wsHint}
+      >
+        {children}
+      </AppShell>
+    </CatalogGate>
   );
 }

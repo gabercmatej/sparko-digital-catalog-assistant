@@ -284,19 +284,3 @@ p {
     --rail-card-w: 80px;
   }
 }
-
-/* S8 desktop workspace (src/lib/desktopWorkspace.ts): the server renders the phone shell; on a wide fine-pointer
-   screen the client swaps in the workspace. Keep such a page hidden until the workspace marks <html data-ws-live>,
-   with a 4 s fallback so a page whose script fails still shows. Matches only when the (app) layout rendered the
-   [data-ws-gate] marker (kill switch on), so phones, tablets and the login page are never affected. */
-@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
-  html:not([data-ws-live]) body:has([data-ws-gate]) {
-    visibility: hidden;
-    animation: ws-reveal 0s 4s forwards;
-  }
-}
-@keyframes ws-reveal {
-  to {
-    visibility: visible;
-  }
-}

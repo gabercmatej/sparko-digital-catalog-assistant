@@ -354,3 +354,13 @@
   display: flex;
   pointer-events: none;
 }
+
+/* S8 desktop workspace: in the Domov side pane (a tall, narrow column) the zones start at the top instead of being
+   centred in the pane height, so the catalogs sit right under the pane header (phones and tablets never match). */
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  :global([data-side="left"]) .column {
+    justify-content: flex-start;
+    --pad-t: 12px;
+    --extra-max: 12px; /* the phone layout spreads spare height into the zone gaps; the pane keeps them compact */
+  }
+}

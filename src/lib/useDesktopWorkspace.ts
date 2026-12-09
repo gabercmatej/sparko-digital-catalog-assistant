@@ -1,5 +1,5 @@
 "use client";
-import { useSyncExternalStore } from "react";
+import { createContext, useContext, useSyncExternalStore } from "react";
 import { dockedQuery, gateQuery, isDesktopWorkspaceEnabled } from "./desktopWorkspace";
 
 function mediaStore(query: string) {
@@ -18,13 +18,27 @@ const docked = mediaStore(dockedQuery());
 const noSubscribe = () => () => {};
 const no = () => false;
 
-/** True when this window shows the desktop workspace. Always false on the server, during hydration and while switched off. */
-export function useDesktopWorkspace(): boolean {
+/**
+ * True when this window shows the desktop workspace. On the server and during hydration it is the layout cookie's
+ * hint (`serverHint`, false without the cookie), so a returning desktop hydrates the same tree the server rendered;
+ * right after hydration it follows the real media gate. Always false while the switch is off.
+ */
+export function useDesktopWorkspace(serverHint = false): boolean {
   const enabled = isDesktopWorkspaceEnabled();
-  return useSyncExternalStore(enabled ? gate.subscribe : noSubscribe, enabled ? gate.get : no, no);
+  const hint = enabled && serverHint;
+  return useSyncExternalStore(enabled ? gate.subscribe : noSubscribe, enabled ? gate.get : no, () => hint);
 }
 
 /** True when the side panels dock next to the chat (wide window); false = they open as overlays over the chat. */
-export function useDockedPanels(): boolean {
-  return useSyncExternalStore(docked.subscribe, docked.get, no);
+export function useDockedPanels(serverHint = false): boolean {
+  return useSyncExternalStore(docked.subscribe, docked.get, () => serverHint);
 }
+
+/**
+ * Workspace state for components below the shell: `active` is the same value the shell renders with (hint-based on
+ * the server, so pages can leave out what the side panes already show); `host` is the shell element while the
+ * workspace is shown, else null. Dialogs inside a side pane portal into it: the panes are size containers (a
+ * containing block for fixed elements), and the dialog belongs over the whole window.
+ */
+export const WorkspaceContext = createContext<{ active: boolean; host: HTMLElement | null }>({ active: false, host: null });
+export const useWorkspace = () => useContext(WorkspaceContext);

@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startNewChat } from "@/lib/store/store";
+import { useWorkspace } from "@/lib/useDesktopWorkspace";
 import { Icon } from "../ui/Icon";
 import { useShell } from "./AppShell";
 import styles from "./Header.module.css";
@@ -50,6 +51,17 @@ export function Header() {
  */
 export function PageHeader({ title, children }: { title: string; children?: React.ReactNode }) {
   const { openSidebar } = useShell();
+  // S8 desktop workspace: the workspace bar above already has the menu and the navigation, so the page header shrinks
+  // to a left-aligned title with the page actions (no second menu button, no second centred bar).
+  const { active: inWorkspace } = useWorkspace();
+  if (inWorkspace) {
+    return (
+      <header className={`${styles.header} ${styles.pageHeaderWs}`}>
+        <h1 className={styles.pageTitle}>{title}</h1>
+        <div className={styles.pageActions}>{children}</div>
+      </header>
+    );
+  }
   return (
     <header className={`${styles.header} ${styles.pageHeader}`}>
       <button type="button" className={`icon-btn ${styles.pageMenu}`} onClick={openSidebar} aria-label="Odpri meni">

@@ -40,6 +40,8 @@ const SAVED = ALL.slice(0, 3);
 const MANY = ALL.slice(0, 40);
 
 async function seedSaved(page: Page, ids: string[]) {
+  // Panel layout lives in the functional `sparko_ws` cookie: start every test from the default layout.
+  await page.context().clearCookies({ name: "sparko_ws" });
   await page.goto("/");
   await page.waitForFunction(() => !!localStorage.getItem("sparko:v2:session-scope"));
   await page.evaluate(
@@ -48,7 +50,6 @@ async function seedSaved(page: Page, ids: string[]) {
         "sparko:v2:u:" + localStorage.getItem("sparko:v2:session-scope"),
         JSON.stringify({ v: 1, saved, conversations: [], activeConversationId: null, settings: { spPlus: "unset", leafletHintSeen: true } }),
       );
-      localStorage.removeItem("sparko:ws:panels");
     },
     ids.map((id, i) => ({ productId: id, offerId: offerOf(id), savedAt: 1_700_000_000_000 + i })),
   );
@@ -57,7 +58,7 @@ async function seedSaved(page: Page, ids: string[]) {
 /** Layout facts of the current page: mode, column boxes, overflow, reachability of the composer. */
 async function measure(page: Page) {
   return page.evaluate(() => {
-    const ws = document.querySelector<HTMLElement>("[data-workspace]");
+    const ws = document.querySelector<HTMLElement>("[data-ws]");
     const box = (sel: string) => {
       const el = document.querySelector(sel);
       if (!el) return null;
@@ -86,7 +87,7 @@ async function measure(page: Page) {
       })
       .map((el) => (el.getAttribute("aria-label") || el.textContent || el.tagName).trim().slice(0, 40));
     return {
-      mode: ws?.dataset.workspace ?? "mobile",
+      mode: ws?.dataset.ws ?? "mobile",
       left: ws?.dataset.left ?? null,
       right: ws?.dataset.right ?? null,
       innerWidth,
@@ -113,6 +114,9 @@ const test = base.extend({
 });
 
 const metrics: Record<string, unknown> = {};
+/** Tab walk limit, and the latest Tab stop at which the composer must be reached from the top of the page. */
+const MAX_STOPS = 80;
+const COMPOSER_MAX_STOP = 12;
 test.afterAll(() => {
   if (OUT) writeFileSync(path.join(OUT, "metrics.json"), JSON.stringify(metrics, null, 2) + "\n");
 });
@@ -127,8 +131,8 @@ for (const vp of VIEWPORTS) {
       for (const route of ["/", "/domov", "/moj-katalog", "/letak"]) {
         await page.goto(route);
         await page.waitForLoadState("networkidle");
-        if (vp.expect !== "mobile") await expect(page.locator("[data-workspace]")).toHaveAttribute("data-workspace", vp.expect);
-        else await expect(page.locator("[data-workspace]")).toHaveCount(0);
+        if (vp.expect !== "mobile") await expect(page.locator("[data-ws]")).toHaveAttribute("data-ws", vp.expect);
+        else await expect(page.locator("[data-ws]")).toHaveCount(0);
         const m = await measure(page);
         shots[route] = m;
         if (OUT) await page.screenshot({ path: path.join(OUT, `${vp.name}${route === "/" ? "-chat" : route.replace("/", "-")}.png`) });
@@ -209,9 +213,8 @@ test.describe("behaviour at 1440x900", () => {
     await seedSaved(page, SAVED);
     await page.goto("/");
     await page.waitForLoadState("networkidle");
-    test.setTimeout(590_000); // a real Tab walk: the chat product carousel alone is 200+ stops
     // First stop: the skip link jumps straight to the composer.
-    await page.locator("html[data-ws-live]").waitFor({ state: "attached" });
+    await page.locator("[data-ws]").waitFor({ state: "attached" });
     await page.keyboard.press("Tab");
     const first = await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 160) ?? "none");
     await expect(page.getByRole("link", { name: "Skoči na sporočilo za Sparka" }), `first Tab stop was: ${first}`).toBeFocused();
@@ -219,14 +222,14 @@ test.describe("behaviour at 1440x900", () => {
     await expect(page.locator("#chat-input")).toBeFocused();
     await page.reload();
     await page.waitForLoadState("networkidle");
-    await page.locator("html[data-ws-live]").waitFor({ state: "attached" });
+    await page.locator("[data-ws]").waitFor({ state: "attached" });
 
     // Plain Tab walk from the top: every stop shows a focus ring; the composer is reached (position recorded).
     const order: string[] = [];
     let composerAt = -1;
     let noOutline = 0;
     const missing: string[] = [];
-    for (let i = 0; i < 1000 && composerAt < 0; i++) {
+    for (let i = 0; i < MAX_STOPS && composerAt < 0; i++) {
       await page.keyboard.press("Tab");
       const f = await page.evaluate(() => {
         const a = document.activeElement as HTMLElement | null;
@@ -247,28 +250,30 @@ test.describe("behaviour at 1440x900", () => {
       if (f.tag === "TEXTAREA" && composerAt < 0) composerAt = i + 1;
     }
     metrics["keyboard-1440"] = { composerAt, noOutline, missing, stops: order.length, first40: order.slice(0, 40) };
-    expect(composerAt, `tab order (${order.length} stops): ${JSON.stringify(order.slice(0, 20))} ... ${JSON.stringify(order.slice(-25))}`).toBeGreaterThan(0);
+    expect(composerAt, `tab order (${order.length} stops): ${JSON.stringify(order)}`).toBeGreaterThan(0);
+    // Even without the skip link the composer is only a few stops away (bar, then the centre; side panes come after).
+    expect(composerAt, `composer is Tab stop ${composerAt}: ${JSON.stringify(order)}`).toBeLessThanOrEqual(COMPOSER_MAX_STOP);
     expect(noOutline, `stops without a focus ring: ${JSON.stringify(missing)}`).toBe(0);
 
     // Collapse the left panel with the keyboard, then expand it again: focus follows the swapped control.
     const hideLeft = page.getByRole("button", { name: "Skrij Domov" });
     await hideLeft.focus();
     await page.keyboard.press("Enter");
-    await expect(page.locator("[data-workspace]")).toHaveAttribute("data-left", "rail");
+    await expect(page.locator("[data-ws]")).toHaveAttribute("data-left", "rail");
     await expect(page.getByRole("button", { name: "Pokaži Domov" })).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(page.locator("[data-workspace]")).toHaveAttribute("data-left", "open");
+    await expect(page.locator("[data-ws]")).toHaveAttribute("data-left", "open");
     await expect(page.getByRole("button", { name: "Skrij Domov" })).toBeFocused();
 
     await page.getByRole("button", { name: "Skrij Moj katalog" }).focus();
     await page.keyboard.press("Space");
-    await expect(page.locator("[data-workspace]")).toHaveAttribute("data-right", "rail");
+    await expect(page.locator("[data-ws]")).toHaveAttribute("data-right", "rail");
     // Remembered across a reload.
     await page.reload();
-    await expect(page.locator("[data-workspace]")).toHaveAttribute("data-right", "rail");
+    await expect(page.locator("[data-ws]")).toHaveAttribute("data-right", "rail");
     if (OUT) await page.screenshot({ path: path.join(OUT, "1440x900-right-collapsed.png") });
     await page.getByRole("button", { name: "Pokaži Moj katalog" }).press("Enter");
-    await expect(page.locator("[data-workspace]")).toHaveAttribute("data-right", "open");
+    await expect(page.locator("[data-ws]")).toHaveAttribute("data-right", "open");
   });
 
   test("save/remove sync both ways (Domov panel <-> Moj katalog panel <-> full page)", async ({ page }) => {
@@ -326,7 +331,7 @@ test.describe("behaviour at 1440x900", () => {
     const letakUrl = page.url();
     await page.reload();
     await expect(stage).toBeVisible();
-    await expect(page.locator("[data-workspace]")).toBeVisible();
+    await expect(page.locator("[data-ws]")).toBeVisible();
     await page.goBack();
     await expect(page).toHaveURL(/\/$/);
     await expect(log.locator("[data-product-card]").first()).toBeVisible();
@@ -342,8 +347,8 @@ test.describe("behaviour at 1440x900", () => {
     await seedSaved(page, SAVED);
     await page.goto("/");
     await page.waitForLoadState("networkidle");
-    const ws = page.locator("[data-workspace]");
-    await expect(ws).toHaveAttribute("data-workspace", "overlay");
+    const ws = page.locator("[data-ws]");
+    await expect(ws).toHaveAttribute("data-ws", "overlay");
     const show = page.getByRole("button", { name: "Pokaži Moj katalog" });
     await show.focus();
     await page.keyboard.press("Enter");

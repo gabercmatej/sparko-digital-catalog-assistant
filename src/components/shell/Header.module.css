@@ -40,6 +40,15 @@
 .pageMenu {
   justify-self: start;
 }
+/* S8 desktop workspace only (rendered only there): title left, actions right, below the workspace bar. */
+.pageHeaderWs {
+  grid-template-columns: minmax(0, 1fr) auto;
+  height: 56px;
+  padding: 0 12px 0 24px;
+}
+.pageHeaderWs .pageTitle {
+  text-align: left;
+}
 .pageTitle {
   margin: 0;
   font-size: var(--text-lg);

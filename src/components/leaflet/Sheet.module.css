@@ -114,3 +114,29 @@
     animation: none;
   }
 }
+
+/* S8 desktop workspace (wide window + fine pointer; the shell then carries [data-ws]): the bottom sheet becomes a
+   centred dialog. Phones and tablets never match. */
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  :global([data-ws]) > .root {
+    justify-content: center;
+    align-items: center;
+    padding: 24px;
+  }
+  :global([data-ws]) > .root > .sheet {
+    width: 100%;
+    max-width: 560px;
+    max-height: min(85%, 800px);
+    border-radius: 16px;
+    padding-bottom: 12px;
+    animation: fade-in 0.18s ease-out;
+  }
+  :global([data-ws]) > .root .grabber {
+    visibility: hidden;
+  }
+}
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: reduce) {
+  :global([data-ws]) > .root > .sheet {
+    animation: none;
+  }
+}

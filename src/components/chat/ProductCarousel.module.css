@@ -55,3 +55,12 @@
   justify-content: center;
   padding: 0;
 }
+
+/* S8 desktop workspace: the carousel stays inside the centred reading column instead of bleeding to the right
+   edge of a wide centre (phones and tablets never match the gate). */
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  :global([data-ws-capable]) .trackWrap {
+    max-width: calc(var(--content-max) + 2 * var(--pad-x));
+    margin-inline: auto;
+  }
+}

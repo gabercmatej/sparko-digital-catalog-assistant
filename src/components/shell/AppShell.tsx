@@ -11,8 +11,13 @@ import { Header } from "./Header";
 import { Toasts } from "./Toasts";
 import { StorageWarning } from "./StorageWarning";
 import { PersonalizationTracker } from "../personalization/PersonalizationTracker";
-import { DesktopWorkspace } from "../workspace/DesktopWorkspace";
-import { useDesktopWorkspace } from "@/lib/useDesktopWorkspace";
+import { ChatView } from "../chat/ChatView";
+import { HomeView } from "../home/HomeView";
+import { SavedCount, WorkspaceBar, WorkspacePane, WorkspaceScrim, WorkspaceSkipLink, homeHostClass, useWorkspacePanels } from "../workspace/DesktopWorkspace";
+import { RecommendationsSlot } from "../workspace/RecommendationsSlot";
+import { SavedPanel } from "../workspace/SavedPanel";
+import { WorkspaceContext, useDesktopWorkspace, useDockedPanels } from "@/lib/useDesktopWorkspace";
+import { isDesktopWorkspaceEnabled, type WorkspaceHint } from "@/lib/desktopWorkspace";
 import styles from "./AppShell.module.css";
 
 type ShellCtx = {
@@ -27,8 +32,13 @@ const Ctx = createContext<ShellCtx>({ sidebarOpen: false, openSidebar: () => {},
 export const useShell = () => useContext(Ctx);
 
 /**
- * Persistent mobile shell: header (menu · Sparko logo · new chat; Moj katalog brings its own), page area, bottom nav.
+ * Persistent shell: header (menu · Sparko logo · new chat; Moj katalog brings its own), page area, bottom nav.
  * Lives in the root layout so state survives navigation between Domov / Sparko / Moj katalog / letak.
+ *
+ * S8 desktop workspace (wide window + mouse/trackpad, src/lib/desktopWorkspace.ts): the SAME tree gets the workspace
+ * bar instead of header + bottom nav and the Domov / Moj katalog panes next to `main#main`; the chat is rendered here
+ * (not by the `/` page) so it is never remounted when the composition changes. CSS under the gate media query
+ * (AppShell.module.css) places the parts in the grid, also before hydration. Phones and tablets render as before.
  */
 export function AppShell({
   children,
@@ -36,6 +46,7 @@ export function AppShell({
   storageScope,
   today,
   clockLabel = null,
+  wsHint = null,
 }: {
   children: React.ReactNode;
   isAdmin?: boolean;
@@ -45,14 +56,24 @@ export function AppShell({
   today: string;
   /** "Testni datum: …" while the server test clock is set (never in production), else null. */
   clockLabel?: string | null;
+  /** S8: the layout cookie's record of the last workspace window (null: none, render the phone composition). */
+  wsHint?: WorkspaceHint | null;
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const pathname = usePathname() ?? "/";
   // Moj katalog renders its own page header (menu · title · actions) instead of the logo header.
-  const ownsHeader = usePathname() === "/moj-katalog";
-  // S8: wide window + mouse/trackpad gets the three-column desktop workspace (false on the server, on phones and
-  // tablets, and when the kill switch is off), so the mobile shell below is rendered exactly as before.
-  const desktop = useDesktopWorkspace();
+  const ownsHeader = pathname === "/moj-katalog";
+  // S8: wide window + mouse/trackpad gets the three-column desktop workspace (the cookie hint on the server and during
+  // hydration; always false on phones and tablets and when the kill switch is off).
+  const wsCapable = isDesktopWorkspaceEnabled();
+  const desktop = useDesktopWorkspace(wsHint !== null);
+  const docked = useDockedPanels(wsHint?.docked ?? false);
+  const ws = useWorkspacePanels({ desktop, docked, hint: wsHint, pathname });
+  // The chat lives in the shell: on `/` everywhere, and on `/domov` in the workspace (Domov is then its left pane).
+  const chatHere = pathname === "/" || (desktop && pathname === "/domov");
+  const [shellEl, setShellEl] = useState<HTMLDivElement | null>(null);
+  const wsValue = useMemo(() => ({ active: desktop, host: desktop ? shellEl : null }), [desktop, shellEl]);
 
   // Per-account state: a different account (scope) drops the previous account's in-memory state first.
   useEffect(() => {
@@ -185,40 +206,47 @@ export function AppShell({
   const closeSidebar = useCallback(() => setSidebarOpen(false), []);
   const value = useMemo(() => ({ sidebarOpen, openSidebar, closeSidebar, keyboardOpen }), [sidebarOpen, openSidebar, closeSidebar, keyboardOpen]);
 
-  if (desktop) {
-    return (
-      <ServerDayProvider day={today} label={clockLabel}>
-        <Ctx.Provider value={value}>
-          <DesktopWorkspace
-            overlays={
-              <>
-                <Toasts />
-                <PersonalizationTracker scope={storageScope} />
-                <Sidebar open={sidebarOpen} onClose={closeSidebar} isAdmin={isAdmin} />
-              </>
-            }
-          >
-            {children}
-          </DesktopWorkspace>
-        </Ctx.Provider>
-      </ServerDayProvider>
-    );
-  }
-
   return (
     <ServerDayProvider day={today} label={clockLabel}>
     <Ctx.Provider value={value}>
-      <div className={styles.shell} data-keyboard={keyboardOpen || undefined}>
-        {!ownsHeader && <Header />}
+    <WorkspaceContext.Provider value={wsValue}>
+      <div
+        ref={setShellEl}
+        className={styles.shell}
+        data-keyboard={keyboardOpen || undefined}
+        data-ws-capable={wsCapable || undefined}
+        data-ws={desktop ? (docked ? "docked" : "overlay") : undefined}
+        data-left={desktop ? ws.state("left") : undefined}
+        data-right={desktop ? ws.state("right") : wsCapable && !ws.hasRight ? "none" : undefined}
+      >
+        {desktop && <WorkspaceSkipLink chatInCenter={chatHere} />}
+        {!desktop && !ownsHeader && <Header />}
+        {desktop && <WorkspaceBar pathname={pathname} />}
         <StorageWarning />
         <main className={styles.main} id="main">
+          {chatHere && <ChatView />}
           {children}
         </main>
-        {!keyboardOpen && <BottomNav />}
+        {desktop && (
+          <WorkspacePane ws={ws} side="left">
+            <div className={homeHostClass}>
+              <HomeView />
+            </div>
+            <RecommendationsSlot />
+          </WorkspacePane>
+        )}
+        {desktop && ws.hasRight && (
+          <WorkspacePane ws={ws} side="right" extra={<SavedCount />}>
+            <SavedPanel />
+          </WorkspacePane>
+        )}
+        {desktop && <WorkspaceScrim ws={ws} />}
+        {!desktop && !keyboardOpen && <BottomNav />}
         <Toasts />
         <PersonalizationTracker scope={storageScope} />
         <Sidebar open={sidebarOpen} onClose={closeSidebar} isAdmin={isAdmin} />
       </div>
+    </WorkspaceContext.Provider>
     </Ctx.Provider>
     </ServerDayProvider>
   );

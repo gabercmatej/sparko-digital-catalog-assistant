@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useId, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useModalFocus } from "@/lib/a11y/focusTrap";
+import { useWorkspace } from "@/lib/useDesktopWorkspace";
 import { Icon } from "../ui/Icon";
 import styles from "./ProductSheet.module.css";
 
@@ -8,6 +10,8 @@ import styles from "./ProductSheet.module.css";
  * Accessible bottom sheet: scrim, slide-up panel, drag-handle visual, close button,
  * Esc to close, focus moved in on open and restored on close, max 85 % height,
  * scrollable body with safe-area padding. Renders nothing when closed.
+ * S8 desktop workspace: rendered into the shell element (the chat and Domov are size containers, which would clip a
+ * fixed dialog to their column) and shown as a centred dialog there (CSS below, gate media only).
  */
 export function ProductSheet({
   open,
@@ -24,6 +28,7 @@ export function ProductSheet({
   const panelRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   const titleId = useId();
+  const { host } = useWorkspace();
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -46,7 +51,7 @@ export function ProductSheet({
 
   if (!open) return null;
 
-  return (
+  const sheet = (
     <div className={styles.root}>
       <div className={styles.scrim} onClick={onClose} aria-hidden="true" />
       <div ref={panelRef} className={styles.panel} role="dialog" aria-modal="true" aria-labelledby={titleId}>
@@ -63,4 +68,5 @@ export function ProductSheet({
       </div>
     </div>
   );
+  return host ? createPortal(sheet, host) : sheet;
 }

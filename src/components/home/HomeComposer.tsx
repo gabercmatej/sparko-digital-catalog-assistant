@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { armChatEntryReveal } from "@/lib/chatEntryFlag";
 import { composerAction, MAX_INPUT_CHARS } from "@/lib/chat/messages";
 import { useChat } from "@/lib/chat/useChat";
+import { useWorkspace } from "@/lib/useDesktopWorkspace";
 import { sendChatFromHome, useChatEngine } from "../chat/v2/chatV2";
 import { Icon } from "../ui/Icon";
 import composer from "../chat/Composer.module.css";
@@ -17,6 +18,8 @@ import styles from "./HomeComposer.module.css";
 export function HomeComposer() {
   const router = useRouter();
   const { hydrated } = useChat();
+  // S8 desktop workspace: Domov stays mounted next to the chat, so this composer is used again after a send.
+  const { active: inWorkspace } = useWorkspace();
   // Server-decided engine (GET /api/chat/v2, see ../chat/v2/chatV2.ts); mounting starts the probe early.
   const engine = useChatEngine();
   const [value, setValue] = useState("");
@@ -37,6 +40,12 @@ export function HomeComposer() {
       return;
     }
     setValue("");
+    if (inWorkspace) {
+      // The chat is already on screen (centre column): no entry transition; the cleared field blocks a double send.
+      sending.current = false;
+      router.push("/");
+      return;
+    }
     armChatEntryReveal();
     router.push("/");
   };
