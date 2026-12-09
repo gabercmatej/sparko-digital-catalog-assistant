@@ -1,7 +1,7 @@
 // Search-quality harness (S8 Lead 3 / W2). Runs the production search_products tool over a FROZEN labelled query set
 // and prints AGGREGATES per class and overall. Deterministic, no network, no LLM.
 //
-//   npx tsx evals/search-quality/run.ts --set tuning|heldback [--json <outside-repo>.json] [--verbose] [--as-of YYYY-MM-DD] [--limit N]
+//   npx tsx evals/v2/search-quality/run.ts --set tuning|heldback [--json <outside-repo>.json] [--verbose] [--as-of YYYY-MM-DD] [--limit N]
 //
 // Wiring: createCatalogTools() -> search_products, default (retention-aware) repository, ToolContext as in
 // evals/v2/search-fresh.ts, wrapped in legacySurfaceContext() = the output shape the production model sees.
@@ -21,10 +21,10 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ToolContext } from "../../src/lib/assistant/v2/contracts";
-import { createCatalogTools } from "../../src/lib/assistant/v2/tools";
-import { legacySurfaceContext } from "../../src/lib/assistant/v2/tools/common";
-import { argValue, writeOutsideRepo } from "../v2/io";
+import type { ToolContext } from "../../../src/lib/assistant/v2/contracts";
+import { createCatalogTools } from "../../../src/lib/assistant/v2/tools";
+import { legacySurfaceContext } from "../../../src/lib/assistant/v2/tools/common";
+import { argValue, writeOutsideRepo } from "../io";
 
 type Item = { id: string; query: string; cls: string; expectedIds: string[]; wrongKindIds: string[]; note: string };
 type SetFile = { asOf: string; catalogVersion: string; items: Item[] };
