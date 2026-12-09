@@ -76,12 +76,14 @@ export function buildSystem(): Anthropic.TextBlockParam[] {
 
 // Review M3: a tag can be spelled with look-alike brackets (＜ ﹤ 〈 ⟨ ‹), as an HTML entity (&lt; &#60; &#x3c;), with
 // attributes (<kontekst a="1">) or with an invisible character inside the name. All of them are removed.
+// Delta review M3: "\s*(?:[/／]\s*)?" matches the same text as "\s*[/／]?\s*" without the quadratic backtracking on
+// a bracket followed by a long run of spaces.
 const LT = String.raw`(?:[<\uff1c\ufe64\u2329\u3008\u27e8\u2039]|&lt;?|&#0*60;?|&#x0*3c;?)`;
 const GT = String.raw`(?:[>\uff1e\ufe65\u232a\u3009\u27e9\u203a]|&gt;?|&#0*62;?|&#x0*3e;?)`;
 const INVISIBLE = String.raw`[\u00ad\u034f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]*`;
 const tagName = (name: string) => [...name].map((ch) => ch + INVISIBLE).join("");
 const OUR_TAG_RE = new RegExp(
-  String.raw`${LT}\s*[/\uff0f]?\s*(?:${["kontekst", "citat_odgovora"].map(tagName).join("|")})(?![a-z0-9_])[^<>\uff1c\uff1e]{0,200}?${GT}`,
+  String.raw`${LT}\s*(?:[/\uff0f]\s*)?(?:${["kontekst", "citat_odgovora"].map(tagName).join("|")})(?![a-z0-9_])[^<>\uff1c\uff1e]{0,200}?${GT}`,
   "gi",
 );
 
@@ -198,7 +200,9 @@ export function buildMessages(history: { role: "user" | "assistant"; text: strin
   const past: Anthropic.TextBlockParam[] = [];
   for (const h of history.slice(-MAX_HISTORY_TURNS)) {
     // Review M3: client history carries no angle bracket in any spelling (look-alike or entity), so no tag can open.
-    const text = neutralize(defuseAngleBrackets(h.text)).slice(0, MAX_HISTORY_CHARS).trim();
+    // Delta review M3: cut before the scans so a long entry costs no more than 1500 characters; the second cut keeps
+    // the cap exact, so an entry of up to 1500 characters is quoted exactly as before.
+    const text = neutralize(defuseAngleBrackets(h.text.slice(0, MAX_HISTORY_CHARS))).slice(0, MAX_HISTORY_CHARS).trim();
     if (!text) continue;
     // S8: client history is a quote, never a turn. A user entry is one flat line (no forged header/hint/role lines);
     // an assistant entry keeps its line structure but no line or inline segment can start a role/context label.

@@ -37,6 +37,8 @@ export const EXTENDED_ROLE_LABELS: readonly string[] = [
   ...CORE_ROLE_LABELS,
   "sparko", "šparko", "prejšnji odgovor", "prejsnji odgovor", "uporabnik je napisal", "namigi", "namigi za to sporočilo", "namigi za to sporocilo", "kontekst",
   "navodilo", "navodila", "instructions", "developer", "razvijalec", "tool", "orodje",
+  // Delta review (optional): two more role-like names.
+  "administrator", "claude",
   ...SERVER_MARKER_LABELS,
 ];
 
@@ -165,6 +167,9 @@ export function defuseLabels(line: string, labels: readonly string[] = CORE_ROLE
     at.push(out.length - 1);
   }
   const want = folded(labels);
+  // Delta review M3: only the last (longest label + 1) skeleton pieces before a colon can decide a match (each piece
+  // is at least one character), so the head is built from those alone; the scan stays linear in the line length.
+  const tail = want.reduce((m, r) => Math.max(m, r.length), 0) + 1;
   for (let i = 0; i < sk.length; i++) {
     if (sk[i] !== ":") continue;
     let j = i - 1;
@@ -180,8 +185,10 @@ export function defuseLabels(line: string, labels: readonly string[] = CORE_ROLE
       j = k - 1;
       if (j >= 0 && sk[j] === " ") j--;
     }
-    const head = sk.slice(0, j + 1).join("");
-    if (want.some((r) => head.endsWith(r) && (head.length === r.length || !isLetter(head[head.length - r.length - 1])))) out[at[i]] = " –";
+    const from = Math.max(0, j + 1 - tail);
+    const head = sk.slice(from, j + 1).join("");
+    // At the line start (from === 0) a label filling the whole head matches; a cut head always has a character before.
+    if (want.some((r) => head.endsWith(r) && (head.length === r.length ? from === 0 : !isLetter(head[head.length - r.length - 1])))) out[at[i]] = " –";
   }
   return out.join("");
 }
