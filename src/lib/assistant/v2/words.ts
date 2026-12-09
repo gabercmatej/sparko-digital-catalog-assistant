@@ -47,32 +47,56 @@ export const BUDGET = new RegExp(
 /**
  * Review S8 M2: the leads added in S8 ("ne več kot", "manj kot", "kvečjemu", "N € ali manj") are read as a budget only
  * when nothing marks them as something else. A budget persists and caps tool results, so when in doubt there is none:
- * - a negated lead is a minimum ("ne manj kot 5 €", "nič manj kot 5 €");
- * - a per-unit limit is not the total ("manj kot 1 € na kos", "ne več kot 2 eur na osebo", "… /kg");
- * - a past price is a question about history ("prej je stalo manj kot 3 €?", "… stalo manj kot 1 € prejšnji teden").
+ * - a negated lead is a minimum ("ne manj kot 5 €", "nič manj kot 5 €", "ne sme biti manj kot 5 €");
+ * - a per-unit limit is not the total ("manj kot 1 € na kos", "ne več kot 2 eur na osebo", "… /kg", "na kg manj kot 10 €");
+ * - a past price is a question about history ("prej je stalo manj kot 3 €?", "… stalo manj kot 1 € prejšnji teden"),
+ *   read in the clause that carries the amount; so is a present price question ("ali stane manj kot 3 €?").
  * The older leads ("do", "pod", "največ", …) keep their pre-S8 reading. Inputs are folded text (see fold()).
  */
 const S8_BUDGET_LEAD = /^(?:ne\s+vec\s+kot|manj\s+kot|kvecjemu)\b/;
-const NEGATED_BEFORE = /(?:^|[^a-z0-9])(?:ne|nic|nikakor|nikoli)\s*$/;
-const PER_UNIT_AFTER =
-  /^\s*(?:ali\s+manj\s*)?(?:\/\s*[a-z0-9]|(?:na|za|per|po)\s+(?:kos(?:a|e|ov|u)?|komad\w*|osebo|osebe|glavo|cloveka|porcij\w*|enoto|pakiranje|zavitek|steklenico|kg|kil[oa]|l|lit\w*|dl|ml|g|\d+\s*(?:g|ml|dl)|dan|teden|mesec)\b)/;
-const PAST_PRICE = /\b(?:stal[aoie]?|staln\w*|prej|prejsnj\w*|lani|vceraj|nekoc|je\s+bil[aoi]?|so\s+bil[aoi]?|bil[aoi]?\s+je)\b/;
+// Delta review M2: also "ne sme biti", "ne bo", "nočem", "ni" before "manj kot".
+const NEGATED_BEFORE =
+  /(?:^|[^a-z0-9])(?:ne|nic|nikakor|nikoli|ni|nocem\w*|ne\s+zelim\w*)(?:\s+(?:sme\w*|smel\w*|bo|bodo|bi|biti?|stati|stane\w*))*\s*$/;
+// A unit that a count or a measure can precede ("za en kos", "na 1 kg"), and one that it cannot ("po osebi"; "za eno
+// osebo" names a meal for one, whose limit is the total).
+const PIECE_UNIT = String.raw`(?:kos(?:a|e|ov|u)?|kom|komad\w*|izdel\w*|artik\w*|enot\w*|pakiranj\w*|paket\w*|zavit\w*|zavoj\w*|steklenic\w*|plastenk\w*|flas\w*|konzerv\w*|skatl\w*|skatel\w*|vreck\w*|lonc\w*|jajc\w*|porcij\w*|kg|kil(?:o|a|u|ogram\w*)|l|lit\w*|dl|ml|g|dag)`;
+const PERSON_UNIT = String.raw`(?:oseb\w*|glav\w*|clovek\w*)`;
+const PER_UNIT = String.raw`(?:(?:na|za|per|po)\s+(?:(?:(?:en|eno|enega|enem|1)\s*)?${PIECE_UNIT}|\d+\s*(?:g|dag|kg|ml|dl|l)|${PERSON_UNIT}|dan|teden|mesec))`;
+// "manj kot 1 € na kos", "(na kos)", "… €/kg", the bare "manj kot 1 € kos".
+const PER_UNIT_AFTER = new RegExp(String.raw`^\s*(?:ali\s+manj\s*)?(?:\/\s*[a-z0-9]|\(?\s*${PER_UNIT}\b|(?:kos(?:a|e|ov|u)?|kom|komad\w*)\b)`);
+// The unit before the amount: "na kos manj kot 1 €", "cena na kg manj kot 10 €".
+const PER_UNIT_BEFORE = new RegExp(String.raw`(?:^|[^a-z0-9])${PER_UNIT}\s*[,:]?\s*$`);
+// A past price, read in the clause that carries the amount only: "prej sem rekel manj kot 10 €" and "to je bilo
+// predrago, manj kot 5 €" are budgets. A bare time word ("prej", "lani") counts only in a question.
+const PAST_PRICE_VERB = /\b(?:stal[aoie]?|kostal\w*|je\s+bil[aoi]?|so\s+bil[aoi]?|bil[aoi]?\s+(?:je|so))\b/;
+const PAST_TIME = /\b(?:prej|prejsnj\w*|lani|vceraj|nekoc)\b/;
+// A present price question: "ali stane manj kot 3 €?" ("kosilo, ki stane manj kot 10 €" stays a budget).
+const PRICE_VERB_BEFORE = /\b(?:stane\w*|kosta\w*)(?:\s+(?:res|zdaj|sedaj|se|samo|le|tam))?\s*$/;
 
 /** True when a BUDGET match with an S8 lead is not a budget (see above); always false for the older leads. */
-export function s8BudgetLeadRejected(before: string, match: string, after: string, whole: string): boolean {
+export function s8BudgetLeadRejected(before: string, match: string, after: string): boolean {
   const aliManj = /^\s*ali\s+manj\b/.test(after);
   const lead = match.trimStart();
   if (!S8_BUDGET_LEAD.test(lead) && !aliManj) return false;
   if (/^manj\s+kot\b/.test(lead) && NEGATED_BEFORE.test(before)) return true;
-  if (PER_UNIT_AFTER.test(after)) return true;
-  return PAST_PRICE.test(whole);
+  if (PER_UNIT_AFTER.test(after) || PER_UNIT_BEFORE.test(before)) return true;
+  // The clause around the amount: from the last , ; . ! ? before it up to the next one after it.
+  const clauseBefore = before.slice(Math.max(before.lastIndexOf(","), before.lastIndexOf(";"), before.lastIndexOf("."), before.lastIndexOf("!"), before.lastIndexOf("?")) + 1);
+  const end = after.search(/[,;.!?]/);
+  const clauseAfter = end < 0 ? after : after.slice(0, end);
+  // A question: the sentence ends with "?", or the clause opens with "ali" / "koliko".
+  const question = /^[^.!]*\?/.test(after) || /^\s*(?:ali|al|koliko)\b/.test(clauseBefore);
+  const clause = `${clauseBefore} ${match} ${clauseAfter}`;
+  if (PAST_PRICE_VERB.test(clause)) return true;
+  if (question && PAST_TIME.test(clause)) return true;
+  return question && PRICE_VERB_BEFORE.test(before);
 }
 
 /** The first BUDGET match in folded text that is a budget (S8 leads guarded by s8BudgetLeadRejected), or null. */
 export function matchBudget(f: string): RegExpMatchArray | null {
   for (const m of f.matchAll(new RegExp(BUDGET.source, "g"))) {
     const at = m.index ?? 0;
-    if (!s8BudgetLeadRejected(f.slice(0, at), m[0], f.slice(at + m[0].length), f)) return m;
+    if (!s8BudgetLeadRejected(f.slice(0, at), m[0], f.slice(at + m[0].length))) return m;
   }
   return null;
 }

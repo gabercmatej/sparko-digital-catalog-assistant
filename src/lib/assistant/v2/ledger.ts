@@ -484,7 +484,7 @@ export class TurnLedger {
     for (const m of text.matchAll(budget)) {
       // Review S8 M2: the same guards as the session budget (a minimum, a per-unit limit, a past price is no budget).
       const at = m.index ?? 0;
-      if (s8BudgetLeadRejected(fold(text.slice(0, at)), fold(m[0]), fold(text.slice(at + m[0].length)), fold(text))) continue;
+      if (s8BudgetLeadRejected(fold(text.slice(0, at)), fold(m[0]), fold(text.slice(at + m[0].length)).replace(/^[a-z]+/, ""))) continue;
       const cents = Math.round(Number((m[1] ?? m[2] ?? m[3]).replace(",", ".")) * 100);
       if (cents > 0) this.addFacts([{ kind: "total", ref: "user.budget", cents, label: "budget" }]);
     }
