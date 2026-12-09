@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Recommendation } from "@/lib/recommendations";
 import type { RecItem } from "@/lib/personalization/rank";
-import { fetchRecommendations, resetPersonalizationClient, trackEvents } from "@/components/personalization/api";
+import { fetchRecommendations, resetPersonalizationClient, setPersonalizationEnabled, trackEvents } from "@/components/personalization/api";
 import { mergeRecommendations } from "@/components/personalization/usePersonalRecommendations";
 
 type Call = { url: string; method: string; body: unknown };
@@ -62,9 +62,30 @@ describe("client events", () => {
     expect(JSON.stringify(posts)).not.toMatch(/query|text/);
   });
 
+  it("F3: before opt-in, recommendations are never requested (no product ids leave the browser)", async () => {
+    for (const surface of ["home", "collection", "discounts", "new_catalogs"] as const) {
+      expect(await fetchRecommendations({ surface, savedProductIds: ["p1", "p2"], excludeIds: ["p3"], limit: 6 })).toBeNull();
+    }
+    await settle();
+    expect(calls.map((c) => c.method + " " + c.url)).toEqual(["GET /api/personalization"]);
+    expect(JSON.stringify(calls)).not.toMatch(/p1|p2|p3/);
+  });
+
+  it("F3: after opt-in the request is sent; after opt-out it stops again", async () => {
+    enabled = true;
+    expect(await fetchRecommendations({ surface: "home", savedProductIds: ["p1"], limit: 6 })).toEqual({ enabled: true, items: [] });
+    expect(calls.filter((c) => c.url === "/api/personalization/recommendations")).toHaveLength(1);
+    enabled = false;
+    await setPersonalizationEnabled(false);
+    calls = [];
+    expect(await fetchRecommendations({ surface: "home", savedProductIds: ["p1"], limit: 6 })).toBeNull();
+    expect(calls).toEqual([]);
+  });
+
   it("clamps recommendation requests to the server bounds", async () => {
+    enabled = true;
     await fetchRecommendations({ surface: "collection", savedProductIds: Array.from({ length: 400 }, (_, i) => `p${i}`), limit: 50 });
-    const body = calls[0].body as { savedProductIds: string[]; limit: number };
+    const body = calls.find((c) => c.url === "/api/personalization/recommendations")!.body as { savedProductIds: string[]; limit: number };
     expect(body.savedProductIds).toHaveLength(300);
     expect(body.limit).toBe(12);
   });

@@ -108,6 +108,8 @@ export async function fetchRecommendations(req: {
   limit: number;
 }): Promise<{ enabled: boolean; items: RecItem[] } | null> {
   if (!isPersonalizationAvailable()) return null;
+  // F3: no product ids leave the browser before the user opted in (the opt-in check is a GET without them).
+  if (!(await isEnabledForMe())) return null;
   const res = await fetch(`${BASE}/recommendations`, {
     method: "POST",
     headers: headers(),
