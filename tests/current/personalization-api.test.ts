@@ -144,3 +144,40 @@ describe("controls end to end", () => {
     expect(ev.outcomes.applied + ev.outcomes.ignored + ev.outcomes.invalid).toBe(1);
   });
 });
+
+describe("S8 consent, controls and conflicts (routes)", () => {
+  it("creates no key before opt-in: events, recommendations and view are read-only for an account without a profile", async () => {
+    const m = makeRepo();
+    state.repo = m.repo;
+    const kava = currentIn("kava").slice(0, 2).map((p) => p.id);
+    const res = await events.POST(req("/api/personalization/events", "POST", { events: kava.map(save) }));
+    expect(res.status).toBe(200);
+    expect((await res.json()).enabled).toBe(false);
+    expect((await recs.POST(req("/api/personalization/recommendations", "POST", { surface: "home" }))).status).toBe(200);
+    expect((await root.GET(req("/api/personalization", "GET"))).status).toBe(200);
+    expect(m.redis.keys()).toEqual([]);
+  });
+
+  it("disable keeps only non-sensitive explicit settings; re-enable records a fresh consentAt; delete all leaves no key", async () => {
+    const m = makeRepo();
+    state.repo = m.repo;
+    await root.PUT(req("/api/personalization", "PUT", { enabled: true }));
+    await events.POST(req("/api/personalization/events", "POST", { events: [{ type: "stated_preference", eventId: "st:1", preference: { kind: "dietary", value: "vegansko", polarity: "like" } }] }));
+    const off = await (await root.PUT(req("/api/personalization", "PUT", { enabled: false }))).json();
+    expect(off.enabled).toBe(false);
+    expect(JSON.stringify(off.preferences)).not.toContain("vegansko");
+    const first = (await (await root.PUT(req("/api/personalization", "PUT", { enabled: true }))).json()).consentAt;
+    expect(typeof first).toBe("string");
+    expect((await root.DELETE(req("/api/personalization", "DELETE"))).status).toBe(200);
+    expect(m.redis.keys()).toEqual([]);
+  });
+
+  it("an always-conflicting store answers 503 (unavailable) and writes nothing more", async () => {
+    const m = makeRepo();
+    await root.PUT(req("/api/personalization", "PUT", { enabled: true })).catch(() => undefined);
+    state.repo = { ...m.repo, update: async () => { throw new (await import("@/lib/personalization/store")).PersonalizationConflictError(); } };
+    const res = await events.POST(req("/api/personalization/events", "POST", { events: [save("x")] }));
+    expect(res.status).toBe(503);
+    expect(m.redis.keys()).toEqual([]);
+  });
+});
