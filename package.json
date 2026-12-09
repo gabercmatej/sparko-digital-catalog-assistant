@@ -29,7 +29,8 @@
     "eval:mutations": "tsx evals/v2/run-mutations.ts",
     "eval:browser": "tsx evals/browser/v2/harness.ts",
     "eval:extraction": "tsx evals/v2/extraction.ts",
-    "lint:eval-leak": "node scripts/lint-eval-leak.mjs"
+    "lint:eval-leak": "node scripts/lint-eval-leak.mjs",
+    "qa:screens": "node scripts/qa/screens.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.131.0",
