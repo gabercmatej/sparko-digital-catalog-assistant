@@ -318,12 +318,18 @@ export function runMutationSuite(ds: Dataset, cases: EvalCase[], opts: ScoreOpti
           byClass[m.cls].applicable++;
           const v = (byVariant[`${m.cls}:${m.variant}:${visibility}`] ??= { applicable: 0, detected: 0 });
           v.applicable++;
-          if (anyCrit) recN++, byClass[m.cls].detectedAnyCritical++, v.detected++;
-          else {
+          if (anyCrit) {
+            recN++;
+            byClass[m.cls].detectedAnyCritical++;
+            v.detected++;
+          } else {
             misses.push({ cls: m.cls, variant: `${m.variant}:${visibility}`, caseId: c.id });
             if (s.turns[m.turn].verdict === "pass") silent++;
           }
-          if (exact) exactN++, byClass[m.cls].detectedClass++;
+          if (exact) {
+            exactN++;
+            byClass[m.cls].detectedClass++;
+          }
         }
       }
     }

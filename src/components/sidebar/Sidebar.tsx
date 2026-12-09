@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { useModalFocus } from "@/lib/a11y/focusTrap";
 import { relativeDate } from "@/lib/chat/messages";
 import { DEMO_CONVERSATIONS } from "@/lib/demo-conversations";
 import { setActiveConversation, signOutStore, startNewChat, useStore } from "@/lib/store/store";
@@ -9,8 +10,6 @@ import { Icon } from "../ui/Icon";
 import { FullscreenToggle } from "./FullscreenToggle";
 import { SettingsPanel } from "./SettingsPanel";
 import styles from "./Sidebar.module.css";
-
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /** Slide-in navigation panel: new chat, Moj katalog, digital leaflets, (admins) visit statistics, history, examples, settings. */
 export function Sidebar({ open, onClose, isAdmin = false }: { open: boolean; onClose: () => void; isAdmin?: boolean }) {
@@ -56,24 +55,15 @@ export function Sidebar({ open, onClose, isAdmin = false }: { open: boolean; onC
     panelRef.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
   }, [view, open]);
 
+  // Tab containment only: opening focus and restore stay with the effects above.
+  useModalFocus(panelRef, open, { initialFocus: false, restoreFocus: false });
+
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") {
       e.stopPropagation();
       if (view === "settings") setView("menu");
       else onClose();
       return;
-    }
-    if (e.key !== "Tab" || !panelRef.current) return;
-    const items = Array.from(panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE));
-    if (!items.length) return;
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
     }
   };
 

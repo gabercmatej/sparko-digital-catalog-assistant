@@ -4,6 +4,7 @@
 //  2. the client JS of `/` and `/skrbnik` (root main files + the route's chunks from its client reference manifest) is
 //     <= 250 KB gzip;
 //  3. src/data/historical.json is absent from .next/static (its unique `note` string is searched for);
+//  3b. src/data/catalog.json is absent from .next/static (8 sampled offer ids; >= 3 in one file = embedded);
 //  4. with --url (a running `next start`): no catalog data is fetchable without a session (catalog page image, PDF,
 //     product image and every client chunk that embeds catalog.json / historical.json, all requested without cookies).
 // Exit code 1 when any check fails. Prints one line per check (or JSON with --json).
@@ -69,6 +70,20 @@ const historicalNote = JSON.parse(readFileSync("src/data/historical.json", "utf8
 const marker = historicalNote.slice(0, 60);
 const withHistorical = staticFiles.filter((f) => readFileSync(f, "utf8").includes(marker)).map((f) => path.relative(NEXT, f).replaceAll("\\", "/"));
 check("historical.json absent from .next/static", withHistorical.length === 0, { found: withHistorical });
+
+// 3b. catalog.json absent (S8): the catalog is served by the authenticated /api/catalog only. A client chunk that
+// embeds catalog.json (e.g. a client component importing @/data) would ship every offer to every visitor, including
+// logged-out ones. Sample 8 offer ids spread over the array; a file containing >= 3 of them embeds the dataset
+// (one or two ids hard-coded in a component would not trip this).
+const catalogOffers = JSON.parse(readFileSync("src/data/catalog.json", "utf8")).offers;
+const sampleIds = Array.from({ length: 8 }, (_, i) => catalogOffers[Math.floor((i * (catalogOffers.length - 1)) / 7)].id);
+const withCatalog = staticFiles
+  .filter((f) => {
+    const s = readFileSync(f, "utf8");
+    return sampleIds.filter((id) => s.includes(id)).length >= 3;
+  })
+  .map((f) => path.relative(NEXT, f).replaceAll("\\", "/"));
+check("catalog.json absent from .next/static", withCatalog.length === 0, { sampled: sampleIds.length, found: withCatalog });
 
 // 4. no catalog data without a session
 if (urlArg) {

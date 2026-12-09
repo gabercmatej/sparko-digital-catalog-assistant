@@ -19,3 +19,8 @@
 /261202-*.pdf
 # Dev-only browser eval harness imports tests/ helpers (excluded above); not part of the app build.
 /evals/browser
+# Eval case sets and result logs (S8 Lead 5): data files read only by local eval CLIs, never by the app. Not all of
+# /evals: next build typechecks evals/**/*.ts (scripts/chat imports evals/), so only non-TS data is excluded.
+/evals/cases
+/evals/results
+/evals/v2/cases

@@ -1,10 +1,9 @@
 "use client";
 import { useEffect, useId, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { useModalFocus } from "@/lib/a11y/focusTrap";
 import { Icon } from "../ui/Icon";
 import styles from "./Sheet.module.css";
-
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 const noopSubscribe = () => () => {};
 /** Portal target: the app shell (so the sheet stays inside the centered column, above the nav, below toasts). */
@@ -47,41 +46,18 @@ export function Sheet({
     onCloseRef.current = onClose;
   }, [onClose]);
 
+  useModalFocus(panelRef, open, { preferFirstFocusable: true });
+
   useEffect(() => {
     if (!open) return;
-    const opener = document.activeElement as HTMLElement | null;
-    const panel = panelRef.current;
-    const first = panel?.querySelector<HTMLElement>("[data-autofocus]") ?? panel?.querySelector<HTMLElement>(FOCUSABLE);
-    (first ?? panel)?.focus({ preventScroll: true });
-
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
         onCloseRef.current();
-        return;
-      }
-      if (e.key !== "Tab" || !panel) return;
-      const items = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null || el === document.activeElement);
-      if (items.length === 0) {
-        e.preventDefault();
-        panel.focus();
-        return;
-      }
-      const firstEl = items[0];
-      const lastEl = items[items.length - 1];
-      if (e.shiftKey && (document.activeElement === firstEl || !panel.contains(document.activeElement))) {
-        e.preventDefault();
-        lastEl.focus();
-      } else if (!e.shiftKey && (document.activeElement === lastEl || !panel.contains(document.activeElement))) {
-        e.preventDefault();
-        firstEl.focus();
       }
     };
     document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("keydown", onKey, true);
-      if (opener && document.contains(opener)) opener.focus({ preventScroll: true });
-    };
+    return () => document.removeEventListener("keydown", onKey, true);
   }, [open]);
 
   if (!open || !target) return null;

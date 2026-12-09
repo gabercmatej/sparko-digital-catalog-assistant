@@ -5,14 +5,22 @@ import { expect, test } from "@playwright/test";
  * as a console message and a `securitypolicyviolation` event; zero of both is the evidence for enforcing the policy.
  */
 const SCREENS = ["/domov", "/letak", "/moj-katalog"];
+/** S8: a build with SPARKO_CSP_ENFORCE=1 (next.config.ts) sends the full policy enforced; the same assertions apply to it. */
+const ENFORCE_FULL = ["on", "1", "true", "yes"].includes((process.env.SPARKO_CSP_ENFORCE ?? "").trim().toLowerCase());
+const FULL_KEY = ENFORCE_FULL ? "content-security-policy" : "content-security-policy-report-only";
 
 test("security headers: report-only CSP, HSTS, Permissions-Policy, frame and sniff guards", async ({ request }) => {
   for (const path of ["/prijava", "/domov"]) {
     const res = await request.get(path, { maxRedirects: 0 });
     const h = res.headers();
-    expect(h["content-security-policy-report-only"], path).toContain("default-src 'self'");
-    expect(h["content-security-policy-report-only"], path).toContain("frame-ancestors 'none'");
-    expect(h["content-security-policy-report-only"], path).not.toContain("unsafe-eval");
+    expect(h[FULL_KEY], path).toContain("default-src 'self'");
+    expect(h[FULL_KEY], path).toContain("frame-ancestors 'none'");
+    expect(h[FULL_KEY], path).not.toContain("unsafe-eval");
+    // The enforced header always carries at least the anti-framing / base / form / object subset.
+    for (const d of ["frame-ancestors 'none'", "base-uri 'self'", "form-action 'self'", "object-src 'none'"]) {
+      expect(h["content-security-policy"], path).toContain(d);
+    }
+    if (ENFORCE_FULL) expect(h["content-security-policy-report-only"], path).toBeUndefined();
     expect(h["strict-transport-security"], path).toMatch(/max-age=\d{7,}/);
     expect(h["permissions-policy"], path).toContain("camera=()");
     expect(h["x-frame-options"], path).toBe("DENY");
