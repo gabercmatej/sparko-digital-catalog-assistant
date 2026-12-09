@@ -17,6 +17,7 @@ import { referenceDate } from "@/lib/promoCalendar";
 import { areCategoriesRelated } from "@/lib/recommendations";
 import { fold } from "@/lib/search/normalize";
 import type { Offer, Product } from "@/lib/types";
+import { compatibleWithDiets } from "./diet";
 import { CONFIDENT, confidence, isActivePref, isLongTerm } from "./learn";
 import { reasonText, type ReasonCode } from "./reasons";
 import type { Pref, Profile } from "./schema";
@@ -383,6 +384,8 @@ export function rankRecommendations(profile: Profile | null, ctx: RecContext = {
   const requestedIds = new Set(request.productIds ?? []);
   let candidates = currentCandidates(now, ctx.catalogIds).filter(({ product: p }) => {
     if (exclude.has(p.id) || savedKeys.has(p.identityKey)) return false;
+    // F2: a stated diet is a hard filter, even over an explicit request (fail closed, see ./diet).
+    if (v && !compatibleWithDiets(p, v.dietary)) return false;
     if (requestedIds.has(p.id)) return true;
     if (v?.rejected.has(p.identityKey)) return false;
     const reqCat = request.categories?.some((c) => p.categories.includes(c));
@@ -487,7 +490,9 @@ function newCatalogRecommendations(
   const ids = newCatalogIds(now, ctx.catalogIds);
   const exclude = new Set(ctx.excludeIds ?? []);
   const savedIdSet = new Set(ctx.saved.map((p) => p.id));
-  const pool = currentCandidates(now, ids).filter(({ product: p }) => !exclude.has(p.id) && !v?.rejected.has(p.identityKey));
+  const pool = currentCandidates(now, ids).filter(
+    ({ product: p }) => !exclude.has(p.id) && !v?.rejected.has(p.identityKey) && (!v || compatibleWithDiets(p, v.dietary)),
+  );
   const out: RecItem[] = [];
   const taken = new Set<string>();
   const push = (c: Candidate, code: ReasonCode, args: Parameters<typeof reasonText>[1], personalized: boolean) => {

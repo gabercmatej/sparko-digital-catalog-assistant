@@ -9,6 +9,7 @@
 import { activeProducts } from "@/lib/activeCatalog";
 import { productsWithIdentity } from "@/lib/catalog";
 import { categoryLabel } from "@/lib/recommendations";
+import { compatibleWithDiets } from "./diet";
 import { confidence, isActivePref, isLongTerm } from "./learn";
 import type { Profile } from "./schema";
 
@@ -35,6 +36,12 @@ export function chatHintsFromProfile(profile: Profile | null, now: Date, preferr
   const prefs = Object.values(profile.prefs).filter((p) => isActivePref(p, now));
   const rank = <T extends { source: string; confidence: number }>(a: T, b: T) =>
     (a.source === b.source ? 0 : a.source === "explicit" ? -1 : 1) || b.confidence - a.confidence;
+  const dietary = prefs.filter((p) => p.kind === "dietary").map((p) => p.value);
+  const activeList = activeProducts(now);
+  // F2: with a stated diet, a liked category / brand is only hinted when it has a current product the diet allows
+  // (a vegetarian who used to save meat gets no "meso" hint). No diet: unchanged.
+  const fitsDiet = (match: (p: (typeof activeList)[number]) => boolean) =>
+    dietary.length === 0 || activeList.some((p) => match(p) && compatibleWithDiets(p, dietary));
 
   const categories = prefs
     .filter((p) => p.kind === "category" && p.polarity === "like")
@@ -45,24 +52,23 @@ export function chatHintsFromProfile(profile: Profile | null, now: Date, preferr
       source: p.source,
       term: isLongTerm(p) ? ("long" as const) : ("recent" as const),
     }))
-    .filter((c) => c.confidence >= MIN_CHAT_CONFIDENCE)
+    .filter((c) => c.confidence >= MIN_CHAT_CONFIDENCE && fitsDiet((p) => p.categories.includes(c.slug)))
     .sort(rank)
     .slice(0, 8);
   const brands = prefs
     .filter((p) => p.kind === "brand" && p.polarity === "like")
     .map((p) => ({ name: p.value, confidence: confidence(p, now), source: p.source }))
-    .filter((b) => b.confidence >= MIN_CHAT_CONFIDENCE)
+    .filter((b) => b.confidence >= MIN_CHAT_CONFIDENCE && fitsDiet((p) => p.brand === b.name))
     .sort(rank)
     .slice(0, 5);
   const dislikes = {
     categories: prefs.filter((p) => p.kind === "category" && p.polarity === "dislike").map((p) => p.value),
     brands: prefs.filter((p) => p.kind === "brand" && p.polarity === "dislike").map((p) => p.value),
   };
-  const dietary = prefs.filter((p) => p.kind === "dietary").map((p) => p.value);
   const priceSensitivity = prefs.find((p) => p.kind === "priceSensitivity")?.value ?? null;
   const di = prefs.find((p) => p.kind === "discountInterest");
   const discountInterest = di && (di.source === "explicit" || confidence(di, now) >= MIN_CHAT_CONFIDENCE) ? (di.value as "da" | "ne") : null;
-  const active = new Set(activeProducts(now).map((p) => p.id));
+  const active = new Set(activeList.map((p) => p.id));
   const rejectedProductIds = prefs
     .filter((p) => p.kind === "rejected")
     .flatMap((p) => productsWithIdentity(p.value).map((x) => x.id))
