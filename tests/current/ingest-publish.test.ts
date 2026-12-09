@@ -14,7 +14,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { applyAudit, auditStatus, csvCell, exportAudit, parseCsv, readAuditLog, selectSample } from "../../scripts/ingest/lib/audit";
+import { applyAudit, auditStatus, csvCell, exportAudit, parseCsv, readAuditLog, releaseAuditStatus, selectSample } from "../../scripts/ingest/lib/audit";
 import { drift, listVersions, parseTexts, readManifest, readPointer, readSrcTexts, readVersionTexts } from "../../scripts/ingest/lib/dataset";
 import { DATA_FILES } from "../../scripts/ingest/lib/paths";
 import { applyReview, exportReviewCsv, runPipeline } from "../../scripts/ingest/lib/pipeline";
@@ -24,6 +24,9 @@ import { FIXTURE_RUN, makeRoot, publishedIds, removeRoot, resolverOf, SAVED_LIVE
 const T = 300_000;
 let root: string;
 let base: string;
+let versions0: string[]; // the versions committed with the repository (the sprint 6 base, plus any image-only snapshot)
+let hist0: number; // history lines committed with the repository
+const SPRINT6 = "20261207-f4075a9704df";
 let baseIds: string[];
 let snapshot: Record<string, Buffer>;
 let runId: string;
@@ -69,6 +72,8 @@ const asmOf = (r: ReturnType<typeof runPipeline>) => r.state.steps.assemble.outp
 beforeAll(() => {
   root = makeRoot("publish");
   base = readPointer(root)!.current;
+  versions0 = listVersions(root);
+  hist0 = readHistory(root).length;
   baseIds = publishedIds(parseTexts(readSrcTexts(root)));
   snapshot = readSrcBytes();
   writeCatalogAssets(root, "spar-5026", 3);
@@ -81,7 +86,10 @@ describe("ingest → review → audit → publish → rollback", () => {
     expect(d.catalog.products.length + d.historical.products.length).toBe(1669);
     expect(SAVED_LIVE_IDS).toHaveLength(763);
     expect(new Set(SAVED_LIVE_IDS)).toEqual(new Set(d.catalog.products.map((p) => p.id)));
-    expect(auditStatus(root, base)).toEqual({ state: "legacy", marker: "legacy-import" });
+    // the published base is the grandfathered sprint 6 version, or an image-only snapshot of it (S7 D7)
+    if (base === SPRINT6) expect(auditStatus(root, base)).toEqual({ state: "legacy", marker: "legacy-import" });
+    else expect(auditStatus(root, base)).toMatchObject({ state: "image_only", baseState: "legacy", entry: { base: SPRINT6 } });
+    expect(releaseAuditStatus(root, SPRINT6)).toEqual({ state: "legacy", marker: "legacy-import" });
     expect(health(root)).toMatchObject({ current: base, ok: true });
   });
 
@@ -125,7 +133,7 @@ describe("ingest → review → audit → publish → rollback", () => {
     expect(publish(root, v1, { allowPending: true }).refused.join("\n")).toMatch(/are pending/); // --allow-pending needs --by
     expect(readPointer(root)!.current).toBe(base);
     expect(readSrcBytes()).toEqual(snapshot);
-    expect(readHistory(root)).toEqual([]);
+    expect(readHistory(root)).toHaveLength(hist0);
   }, T);
 
   it("the review sheet decides the pending items and the re-run has nothing pending", () => {
@@ -246,7 +254,7 @@ describe("ingest → review → audit → publish → rollback", () => {
     expect(done.done).toBe(true);
     expect(readPointer(root)).toMatchObject({ current: v2, previous: base, publishedBy: "test" });
     expect(drift(root)).toEqual([]);
-    expect(readHistory(root)).toEqual([
+    expect(readHistory(root).slice(hist0)).toEqual([
       expect.objectContaining({ action: "publish", from: base, to: v2, by: "test", audit: expect.objectContaining({ state: "passed", by: "auditor", fileSha256: res.entry!.fileSha256 }) }),
     ]);
     expect(health(root).ok).toBe(true);
@@ -261,14 +269,14 @@ describe("ingest → review → audit → publish → rollback", () => {
     // re-publishing the current version with nothing drifted is a no-op
     const again = publish(root, v2, { yes: true, by: "test" });
     expect(again).toMatchObject({ resync: true, done: false, refused: [] });
-    expect(readHistory(root)).toHaveLength(1);
+    expect(readHistory(root)).toHaveLength(hist0 + 1);
   }, T);
 
   it("the same extraction is not ingested twice", () => {
     const r = runPipeline(root, { source: FIXTURE_RUN, today: TODAY, homeOrder: 1 });
     expect(r.runId).not.toBe(runId);
     expect(r.state.status).toBe("duplicate");
-    expect(listVersions(root).sort()).toEqual([base, v0, v1, v2].sort());
+    expect(listVersions(root).sort()).toEqual([...new Set([...versions0, v0, v1, v2])].sort());
   }, T);
 
   it("rollback needs --by, prints a plan without --yes, and with both restores src/data byte-for-byte", () => {
@@ -283,12 +291,12 @@ describe("ingest → review → audit → publish → rollback", () => {
     expect(res).toMatchObject({ from: v2, to: base, done: true });
     expect(readPointer(root)).toMatchObject({ current: base, previous: v2 });
     expect(readSrcBytes()).toEqual(snapshot);
-    expect(listVersions(root).sort()).toEqual([base, v0, v1, v2].sort());
+    expect(listVersions(root).sort()).toEqual([...new Set([...versions0, v0, v1, v2])].sort());
     const r = resolverOf(parseTexts(readSrcTexts(root)));
     const saved = r.resolveSavedIds([...SAVED_LIVE_IDS, ...newIds]);
     expect(saved.resolved).toHaveLength(763);
     expect([...saved.unknown].sort()).toEqual([...newIds].sort());
-    expect(readHistory(root).map((h) => h.action)).toEqual(["publish", "rollback"]);
+    expect(readHistory(root).slice(hist0).map((h) => h.action)).toEqual(["publish", "rollback"]);
   }, T);
 
   it("rollback --to refuses a version whose build validation failed", () => {
