@@ -246,13 +246,17 @@ describe("V2 search: real catalog", () => {
     for (const h of search("pepsi")) expect(fold(h.product.name)).not.toMatch(/pops/);
   });
 
-  it("a bare fat figure beside a dairy word is the percent attribute ('mleko 3,5' = 'mleko 3,5 %')", () => {
-    const q = parseQuery("mleko 3,5", { brands });
-    expect(q.terms).toContainEqual(expect.objectContaining({ kind: "percent", value: 3.5 }));
-    expect(q.uninterpreted).toEqual([]);
-    expect(search("mleko 3,5")[0].variantMatch).toBe("exact");
-    // without a dairy word the decimal stays untouched
-    expect(parseQuery("vijak 2,5", { brands }).terms.some((t) => t.kind === "percent")).toBe(false);
+  // Review S8 W1 L2 (spec change of this sprint's own b5a3502 test): a bare decimal beside a dairy word is ambiguous
+  // (price, volume, pack size) and is no longer read as fat; a fat word written instead of '%' still is.
+  it("a fat figure beside a dairy word is the percent attribute only with '%' or a fat word ('mleko 3,5 m.m.')", () => {
+    for (const text of ["mleko 3,5 m.m.", "mleko 3,5 m. m.", "mleko 3,5 % m.m."]) {
+      const q = parseQuery(text, { brands });
+      expect(q.terms, text).toContainEqual(expect.objectContaining({ kind: "percent", value: 3.5 }));
+      expect(q.uninterpreted, text).toEqual([]);
+      expect(search(text)[0].variantMatch, text).toBe("exact");
+    }
+    // a bare decimal is not a fat figure, with or without a dairy word
+    for (const text of ["mleko 3,5", "vijak 2,5"]) expect(parseQuery(text, { brands }).terms.some((t) => t.kind === "percent"), text).toBe(false);
   });
 
   const PERF_RATIO_BOUND = 10;

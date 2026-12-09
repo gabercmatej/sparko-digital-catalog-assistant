@@ -141,9 +141,12 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
     const [f, dim] = factor[unit];
     terms.push({ kind: "size", text: `${m[1]} ${unit}`, base: Math.round(n * f), dim });
   });
-  // A bare fat figure beside a dairy word ("mleko 3,5", "jogurt 1,5"): the percent sign is left out by habit.
-  if (/(?:^|\s)(?:mlek|jogurt|smetan|kefir|skut|maslo|sir)\w*/.test(text)) {
-    cut(/(?<![\d,.])(\d,\d)(?![\d,.%])(?=\s)/g, (m) => terms.push({ kind: "percent", text: `${m[1]} %`, value: toNumber(m[1]) }));
+  // A fat figure beside a dairy word written with a fat word instead of the percent sign ("mleko 3,5 m.m.",
+  // "jogurt 1,5 mm", "skuta 0,5 mascobe"). Review L2: a bare decimal ("mleko 3,5", "mleko do 1,5", "mleko 2x 1,5")
+  // may be a price, a volume or a pack size, so it is never read as fat; the dairy word must be a whole word
+  // ("sirup 0,7" is not "sir").
+  if (/(?:^|\s)(?:mlek\w*|jogurt\w*|smetan\w*|kefir\w*|skut\w*|masl[oa]\w*|sir(?:a|u|om|i|ov|e|n\w*|ck\w*)?)(?=[\s,.;:!?]|$)/.test(text)) {
+    cut(/(?<![\d,.])(\d+,\d)\s*(?:m\.\s*m\.?|mm|mascob\w*|mast\w*)(?=[\s,;:!?]|$)/g, (m) => terms.push({ kind: "percent", text: `${m[1]} %`, value: toNumber(m[1]) }));
   }
   // "6x0,5" with no unit: the pack count is certain, the per-piece size is not (l? kg?): keep the count only.
   cut(/(\d+)\s*[x×]\s*\d+(?:[.,]\d+)?(?=\s|$)/g, (m) => terms.push({ kind: "pack", text: m[0].trim(), count: Number(m[1]) }));
