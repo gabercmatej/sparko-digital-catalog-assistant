@@ -15,6 +15,7 @@ import { getKnowledge, hasDiet, hasVariant, valueOf, type DietFlag, type Product
 import { kindOf, type KindGroup } from "@/lib/search/kinds";
 import { fold, wordTokens } from "@/lib/search/normalize";
 import type { Product } from "@/lib/types";
+import { dietNegation } from "./negation";
 import { DIETARY_OPTIONS } from "./schema";
 
 export type DietId = (typeof DIETARY_OPTIONS)[number];
@@ -201,6 +202,17 @@ export type DietVerdict = { status: DietStatus; basis: DietBasis; why: string };
 
 const verdict = (status: DietStatus, basis: DietBasis, why: string): DietVerdict => ({ status, basis, why });
 
+/** Which diet a borrowed printed flag / variant stands for (vegan counts as proof for lactose-free and vegetarian). */
+const FLAG_DIET: Partial<Record<DietFlag, DietId>> = {
+  vegan: "vegansko", vegetarian: "vegetarijansko", gluten_free: "brez-glutena", lactose_free: "brez-laktoze",
+};
+const VARIANT_DIET: Record<string, DietId> = { vegan: "vegansko", brez_glutena: "brez-glutena", brez_laktoze: "brez-laktoze" };
+
+/** The product's own printed wording, one clause per field so a negation never crosses fields. */
+function printedText(p: Product): string {
+  return [p.name, p.descriptor ?? "", p.line ?? "", ...p.aliases].filter(Boolean).join(" . ");
+}
+
 /** Words of a coffee / tea name that make it a milk (or otherwise mixed) product. */
 function coffeeMixWord(words: string[], diet: DietId): string | undefined {
   const set = diet === "vegansko" ? COFFEE_MIX_WORDS : diet === "brez-laktoze" ? COFFEE_MILK_WORDS : null;
@@ -218,10 +230,13 @@ export function dietVerdict(p: Product, diet: string): DietVerdict {
   const k = getKnowledge(p.id);
   const kindOfProduct = edibility(p, k);
   if (kindOfProduct === "non_food") return verdict("not_applicable", "non_food", "non_food");
+  const text = printedText(p);
+  const negation = dietNegation(text, diet);
+  if (negation) return verdict("incompatible", "printed", `printed_negation:${negation}`);
   if (k) {
-    const flag = rule.printed.flags.find((f) => hasDiet(k, f));
+    const flag = rule.printed.flags.find((f) => hasDiet(k, f) && !dietNegation(text, FLAG_DIET[f] ?? diet));
     if (flag) return verdict("compatible", "printed", `printed_flag:${flag}`);
-    const variant = rule.printed.variants.find((v) => hasVariant(k, v));
+    const variant = rule.printed.variants.find((v) => hasVariant(k, v) && !dietNegation(text, VARIANT_DIET[v] ?? diet));
     if (variant) return verdict("compatible", "printed", `printed_variant:${variant}`);
   }
   const cat = p.categories.find((c) => rule.excludedCategories.includes(c));
@@ -258,8 +273,11 @@ export function compatibleWithDiets(p: Product, diets: readonly string[]): boole
  */
 export function printedDietClaim(p: Product, diet: string): boolean {
   if (!isDietId(diet)) return false;
+  const raw = printedText(p);
+  // Negated or contradicted wording ("ni vegansko", "lahko vsebuje sledi glutena") is never a printed claim.
+  if (dietNegation(raw, diet)) return false;
   const k = getKnowledge(p.id);
-  const text = fold([p.name, p.descriptor ?? "", p.line ?? "", ...p.aliases].join(" "));
+  const text = fold(raw);
   switch (diet) {
     case "vegansko":
       return !!k && (hasDiet(k, "vegan") || hasVariant(k, "vegan")) || /\bvegan/.test(text);
