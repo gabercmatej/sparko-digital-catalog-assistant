@@ -59,3 +59,49 @@ describe("S8 delta review L3: a large bare count after the noun is not a pack ed
     expect(interpretFollowUp(q, listState()).basket?.edit).toEqual({ kind: "set", n, packs });
   });
 });
+
+// Review M3 A-H1: "naj bo še …" (one MORE) and "naj bo za N" (for N persons) were read as "set the line to N" and could
+// LOWER a quantity. Production (76a3d43) makes no edit for them; neither does this branch. "naj bo <count>" still sets.
+describe("S8 M3 A-H1: 'naj bo še …' / 'naj bo za N' set no quantity", () => {
+  const withLast = () => ({ ...listState(), basket: { ...listState().basket, lastN: 2 } });
+  it.each([
+    ["naj bo še eno mleko", listState],
+    ["naj bo še en", withLast],
+    ["naj bo za 4", withLast],
+    ["naj bo še eno", withLast],
+    ["naj bo še 2 mleka", listState],
+    ["naj bo za štiri", withLast],
+    ["mleka naj bo za 4 osebe", listState],
+    ["naj bodo še 3 mleka", listState],
+    ["raje še eno mleko", listState],
+    ["samo še eno mleko", listState],
+    // unchanged on both sides (review A-H1): still no edit
+    ["naj bo do 20", withLast],
+    ["naj bo večerja za 4", withLast],
+    ["naj bo še 6 piv", withLast],
+    ["naj bo tako", withLast],
+    ["ok naj bo", withLast],
+    ["naj bo 2 l mleka", listState],
+    ["naj bo za 10 oseb", withLast],
+  ] as const)("%s", (q, state) => {
+    expect(interpretFollowUp(q, state()).basket?.edit, q).toBeUndefined();
+  });
+
+  it("'še eno mleko' never lowers milk x2", () => {
+    const f = interpretFollowUp("naj bo še eno mleko", listState());
+    const edit = f.basket?.edit;
+    expect(edit && edit.kind === "set" && edit.packs < 2).toBeFalsy();
+  });
+
+  it.each([
+    ["naj bo 3", withLast, 2, 3],
+    ["naj bo kar 2", withLast, 2, 2],
+    ["naj bo 2 paketa jajc", listState, 2, 2],
+    ["jajc naj bo 3", listState, 2, 3],
+    ["mleka naj bo kar 4", listState, 1, 4],
+    ["naj bo eno mleko", listState, 1, 1],
+    ["naj bodo 3 mleka", listState, 1, 3],
+  ] as const)("%s still sets the pack count", (q, state, n, packs) => {
+    expect(interpretFollowUp(q, state()).basket?.edit).toEqual({ kind: "set", n, packs });
+  });
+});

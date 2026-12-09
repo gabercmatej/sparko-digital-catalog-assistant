@@ -351,6 +351,13 @@ type BasketLines = NonNullable<SessionState["basket"]>["lines"];
 // Generic grammar of changing the open list: remove verbs, and "ne 2, ampak 3" / "raje 3" / "naj bodo 3" / "samo 1".
 const BASKET_REMOVE = /\b(odstrani\w*|izbrisi\w*|zbrisi\w*|brez|crtaj\w*|pozabi\w*|vrzi\s+ven|ne\s+rabim|ne\s+potrebujem|ne\s+zelim|ne\s+hocem|ne\s+bom\s+(?:kupil\w*|vzel\w*)|nocem)\b/;
 const BASKET_SET = /\b(ampak|raje|naj\s+bo(?:d\w*)?|samo|popravi\w*|spremeni\w*|namesto)\b/;
+// The set leads other than the singular "naj bo", which counts only with an explicit count right after it.
+const SET_LEAD_OTHER = /\b(ampak|raje|naj\s+bod\w*|samo|popravi\w*|spremeni\w*|namesto)\b/;
+const COUNT_TOKEN = String.raw`(?:\d{1,2}(?![\d.,])|(?:en|ena|eno|enega|dva|dve|tri|stiri|pet|sest|sedem|osem|devet|deset)\b)`;
+const NAJ_BO_COUNT = new RegExp(String.raw`\bnaj\s+bo\s+(?:(?:kar|le|samo)\s+)?${COUNT_TOKEN}`);
+// "še eno", "še 2": one / two MORE. "za 4", "za štiri": persons or portions (a money amount "za 2 €" is no count).
+const MORE_COUNT = new RegExp(String.raw`\bse\s+(?:(?:kar|samo|le)\s+)?${COUNT_TOKEN}`);
+const FOR_COUNT = new RegExp(String.raw`\bza\s+${COUNT_TOKEN}(?!\s*(?:€|%|(?:eur\w*|evr\w*|jur\w*)\b))`);
 const SAVED_LIST = /\b(moj\w*\s+katalog\w*|shranjen\w*)\b/;
 const EDIT_FILLER = /^(ne|ampak|raje|naj|bodo|bo|samo|popravi\w*|spremeni\w*|namesto|nocem|ne\w*|vrzi|ven|pozabi\w*|crtaj\w*|na)$/;
 
@@ -387,6 +394,11 @@ function readBasketEdit(text: string, f: string, state: SessionState): BasketFol
     return target ? { includeBasket: true, edit: { kind: "remove", n: target.n } } : undefined;
   }
   if (!BASKET_SET.test(f) || ADD_Q.test(f) || TOTAL_Q.test(f)) return undefined;
+  // Review M3 A-H1: the singular "naj bo" is a set lead only right before an explicit count ("naj bo 3", "naj bo kar 2",
+  // "jajc naj bo 3"); "naj bo še eno mleko" (one MORE) and "naj bo za 4" (for four people) are no set edit. Any lead:
+  // "še N" asks for more, so setting the line to N could lower it, and "za N" names persons or portions, not packs.
+  if (!SET_LEAD_OTHER.test(f) && !NAJ_BO_COUNT.test(f)) return undefined;
+  if (MORE_COUNT.test(f) || FOR_COUNT.test(f)) return undefined;
   const after = /\bampak\b(.*)$/.exec(f);
   const n = packCount(after ? after[1] : f);
   if (n === null) return undefined;
