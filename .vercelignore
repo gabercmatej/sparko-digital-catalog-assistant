@@ -24,3 +24,6 @@
 /evals/cases
 /evals/results
 /evals/v2/cases
+# Dev-only CLIs that import tests/ helpers (excluded above): next build typechecks **/*.ts, so they must not be uploaded.
+/scripts/perf/chat-route-latency.ts
+/scripts/qa/screens-provision.ts
