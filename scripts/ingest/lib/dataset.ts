@@ -170,6 +170,10 @@ function assetChecks(root: string, d: Loaded, prev: Loaded | null, assetRoots?: 
 }
 
 /** Full validation of one dataset. `prev` = the version it replaces (append-only aliases, compatibility, new assets). */
+/** S8 image_metadata rule for one live product: src, positive width/height and an explicit image state. */
+export const imageMetadataComplete = (p: Product): boolean =>
+  typeof p.image?.src === "string" && !!p.image.src && p.image.width > 0 && p.image.height > 0 && IMAGE_QUALITIES.includes(p.image.quality as ImageQuality);
+
 export function validateDataset(root: string, d: Loaded, prev: Loaded | null, assetRoots?: string[]): Check[] {
   const checks: Check[] = [];
   const add = (name: string, problems: string[], ok: string) =>
@@ -274,7 +278,7 @@ export function validateDataset(root: string, d: Loaded, prev: Loaded | null, as
   // such a dataset is refused (publish, validate and rollback alike), so a rollback can never bring back images that
   // were reviewed and replaced by a placeholder.
   const incomplete = d.catalog.products
-    .filter((p) => !(typeof p.image?.src === "string" && p.image.src && p.image.width > 0 && p.image.height > 0 && IMAGE_QUALITIES.includes(p.image.quality as ImageQuality)))
+    .filter((p) => !imageMetadataComplete(p))
     .map((p) => `${p.id}: ${p.image?.quality ? `image incomplete` : "no image.quality"}`);
   add("image_metadata", incomplete, `all ${d.catalog.products.length} live products carry src, width, height and an image state`);
 

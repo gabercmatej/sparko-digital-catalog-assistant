@@ -109,7 +109,7 @@ describe("P1 crash safety (additional to ingest-publish > crash recovery)", () =
     const vDirs = () => Object.fromEntries(listVersions(root).map((x) => [x, versionBytes(root, x)]));
     const before = vDirs();
     for (const failAt of ["after-stage", "mid-swap", "before-pointer", "before-history"] as const) {
-      expect(() => rollback(root, { by: "t", reason: "test reason", yes: true, failAt })).toThrow(new RegExp(failAt));
+      expect(() => rollback(root, { by: "t", reason: "test reason", yes: true, acceptImageRegressions: true, failAt })).toThrow(new RegExp(failAt));
       const p = readPointer(root)!;
       // pointer is atomic: fully old (v) or fully new (base) - never a third state
       expect([v, base]).toContain(p.current);
@@ -126,7 +126,7 @@ describe("P1 crash safety (additional to ingest-publish > crash recovery)", () =
   }, T);
 
   it("mid-swap leaves src/data MIXED until repaired: it is detected (health, drift) and healed, never silent", () => {
-    expect(() => rollback(root, { by: "t", reason: "test reason", yes: true, failAt: "mid-swap" })).toThrow(/mid-swap/);
+    expect(() => rollback(root, { by: "t", reason: "test reason", yes: true, acceptImageRegressions: true, failAt: "mid-swap" })).toThrow(/mid-swap/);
     expect(readPointer(root)!.current).toBe(v); // pointer still the old release
     const mixed = drift(root, v);
     expect(mixed.length).toBeGreaterThan(0);
@@ -276,7 +276,7 @@ describe("P4 rollback guards and attribution", () => {
   }, T);
 
   it("records who, from, to and when in the append-only history, and the pointer keeps the rolled-back version as `previous`", () => {
-    const res = rollback(root, { by: "  alice  ", reason: "test reason", yes: true });
+    const res = rollback(root, { by: "  alice  ", reason: "test reason", yes: true, acceptImageRegressions: true });
     expect(res).toMatchObject({ done: true, from: v, to: base });
     const h = readHistory(root);
     expect(h).toHaveLength(1);

@@ -68,7 +68,7 @@ beforeAll(() => {
   root = makeRoot("snapimg");
   extra = path.join(root, "extra-assets");
   // start from the grandfathered sprint 6 version whatever the committed pointer names (a later snapshot is rolled back)
-  if (readPointer(root)!.current !== BASE) expect(rollback(root, { to: BASE, yes: true, by: BY, reason: "test starts from the sprint 6 base" }).refused).toEqual([]);
+  if (readPointer(root)!.current !== BASE) expect(rollback(root, { to: BASE, yes: true, by: BY, reason: "test starts from the sprint 6 base", acceptImageRegressions: true }).refused).toEqual([]);
   else syncSrcData(root, BASE); // the working tree's src/data may carry an unversioned image migration
   expect(drift(root, BASE)).toEqual([]);
   baseBytes = srcBytes();
@@ -167,7 +167,7 @@ describe("ingest snapshot-images", () => {
   it("rollback restores the previous bytes exactly; publish re-applies the snapshot", () => {
     const hist = readHistory(root).length;
     const snapBytes = srcBytes();
-    const rb = rollback(root, { yes: true, by: BY, reason: "round trip" });
+    const rb = rollback(root, { yes: true, by: BY, reason: "round trip", acceptImageRegressions: true });
     expect(rb.refused).toEqual([]);
     expect(readPointer(root)).toMatchObject({ current: BASE, previous: snap });
     const after = srcBytes();

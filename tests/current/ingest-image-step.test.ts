@@ -485,14 +485,46 @@ describe("decisions.jsonl survives publish, rollback, re-import, reprocessing an
     expectLogIntact();
   }, T);
 
-  it("rollback to the grandfathered sprint 6 release is allowed, but names every S8 image rule it predates", () => {
-    const plan = rollback(root, { to: SPRINT6, by: "approver", reason: "test legacy" });
+  it("rollback to the grandfathered sprint 6 release without --accept-image-regressions is refused with the number of affected products, and moves nothing", () => {
+    const cur = readPointer(root)!.current;
+    const historyBefore = readHistory(root).length;
+    const snap = readSrcTexts(root);
+    for (const yes of [false, true]) {
+      const plan = rollback(root, { to: SPRINT6, by: "approver", reason: "test legacy", yes });
+      expect(plan.done).toBe(false);
+      const msg = plan.refused.join("\n");
+      expect(msg).toMatch(/grandfathered .* release and would show \d+ product\(s\) against the S8 image rules \(image_metadata: \d+, image_decisions: \d+\)/);
+      expect(msg).toMatch(/--accept-image-regressions/);
+      expect(plan.imageRegressions).toMatchObject({ rules: ["image_metadata", "image_decisions"], accepted: false });
+      expect(plan.imageRegressions!.products).toBeGreaterThan(0);
+      expect(msg).toContain(`would show ${plan.imageRegressions!.products} product(s)`);
+      expect(plan.warnings!.join("\n")).toMatch(/predates the rule image_metadata/);
+      expect(plan.warnings!.join("\n")).toMatch(/predates the rule image_decisions/);
+    }
+    expect(readPointer(root)!.current).toBe(cur);
+    expect(readHistory(root)).toHaveLength(historyBefore);
+    expect(readSrcTexts(root)).toEqual(snap);
+    expectLogIntact();
+  }, T);
+
+  it("rollback to the grandfathered sprint 6 release with --accept-image-regressions proceeds, names every S8 image rule it predates and records the acknowledgement", () => {
+    const plan = rollback(root, { to: SPRINT6, by: "approver", reason: "test legacy", acceptImageRegressions: true });
     expect(plan.refused).toEqual([]);
     expect(plan.warnings!.join("\n")).toMatch(/predates the rule image_metadata/);
     expect(plan.warnings!.join("\n")).toMatch(/predates the rule image_decisions/);
-    const done = rollback(root, { to: SPRINT6, by: "approver", reason: "test legacy", yes: true });
+    expect(plan.imageRegressions).toMatchObject({ rules: ["image_metadata", "image_decisions"], accepted: true });
+    const products = plan.imageRegressions!.products;
+    expect(products).toBeGreaterThan(0);
+    const done = rollback(root, { to: SPRINT6, by: "approver", reason: "test legacy", yes: true, acceptImageRegressions: true });
     expect(done.done).toBe(true);
-    expect(readHistory(root).at(-1)).toMatchObject({ action: "rollback", to: SPRINT6, note: "pre-S8 image rules not met: image_metadata, image_decisions" });
+    expect(readPointer(root)!.current).toBe(SPRINT6);
+    expect(readHistory(root).at(-1)).toMatchObject({
+      action: "rollback",
+      to: SPRINT6,
+      by: "approver",
+      note: "pre-S8 image rules not met: image_metadata, image_decisions",
+      imageRegressionsAccepted: { rules: ["image_metadata", "image_decisions"], products },
+    });
     expectLogIntact();
   }, T);
 

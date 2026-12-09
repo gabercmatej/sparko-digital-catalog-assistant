@@ -31,6 +31,7 @@ import {
   drift,
   filesDigest,
   findVersionWithSameFiles,
+  imageMetadataComplete,
   listVersions,
   parseTexts,
   readManifest,
@@ -42,6 +43,7 @@ import {
   writePointer,
   writeVersion,
 } from "./dataset";
+import { decisionViolation, loadImageDecisions } from "./imageDecisions";
 import { imageAssetProblems, imageOnlyProof, type ImageOnlyProof } from "./imageonly";
 import { renameRetry, sha256, writeAtomic } from "./fsutil";
 import { withLock } from "./lock";
@@ -62,6 +64,11 @@ export type HistoryEntry = {
   note?: string;
   /** rollback only: why (required for new rollback entries; older entries have none) */
   reason?: string;
+  /**
+   * rollback to a grandfathered release only: the operator's explicit `--accept-image-regressions` acknowledgement
+   * that the target shows `products` product(s) the S8 image rules (`rules`) or the decision log forbid
+   */
+  imageRegressionsAccepted?: { rules: string[]; products: number };
 };
 
 export const historyPath = (root: string) => path.join(datasetsDir(root), "history.jsonl");
@@ -306,13 +313,24 @@ export function publish(root: string, version: string, opts: PublishOpts = {}): 
 
 // ------------------------------------------------------------------ rollback
 
-export type RollbackPlan = { from: string; to: string; diff: DatasetDiff | null; refused: string[]; done: boolean; warnings?: string[] };
+export type RollbackPlan = {
+  from: string;
+  to: string;
+  diff: DatasetDiff | null;
+  refused: string[];
+  done: boolean;
+  warnings?: string[];
+  /** grandfathered target only: live products it shows against the S8 image rules / decision log */
+  imageRegressions?: { rules: string[]; products: number; accepted: boolean };
+};
 
 /**
  * S8 image rules (complete image-quality metadata, the human image decisions of scripts/catalog/images/decisions.jsonl)
  * that a grandfathered legacy release (LEGACY_VERSIONS, bound to its content digest) predates. A rollback to that
- * release is not refused for them, like it is not refused for the audit it also predates; the plan names every rule
- * it does not meet. Every NEW version (build, snapshot, publish of a built version) must meet them.
+ * release stays possible (it is the emergency path), but only with the operator's explicit acknowledgement
+ * (`acceptImageRegressions`, CLI `--accept-image-regressions`) on top of --yes/--by/--reason: without it the rollback
+ * is refused with the number of live products the target would show against these rules, and with it the history
+ * entry records the acknowledgement. Every NEW version (build, snapshot, publish of a built version) must meet them.
  */
 const PRE_LEGACY_RULES: ReadonlySet<string> = new Set(["image_metadata", "image_decisions"]);
 
@@ -320,7 +338,7 @@ const PRE_LEGACY_RULES: ReadonlySet<string> = new Set(["image_metadata", "image_
  * Points current back at `previous` (or `to`) and regenerates src/data; deletes nothing. Needs `by`; without `yes`
  * it only returns the plan. The target's build validation must have passed, and it is re-validated now.
  */
-export function rollback(root: string, opts: { to?: string; by?: string; reason?: string; yes?: boolean } & Hooks = {}): RollbackPlan {
+export function rollback(root: string, opts: { to?: string; by?: string; reason?: string; yes?: boolean; acceptImageRegressions?: boolean } & Hooks = {}): RollbackPlan {
   const go = (): RollbackPlan => {
     const pointer = readPointer(root);
     if (!pointer) throw new Error("no datasets/current.json; run `ingest init` first");
@@ -354,17 +372,38 @@ export function rollback(root: string, opts: { to?: string; by?: string; reason?
     const recheck = failed.filter((c) => !predates.includes(c));
     if (recheck.length) refused.push(`re-validation of ${target} failed: ${recheck.map((c) => `${c.name}: ${c.detail}`).join("; ")}`);
     const warnings = predates.map((c) => `${target} is the grandfathered ${legacy} release and predates the rule ${c.name}: ${c.detail}`);
-    const plan: RollbackPlan = { from: pointer.current, to: target, diff: diffVersions(root, pointer.current, target), refused, done: false, ...(warnings.length ? { warnings } : {}) };
+    let regressions: RollbackPlan["imageRegressions"];
+    if (predates.length) {
+      const rules = predates.map((c) => c.name);
+      const products = imageRegressionCount(root, tgt.catalog.products);
+      const accepted = !!opts.acceptImageRegressions;
+      regressions = { rules, products, accepted };
+      if (!accepted)
+        refused.push(
+          `${target} is the grandfathered ${legacy} release and would show ${products} product(s) against the S8 image rules (${predates.map((c) => `${c.name}: ${c.detail.split(":")[0]}`).join(", ")}): images missing an image state or that the reviewed decision log says must be placeholders; re-run with --accept-image-regressions to roll back anyway (recorded in the history)`,
+        );
+    }
+    const plan: RollbackPlan = { from: pointer.current, to: target, diff: diffVersions(root, pointer.current, target), refused, done: false, ...(warnings.length ? { warnings } : {}), ...(regressions ? { imageRegressions: regressions } : {}) };
     if (refused.length || !opts.yes) return plan;
     syncSrcData(root, target, opts);
     fail(opts, "before-pointer");
     const at = new Date().toISOString();
     writePointer(root, { current: target, previous: pointer.current, publishedAt: at, publishedBy: by! });
     fail(opts, "before-history");
-    appendHistory(root, { at, action: "rollback", from: pointer.current, to: target, by: by!, audit: auditRecord(audit), reason: reason!, ...(warnings.length ? { note: `pre-S8 image rules not met: ${predates.map((c) => c.name).join(", ")}` } : {}) });
+    appendHistory(root, { at, action: "rollback", from: pointer.current, to: target, by: by!, audit: auditRecord(audit), reason: reason!, ...(warnings.length ? { note: `pre-S8 image rules not met: ${predates.map((c) => c.name).join(", ")}` } : {}), ...(regressions ? { imageRegressionsAccepted: { rules: regressions.rules, products: regressions.products } } : {}) });
     return { ...plan, done: true };
   };
   return opts.yes ? withLock(root, "ingest rollback", go) : go();
+}
+
+/** Live products that break image_metadata or their decision in scripts/catalog/images/decisions.jsonl (each counted once). */
+function imageRegressionCount(root: string, products: Product[]): number {
+  const log = loadImageDecisions(root);
+  return products.filter((p) => {
+    if (!imageMetadataComplete(p)) return true;
+    const d = log.decisions.get(p.id);
+    return !!d && decisionViolation(p, d) !== null;
+  }).length;
 }
 
 // ------------------------------------------------------------------ repair + health
