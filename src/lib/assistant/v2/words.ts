@@ -44,6 +44,39 @@ export const BUDGET = new RegExp(
   String.raw`(?:(?:\bdo\b|\bne\s+vec\s+kot\b|\bmanj\s+kot\b|\bkvecjemu\b|\bnajvec\b|\bmax\w*\b|\bproracun\w*\b|\bbudget\b|\bpod\b|\bimam\b(?:\s+(?:samo|le|se|kvecjemu))?|\b[zs]\b)\s*(?:je\s+|od\s+)?(\d{1,4}(?:[.,]\d{1,2})?|(?:${EURO_WORD_RE})\b)|\bza\s+(\d{1,3}|(?:${EURO_WORD_RE})\b)(?![.,]\d)|\b(\d{1,4}(?:[.,]\d{1,2})?)(?=${EURO_UNIT}\s+ali\s+manj\b))${EURO_UNIT}`,
 );
 
+/**
+ * Review S8 M2: the leads added in S8 ("ne več kot", "manj kot", "kvečjemu", "N € ali manj") are read as a budget only
+ * when nothing marks them as something else. A budget persists and caps tool results, so when in doubt there is none:
+ * - a negated lead is a minimum ("ne manj kot 5 €", "nič manj kot 5 €");
+ * - a per-unit limit is not the total ("manj kot 1 € na kos", "ne več kot 2 eur na osebo", "… /kg");
+ * - a past price is a question about history ("prej je stalo manj kot 3 €?", "… stalo manj kot 1 € prejšnji teden").
+ * The older leads ("do", "pod", "največ", …) keep their pre-S8 reading. Inputs are folded text (see fold()).
+ */
+const S8_BUDGET_LEAD = /^(?:ne\s+vec\s+kot|manj\s+kot|kvecjemu)\b/;
+const NEGATED_BEFORE = /(?:^|[^a-z0-9])(?:ne|nic|nikakor|nikoli)\s*$/;
+const PER_UNIT_AFTER =
+  /^\s*(?:ali\s+manj\s*)?(?:\/\s*[a-z0-9]|(?:na|za|per|po)\s+(?:kos(?:a|e|ov|u)?|komad\w*|osebo|osebe|glavo|cloveka|porcij\w*|enoto|pakiranje|zavitek|steklenico|kg|kil[oa]|l|lit\w*|dl|ml|g|\d+\s*(?:g|ml|dl)|dan|teden|mesec)\b)/;
+const PAST_PRICE = /\b(?:stal[aoie]?|staln\w*|prej|prejsnj\w*|lani|vceraj|nekoc|je\s+bil[aoi]?|so\s+bil[aoi]?|bil[aoi]?\s+je)\b/;
+
+/** True when a BUDGET match with an S8 lead is not a budget (see above); always false for the older leads. */
+export function s8BudgetLeadRejected(before: string, match: string, after: string, whole: string): boolean {
+  const aliManj = /^\s*ali\s+manj\b/.test(after);
+  const lead = match.trimStart();
+  if (!S8_BUDGET_LEAD.test(lead) && !aliManj) return false;
+  if (/^manj\s+kot\b/.test(lead) && NEGATED_BEFORE.test(before)) return true;
+  if (PER_UNIT_AFTER.test(after)) return true;
+  return PAST_PRICE.test(whole);
+}
+
+/** The first BUDGET match in folded text that is a budget (S8 leads guarded by s8BudgetLeadRejected), or null. */
+export function matchBudget(f: string): RegExpMatchArray | null {
+  for (const m of f.matchAll(new RegExp(BUDGET.source, "g"))) {
+    const at = m.index ?? 0;
+    if (!s8BudgetLeadRejected(f.slice(0, at), m[0], f.slice(at + m[0].length), f)) return m;
+  }
+  return null;
+}
+
 export const DIETS: [RegExp, Diet][] = [
   [/\bbre[sz]\s+laktoz\w*|\blaktoz\w*\s+free|\bbre[sz]laktoz/, "lactose_free"],
   [/\bbre[sz]\s+gluten\w*|\bbre[sz]gluten/, "gluten_free"],

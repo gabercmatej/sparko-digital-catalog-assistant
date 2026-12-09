@@ -11,6 +11,7 @@ import { offerWindow } from "@/lib/promoCalendar";
 import type { ArchiveWindow, CatalogMode, LedgerFact, SessionState } from "./contracts";
 import { retainedExpiredOffer } from "./retention";
 import { matchesNamedReference, nameMatches, type NamedReference } from "./state";
+import { fold, s8BudgetLeadRejected } from "./words";
 
 /** A category request the tools answered: the category words, the user's word stems for it, the product count. */
 export type CategoryHits = { categories: string[]; stems: string[]; count: number };
@@ -481,6 +482,9 @@ export class TurnLedger {
     // "za 1,19 €" names a price.
     const budget = /(?<!\p{L})(?:(?:do|pod|ne\s+več\s+kot|ne\s+vec\s+kot|manj\s+kot|kve[čc]jemu|najve[čc]|budget\w*|prora[čc]un\w*|limit\w*|imam(?:\s+(?:samo|le|še|kvečjemu))?|[zs])\s*(?:je\s*|za\s*)?(\d{1,4}(?:[.,]\d{1,2})?)|za\s+(\d{1,3})(?![.,]\d)|(\d{1,4}(?:[.,]\d{1,2})?)(?=\s*(?:€|eur|evr|jur)\p{L}*\s+ali\s+manj(?!\p{L})))\s*(?:€|eur|evr|jur(?:j\p{L}*)?(?!\p{L}))/giu;
     for (const m of text.matchAll(budget)) {
+      // Review S8 M2: the same guards as the session budget (a minimum, a per-unit limit, a past price is no budget).
+      const at = m.index ?? 0;
+      if (s8BudgetLeadRejected(fold(text.slice(0, at)), fold(m[0]), fold(text.slice(at + m[0].length)), fold(text))) continue;
       const cents = Math.round(Number((m[1] ?? m[2] ?? m[3]).replace(",", ".")) * 100);
       if (cents > 0) this.addFacts([{ kind: "total", ref: "user.budget", cents, label: "budget" }]);
     }

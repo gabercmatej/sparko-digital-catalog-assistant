@@ -11,7 +11,7 @@ import { allKnowledge, valueOf } from "@/lib/catalog/knowledge";
 import { packPrice, unitPrice } from "@/lib/pricing";
 import { offerWindow } from "@/lib/promoCalendar";
 import type { Referent, SessionState } from "./contracts";
-import { BUDGET, CHEAPER, contentWords, DIETS, EURO_WORDS, EXCLUDE, fold, SAME } from "./words";
+import { CHEAPER, contentWords, DIETS, EURO_WORDS, EXCLUDE, fold, matchBudget, SAME } from "./words";
 export { contentWords, fold, isSmallTalk, SMALL_TALK } from "./words";
 
 export type Constraints = SessionState["constraints"];
@@ -557,7 +557,7 @@ export function interpretFollowUp(text: string, state: SessionState): FollowUp {
   }
 
   // Budget ("naj bo do 10 evrov").
-  const b = f.match(BUDGET);
+  const b = matchBudget(f);
   if (b) {
     const cents = parseEuroCents(b[1] ?? b[2] ?? b[3]);
     if (cents > 0) {
