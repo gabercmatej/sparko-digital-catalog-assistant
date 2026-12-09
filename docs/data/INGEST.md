@@ -41,6 +41,7 @@ npx tsx scripts/ingest/cli.ts publish <version> --yes --by <name>
 # 7. rollback: without --yes it only prints the plan
 npx tsx scripts/ingest/cli.ts rollback [--to <version>]
 npx tsx scripts/ingest/cli.ts rollback [--to <version>] --yes --by <name> --reason "<why>"
+npx tsx scripts/ingest/cli.ts rollback --to <sprint 6 version> --yes --by <name> --reason "<why>" --accept-image-regressions
 
 # any time
 npx tsx scripts/ingest/cli.ts status
@@ -96,15 +97,43 @@ new product. Per product it tries, in order:
 | 3 | `page_crop`: the printed packshot region | `page_crop:<where>` | `no_packshot`, `banner`, `near_blank`, `empty`, `overprinted_or_clipped` |
 | 4 | `offer_box`: the whole offer box | `offer_box:pP[...]@150dpi` | always (`offer_box_needs_review`), kept for the reviewer only |
 
-Every candidate is recorded with its source, the sha256 of its pixels and its rejections. The first acceptable one becomes
-the image with quality `acceptable_source` (never more without a human review). With none, the product is `needs_review`
-(the first candidate image is kept for the reviewer) or `missing`; the app shows a placeholder for both.
+Every candidate is recorded with its source, the sha256 of its pixels and its rejections. The first acceptable one is
+staged in `assets.json` with quality `acceptable_source`, but **the dataset shows the product as `needs_review` (a
+placeholder) until a reviewed `restore` decision says otherwise**: an automatic candidate is a proposal nobody has looked
+at. With no acceptable candidate the product is `needs_review` (the first candidate image is kept for the reviewer) or
+`missing`; the app shows a placeholder for all of these.
 
 **Reviewed decisions.** `scripts/catalog/images/decisions.jsonl` (append-only, the latest line per product id wins) is
-read by ingest and validation and never written by them. A `placeholder` decision keeps the product a placeholder even if
-a new candidate looks acceptable. A `restore` decision is honoured only if it passed a review by someone other than its
-producer and its reviewed asset exists; otherwise the product stays a placeholder. The log survives publish, rollback,
-re-import of the same PDF, `run --resume` and duplicate products (proved in `tests/current/ingest-image-step.test.ts`).
+read by ingest and validation and never written by them. Its sha256 is an input of the `identity` step (PDF sources) and
+of `validate`, so a new decision line takes effect on the next `run`/`run --resume` without a manual reset. A
+`placeholder` decision keeps the product a placeholder even if a new candidate looks acceptable. A `restore` decision is
+honoured only when **all** of these hold, otherwise the product stays a placeholder ("restore not honoured: <why>"):
+
+- every review is a `pass`, and there are **at least two, by two different named reviewers, none of them the producer**;
+- no reviewer reported an unsafe defect (`cut_off`, `partial_product`, `wrong_product`, `name_mismatch`, `price_badge`,
+  `text_contamination`, `neighbour_contamination`);
+- the quality is restorable and not above the reviewed ceiling, `masterSha256` is a 64-hex sha256, and the reviewed asset
+  files exist.
+
+The ingest reader (`scripts/ingest/lib/imageDecisions.ts`) checks in the same order as `valid_restore` in
+`scripts/catalog/images/recover.py`, and additionally refuses a review without a reviewer name, a non-restorable ceiling
+and a missing pixel sha256.
+
+What `tests/current/ingest-image-step.test.ts` shows, no more: (a) on a fixture run with no image step, the log is kept
+byte-identical and `image_decisions` is enforced through publish, rollback, re-import, reprocessing and a duplicate
+import; (b) on a synthetic 3-page PDF (seeded extractor page cache, no live extraction), the image step applies a valid
+restore, a placeholder and a refused restore (unsafe defect) on the next run, on reprocessing from `extract` and on a
+re-import after rollback, with the same version and bytes each time, and a second import of the same PDF is a
+`duplicate`. A product printed twice gets two product ids (`<id>`, `<id>-2`); a decision for one never carries over to
+the other, which needs its own line and stays a placeholder until then.
+
+**Missing validity blocks the run.** Validity dates are never guessed. If the extractor cannot read the printed catalog
+window, the run stops with `catalogMeta.validFrom/validTo missing; the printed validity is required (never guessed)`;
+there is no flag to type a window in. A human checks the PDF: if it prints a window the extractor missed, that is an
+extractor fix (`scripts/catalog/extract/meta.py`) verified against the print; if it prints none, the catalog is not
+ingested. If single offers have no window (`N offer(s) of <catalog> have no usable validity window`), the reviewer
+supplies the printed `validFrom`/`validTo` for those records as field corrections (review sheet `field` + `value`, or
+an overrides file with `run --resume <runId> --overrides <file>`), copied from the print, never estimated.
 
 **Validation.** Two checks apply to every dataset, not only new products:
 
@@ -116,9 +145,11 @@ re-import of the same PDF, `run --resume` and duplicate products (proved in `tes
 identities, sources, audit) and **visual** checks (`image_metadata`, `image_quality`, `image_decisions`, `assets`)
 separately. A version needs both. `publish --yes` needs a named approver `--by <name>`.
 
-A `rollback` to the grandfathered sprint 6 release (no image states, older pictures) is not refused for these two rules,
-which it predates, but the plan prints one warning per rule and the history line carries the note
-`pre-S8 image rules not met: ...`. Any other release that breaks them is refused.
+A `rollback` to the grandfathered sprint 6 release (no image states, older pictures) is refused unless the operator adds
+`--accept-image-regressions` to `--yes --by <name> --reason "<why>"`: without it the refusal names the rules and the
+number of products that would show images the S8 rules reject. With it, the plan prints one warning per rule and the
+history line carries `pre-S8 image rules not met: ...` and `imageRegressionsAccepted` (rules, product count). Any other
+release that breaks these rules is refused.
 
 ## Image-only snapshots (`snapshot-images`)
 
