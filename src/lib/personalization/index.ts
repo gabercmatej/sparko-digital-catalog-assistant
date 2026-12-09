@@ -10,10 +10,12 @@ import { productsWithIdentity } from "@/lib/catalog";
 import { serverNow } from "@/lib/clock";
 import { categoryLabel } from "@/lib/recommendations";
 import { chatHintsFromProfile, type ChatPersonalizationHints } from "./chatContext";
-import { applyEvent, applyStated, clearInferred, confidence, isActivePref, isLongTerm, prune, type ApplyOutcome } from "./learn";
+import { applyEvent, applyStated, confidence, isActivePref, isLongTerm, prune, type ApplyOutcome } from "./learn";
 import { rankRecommendations, type RecContext, type RecItem } from "./rank";
-import { DIETARY_OPTIONS, PRICE_SENSITIVITY, shoppingEventSchema, type Pref, type Profile, type ProfileStats, type ShoppingEvent } from "./schema";
+import { DIETARY_OPTIONS, PRICE_SENSITIVITY, emptyStats, shoppingEventSchema, type Pref, type Profile, type ProfileStats, type ShoppingEvent } from "./schema";
 import { defaultPreferenceKv, PreferredStoreError, setPreferredStoreId, type PreferenceKv } from "@/lib/stores/preferred";
+import { getStore } from "@/lib/auth/store";
+import { erasePersonalization } from "./keys";
 import { defaultRepo, type ProfileRepo } from "./store";
 import { getPreferredStoreIdForPersonalization, type AccountRef } from "./storeAdapter";
 
@@ -83,7 +85,7 @@ async function loadEnabled(account: AccountRef | null, deps?: PersonalizationDep
   const repo = repoOf(deps);
   if (!repo) return null;
   try {
-    const p = await repo.load(account.id);
+    const p = await repo.load(account.id, nowOf(deps));
     return p?.enabled ? p : null;
   } catch (err) {
     logFailure("load", err);
@@ -134,6 +136,12 @@ export async function deleteAllPersonalization(account: AccountRef, deps?: Perso
   if (repo) await repo.remove(account.id);
   const kv = preferenceKvOf(deps);
   if (kv) await setPreferredStoreId(account, null, kv);
+  if (!deps || (!("repo" in deps) && !("preferenceKv" in deps))) {
+    // Production path: finally one DEL of every per-account personalization key (keys.ts), a safety net that
+    // also covers any key the two repos above did not know about.
+    const store = getStore();
+    if (store) await erasePersonalization(store, account.id);
+  }
 }
 
 export type PreferenceView = {
@@ -218,13 +226,36 @@ export function viewProfile(profile: Profile | null, now: Date): ProfileView {
 
 export async function getProfileView(account: AccountRef, deps?: PersonalizationDeps): Promise<ProfileView> {
   const repo = repoOf(deps);
-  const profile = repo ? await repo.load(account.id) : null;
+  const profile = repo ? await repo.load(account.id, nowOf(deps)) : null;
   return viewProfile(profile, nowOf(deps));
 }
 
+/** Explicit, non-sensitive kinds that survive an opt-out (everything else is dropped). */
+const KEPT_WHEN_DISABLED = new Set<Pref["kind"]>(["category", "brand", "variant", "packSize", "product"]);
+
+function isMinimalDisabled(p: Profile): boolean {
+  return (
+    Object.values(p.prefs).every((x) => x.source === "explicit" && KEPT_WHEN_DISABLED.has(x.kind)) &&
+    p.seen.length === 0 &&
+    Object.values(p.stats).every((n) => n === 0) &&
+    p.daily.count === 0 &&
+    p.daily.day === ""
+  );
+}
+
+/** Drops inferred prefs, dietary, priceSensitivity, discountInterest, rejected/useful, the seen ring and counters. */
+function pruneForDisabled(p: Profile): void {
+  for (const [k, x] of Object.entries(p.prefs)) if (x.source !== "explicit" || !KEPT_WHEN_DISABLED.has(x.kind)) delete p.prefs[k];
+  p.seen = [];
+  p.stats = emptyStats();
+  p.daily = { day: "", count: 0 };
+}
+
 /**
- * Opt in / out. Opting out keeps only explicit settings and rejections (so turning it back on does not start
- * from inferred guesses) and drops everything inferred; use deleteAllPersonalization to remove everything.
+ * Opt in / out. Opting out keeps only non-sensitive explicit settings (category, brand, variant, pack size,
+ * product) and drops everything else (inferred, dietary, price sensitivity, rejected/useful, counters), and the
+ * disabled profile gets a short TTL (DISABLED_RETENTION_DAYS). Opting in again sets a fresh consentAt. Use
+ * deleteAllPersonalization to remove everything.
  */
 export async function setEnabled(account: AccountRef, enabled: boolean, deps?: PersonalizationDeps): Promise<ProfileView> {
   const repo = repoOf(deps);
@@ -232,11 +263,11 @@ export async function setEnabled(account: AccountRef, enabled: boolean, deps?: P
   const now = nowOf(deps);
   const profile = await repo.update(account.id, now, (p) => {
     if (!enabled && p.v === 0) return false; // never create a record just to say "off"
-    if (p.enabled === enabled && (enabled || Object.values(p.prefs).every((x) => x.source === "explicit"))) return false;
+    if (p.enabled === enabled && (enabled || isMinimalDisabled(p))) return false;
     p.enabled = enabled;
     p.updatedAt = now.toISOString();
     if (enabled) p.consentAt = now.toISOString();
-    else clearInferred(p);
+    else pruneForDisabled(p);
   });
   return viewProfile(profile.v === 0 ? null : profile, now);
 }
