@@ -59,7 +59,7 @@ const NEGATED_BEFORE =
   /(?:^|[^a-z0-9])(?:ne|nic|nikakor|nikoli|ni|nocem\w*|ne\s+zelim\w*)(?:\s+(?:sme\w*|smel\w*|bo|bodo|bi|biti?|stati|stane\w*))*\s*$/;
 // A unit that a count or a measure can precede ("za en kos", "na 1 kg"), and one that it cannot ("po osebi"; "za eno
 // osebo" names a meal for one, whose limit is the total).
-const PIECE_UNIT = String.raw`(?:kos(?:a|e|ov|u)?|kom|komad\w*|izdel\w*|artik\w*|enot\w*|pakiranj\w*|paket\w*|zavit\w*|zavoj\w*|steklenic\w*|plastenk\w*|flas\w*|konzerv\w*|skatl\w*|skatel\w*|vreck\w*|lonc\w*|jajc\w*|porcij\w*|kg|kil(?:o|a|u|ogram\w*)|l|lit\w*|dl|ml|g|dag)`;
+const PIECE_UNIT = String.raw`(?:kos(?:a|e|ov|u)?|kom|komad\w*|izdel\w*|artik\w*|enot\w*|pakiranj\w*|paket\w*|zavit\w*|zavoj\w*|steklenic\w*|plastenk\w*|flas\w*|konzerv\w*|skatl\w*|skatel\w*|vreck\w*|lonc\w*|plocevin\w*|kozar\w*|tablic\w*|rezin\w*|jajc\w*|porcij\w*|kg|kil(?:o|a|u|ogram\w*)|l|lit\w*|dl|ml|g|dag)`;
 const PERSON_UNIT = String.raw`(?:oseb\w*|glav\w*|clovek\w*)`;
 const PER_UNIT = String.raw`(?:(?:na|za|per|po)\s+(?:(?:(?:en|eno|enega|enem|1)\s*)?${PIECE_UNIT}|\d+\s*(?:g|dag|kg|ml|dl|l)|${PERSON_UNIT}|dan|teden|mesec))`;
 // "manj kot 1 € na kos", "(na kos)", "… €/kg", the bare "manj kot 1 € kos".
@@ -72,6 +72,29 @@ const PAST_PRICE_VERB = /\b(?:stal[aoie]?|kostal\w*|je\s+bil[aoi]?|so\s+bil[aoi]
 const PAST_TIME = /\b(?:prej|prejsnj\w*|lani|vceraj|nekoc)\b/;
 // A present price question: "ali stane manj kot 3 €?" ("kosilo, ki stane manj kot 10 €" stays a budget).
 const PRICE_VERB_BEFORE = /\b(?:stane\w*|kosta\w*)(?:\s+(?:res|zdaj|sedaj|se|samo|le|tam))?\s*$/;
+
+// Review M3 A-H2: "manj kot N €" is also the ordinary way to state a difference, a saving, a discount or a coupon
+// threshold, or to ask whether something is below N €; such a sentence is no shopping limit. Rejected:
+// - a difference / saving / discount / reduction / coupon / spending-period word anywhere in the message
+//   ("razlika je manj kot 1 €", "koliko prihranim, če kupim za manj kot 20 €", "kupon velja za nakup manj kot 30 €",
+//   "manj kot 50 € mesečno");
+const NOT_A_LIMIT_MESSAGE =
+  /\b(?:razlik\w*|prihran\w*|popust\w*|znizan\w*|znizal\w*|znizanj\w*|kupon\w*|pri\s+nakupu|mesecn\w*|tedensk\w*|dnevn\w*|letn[oaie]|(?:na|vsak|vsaki|vsako)\s+(?:dan|teden|mesec|leto))\b/;
+// - "cheaper / dearer by" in the clause that carries the amount ("kateri sir je cenejši za manj kot 1 €");
+const CHEAPER_DEARER_CLAUSE = /\b(?:ceneje|cenejs\w*|drazje|drazj\w*)\b/;
+// - a statement or yes/no question about a price: a copula or price verb in that clause before the amount ("popust je
+//   manj kot 1 €", "ali je mleko manj kot 1 €?", "je to manj kot 5 €?", "to je 2 € ali manj ceneje"). Not after a
+//   relative "ki" / "kar" or a wish "naj" ("kosilo, ki stane manj kot 10 €", "naj bo manj kot 10 €"), and not when the
+//   clause names the budget itself ("proračun je manj kot 20 €").
+const COPULA = /(?:^|[^a-z0-9])(?:([a-z]+)\s+)?(?:je|so|sta|bo|bodo|ni|niso|stane\w*|kosta\w*)(?=[^a-z0-9]|$)/g;
+const COPULA_OK_AFTER = /^(?:ki|kar|naj)$/;
+const BUDGET_NAMED = /\b(?:proracun\w*|budget\w*|limit\w*|omejitev\w*|na\s+voljo)\b/;
+function notALimit(message: string, clause: string, clauseBefore: string): boolean {
+  if (NOT_A_LIMIT_MESSAGE.test(message) || CHEAPER_DEARER_CLAUSE.test(clause)) return true;
+  if (BUDGET_NAMED.test(clauseBefore)) return false;
+  for (const m of clauseBefore.matchAll(COPULA)) if (!m[1] || !COPULA_OK_AFTER.test(m[1])) return true;
+  return false;
+}
 
 /** True when a BUDGET match with an S8 lead is not a budget (see above); always false for the older leads. */
 export function s8BudgetLeadRejected(before: string, match: string, after: string): boolean {
@@ -87,6 +110,7 @@ export function s8BudgetLeadRejected(before: string, match: string, after: strin
   // A question: the sentence ends with "?", or the clause opens with "ali" / "koliko".
   const question = /^[^.!]*\?/.test(after) || /^\s*(?:ali|al|koliko)\b/.test(clauseBefore);
   const clause = `${clauseBefore} ${match} ${clauseAfter}`;
+  if (notALimit(`${before} ${match} ${after}`, clause, clauseBefore)) return true;
   if (PAST_PRICE_VERB.test(clause)) return true;
   if (question && PAST_TIME.test(clause)) return true;
   return question && PRICE_VERB_BEFORE.test(before);
