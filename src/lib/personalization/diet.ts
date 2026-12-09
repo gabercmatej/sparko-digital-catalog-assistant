@@ -266,9 +266,9 @@ export function printedDietClaim(p: Product, diet: string): boolean {
     case "vegetarijansko":
       return !!k && hasDiet(k, "vegetarian") || /\bvegetar/.test(text);
     case "brez-glutena":
-      return !!k && (hasDiet(k, "gluten_free") || hasVariant(k, "brez_glutena")) || text.includes("brez glutena");
+      return !!k && (hasDiet(k, "gluten_free") || hasVariant(k, "brez_glutena")) || /\bbrez\s+glutena/.test(text);
     case "brez-laktoze":
-      return !!k && (hasDiet(k, "lactose_free") || hasVariant(k, "brez_laktoze")) || text.includes("brez laktoze");
+      return !!k && (hasDiet(k, "lactose_free") || hasVariant(k, "brez_laktoze")) || /\bbrez\s+laktoze/.test(text);
   }
 }
 

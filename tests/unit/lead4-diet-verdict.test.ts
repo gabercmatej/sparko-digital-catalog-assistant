@@ -155,6 +155,16 @@ describe("printed-only dietary claims (QA R1)", () => {
     expect(printedDietLabelDiet(fixture("fx-none", "Kruh", ["kruh"]), [...DIETARY_OPTIONS])).toBeNull();
   });
 
+  it("reads printed 'brez glutena' / 'brez laktoze' wording in the name, tolerant of spacing", () => {
+    const gf = fixture("fx-gf", "Testenine BREZ  GLUTENA", ["testenine"]);
+    expect(printedDietClaim(gf, "brez-glutena")).toBe(true);
+    expect(printedDietClaim(gf, "brez-laktoze")).toBe(false);
+    const lf = fixture("fx-lf", "Mleko brez laktoze 1,5 %", ["mleko"]);
+    expect(printedDietClaim(lf, "brez-laktoze")).toBe(true);
+    expect(printedDietClaim(lf, "brez-glutena")).toBe(false);
+    expect(printedDietClaim(fixture("fx-x", "Mleko 3,5 %", ["mleko"]), "brez-laktoze")).toBe(false);
+  });
+
   const SURFACES: RecSurface[] = ["home", "collection", "discounts", "new_catalogs", "chat"];
   const LABEL_DIET: Record<string, string> = { vegetarijansko: "vegetarijansko", "brez laktoze": "brez-laktoze", "brez glutena": "brez-glutena", vegansko: "vegansko" };
 
