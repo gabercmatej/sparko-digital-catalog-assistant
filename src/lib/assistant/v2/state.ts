@@ -356,7 +356,7 @@ const EDIT_FILLER = /^(ne|ampak|raje|naj|bodo|bo|samo|popravi\w*|spremeni\w*|nam
 
 /** The list line a message points at: a named product / item word, an ordinal, else the line changed last. */
 function editTarget(text: string, f: string, lines: BasketLines, state: SessionState): BasketLines[number] | undefined {
-  const words = contentWords(text).filter((w) => !EDIT_FILLER.test(w) && !/^\d+$/.test(w));
+  const words = contentWords(text).filter((w) => !EDIT_FILLER.test(w) && !PACK_WORD.test(w) && !/^\d+$/.test(w));
   if (words.length) {
     const hits = lines.filter((l) => {
       const name = getProduct(l.productId)?.name ?? "";
@@ -391,7 +391,31 @@ function readBasketEdit(text: string, f: string, state: SessionState): BasketFol
   const n = packCount(after ? after[1] : f);
   if (n === null) return undefined;
   const target = editTarget(text, f, lines, state);
-  return target ? { includeBasket: true, edit: { kind: "set", n: target.n, packs: n } } : undefined;
+  if (!target) return undefined;
+  // Review L3: "naj bo 10 jajc" on an 18-egg pack counts eggs, not packs. A count followed by a word other than a
+  // pack word is a pack count only when one pack is one piece; on a multi-piece pack the message is left to the model.
+  const unit = countUnitWord(after ? after[1] : f);
+  if (unit !== null && !PACK_WORD.test(unit) && !EDIT_FILLER.test(unit) && !/^(prosim|hvala|in|pa|zdaj|potem)$/.test(unit) && isMultiPiece(target.productId)) return undefined;
+  return { includeBasket: true, edit: { kind: "set", n: target.n, packs: n } };
+}
+
+const PACK_WORD = /^(pak\w*|paket\w*|embalaz\w*|skatl\w*|skatel\w*|karton\w*|vreck\w*|vrec\w*|zavoj\w*|x)$/;
+
+/** The word right after the count packCount reads ("10 jajc" → "jajc"), or null when the count ends the message. */
+function countUnitWord(text: string): string | null {
+  const f = text.replace(/\b(\d{1,2}|[a-z]+)\s+(oseb\w*|ljudi|clan\w*)\b/g, " ");
+  const digit = /(?<![\d.,#])(\d{1,2})(?![\d.,])(?!\s*(?:€|%|(?:eur\w*|evr\w*|jur\w*|kg|dag|g|ml|cl|dl|l|x)\b))\s*([a-z]+)?/.exec(f);
+  if (digit) return digit[2] ?? null;
+  const words = f.split(/[^a-z]+/).filter(Boolean);
+  const i = words.findIndex((w) => NUMBER_WORDS[w]);
+  return i >= 0 ? (words[i + 1] ?? null) : null;
+}
+
+/** One pack holds several pieces the user may count ("18 kosov" eggs, "6 x 100 g"). */
+function isMultiPiece(productId: string): boolean {
+  const p = getProduct(productId);
+  if (!p) return true;
+  return (p.quantity?.unit === "kos" && p.quantity.amount >= 2) || /\d+\s*[x×]\s*\d/.test(p.packSize);
 }
 
 function readBasketFollowUp(text: string, f: string, state: SessionState, focus: Referent | undefined): BasketFollowUp | undefined {
