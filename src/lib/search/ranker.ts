@@ -633,7 +633,7 @@ function literalMatch(term: Extract<QueryTerm, { kind: "word" }>, e: IndexEntry,
       }
       if (editDistance(c, t, max) > max) continue;
       const v = e.weights.get(t)! * FUZZY;
-      if (c.length >= SOLE_FUZZY_LENGTH || isSwap(c, t)) best = Math.max(best, v);
+      if (c.length >= SOLE_FUZZY_LENGTH || isSwap(c, t) || (isVowelSlip(c, t) && fold(term.text).length === c.length)) best = Math.max(best, v);
       else dependentBest = Math.max(dependentBest, v);
     }
   }
@@ -710,6 +710,13 @@ function isSwap(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   const diff = [...a].flatMap((ch, i) => (ch === b[i] ? [] : [i]));
   return diff.length === 2 && diff[1] === diff[0] + 1 && a[diff[0]] === b[diff[1]] && a[diff[1]] === b[diff[0]];
+}
+
+/** One vowel typed for another in a short word ("kroh" → "kruh"): the consonant frame is intact, so the guess is safe. */
+function isVowelSlip(a: string, b: string): boolean {
+  if (a.length !== b.length || a.length < 4) return false;
+  const diff = [...a].flatMap((ch, i) => (ch === b[i] ? [] : [i]));
+  return diff.length === 1 && /[aeiou]/.test(a[diff[0]]) && /[aeiou]/.test(b[diff[0]]);
 }
 
 export function rankProducts(products: readonly Product[], query: ParsedQuery, options: RankOptions = {}): SearchHit[] {

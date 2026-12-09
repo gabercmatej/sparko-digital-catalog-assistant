@@ -141,6 +141,10 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
     const [f, dim] = factor[unit];
     terms.push({ kind: "size", text: `${m[1]} ${unit}`, base: Math.round(n * f), dim });
   });
+  // A bare fat figure beside a dairy word ("mleko 3,5", "jogurt 1,5"): the percent sign is left out by habit.
+  if (/(?:^|\s)(?:mlek|jogurt|smetan|kefir|skut|maslo|sir)\w*/.test(text)) {
+    cut(/(?<![\d,.])(\d,\d)(?![\d,.%])(?=\s)/g, (m) => terms.push({ kind: "percent", text: `${m[1]} %`, value: toNumber(m[1]) }));
+  }
   // "6x0,5" with no unit: the pack count is certain, the per-piece size is not (l? kg?): keep the count only.
   cut(/(\d+)\s*[x×]\s*\d+(?:[.,]\d+)?(?=\s|$)/g, (m) => terms.push({ kind: "pack", text: m[0].trim(), count: Number(m[1]) }));
   cut(/(\d+)\s*(?:x|×|kos\w*|pak\w*)(?=\s|$)/g, (m) => terms.push({ kind: "pack", text: m[0].trim(), count: Number(m[1]) }));

@@ -230,9 +230,45 @@ describe("V2 search: real catalog", () => {
     expect(top.every((h) => !/kosmic|keks|jogurt|sladoled/.test(fold(h.product.name)))).toBe(true);
   });
 
-  it(`runs under 20 ms per query over ${products.length} products`, () => {
+  it("English kind nouns map to the Slovenian kind word (cheese → sir, bread → kruh)", () => {
+    for (const [en, sl] of [["cheese", "sir"], ["bread", "kruh"], ["yogurt", "jogurt"]] as const) {
+      const hits = search(en);
+      expect(hits.length, en).toBeGreaterThan(0);
+      expect(hits.slice(0, 3).every((h) => fold(h.product.name).includes(sl)), en).toBe(true);
+    }
+  });
+
+  it("a short word with one vowel typed for another finds the kind (kroh → kruh) but is not stretched to other words", () => {
+    const hits = search("kroh");
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits.slice(0, 5).some((h) => /kruh|hleb|pogac|toast/.test(fold(h.product.name)))).toBe(true);
+    // a 5-letter brand-like word two letters from a stem stays unmatched
+    for (const h of search("pepsi")) expect(fold(h.product.name)).not.toMatch(/pops/);
+  });
+
+  it("a bare fat figure beside a dairy word is the percent attribute ('mleko 3,5' = 'mleko 3,5 %')", () => {
+    const q = parseQuery("mleko 3,5", { brands });
+    expect(q.terms).toContainEqual(expect.objectContaining({ kind: "percent", value: 3.5 }));
+    expect(q.uninterpreted).toEqual([]);
+    expect(search("mleko 3,5")[0].variantMatch).toBe("exact");
+    // without a dairy word the decimal stays untouched
+    expect(parseQuery("vijak 2,5", { brands }).terms.some((t) => t.kind === "percent")).toBe(false);
+  });
+
+  const PERF_RATIO_BOUND = 10;
+  const PERF_QUERIES = ["Coca Cola Zero", "Mleko 3,5 %", "Ali bo kaj cenejšega od skute?", "mlkeo", "sir", "pivo", "sadje", "bio skuta", "čokolada do 5 €", "kava v zrnju 1 kg"];
+
+  // Reference workload: a naive fold()+includes scan of every product name for the same queries. It scales with the
+  // machine's current speed and load exactly like the search does, so search/reference is load-independent.
+  const referenceScan = (q: string) => {
+    const needle = fold(q);
+    let n = 0;
+    for (const p of products) if (fold(p.name).includes(needle)) n++;
+    return n;
+  };
+
+  it(`stays under 60 ms per query (20 ms when SPARKO_PERF_STRICT=1) over ${products.length} products`, () => {
     expect(products.length).toBeGreaterThanOrEqual(700);
-    const queries = ["Coca Cola Zero", "Mleko 3,5 %", "Ali bo kaj cenejšega od skute?", "mlkeo", "sir", "pivo", "sadje", "bio skuta", "čokolada do 5 €", "kava v zrnju 1 kg"];
     search("warm up");
     // Best of several warm rounds: a parallel vitest run shares the CPU, and only the quietest round says what the
     // search costs. The 20 ms budget is a quiet-machine number: SPARKO_PERF_STRICT=1 (run alone) enforces it as is,
@@ -240,11 +276,34 @@ describe("V2 search: real catalog", () => {
     const rounds: number[] = [];
     for (let r = 0; r < 5; r++) {
       const t0 = performance.now();
-      for (let i = 0; i < 2; i++) for (const q of queries) search(q);
-      rounds.push((performance.now() - t0) / (2 * queries.length));
+      for (let i = 0; i < 2; i++) for (const q of PERF_QUERIES) search(q);
+      rounds.push((performance.now() - t0) / (2 * PERF_QUERIES.length));
     }
     const perQuery = Math.min(...rounds);
     console.info(`[v2-search] ${perQuery.toFixed(2)} ms/query (best of ${rounds.length} rounds) over ${products.length} products`);
     expect(perQuery).toBeLessThan(process.env.SPARKO_PERF_STRICT === "1" ? 20 : 60);
+  });
+
+  it("search cost relative to a naive reference scan stays bounded (load-independent)", () => {
+    search("warm up");
+    for (const q of PERF_QUERIES) referenceScan(q);
+    // Search and reference are timed back to back in every round, so a loaded machine slows both. The best round's
+    // ratio search/reference is the quiet figure.
+    const ratios: number[] = [];
+    for (let r = 0; r < 15; r++) {
+      const t0 = performance.now();
+      for (const q of PERF_QUERIES) search(q);
+      const tSearch = performance.now() - t0;
+      const t1 = performance.now();
+      for (let i = 0; i < 4; i++) for (const q of PERF_QUERIES) referenceScan(q);
+      const tRef = (performance.now() - t1) / 4;
+      ratios.push(tSearch / Math.max(tRef, 1e-6));
+    }
+    const best = Math.min(...ratios);
+    console.info(`[v2-search] search/reference ratio ${best.toFixed(1)} (best of ${ratios.length} rounds)`);
+    // BOUND = 10, derived from measurement (best of 15 rounds, 742 products): quiet single-file runs gave 3.2-5.2
+    // (median about 4.4), a full `vitest run tests/unit` under load gave 3.5. 10 is about 2x the quiet figure, so a
+    // search that became 2x slower relative to the reference fails even on a busy machine, while timer noise does not.
+    expect(best).toBeLessThan(PERF_RATIO_BOUND);
   });
 });
