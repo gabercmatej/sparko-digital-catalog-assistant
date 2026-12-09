@@ -84,6 +84,42 @@ That builds a NEW version, which needs its own audit. The live version from befo
 grandfathered (`audit: legacy`) by its id and the full sha256 of its files (`LEGACY_VERSIONS` in `audit.ts`): a
 directory with that name but other bytes is not legacy and needs a human audit like any other version.
 
+## Product images (S8)
+
+The `assets` step (`scripts/ingest/assets.py`, local tools only: pymupdf, Pillow, numpy, OpenCV) stages one image per
+new product. Per product it tries, in order:
+
+| # | Candidate | Source string | Rejected when |
+|---|---|---|---|
+| 1 | `embedded`: the PDF's own picture drawn at the extractor's packshot rect | `embedded:xref=N@pP[x0,y0,x1,y1]` | `no_packshot_rect`, `no_embedded_match`, `page_clipped`, `edge_contact:<sides>`, `opaque_background`, `low_res`, `banner`, `near_blank`, `empty`, `differs_from_print:<d>` |
+| 2 | `mask`: the printed packshot with the border-connected white keyed out | `mask:keywhite(tol=18):<crop>` | `background_not_white:<share>`, `no_packshot`, `edge_contact:<sides>`, `low_res`, `banner`, `near_blank`, or `overprinted_or_clipped` when the embedded picture differed from the print |
+| 3 | `page_crop`: the printed packshot region | `page_crop:<where>` | `no_packshot`, `banner`, `near_blank`, `empty`, `overprinted_or_clipped` |
+| 4 | `offer_box`: the whole offer box | `offer_box:pP[...]@150dpi` | always (`offer_box_needs_review`), kept for the reviewer only |
+
+Every candidate is recorded with its source, the sha256 of its pixels and its rejections. The first acceptable one becomes
+the image with quality `acceptable_source` (never more without a human review). With none, the product is `needs_review`
+(the first candidate image is kept for the reviewer) or `missing`; the app shows a placeholder for both.
+
+**Reviewed decisions.** `scripts/catalog/images/decisions.jsonl` (append-only, the latest line per product id wins) is
+read by ingest and validation and never written by them. A `placeholder` decision keeps the product a placeholder even if
+a new candidate looks acceptable. A `restore` decision is honoured only if it passed a review by someone other than its
+producer and its reviewed asset exists; otherwise the product stays a placeholder. The log survives publish, rollback,
+re-import of the same PDF, `run --resume` and duplicate products (proved in `tests/current/ingest-image-step.test.ts`).
+
+**Validation.** Two checks apply to every dataset, not only new products:
+
+- `image_metadata`: every live product has `src`, positive `width`/`height` and an image state;
+- `image_decisions`: no product contradicts its reviewed decision (shown image for a placeholder decision, other src or a
+  better quality than reviewed for a restore). An unreadable log line fails the check.
+
+`validate`, the run report (`quality.md`) and the `validate` step output list **factual** checks (ids, prices, dates,
+identities, sources, audit) and **visual** checks (`image_metadata`, `image_quality`, `image_decisions`, `assets`)
+separately. A version needs both. `publish --yes` needs a named approver `--by <name>`.
+
+A `rollback` to the grandfathered sprint 6 release (no image states, older pictures) is not refused for these two rules,
+which it predates, but the plan prints one warning per rule and the history line carries the note
+`pre-S8 image rules not met: ...`. Any other release that breaks them is refused.
+
 ## Image-only snapshots (`snapshot-images`)
 
 An image migration does not change offer data: new packshot paths, quality labels, variants or crops, written straight into `src/data/` by the image tooling. It is versioned with:

@@ -18,12 +18,19 @@ import { applyReview, exportReviewCsv, parseCsv, readRunState, runPipeline } fro
 import { health, type HistoryEntry, publish, readHistory, repair, rollback } from "../../scripts/ingest/lib/release";
 import { syncSrcData } from "../../scripts/ingest/lib/release";
 import { writePointer } from "../../scripts/ingest/lib/dataset";
-import { FIXTURE_RUN, makeSprint6Root, removeRoot, TODAY, writeCatalogAssets, writeProductAssets } from "./helpers/ingestRoot";
+import { FIXTURE_RUN, makeRoot, makeSprint6Root, removeRoot, TODAY, writeCatalogAssets, writeProductAssets } from "./helpers/ingestRoot";
 
 const T = 300_000;
 const roots: string[] = [];
 const fresh = (label: string) => {
   const r = makeSprint6Root(label);
+  roots.push(r);
+  return r;
+};
+/** S8: a build carries every live product forward, and every product of a new version needs complete image-quality
+ *  metadata; the sprint 6 release has none, so builds start from the repository's current (S7 image) release. */
+const freshCurrent = (label: string) => {
+  const r = makeRoot(label);
   roots.push(r);
   return r;
 };
@@ -75,6 +82,13 @@ function signOff(root: string, version: string): void {
   if (!applyAudit(root, version, f, "auditor").passed) throw new Error(`setup: audit of ${version} did not pass`);
 }
 const touch = (t: ReturnType<typeof readVersionTexts>) => ({ ...t, "future-promos.json": t["future-promos.json"] + "\n", "id-aliases.json": t["id-aliases.json"] + "\n" });
+/** S8: a forged release that is NOT the grandfathered sprint 6 one must carry complete image metadata (image_metadata)
+ *  before any rollback may target it; this copy marks every legacy image (no state) needs_review, i.e. shows none. */
+const touchS8 = (t: ReturnType<typeof readVersionTexts>) => {
+  const cat = JSON.parse(t["catalog.json"]);
+  for (const p of cat.products) if (!p.image.quality) p.image.quality = "needs_review";
+  return touch({ ...t, "catalog.json": JSON.stringify(cat, null, 2) + "\n" });
+};
 
 // ------------------------------------------------------------------ P1 atomic, crash-safe publish (H8)
 describe("P1 crash safety (additional to ingest-publish > crash recovery)", () => {
@@ -156,7 +170,7 @@ describe("P2 idempotent re-run and P3 resume from the run manifest", () => {
   let base: string;
 
   beforeAll(() => {
-    rootA = fresh("r3-idem-a");
+    rootA = freshCurrent("r3-idem-a");
     base = readPointer(rootA)!.current;
     first = runToDatasets(rootA);
   }, T);
@@ -187,14 +201,14 @@ describe("P2 idempotent re-run and P3 resume from the run manifest", () => {
   }, T);
 
   it("P2: the same input in an independent repository copy yields byte-identical version files (deterministic build)", () => {
-    const rootB = fresh("r3-idem-b");
+    const rootB = freshCurrent("r3-idem-b");
     const b = runToDatasets(rootB);
     expect(asm(b).version).toBe(asm(first).version);
     expect(versionBytes(rootB, asm(b).version)).toEqual(versionBytes(rootA, asm(first).version));
   }, T);
 
   it("P3: a run interrupted after `identity` resumes from its manifest, skips the finished steps and ends identical to an uninterrupted run", () => {
-    const rootC = fresh("r3-resume");
+    const rootC = freshCurrent("r3-resume");
     const done = runToDatasets(rootC);
     const v = asm(done).version;
     const expected = versionBytes(rootC, v);
@@ -230,7 +244,7 @@ describe("P4 rollback guards and attribution", () => {
   beforeAll(() => {
     root = fresh("r3-rollback");
     base = readPointer(root)!.current;
-    v = forgeVersion(root, touch);
+    v = forgeVersion(root, touchS8);
     signOff(root, v);
     syncSrcData(root, v);
     writePointer(root, { current: v, previous: base, publishedAt: "2026-12-08T00:00:00.000Z", publishedBy: "setup" });

@@ -52,6 +52,17 @@ npm run ingest -- status                                         # health, point
 4. **Audit.** The export holds every new or changed offer (100 % human review is the default since S7: 3 of 17 auto-verified INTERSPAR records had a wrong `validTo`). `--n <N>` lowers it to a seeded sample, but only when the user explicitly asks; say so in the report.
 5. **Never hand-edit** `datasets/`, `src/data/` or `datasets/current.json`. Use the CLI, which validates, locks and records history.
 
+## Product images (S8)
+
+The `assets` step stages one image per new product with local tools only (pymupdf, Pillow, numpy, OpenCV; no model, no vision API, no network).
+
+- **Candidate order:** `embedded` (the PDF's own picture at the packshot rect) -> `mask` (the printed packshot, white background keyed out) -> `page_crop` -> `offer_box` (always rejected, for review only). The first acceptable candidate is used, at most `acceptable_source`.
+- **Every candidate is recorded** with its `source` (e.g. `embedded:xref=12@p0[...]`, `mask:keywhite(tol=18):...`, `page_crop:...`), its `sha256` and its rejections (`banner`, `low_res`, `near_blank`, `edge_contact:<sides>`, `differs_from_print:<d>`, `overprinted_or_clipped`, `background_not_white:<share>`, `no_packshot`, ...).
+- **No acceptable candidate -> `needs_review`** (or `missing` when there is no picture at all). The app shows a placeholder for both. Never pick a candidate by hand to make a number look better: a placeholder beats a wrong picture.
+- **Reviewed decisions win.** `scripts/catalog/images/decisions.jsonl` (latest line per product id) is read, never written, by ingest. A `placeholder` decision keeps the product a placeholder; a `restore` is honoured only when it was reviewed by someone other than the producer and its asset exists. The log survives publish, rollback, re-import, resume and duplicate products (`tests/current/ingest-image-step.test.ts`).
+- **validate** refuses a dataset where any live product lacks `src`, `width`, `height` or an image state (`image_metadata`), or contradicts a decision (`image_decisions`). The report lists **factual** checks (ids, prices, dates, sources, audit) and **visual** checks (image metadata, quality, decisions, assets) separately; both must pass.
+- **publish** needs `--yes` and a named approver `--by <name>`. A `rollback` to the grandfathered sprint 6 release is allowed but prints a warning for each S8 image rule it predates and notes it in the history.
+
 ## Image-only changes: `snapshot-images`
 
 `npm run ingest -- snapshot-images` (plan) and `npm run ingest -- snapshot-images --yes --by <name>` are **the only sanctioned way to version an image migration** (new packshot paths, image quality labels, variants, crops) that was made directly in `src/data/`.

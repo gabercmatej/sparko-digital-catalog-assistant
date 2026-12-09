@@ -7,7 +7,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import type { Catalog } from "../../../src/lib/types";
+import type { Catalog, Product } from "../../../src/lib/types";
 import { adapterFor, runExtractor, type SourceItem } from "./adapters";
 import { assemble } from "./assemble";
 import { csvCell, parseCsv, unescapeCell } from "./audit";
@@ -23,14 +23,16 @@ import {
   readPointer,
   readVersionTexts,
   type Texts,
+  splitChecks,
   validateDataset,
   writeVersion,
 } from "./dataset";
 import { hashOf, sha256File, todayIso, webpSize, writeAtomic, writeJson } from "./fsutil";
+import { type DecisionLog, imageFromDecision, loadImageDecisions } from "./imageDecisions";
 import { withLock } from "./lock";
 import { identifyEdition } from "./editions";
 import { assetFile, cacheDir, DATA_FILES, publicDir, RUN_ID_RE, runDir, runsDir, versionDir } from "./paths";
-import { type ImageQuality, type ProductImageJob, promoteAssets, stagePages, stageProductImages } from "./stage";
+import { type ImageQuality, type ProductImageJob, type ProductImageResult, promoteAssets, stagePages, stageProductImages } from "./stage";
 import { cleanText, type ExtractionRecord, isPartialRun, type Normalised, normaliseRecords, parseOverrideValue, readExtraction, readOverrides, type ReviewItem } from "./records";
 import { serializeDataset } from "./serialize";
 import type { Check, Loaded } from "./types";
@@ -356,7 +358,8 @@ const STEP_DEFS: Record<StepName, StepDef> = {
     run: (c) => {
       const checks: Check[] = validateDataset(c.root, parseTexts(readWork(c)), c.base, assetRoots(c));
       writeJson(path.join(c.dir, "checks.json"), checks);
-      return { passed: checks.every((x) => x.pass), failed: checks.filter((x) => !x.pass).map((x) => `${x.name}: ${x.detail}`) };
+      const split = splitChecks(checks);
+      return { passed: checks.every((x) => x.pass), failed: checks.filter((x) => !x.pass).map((x) => `${x.name}: ${x.detail}`), factual: split.factual, visual: split.visual };
     },
   },
   // 12. the review queue (records not auto-accepted; nothing in it enters the dataset)
@@ -481,40 +484,83 @@ function assetFingerprint(c: Ctx): string {
 }
 
 /**
- * Product images of the new products (packshot crop > offer-box crop > placeholder), staged in the run's public/;
- * the dataset rows get the real image sizes and the measured image class (`image.quality`, A-04; a staging failure
- * gives `missing`). The detail goes to `assets.json` (and the review queue): an image problem never drops a valid offer.
+ * Product images of the new products, staged in the run's public/. Per product assets.py tries, in this order, the
+ * embedded PDF asset, a white-border mask of the printed packshot, the page crop and the offer-box crop; every
+ * candidate is recorded with its source and pixel sha256 (assets.json, schema /2), the first acceptable one is used
+ * (at most acceptable_source: verified_clean needs a human review), and a product without an acceptable candidate
+ * ends as needs_review (or missing), never as a guessed image. A reviewed decision in
+ * scripts/catalog/images/decisions.jsonl overrides all of it (placeholder stays a placeholder; a restore is the
+ * reviewed asset or nothing). Duplicate sources of one product are staged once and decided once. An image problem
+ * never drops a valid offer.
  */
-function stageImages(c: Ctx, records: ExtractionRecord[], a: ReturnType<typeof assemble>) {
+/** One image job per product (a product printed twice gets one image: the first source in document order). */
+export function imageJobs(sources: { productId: string; groupId: string; pdfPageIndex: number }[], records: ExtractionRecord[]): ProductImageJob[] {
   const byGroup = new Map(records.map((r) => [r.source.groupId, r]));
-  const jobs: ProductImageJob[] = a.sources.map((s) => {
+  const seen = new Set<string>();
+  const jobs: ProductImageJob[] = [];
+  for (const s of sources) {
+    if (seen.has(s.productId)) continue;
+    seen.add(s.productId);
     const r = byGroup.get(s.groupId);
     const bbox = r?.source.groupBbox;
-    return { productId: s.productId, contentHash: r?.packshot?.contentHash ?? null, pageIndex: s.pdfPageIndex, bbox: bbox ? [bbox[0], bbox[1], bbox[2], bbox[3]] : null };
-  });
-  const cache = o<string | undefined>(c, "extract", "cache");
-  const crops = cache ? path.join(c.root, cache, "crops") : null;
-  const res = stageProductImages(c.dir, path.join(c.dir, "input", "source.pdf"), crops && fs.existsSync(crops) ? crops : null, jobs, stagedPublic(c));
-  const byQuality: Record<ImageQuality, number> = { verified_clean: 0, acceptable_source: 0, needs_review: 0, missing: 0 };
-  const fresh = new Set(a.newProductIds);
-  for (const p of a.dataset.catalog.products) {
+    const pb = r?.packshot?.bbox;
+    jobs.push({
+      productId: s.productId,
+      contentHash: r?.packshot?.contentHash ?? null,
+      pageIndex: s.pdfPageIndex,
+      bbox: bbox ? [bbox[0], bbox[1], bbox[2], bbox[3]] : null,
+      packshotBbox: pb && pb.length === 4 ? [pb[0], pb[1], pb[2], pb[3]] : null,
+    });
+  }
+  return jobs;
+}
+
+/**
+ * Staged image -> dataset image for the products this run adds (`fresh`); existing products keep their reviewed image
+ * untouched. A product the decision log knows gets what the decision allows (imageFromDecision), whatever was staged.
+ * Returns which decision was applied per product. Mutates `products`.
+ */
+export function applyStagedImages(products: Product[], fresh: ReadonlySet<string>, res: Record<string, Pick<ProductImageResult, "width" | "height" | "quality">>, log: DecisionLog, publicRoots: string[]): Record<string, string> {
+  if (log.errors.length) throw new Error(`image decision log unreadable (${log.errors.slice(0, 3).join("; ")}); fix it before staging images`);
+  const decided: Record<string, string> = {};
+  for (const p of products) {
     if (!fresh.has(p.id)) continue;
     const r = res[p.id];
-    if (!r) {
-      p.image = { ...p.image, quality: "missing" };
-      continue;
+    p.image = r ? { ...p.image, width: r.width, height: r.height, quality: r.quality } : { ...p.image, quality: "missing" };
+    const dec = log.decisions.get(p.id);
+    if (dec) {
+      const d = imageFromDecision(dec, p.image, publicRoots);
+      p.image = d.image;
+      decided[p.id] = d.applied;
     }
-    p.image = { ...p.image, width: r.width, height: r.height, quality: r.quality };
-    byQuality[r.quality]++;
   }
+  return decided;
+}
+
+function stageImages(c: Ctx, records: ExtractionRecord[], a: ReturnType<typeof assemble>) {
+  const jobs = imageJobs(a.sources, records);
+  const seen = jobs.map((j) => j.productId);
+  const cache = o<string | undefined>(c, "extract", "cache");
+  const crops = cache ? path.join(c.root, cache, "crops") : null;
+  const log = loadImageDecisions(c.root);
+  if (log.errors.length) throw new Error(`image decision log unreadable (${log.errors.slice(0, 3).join("; ")}); fix it before staging images`);
+  const res = stageProductImages(c.dir, path.join(c.dir, "input", "source.pdf"), crops && fs.existsSync(crops) ? crops : null, jobs, stagedPublic(c));
+  const fresh = new Set(a.newProductIds);
+  const decided = applyStagedImages(a.dataset.catalog.products, fresh, res, log, [stagedPublic(c), publicDir(c.root)]);
+  const byQuality: Record<ImageQuality, number> = { verified_clean: 0, acceptable_source: 0, needs_review: 0, missing: 0 };
+  for (const p of a.dataset.catalog.products) if (fresh.has(p.id)) byQuality[p.image.quality as ImageQuality]++;
+  const finalQuality = new Map(a.dataset.catalog.products.map((p) => [p.id, p.image.quality as ImageQuality]));
   const products = Object.fromEntries(
-    a.sources.map((s) => {
-      const r = res[s.productId];
-      return [s.productId, r ? { groupId: s.groupId, quality: r.quality, method: r.method, width: r.width, height: r.height, sha256: r.sha256, lumaStd: r.lumaStd } : { groupId: s.groupId, quality: "missing" }];
+    seen.map((pid) => {
+      const r = res[pid];
+      const groupIds = a.sources.filter((s) => s.productId === pid).map((s) => s.groupId);
+      const quality = (fresh.has(pid) ? finalQuality.get(pid) : r?.quality) ?? "missing";
+      const base = { groupId: groupIds[0], ...(groupIds.length > 1 ? { duplicateGroupIds: groupIds.slice(1) } : {}), quality, ...(decided[pid] ? { decision: decided[pid] } : {}) };
+      return [pid, r ? { ...base, staged: r.quality, method: r.method, width: r.width, height: r.height, sha256: r.sha256, lumaStd: r.lumaStd, selected: r.selected, candidates: r.candidates } : base];
     }),
   );
-  writeJson(path.join(c.dir, "assets.json"), { schema: "sparko.ingest.assets/1", pages: c.out.render ?? null, products });
-  return { byQuality, needsReview: a.sources.filter((s) => ["needs_review", "missing"].includes(res[s.productId]?.quality ?? "missing")).map((s) => s.productId) };
+  writeJson(path.join(c.dir, "assets.json"), { schema: "sparko.ingest.assets/2", pages: c.out.render ?? null, decisionLog: log.file ? path.relative(c.root, log.file).split(path.sep).join("/") : null, products });
+  return { byQuality, decided: Object.keys(decided).length, needsReview: seen.filter((pid) => ["needs_review", "missing"].includes(products[pid].quality)) };
 }
 
 function overrideFiles(c: Ctx): string[] {
@@ -536,7 +582,7 @@ function reportMarkdown(c: Ctx): string {
     `- Records: ${counts.records ?? 0}; accepted ${counts.accepted ?? 0}; review ${counts.review ?? 0}; rejected ${counts.rejected ?? 0}; non-priced ${counts.nonPriced ?? 0}; overridden ${counts.overridden ?? 0}`,
     `- New products: ${(g("identity").newProducts as number) ?? 0}; exact matches ${((g("identity").exactMatches as unknown[]) ?? []).length}; probable ${((g("identity").probableMatches as unknown[]) ?? []).length}`,
     `- Version: ${(g("assemble").version as string) ?? "-"} (${(g("assemble").dir as string) ?? "-"})`,
-    `- Validation: ${g("validate").passed ? "passed" : "FAILED"}`,
+    `- Validation: ${g("validate").passed ? "passed" : "FAILED"} (factual ${(g("validate").factual as { passed?: boolean } | undefined)?.passed === false ? "FAILED" : "passed"}; visual ${(g("validate").visual as { passed?: boolean } | undefined)?.passed === false ? "FAILED" : "passed"})`,
     `- Publishable: ${gate.publishable ? "yes" : "no"}${gate.command ? ` — \`${gate.command}\`` : ""}`,
     "",
     "## Steps",

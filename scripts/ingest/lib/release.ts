@@ -22,7 +22,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { Offer, Product } from "../../../src/lib/types";
-import { auditStatus, recordImageSnapshot, releaseAuditStatus, runsForVersion, type AuditStatus, type ImageSnapshotEntry } from "./audit";
+import { auditStatus, legacyMarker, recordImageSnapshot, releaseAuditStatus, runsForVersion, type AuditStatus, type ImageSnapshotEntry } from "./audit";
 import {
   buildManifest,
   computeVersion,
@@ -306,7 +306,15 @@ export function publish(root: string, version: string, opts: PublishOpts = {}): 
 
 // ------------------------------------------------------------------ rollback
 
-export type RollbackPlan = { from: string; to: string; diff: DatasetDiff | null; refused: string[]; done: boolean };
+export type RollbackPlan = { from: string; to: string; diff: DatasetDiff | null; refused: string[]; done: boolean; warnings?: string[] };
+
+/**
+ * S8 image rules (complete image-quality metadata, the human image decisions of scripts/catalog/images/decisions.jsonl)
+ * that a grandfathered legacy release (LEGACY_VERSIONS, bound to its content digest) predates. A rollback to that
+ * release is not refused for them, like it is not refused for the audit it also predates; the plan names every rule
+ * it does not meet. Every NEW version (build, snapshot, publish of a built version) must meet them.
+ */
+const PRE_LEGACY_RULES: ReadonlySet<string> = new Set(["image_metadata", "image_decisions"]);
 
 /**
  * Points current back at `previous` (or `to`) and regenerates src/data; deletes nothing. Needs `by`; without `yes`
@@ -340,16 +348,20 @@ export function rollback(root: string, opts: { to?: string; by?: string; reason?
     const tgt = parseTexts(readVersionTexts(root, target));
     const own = validateDataset(root, tgt, null).filter((c) => c.name !== "assets");
     const assets = validateDataset(root, tgt, parseTexts(readVersionTexts(root, pointer.current))).filter((c) => c.name === "assets");
-    const recheck = [...own, ...assets].filter((c) => !c.pass);
+    const failed = [...own, ...assets].filter((c) => !c.pass);
+    const legacy = legacyMarker(root, target);
+    const predates = legacy ? failed.filter((c) => PRE_LEGACY_RULES.has(c.name)) : [];
+    const recheck = failed.filter((c) => !predates.includes(c));
     if (recheck.length) refused.push(`re-validation of ${target} failed: ${recheck.map((c) => `${c.name}: ${c.detail}`).join("; ")}`);
-    const plan: RollbackPlan = { from: pointer.current, to: target, diff: diffVersions(root, pointer.current, target), refused, done: false };
+    const warnings = predates.map((c) => `${target} is the grandfathered ${legacy} release and predates the rule ${c.name}: ${c.detail}`);
+    const plan: RollbackPlan = { from: pointer.current, to: target, diff: diffVersions(root, pointer.current, target), refused, done: false, ...(warnings.length ? { warnings } : {}) };
     if (refused.length || !opts.yes) return plan;
     syncSrcData(root, target, opts);
     fail(opts, "before-pointer");
     const at = new Date().toISOString();
     writePointer(root, { current: target, previous: pointer.current, publishedAt: at, publishedBy: by! });
     fail(opts, "before-history");
-    appendHistory(root, { at, action: "rollback", from: pointer.current, to: target, by: by!, audit: auditRecord(audit), reason: reason! });
+    appendHistory(root, { at, action: "rollback", from: pointer.current, to: target, by: by!, audit: auditRecord(audit), reason: reason!, ...(warnings.length ? { note: `pre-S8 image rules not met: ${predates.map((c) => c.name).join(", ")}` } : {}) });
     return { ...plan, done: true };
   };
   return opts.yes ? withLock(root, "ingest rollback", go) : go();

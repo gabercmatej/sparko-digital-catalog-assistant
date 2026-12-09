@@ -16,8 +16,29 @@ import { renameRetry, sha256File, writeJson } from "./fsutil";
 import { assetFile, cacheDir } from "./paths";
 
 export type ImageQuality = "verified_clean" | "acceptable_source" | "needs_review" | "missing";
-export type ProductImageResult = { out: string; width: number; height: number; sha256: string; quality: ImageQuality; method: string; lumaStd: number };
-export type ProductImageJob = { productId: string; contentHash: string | null; pageIndex: number; bbox: [number, number, number, number] | null };
+/** One image candidate assets.py tried for a product (embedded -> mask -> page_crop -> offer_box), with its pixel sha256. */
+export type ImageCandidate = { method: "embedded" | "mask" | "page_crop" | "offer_box"; source: string; sha256: string | null; width?: number; height?: number; accepted: boolean; rejected: string[] };
+export type ProductImageResult = {
+  out: string;
+  width: number;
+  height: number;
+  /** sha256 of the written WebP file */
+  sha256: string;
+  quality: ImageQuality;
+  method: string;
+  lumaStd: number;
+  /** method of the candidate written to `out` (null: placeholder) */
+  selected: string | null;
+  candidates: ImageCandidate[];
+};
+export type ProductImageJob = {
+  productId: string;
+  contentHash: string | null;
+  pageIndex: number;
+  bbox: [number, number, number, number] | null;
+  /** page rect of the embedded image the extractor picked for the offer (packshot.bbox), when known */
+  packshotBbox?: [number, number, number, number] | null;
+};
 
 /** Worker processes for local rendering: leave one CPU free, at most 4. */
 export const assetJobs = () => Math.max(1, Math.min(os.cpus().length - 1, 4));
@@ -76,7 +97,7 @@ export function stageProductImages(workDir: string, pdf: string, cropsDir: strin
   const spec = {
     pdf,
     crops: cropsDir,
-    items: jobs.map((j) => ({ out: path.join(outDir, `${j.productId}.webp`), contentHash: j.contentHash, pageIndex: j.pageIndex, bbox: j.bbox })),
+    items: jobs.map((j) => ({ out: path.join(outDir, `${j.productId}.webp`), contentHash: j.contentHash, pageIndex: j.pageIndex, bbox: j.bbox, packshotBbox: j.packshotBbox ?? null })),
   };
   const jobsFile = path.join(workDir, "product-image-jobs.json");
   writeJson(jobsFile, spec);
