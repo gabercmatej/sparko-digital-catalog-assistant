@@ -1,4 +1,4 @@
-"""CLI: python -m scripts.catalog.images {build|sheets|apply} ...  (see docs/catalog/images.md)."""
+"""CLI: python -m scripts.catalog.images {build|sheets|apply|recover} ...  (see docs/catalog/images.md)."""
 from __future__ import annotations
 
 import argparse
@@ -23,6 +23,8 @@ def main(argv=None) -> int:
     a.add_argument("--catalog", default=None, help="catalog.json to migrate (default src/data/catalog.json; e.g. a staged dataset copy)")
     a.add_argument("--revert", action="store_true", help="remove the additive fields again (restores v1 image src)")
     a.add_argument("--dry", action="store_true")
+    from . import recover
+    recover.add_parser(sub)
     args = ap.parse_args(argv)
     if args.cmd == "build":
         from . import build, source
@@ -38,6 +40,9 @@ def main(argv=None) -> int:
     if args.cmd == "apply":
         from . import apply
         print(apply.run(args.reviews, revert=args.revert, dry=args.dry, catalog=args.catalog))
+        return 0
+    if args.cmd == "recover":
+        print(recover.main(args))
         return 0
     return 2
 
