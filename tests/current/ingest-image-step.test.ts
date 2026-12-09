@@ -485,7 +485,8 @@ describe("staging: a product printed twice gets one image; a re-imported reviewe
     const by = Object.fromEntries(products.map((p) => [p.id, p.image]));
     expect(by[ph.productId].quality).toBe("needs_review"); // a placeholder stays a placeholder after re-import
     expect(by[rs.productId]).toMatchObject({ src: `/products/v3/${rs.productId}/${rs.masterSha256!.slice(0, 12)}/320.webp`, quality: rs.quality });
-    expect(by["brand-new"]).toMatchObject({ width: 300, quality: "acceptable_source" });
+    // staged acceptable_source is a proposal nobody has looked at: shown as a placeholder until a reviewed decision
+    expect(by["brand-new"]).toMatchObject({ width: 300, quality: "needs_review" });
     expect(by.existing).toEqual(img("verified_clean"));
     expect(by["no-result"].quality).toBe("missing");
     expect(decided).toEqual({ [ph.productId]: "placeholder", [rs.productId]: `restore /products/v3/${rs.productId}/${rs.masterSha256!.slice(0, 12)}/` });
@@ -493,6 +494,15 @@ describe("staging: a product printed twice gets one image; a re-imported reviewe
       const d = log.decisions.get(p.id);
       if (d) expect(decisionViolation(p, d)).toBeNull();
     }
+  });
+
+  it("an automatic candidate is never shown unreviewed: every staged state becomes needs_review (missing stays missing)", () => {
+    const log = { file: null, decisions: new Map(), errors: [] };
+    const qs = ["verified_clean", "acceptable_source", "needs_review", "missing"] as const;
+    const products = qs.map((q) => ({ id: `p-${q}`, image: { src: "/products/x.webp", width: 1, height: 1 } })) as Product[];
+    const res = Object.fromEntries(qs.map((q) => [`p-${q}`, { width: 300, height: 300, quality: q }]));
+    expect(applyStagedImages(products, new Set(products.map((p) => p.id)), res, log, [])).toEqual({});
+    expect(products.map((p) => p.image.quality)).toEqual(["needs_review", "needs_review", "needs_review", "missing"]);
   });
 
   it("an unreadable decision log stops staging instead of being ignored", () => {

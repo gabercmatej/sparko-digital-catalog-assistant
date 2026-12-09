@@ -487,8 +487,9 @@ function assetFingerprint(c: Ctx): string {
  * Product images of the new products, staged in the run's public/. Per product assets.py tries, in this order, the
  * embedded PDF asset, a white-border mask of the printed packshot, the page crop and the offer-box crop; every
  * candidate is recorded with its source and pixel sha256 (assets.json, schema /2), the first acceptable one is used
- * (at most acceptable_source: verified_clean needs a human review), and a product without an acceptable candidate
- * ends as needs_review (or missing), never as a guessed image. A reviewed decision in
+ * (staged as at most acceptable_source, but shown as needs_review until a reviewed decision says otherwise: see
+ * applyStagedImages), and a product without an acceptable candidate ends as needs_review (or missing), never as a
+ * guessed image. A reviewed decision in
  * scripts/catalog/images/decisions.jsonl overrides all of it (placeholder stays a placeholder; a restore is the
  * reviewed asset or nothing). Duplicate sources of one product are staged once and decided once. An image problem
  * never drops a valid offer.
@@ -515,6 +516,9 @@ export function imageJobs(sources: { productId: string; groupId: string; pdfPage
   return jobs;
 }
 
+/** The shown state of an image no one has reviewed: at most needs_review (placeholder in the app). */
+export const unreviewed = (q: ImageQuality): ImageQuality => (q === "missing" ? "missing" : "needs_review");
+
 /**
  * Staged image -> dataset image for the products this run adds (`fresh`); existing products keep their reviewed image
  * untouched. A product the decision log knows gets what the decision allows (imageFromDecision), whatever was staged.
@@ -526,7 +530,10 @@ export function applyStagedImages(products: Product[], fresh: ReadonlySet<string
   for (const p of products) {
     if (!fresh.has(p.id)) continue;
     const r = res[p.id];
-    p.image = r ? { ...p.image, width: r.width, height: r.height, quality: r.quality } : { ...p.image, quality: "missing" };
+    // An automatic candidate is a proposal, not a reviewed picture: nobody has looked at it yet, so it is not shown
+    // (acceptable_source means "passed review", src/lib/types.ts). The staged quality stays in assets.json
+    // (staged / selected / candidates) for the reviewer; only a reviewed restore in decisions.jsonl makes it visible.
+    p.image = r ? { ...p.image, width: r.width, height: r.height, quality: unreviewed(r.quality) } : { ...p.image, quality: "missing" };
     const dec = log.decisions.get(p.id);
     if (dec) {
       const d = imageFromDecision(dec, p.image, publicRoots);
