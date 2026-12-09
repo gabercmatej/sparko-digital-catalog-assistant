@@ -479,9 +479,9 @@ export class TurnLedger {
     for (const m of text.toLowerCase().matchAll(/(?<!\p{L})\p{L}+(?!\p{L})(?!\s*(?:€|eur|evr|jur|cent|odstot|%))/gu)) if (COUNT_WORDS[m[0]]) this.userWordCounts.push(COUNT_WORDS[m[0]]);
     // A limit or what the user has ("imam samo 5 evrov", "z 5 evri"); "za" only with whole euros ("za 5 jurjev"):
     // "za 1,19 €" names a price.
-    const budget = /(?<!\p{L})(?:(?:do|pod|najve[čc]|budget\w*|prora[čc]un\w*|limit\w*|imam(?:\s+(?:samo|le|še|kvečjemu))?|[zs])\s*(?:je\s*|za\s*)?(\d{1,4}(?:[.,]\d{1,2})?)|za\s+(\d{1,3})(?![.,]\d))\s*(?:€|eur|evr|jur(?:j\p{L}*)?(?!\p{L}))/giu;
+    const budget = /(?<!\p{L})(?:(?:do|pod|ne\s+več\s+kot|ne\s+vec\s+kot|manj\s+kot|kve[čc]jemu|najve[čc]|budget\w*|prora[čc]un\w*|limit\w*|imam(?:\s+(?:samo|le|še|kvečjemu))?|[zs])\s*(?:je\s*|za\s*)?(\d{1,4}(?:[.,]\d{1,2})?)|za\s+(\d{1,3})(?![.,]\d)|(\d{1,4}(?:[.,]\d{1,2})?)(?=\s*(?:€|eur|evr|jur)\p{L}*\s+ali\s+manj(?!\p{L})))\s*(?:€|eur|evr|jur(?:j\p{L}*)?(?!\p{L}))/giu;
     for (const m of text.matchAll(budget)) {
-      const cents = Math.round(Number((m[1] ?? m[2]).replace(",", ".")) * 100);
+      const cents = Math.round(Number((m[1] ?? m[2] ?? m[3]).replace(",", ".")) * 100);
       if (cents > 0) this.addFacts([{ kind: "total", ref: "user.budget", cents, label: "budget" }]);
     }
     for (const iso of userDates(text, this.asOf)) this.contextDates.add(iso);

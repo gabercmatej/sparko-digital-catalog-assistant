@@ -41,7 +41,7 @@ export const EURO_WORD_RE = Object.keys(EURO_WORDS).sort((a, b) => b.length - a.
 // has ("imam (samo) 5 evrov", "z 5 evri") and a whole-euro "za" ("kosilo za 5 jurjev"); "za 1,19 €" names a price.
 export const EURO_UNIT = String.raw`\s*(?:€|eur\w*|evr\w*|jur(?:j\w*)?\b)`;
 export const BUDGET = new RegExp(
-  String.raw`(?:(?:\bdo\b|\bnajvec\b|\bmax\w*\b|\bproracun\w*\b|\bbudget\b|\bpod\b|\bimam\b(?:\s+(?:samo|le|se|kvecjemu))?|\b[zs]\b)\s*(?:je\s+|od\s+)?(\d{1,4}(?:[.,]\d{1,2})?|(?:${EURO_WORD_RE})\b)|\bza\s+(\d{1,3}|(?:${EURO_WORD_RE})\b)(?![.,]\d))${EURO_UNIT}`,
+  String.raw`(?:(?:\bdo\b|\bne\s+vec\s+kot\b|\bmanj\s+kot\b|\bkvecjemu\b|\bnajvec\b|\bmax\w*\b|\bproracun\w*\b|\bbudget\b|\bpod\b|\bimam\b(?:\s+(?:samo|le|se|kvecjemu))?|\b[zs]\b)\s*(?:je\s+|od\s+)?(\d{1,4}(?:[.,]\d{1,2})?|(?:${EURO_WORD_RE})\b)|\bza\s+(\d{1,3}|(?:${EURO_WORD_RE})\b)(?![.,]\d)|\b(\d{1,4}(?:[.,]\d{1,2})?)(?=${EURO_UNIT}\s+ali\s+manj\b))${EURO_UNIT}`,
 );
 
 export const DIETS: [RegExp, Diet][] = [

@@ -350,7 +350,7 @@ type BasketLines = NonNullable<SessionState["basket"]>["lines"];
 
 // Generic grammar of changing the open list: remove verbs, and "ne 2, ampak 3" / "raje 3" / "naj bodo 3" / "samo 1".
 const BASKET_REMOVE = /\b(odstrani\w*|izbrisi\w*|zbrisi\w*|brez|crtaj\w*|pozabi\w*|vrzi\s+ven|ne\s+rabim|ne\s+potrebujem|ne\s+zelim|ne\s+hocem|ne\s+bom\s+(?:kupil\w*|vzel\w*)|nocem)\b/;
-const BASKET_SET = /\b(ampak|raje|naj\s+bod\w*|samo|popravi\w*|spremeni\w*|namesto)\b/;
+const BASKET_SET = /\b(ampak|raje|naj\s+bo(?:d\w*)?|samo|popravi\w*|spremeni\w*|namesto)\b/;
 const SAVED_LIST = /\b(moj\w*\s+katalog\w*|shranjen\w*)\b/;
 const EDIT_FILLER = /^(ne|ampak|raje|naj|bodo|bo|samo|popravi\w*|spremeni\w*|namesto|nocem|ne\w*|vrzi|ven|pozabi\w*|crtaj\w*|na)$/;
 
@@ -559,7 +559,7 @@ export function interpretFollowUp(text: string, state: SessionState): FollowUp {
   // Budget ("naj bo do 10 evrov").
   const b = f.match(BUDGET);
   if (b) {
-    const cents = parseEuroCents(b[1] ?? b[2]);
+    const cents = parseEuroCents(b[1] ?? b[2] ?? b[3]);
     if (cents > 0) {
       out.kinds.push("budget");
       out.constraints.budgetCents = cents;
