@@ -6,7 +6,12 @@
  *   validation are reported separately
  * - publish needs --yes and a named approver (--by)
  * - scripts/catalog/images/decisions.jsonl survives publish, rollback, re-import of the same source, reprocessing
- *   (resume) and duplicate products: the file is byte-identical afterwards and every dataset still honours it
+ *   (resume) and a duplicate import: the file is byte-identical afterwards and every dataset validates against it
+ *   (FIXTURE_RUN source: no image step runs there, so these tests prove the log is kept and enforced, not applied)
+ * - the image step itself applies the log (PDF source, seeded extractor page cache): first import is needs_review;
+ *   after reviewers log a restore / placeholder / unsafe restore, re-running the same command, reprocessing from
+ *   extraction, and re-import after a rollback all give exactly the logged result; the same PDF after publish is a
+ *   duplicate; a product printed twice is two products and a decision never carries over to the other printing
  * Everything runs on temp copies (makeRoot) and a synthetic PDF; nothing touches the worktree's data or public/.
  * Local tools only (pymupdf, PIL, numpy, cv2): no model, no vision API, no network.
  */
@@ -19,6 +24,7 @@ import { pythonBin } from "../../scripts/ingest/lib/adapters";
 import { applyAudit, csvCell, exportAudit, parseCsv } from "../../scripts/ingest/lib/audit";
 import { computeVersion, fileHashes, listVersions, parseTexts, readManifest, readPointer, readSrcTexts, readVersionTexts, splitChecks, validateDataset } from "../../scripts/ingest/lib/dataset";
 import { decisionsPath, decisionViolation, type ImageDecision, imageFromDecision, loadImageDecisions, restoreRefusal, reviewedPrefix } from "../../scripts/ingest/lib/imageDecisions";
+import { webpHeader } from "../../scripts/ingest/lib/fsutil";
 import { DATA_FILES } from "../../scripts/ingest/lib/paths";
 import { applyStagedImages, imageJobs, runPipeline } from "../../scripts/ingest/lib/pipeline";
 import type { ExtractionRecord } from "../../scripts/ingest/lib/records";
@@ -47,6 +53,20 @@ function rootWithLog(label: string): string {
 }
 const logBytes = (root: string) => fs.readFileSync(decisionsPath(root));
 const restoreOk = (d: ImageDecision) => restoreRefusal(d) === null;
+/** Human audit sign-off of `version` (every sampled offer ok), as ingest-r3-verify. */
+function signOff(root: string, version: string): void {
+  const rows = parseCsv(exportAudit(root, version).csv);
+  const header = rows.shift()!;
+  const out = [header.join(",")];
+  for (const r of rows) {
+    const row = Object.fromEntries(header.map((h, i) => [h, r[i] ?? ""]));
+    row.decision = "ok";
+    out.push(header.map((h) => csvCell(row[h])).join(","));
+  }
+  const f = path.join(root, `audit-${version}.csv`);
+  fs.writeFileSync(f, out.join("\r\n") + "\r\n");
+  if (!applyAudit(root, version, f, "auditor").passed) throw new Error(`setup: audit of ${version} did not pass`);
+}
 
 // ------------------------------------------------------------------ candidate chain (assets.py)
 describe("candidate chain: embedded -> mask -> page_crop, each recorded with source and sha256", () => {
@@ -365,7 +385,9 @@ describe("decisions: placeholder stays a placeholder, a restore is the reviewed 
 });
 
 // ------------------------------------------------------------------ the log survives every release flow
-describe("decisions.jsonl survives publish, rollback, re-import, reprocessing and duplicate products", () => {
+// FIXTURE_RUN source (a prepared extractor run, no PDF): the image step does not run here, so these tests show that the
+// log is kept byte-identical and enforced by validation / publish / rollback; that the step applies it is the PDF block.
+describe("decisions.jsonl is kept and enforced through publish, rollback, re-import, reprocessing and a duplicate import", () => {
   let root: string;
   let before: Buffer;
   let s7: string; // the repository's current (S7 image) release
@@ -374,21 +396,6 @@ describe("decisions.jsonl survives publish, rollback, re-import, reprocessing an
   const asm = (r: ReturnType<typeof runPipeline>) => r.state.steps.assemble.output as { inDatasets: boolean; version: string };
   const honoured = (texts: ReturnType<typeof readSrcTexts>) => validateDataset(root, parseTexts(texts), null).find((c) => c.name === "image_decisions")!;
   const expectLogIntact = () => expect(logBytes(root).equals(before)).toBe(true);
-
-  /** Human audit sign-off of `version` (every sampled offer ok), as ingest-r3-verify. */
-  function signOff(version: string): void {
-    const rows = parseCsv(exportAudit(root, version).csv);
-    const header = rows.shift()!;
-    const out = [header.join(",")];
-    for (const r of rows) {
-      const row = Object.fromEntries(header.map((h, i) => [h, r[i] ?? ""]));
-      row.decision = "ok";
-      out.push(header.map((h) => csvCell(row[h])).join(","));
-    }
-    const f = path.join(root, `audit-${version}.csv`);
-    fs.writeFileSync(f, out.join("\r\n") + "\r\n");
-    if (!applyAudit(root, version, f, "auditor").passed) throw new Error(`setup: audit of ${version} did not pass`);
-  }
 
   beforeAll(() => {
     root = rootWithLog("imgstep-survive");
@@ -431,7 +438,7 @@ describe("decisions.jsonl survives publish, rollback, re-import, reprocessing an
   }, T);
 
   it("publish needs --yes and a named approver; publishing keeps the log byte-identical and honoured", () => {
-    signOff(v);
+    signOff(root, v);
     const plan = publish(root, v, { by: "approver", allowPending: true });
     expect(plan.done).toBe(false); // no --yes: plan only
     expect(publish(root, v, { yes: true, allowPending: true }).refused.join()).toMatch(/--by <name> is required/);
@@ -477,7 +484,7 @@ describe("decisions.jsonl survives publish, rollback, re-import, reprocessing an
     const m = JSON.parse(JSON.stringify(readManifest(root, cur)));
     Object.assign(m, { version: forged, files: fileHashes(texts) });
     fs.writeFileSync(path.join(root, "datasets", forged, "manifest.json"), JSON.stringify(m, null, 2));
-    signOff(forged);
+    signOff(root, forged);
     const r = rollback(root, { to: forged, by: "approver", reason: "test", yes: true });
     expect(r.done).toBe(false);
     expect(r.refused.join()).toMatch(new RegExp(`image_decisions: .*${placeholder.productId}`));
@@ -528,7 +535,7 @@ describe("decisions.jsonl survives publish, rollback, re-import, reprocessing an
     expectLogIntact();
   }, T);
 
-  it("duplicate products: every version built or restored here honours the one decision each product has", () => {
+  it("every version built or restored here passes image_decisions against the log (one decision per product)", () => {
     for (const ver of [v, s7]) {
       const c = validateDataset(root, parseTexts(readVersionTexts(root, ver)), null).find((x) => x.name === "image_decisions")!;
       expect(c.pass, `${ver}: ${c.detail}`).toBe(true);
@@ -537,10 +544,209 @@ describe("decisions.jsonl survives publish, rollback, re-import, reprocessing an
   }, T);
 });
 
+// ------------------------------------------------------------------ PDF source: the image step itself applies the log
+/**
+ * A real `npm run ingest` of a (synthetic) PDF: page render, extractor (vision OFF, its page cache seeded with known
+ * records so the offers are fixed), identity with the image step (assets.py on the PDF + applyStagedImages), assemble,
+ * validate. Reviewers log decisions for the products this import minted; then reprocessing, re-import and a product
+ * printed twice must all come out as the log says, and the log itself must stay byte-identical.
+ * A product printed twice in one catalogue is assembled as two products (two offers, two ids: `<id>` and `<id>-2`), each
+ * with its own image job; a decision is keyed by product id, so it never carries over to the other printing.
+ */
+describe("PDF source: the image step applies the decision log on import, reprocessing, re-import and a product printed twice", () => {
+  const CAT = "spar-5026";
+  let root: string;
+  let pdf: string;
+  let s7: string;
+  let first: ReturnType<typeof runPipeline>;
+  let ids: { yog: string; yog2: string; cheese: string; pasta: string };
+  let logged: Buffer; // the log after the reviewers' lines were appended
+  let v2: string;
+  const SHA = "d".repeat(64);
+  const asm = (r: ReturnType<typeof runPipeline>) => r.state.steps.assemble.output as { inDatasets: boolean; version: string };
+  const assets = (r: ReturnType<typeof runPipeline>) =>
+    JSON.parse(fs.readFileSync(path.join(root, ".ingest", "runs", r.runId, "assets.json"), "utf8")) as {
+      products: Record<string, { groupId: string; duplicateGroupIds?: string[]; quality: string; staged?: string; decision?: string }>;
+    };
+  const imagesOf = (version: string) => {
+    const cat = JSON.parse(fs.readFileSync(path.join(root, "datasets", version, "catalog.json"), "utf8")) as { products: Product[] };
+    return Object.fromEntries(cat.products.filter((p) => Object.values(ids).includes(p.id)).map((p) => [p.id, p.image]));
+  };
+  const expectAsLogged = (r: ReturnType<typeof runPipeline>, version: string) => {
+    const a = assets(r).products;
+    expect(a[ids.yog].decision).toBe(`restore /products/v3/${ids.yog}/${SHA.slice(0, 12)}/`);
+    expect(a[ids.cheese].decision).toBe("placeholder");
+    expect(a[ids.pasta].decision).toBe("restore not honoured: a reviewer reported an unsafe defect");
+    const im = imagesOf(version);
+    expect(im[ids.yog]).toMatchObject({ src: `/products/v3/${ids.yog}/${SHA.slice(0, 12)}/320.webp`, width: 320, height: 320, quality: "acceptable_source" });
+    expect(im[ids.yog].variants!.map((x) => x.width)).toEqual([160, 320, 640]);
+    expect(im[ids.cheese].quality).toBe("needs_review"); // placeholder although the PDF gave an acceptable candidate
+    expect(im[ids.pasta].quality).toBe("needs_review"); // a refused restore is a placeholder
+    // the second printing has no line of its own: it stays an unreviewed placeholder, it never inherits the restore
+    expect(a[ids.yog2].decision).toBeUndefined();
+    expect(im[ids.yog2].quality).toBe("needs_review");
+    expect(im[ids.yog2].src).not.toContain("/products/v3/");
+    const m = readManifest(root, version);
+    expect(m.validation.checks.find((c) => c.name === "image_decisions")).toMatchObject({ pass: true });
+    expect(m.validation.passed).toBe(true);
+  };
+
+  beforeAll(() => {
+    root = rootWithLog("imgstep-pdf");
+    s7 = readPointer(root)!.current;
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), "sparko-imgstep-pdf-"));
+    dirs.push(d);
+    pdf = path.join(d, "261209-1-Katalog_5026.pdf");
+    // three pages, each with the printed validity and one packshot (an image on white) at [60,100,260,300]; then the
+    // extractor's own cache key for this PDF (pdfSha256, pipelineVersion, metaKey), so the seeded pages are resumed
+    const py = spawnSync(
+      pythonBin(),
+      [
+        "-c",
+        [
+          "import sys,json,pymupdf",
+          "from PIL import Image, ImageDraw",
+          "d,out=sys.argv[1],sys.argv[2]",
+          "im=Image.new('RGB',(300,300),(255,255,255)); dr=ImageDraw.Draw(im)",
+          "for i,r in enumerate(range(110,10,-10)): dr.ellipse((150-r,150-r,150+r,150+r),fill=((40*i)%256,(90+25*i)%256,(200-15*i)%256))",
+          "im.save(d+'/pack.png')",
+          "doc=pymupdf.open()",
+          "for p in range(3):",
+          "  pg=doc.new_page(width=600,height=800); pg.insert_text((40,40),'Ponudba velja od 10. 12. do 16. 12. 2026.',fontsize=10)",
+          "  pg.insert_image(pymupdf.Rect(60,100,260,300),filename=d+'/pack.png')",
+          "doc.save(out)",
+          "sys.path.insert(0,'.')",
+          "from scripts.catalog.extract import run as R",
+          "info=R.intake(out); meta=R._meta.catalog_meta([R.page_facts(info['doc'][i]) for i in range(info['pages'])])",
+          "print(json.dumps({'sha':info['pdfSha256'],'pv':R.PIPELINE_VERSION,'metaKey':R._meta_key(meta),'validTo':(meta.get('validTo') or {}).get('value')}))",
+        ].join("\n"),
+        d,
+        pdf,
+      ],
+      { encoding: "utf8", cwd: REPO, env: { ...process.env, PYTHONIOENCODING: "utf-8" } },
+    );
+    expect(py.status, py.stderr).toBe(0);
+    const key = JSON.parse(py.stdout.trim().split("\n").at(-1)!) as { sha: string; pv: string; metaKey: string; validTo: string };
+    expect(key.validTo).toBe("2026-12-16"); // the printed validity is read from the PDF, not supplied by the test
+    const template = JSON.parse(fs.readFileSync(path.join(FIXTURE_RUN, "records.jsonl"), "utf8").split("\n")[0]) as ExtractionRecord;
+    const f = (value: unknown, text: string) => ({ value, evidence: [{ method: "text_layer", text }], confidence: 0.98 });
+    const rec = (page: number, g: number, name: string, brand: string, cents: number, qty: number, unit: string, cat: string) => ({
+      ...template,
+      source: { pdfSha256: key.sha, sourceFile: path.basename(pdf), catalogId: CAT, pdfPageIndex: page, printedPageLabel: String(page + 1), groupId: `p${page + 1}-g${g}`, groupBbox: [50, 90, 280, 360], pageSize: { width: 600, height: 800 }, pipelineVersion: key.pv },
+      packshot: { method: "embedded_image", bbox: [60, 100, 260, 300], contentHash: null },
+      fields: { name: f(name, name), brand: f(brand, brand), priceCents: f(cents, (cents / 100).toFixed(2).replace(".", ",")), packQuantity: f(qty, `${qty} ${unit}`), packUnit: f(unit, `${qty} ${unit}`), category: f(cat, cat) },
+      state: "verified",
+      stateReason: null,
+    });
+    const yog = rec(0, 1, "Jogurt navadni", "Testna mlekarna", 129, 500, "g", "Jogurti");
+    const pages = [
+      [yog],
+      [rec(1, 1, "Sir gauda", "Testna sirarna", 349, 250, "g", "Siri")],
+      // the yoghurt printed again on the last page: identical fields, a second printing (another group)
+      [rec(2, 1, "Testenine polžki", "Testni mlin", 89, 500, "g", "Testenine"), { ...yog, source: { ...yog.source, pdfPageIndex: 2, printedPageLabel: "3", groupId: "p3-g2" } }],
+    ];
+    const cache = path.join(root, ".ingest", "cache", "extract", `${key.sha.slice(0, 16)}-${CAT}`, "pages");
+    fs.mkdirSync(cache, { recursive: true });
+    pages.forEach((records, i) =>
+      fs.writeFileSync(
+        path.join(cache, `${String(i).padStart(3, "0")}.json`),
+        JSON.stringify({ pdfSha256: key.sha, pipelineVersion: key.pv, catalogId: CAT, visionMode: "off", metaKey: key.metaKey, schema: "sparko.extract.page/1", pdfPageIndex: i, stats: {}, facts: {}, records, complete: true }),
+      ),
+    );
+    first = runPipeline(root, { source: pdf, today: TODAY });
+    const fresh = (first.state.steps.identity.output?.newProductIds as string[]) ?? [];
+    const by = (prefix: string, second = false) => fresh.find((x) => x.startsWith(prefix) && x.endsWith("-2") === second)!;
+    ids = { yog: by("jogurt-navadni"), yog2: by("jogurt-navadni", true), cheese: by("sir-gauda"), pasta: by("testenine-polzki") };
+  }, T);
+
+  it("first import: assets.py stages every new product from the PDF, nobody reviewed it so it is shown as needs_review; the product printed twice is two products, each with its own image job", () => {
+    expect(first.state.status, JSON.stringify(Object.entries(first.state.steps).filter(([, s]) => s.error)).slice(0, 3000)).not.toBe("failed");
+    expect(first.state.steps.extract.output).toMatchObject({ records: 4, pagesResumed: [0, 1, 2] }); // the seeded pages, not a re-extraction
+    expect(Object.values(ids).every(Boolean)).toBe(true);
+    const a = assets(first).products;
+    expect(Object.keys(a).sort()).toEqual(Object.values(ids).sort());
+    expect(ids.yog2).toBe(`${ids.yog}-2`);
+    expect(a[ids.yog]).toMatchObject({ groupId: "p1-g1" });
+    expect(a[ids.yog2]).toMatchObject({ groupId: "p3-g2" });
+    for (const id of Object.values(ids)) expect(a[id].duplicateGroupIds).toBeUndefined();
+    for (const id of Object.values(ids)) {
+      expect(a[id]).toMatchObject({ staged: "acceptable_source", quality: "needs_review" });
+      expect(a[id].decision).toBeUndefined();
+    }
+    expect(asm(first).inDatasets).toBe(true);
+    for (const im of Object.values(imagesOf(asm(first).version))) expect(im.quality).toBe("needs_review");
+  }, T);
+
+  it("reprocessing after reviewers logged decisions: the same command re-runs the image step with the new log (restore, placeholder, refused restore)", () => {
+    const dir = path.join(root, "public", "products", "v3", ids.yog, SHA.slice(0, 12));
+    fs.mkdirSync(dir, { recursive: true });
+    for (const s of [160, 320, 640]) fs.writeFileSync(path.join(dir, `${s}.webp`), webpHeader(s, s));
+    const two = [{ by: "R1", verdict: "pass", defects: [] }, { by: "R2", verdict: "pass", defects: [] }];
+    const lines = [
+      { productId: ids.yog, catalogId: CAT, decision: "restore", producer: "PA", recipe: { method: "xrefs" }, masterSha256: SHA, ceiling: "acceptable_source", quality: "acceptable_source", reviews: two },
+      { productId: ids.cheese, catalogId: CAT, decision: "placeholder", producer: "PA", reviews: [] },
+      // reviewed files exist for it too, but a reviewer reported a price badge: recover.py would refuse it
+      { productId: ids.pasta, catalogId: CAT, decision: "restore", producer: "PA", recipe: { method: "xrefs" }, masterSha256: SHA, ceiling: "acceptable_source", quality: "acceptable_source", reviews: [{ by: "R1", verdict: "pass", defects: ["price_badge"] }, two[1]] },
+    ];
+    const pdir = path.join(root, "public", "products", "v3", ids.pasta, SHA.slice(0, 12));
+    fs.mkdirSync(pdir, { recursive: true });
+    for (const s of [160, 320, 640]) fs.writeFileSync(path.join(pdir, `${s}.webp`), webpHeader(s, s));
+    fs.appendFileSync(decisionsPath(root), lines.map((l) => JSON.stringify(l) + "\n").join(""));
+    logged = logBytes(root);
+    const again = runPipeline(root, { source: pdf, today: TODAY });
+    expect(again.runId).toBe(first.runId);
+    expect(again.skipped).toContain("extract");
+    expect(again.executed).toContain("identity"); // the changed log is an input of the image step
+    v2 = asm(again).version;
+    expect(v2).not.toBe(asm(first).version);
+    expectAsLogged(again, v2);
+    expect(readPointer(root)!.current).toBe(s7); // reprocessing never publishes
+    expect(logBytes(root).equals(logged)).toBe(true);
+  }, T);
+
+  it("reprocessing from extraction (extractor resumed from its page cache, every later step re-executed) rebuilds the same version", () => {
+    const bytes = Object.fromEntries(DATA_FILES.map((f) => [f, fs.readFileSync(path.join(root, "datasets", v2, f), "utf8")]));
+    const stateFile = path.join(root, ".ingest", "runs", first.runId, "run.json");
+    const st = JSON.parse(fs.readFileSync(stateFile, "utf8"));
+    const order = Object.keys(st.steps);
+    for (const n of order.slice(order.indexOf("extract"))) Object.assign(st.steps[n], { status: "pending", inputHash: null, outputHash: null, output: null, finishedAt: null });
+    st.status = "running";
+    fs.writeFileSync(stateFile, JSON.stringify(st));
+    const again = runPipeline(root, { source: "", resume: first.runId });
+    expect(again.executed).toEqual(expect.arrayContaining(["extract", "identity", "assemble", "validate"]));
+    expect(again.state.steps.extract.output).toMatchObject({ pagesResumed: [0, 1, 2] });
+    expect(asm(again).version).toBe(v2);
+    for (const f of DATA_FILES) expect(fs.readFileSync(path.join(root, "datasets", v2, f), "utf8")).toBe(bytes[f]);
+    expectAsLogged(again, v2);
+    expect(logBytes(root).equals(logged)).toBe(true);
+  }, T);
+
+  it("publish, then re-import of the same PDF is a duplicate; after a rollback the re-import mints the products again and the log decides their images again", () => {
+    signOff(root, v2);
+    expect(publish(root, v2, { yes: true, by: "approver", allowPending: true }).done).toBe(true);
+    const versions = listVersions(root);
+    const dup = runPipeline(root, { source: pdf, today: TODAY });
+    expect(dup.state.status).toBe("duplicate");
+    expect(listVersions(root)).toEqual(versions);
+    expect(validateDataset(root, parseTexts(readSrcTexts(root)), null).find((c) => c.name === "image_decisions")!.pass).toBe(true);
+
+    expect(rollback(root, { by: "approver", reason: "test", yes: true })).toMatchObject({ to: s7, done: true });
+    const re = runPipeline(root, { source: pdf, today: TODAY });
+    expect(re.state.status).not.toBe("duplicate");
+    expect(re.executed).toContain("identity");
+    expect([...((re.state.steps.identity.output?.newProductIds as string[]) ?? [])].sort()).toEqual(Object.values(ids).sort());
+    expect(asm(re).version).toBe(v2);
+    expectAsLogged(re, v2);
+    expect(logBytes(root).equals(logged)).toBe(true);
+  }, T);
+});
+
 // ------------------------------------------------------------------ staging: duplicates and re-imported reviewed products
 describe("staging: a product printed twice gets one image; a re-imported reviewed product gets its decision, not the new crop", () => {
   const rec = (groupId: string, contentHash: string) => ({ source: { groupId, groupBbox: [1, 2, 3, 4] }, packshot: { contentHash, bbox: [1, 2, 3, 4] } }) as unknown as ExtractionRecord;
 
+  // A guard on imageJobs itself: the assembler currently mints a separate product id for each printing (see the PDF
+  // block above), so two sources of one product id do not reach it from a real import today.
   it("one job per product, from its first source in document order", () => {
     const jobs = imageJobs(
       [

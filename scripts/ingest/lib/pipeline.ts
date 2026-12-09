@@ -28,7 +28,7 @@ import {
   writeVersion,
 } from "./dataset";
 import { hashOf, sha256File, todayIso, webpSize, writeAtomic, writeJson } from "./fsutil";
-import { type DecisionLog, imageFromDecision, loadImageDecisions } from "./imageDecisions";
+import { type DecisionLog, decisionsPath, imageFromDecision, loadImageDecisions } from "./imageDecisions";
 import { withLock } from "./lock";
 import { identifyEdition } from "./editions";
 import { assetFile, cacheDir, DATA_FILES, publicDir, RUN_ID_RE, runDir, runsDir, versionDir } from "./paths";
@@ -159,6 +159,8 @@ const isPdf = (c: Ctx) => o<string>(c, "fetch", "kind") === "pdf";
 /** The run's staged public/ (rendered pages, product images): searched before `<root>/public`. */
 const stagedPublic = (c: Ctx) => path.join(c.dir, "public");
 const assetRoots = (c: Ctx) => (isPdf(c) ? [stagedPublic(c)] : []);
+/** The decision log is an input of the image step and of validation: a changed log re-runs both (never a stale image). */
+const decisionLogHash = (c: Ctx) => (fs.existsSync(decisionsPath(c.root)) ? sha256File(decisionsPath(c.root)) : null);
 
 function readNormalised(c: Ctx): Normalised {
   return JSON.parse(fs.readFileSync(path.join(c.dir, "normalised.json"), "utf8")) as Normalised;
@@ -283,7 +285,7 @@ const STEP_DEFS: Record<StepName, StepDef> = {
   },
   // 8. ids (identity keys, minted ids, exact/probable matches) and the draft dataset
   identity: {
-    params: (c) => ({ base: c.state.base, retire: c.state.options.retire, homeOrder: c.state.options.homeOrder, today: c.state.options.today }),
+    params: (c) => ({ base: c.state.base, retire: c.state.options.retire, homeOrder: c.state.options.homeOrder, today: c.state.options.today, ...(isPdf(c) ? { imageDecisions: decisionLogHash(c) } : {}) }),
     run: (c) => {
       const base = needBase(c);
       const loaded = readExtraction(path.join(c.dir, o<string>(c, "extract", "dir")));
@@ -354,7 +356,7 @@ const STEP_DEFS: Record<StepName, StepDef> = {
   validate: {
     // assets are produced outside ingest (page renders, packshots): their state is part of the input, so a resume
     // after adding them re-validates
-    params: (c) => ({ base: c.state.base, assets: assetFingerprint(c) }),
+    params: (c) => ({ base: c.state.base, assets: assetFingerprint(c), imageDecisions: decisionLogHash(c) }),
     run: (c) => {
       const checks: Check[] = validateDataset(c.root, parseTexts(readWork(c)), c.base, assetRoots(c));
       writeJson(path.join(c.dir, "checks.json"), checks);
