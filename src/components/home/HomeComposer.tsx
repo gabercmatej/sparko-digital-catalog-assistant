@@ -62,13 +62,14 @@ export function HomeComposer() {
     >
       <div className={`${composer.field} ${styles.field}`}>
         <label htmlFor="home-chat-input" className="sr-only">
-          Vprašaj Sparka
+          {inWorkspace ? "Novo vprašanje za Sparka (odgovor v pogovoru)" : "Vprašaj Sparka"}
         </label>
         <input
           id="home-chat-input"
           className={`${composer.input} ${styles.input}`}
           type="text"
-          placeholder="Vprašaj Sparka o katalogu …"
+          // In the workspace the chat's own composer is in the centre column: a distinct hint (and accessible name) keeps the two apart.
+          placeholder={inWorkspace ? "Novo vprašanje za Sparka …" : "Vprašaj Sparka o katalogu …"}
           value={value}
           maxLength={MAX_INPUT_CHARS}
           enterKeyHint="send"
