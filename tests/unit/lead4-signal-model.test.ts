@@ -24,7 +24,7 @@ import {
 import { EXPLICIT_ONLY_KINDS, SENSITIVE_CATEGORIES, isSensitiveProduct } from "@/lib/personalization/policy";
 import { rankRecommendations } from "@/lib/personalization/rank";
 import { ReasonCode, reasonText } from "@/lib/personalization/reasons";
-import { SIGNAL_TYPES, newProfile, prefKey, shoppingEventSchema, type Pref, type Profile, type ShoppingEvent } from "@/lib/personalization/schema";
+import { SIGNAL_TYPES, newProfile, prefKey, shoppingEventSchema, type Profile, type ShoppingEvent } from "@/lib/personalization/schema";
 import { MAX_PROFILE_BYTES } from "@/lib/personalization/store";
 import type { Product } from "@/lib/types";
 
