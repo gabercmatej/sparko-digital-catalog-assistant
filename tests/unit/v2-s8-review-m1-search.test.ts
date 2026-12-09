@@ -44,3 +44,41 @@ describe("S8 review M1/L4: English nouns never replace a brand or a literal matc
     expect(JSON.stringify(mixed.terms)).not.toMatch(/"riba"|"ribe"/);
   });
 });
+
+// Review S8 W1 L1: the vowel-slip fuzzy (one vowel substituted, same length) only applies when the
+// query word has no literal neighbour in the catalogue and the slipped word is a real product kind
+// with enough products. It must not turn 'most' into 'mast', 'tost'/'tast' into Pinsa (test/testo)
+// or 'mant' into mint mouthwash, while 'kroh'/'krah' still reach bread and 'kiks' still reaches biscuits.
+describe("S8 review L1: the vowel-slip fuzzy is restricted to real kinds", () => {
+  const products = getCatalogRepository().listProducts();
+  const brands = brandLexicon(products);
+  const vocab = vocabulary(products);
+  const search = (text: string) => rankProducts(products, parseQuery(text, { brands, vocabulary: vocab }));
+
+  // Each hit must carry the typed word itself (or its accepted spelling: 'mošt' folds to 'most', 'tost' is toast);
+  // before the fix these returned 'mast', Pinsa / sourdough kits ('testo') and After Eight / mint mouthwash ('mint').
+  it.each([
+    ["most", /\bmast/, /most/],
+    ["tost", /pinsa|\btest/, /\bto?ast/],
+    ["tast", /pinsa|\btest/, /tast/],
+    ["mant", /mint|ustn|after eight/, /mant/],
+  ])("'%s' does not slip to an unrelated product", (q, wrong, own) => {
+    for (const h of search(q)) {
+      const name = fold(h.product.name);
+      expect(name, `${q}: ${h.product.name}`).not.toMatch(wrong);
+      expect(name, `${q}: ${h.product.name}`).toMatch(own);
+    }
+  });
+
+  it.each([
+    ["kroh", /kruh|pekov/],
+    ["krah", /kruh|pekov/],
+    ["kiks", /keks/],
+    ["jigurt", /jogurt/],
+  ])("'%s' still reaches its kind through the vowel slip", (q, right) => {
+    const hits = search(q);
+    const kind = (h: (typeof hits)[number]) => fold([h.product.name, ...h.product.aliases, ...h.product.categories].join(" "));
+    expect(hits.length, q).toBeGreaterThan(0);
+    for (const h of hits.slice(0, 3)) expect(kind(h), `${q}: ${h.product.name}`).toMatch(right);
+  });
+});
