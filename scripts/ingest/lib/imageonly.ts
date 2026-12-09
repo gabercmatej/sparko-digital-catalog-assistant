@@ -54,7 +54,8 @@ function diffPaths(a: J, b: J, at: string, out: string[], limit: number): void {
 }
 
 const without = (r: Rec, key: string): Rec => {
-  const { [key]: _drop, ...rest } = r;
+  const rest = { ...r };
+  delete rest[key];
   return rest;
 };
 
