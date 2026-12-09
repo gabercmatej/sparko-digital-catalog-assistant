@@ -23,6 +23,7 @@ async function seed(page: Page, productIds: string[], path: string) {
     productIds.map((id, i) => ({ productId: id, offerId: offerOf(id), savedAt: 1_700_000_000_000 + i })),
   );
   await page.goto(path);
+  await page.waitForLoadState("networkidle"); // hydrated: before that Enter on the trigger does nothing (handlers not attached)
 }
 
 /** Tab (and Shift+Tab) repeatedly, asserting focus never leaves `dialog`. */
