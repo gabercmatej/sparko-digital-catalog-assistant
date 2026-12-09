@@ -17,8 +17,9 @@ describe("secret scanner", () => {
     expect(scanLine(`VERCEL=${fakeVercel}`, "x.sh")[0].rule).toBe("vercel-token");
   });
   it("detects private keys, redis URLs with credentials and named env assignments", () => {
-    expect(scanLine("-----BEGIN RSA PRIVATE KEY-----", "a.txt")[0].rule).toBe("private-key");
-    const url = scanLine("redis://default:Zq8wLm2Xv9Kp@host.upstash.io:6379", "a.ts");
+    // Fixtures are split so the literal never appears in an added line (release-check b scans this file too).
+    expect(scanLine("-----BEGIN RSA " + "PRIVATE KEY-----", "a.txt")[0].rule).toBe("private-key");
+    const url = scanLine("redis://default:" + "Zq8wLm2Xv9Kp" + "@host.upstash.io:6379", "a.ts");
     expect(url[0].rule).toBe("redis-url-credentials");
     expect(url[0].snippet).not.toContain("Zq8wLm2Xv9Kp");
     const env = scanLine("UPSTASH_REDIS_REST_TOKEN=AbCdEf123456GhIjKl7890", ".github/x.yml");
@@ -32,6 +33,10 @@ describe("secret scanner", () => {
     expect(scanLine("UPSTASH_REDIS_REST_TOKEN=<your token here>", "README.md")).toHaveLength(0);
     expect(scanLine("UPSTASH_REDIS_REST_TOKEN: E2E_UPSTASH_TOKEN,", "scripts/x.ts")).toHaveLength(0);
     expect(scanLine("KV_REST_API_TOKEN=${KV_TOKEN}", "x.yml")).toHaveLength(0);
+    // A blanked shell assignment is empty: the next token is not its value.
+    expect(scanLine("ANTHROPIC_API_KEY= E2E_PORT=3250 E2E_SKIP_BUILD=1 npm run test:e2e:release", "docs/x.md")).toHaveLength(0);
+    expect(scanLine('ANTHROPIC_API_KEY = "Ab12Cd34Ef56Gh78"', "scripts/x.ts")).toHaveLength(1);
+    expect(scanLine("ANTHROPIC_API_KEY=Ab12Cd34Ef56Gh78", "x.sh")).toHaveLength(1);
   });
   it("does not flag the known fake test values", () => {
     expect(scanLine('const token = "fake-token";', "tests/support/x.ts")).toHaveLength(0);

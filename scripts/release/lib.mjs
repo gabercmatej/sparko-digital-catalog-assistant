@@ -67,7 +67,8 @@ export const SECRET_RULES = [
   {
     id: "named-secret-env",
     kind: "assign",
-    re: new RegExp(`\\b(?:${SECRET_ENV_NAMES.join("|")})\\b["']?\\s*[=:]\\s*["'\`]?([A-Za-z0-9+/=_.:-]{8,})`, "g"),
+    // `KEY= NEXT=1 cmd` is an empty (blanked) shell value: whitespace after an unquoted `=` ends the value.
+    re: new RegExp(`\\b(?:${SECRET_ENV_NAMES.join("|")})\\b["']?\\s*(?:=\\s*["'\`]|=|:\\s*["'\`]?)([A-Za-z0-9+/=_.:-]{8,})`, "g"),
     group: 1,
   },
   {
