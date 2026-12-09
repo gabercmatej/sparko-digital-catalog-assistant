@@ -47,6 +47,13 @@ describe("ProductImage", () => {
     expect(css).toContain("object-fit: contain");
     expect(css).not.toContain("cover");
   });
+  it("F7: white ground by default, but the grey ProductTile makes it transparent (one-tone tile as in s7-rc1)", async () => {
+    const fs = await import("node:fs");
+    const img = fs.readFileSync("src/components/product/ProductImage.module.css", "utf8");
+    expect(img).toMatch(/\.root \{[^}]*background: var\(--product-image-ground, #fff\);/);
+    const tile = fs.readFileSync("src/components/product/ProductTile.module.css", "utf8");
+    expect(tile).toMatch(/\.media \{[^}]*--product-image-ground: transparent;/);
+  });
   it("alt defaults to brand + name; explicit alt wins; empty alt hides the fallback", () => {
     expect(render({})).toContain('alt="Ferrero Nutella"');
     expect(render({}, { alt: "" })).toContain('alt=""');

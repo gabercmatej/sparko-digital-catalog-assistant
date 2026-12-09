@@ -44,6 +44,8 @@ button.tile:active {
   align-items: center;
   justify-content: center;
   padding: 0;
+  /* F7: the packshot sits on the tile's grey ground (as in s7-rc1), not in a white box shorter than the tile. */
+  --product-image-ground: transparent;
 }
 
 .meta {
