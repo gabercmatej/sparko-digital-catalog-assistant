@@ -25,6 +25,19 @@ const CSP = [
 const CSP_ENFORCED = "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
 
 /**
+ * S8: build-time switch, default OFF (headers() is evaluated at build). SPARKO_CSP_ENFORCE=1 sends the full CSP above
+ * as the enforced "Content-Security-Policy" (no Report-Only copy). Used to run the release E2E suite under enforcement as
+ * evidence; turning it on in production is a coordinator decision (docs/release/CSP.md lists what is still missing).
+ */
+const CSP_ENFORCE_FULL = ["on", "1", "true", "yes"].includes((process.env.SPARKO_CSP_ENFORCE ?? "").trim().toLowerCase());
+const CSP_HEADERS = CSP_ENFORCE_FULL
+  ? [{ key: "Content-Security-Policy", value: CSP }]
+  : [
+      { key: "Content-Security-Policy-Report-Only", value: CSP },
+      { key: "Content-Security-Policy", value: CSP_ENFORCED },
+    ];
+
+/**
  * Real store finder (S7 Lead 4, NEXT_PUBLIC_SPARKO_STORE_FINDER, default OFF; same parsing as src/lib/features.ts):
  * only when it is built ON may the app's own origin ask for the location (after the user's click). OFF keeps
  * geolocation=() exactly as before.
@@ -49,8 +62,7 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "same-origin" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "DENY" },
-          { key: "Content-Security-Policy-Report-Only", value: CSP },
-          { key: "Content-Security-Policy", value: CSP_ENFORCED },
+          ...CSP_HEADERS,
           // Browsers ignore HSTS on plain http (localhost); on Vercel the site is https-only already. No preload: that is a
           // domain-owner decision.
           { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
