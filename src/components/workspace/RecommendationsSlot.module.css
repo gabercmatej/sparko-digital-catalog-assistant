@@ -1,0 +1,8 @@
+.slot {
+  flex: none;
+  max-height: 40%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--c-border);
+  padding: 12px 16px;
+}

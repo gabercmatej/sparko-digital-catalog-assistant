@@ -11,6 +11,8 @@ import { Header } from "./Header";
 import { Toasts } from "./Toasts";
 import { StorageWarning } from "./StorageWarning";
 import { PersonalizationTracker } from "../personalization/PersonalizationTracker";
+import { DesktopWorkspace } from "../workspace/DesktopWorkspace";
+import { useDesktopWorkspace } from "@/lib/useDesktopWorkspace";
 import styles from "./AppShell.module.css";
 
 type ShellCtx = {
@@ -48,6 +50,9 @@ export function AppShell({
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   // Moj katalog renders its own page header (menu · title · actions) instead of the logo header.
   const ownsHeader = usePathname() === "/moj-katalog";
+  // S8: wide window + mouse/trackpad gets the three-column desktop workspace (false on the server, on phones and
+  // tablets, and when the kill switch is off), so the mobile shell below is rendered exactly as before.
+  const desktop = useDesktopWorkspace();
 
   // Per-account state: a different account (scope) drops the previous account's in-memory state first.
   useEffect(() => {
@@ -179,6 +184,26 @@ export function AppShell({
   const openSidebar = useCallback(() => setSidebarOpen(true), []);
   const closeSidebar = useCallback(() => setSidebarOpen(false), []);
   const value = useMemo(() => ({ sidebarOpen, openSidebar, closeSidebar, keyboardOpen }), [sidebarOpen, openSidebar, closeSidebar, keyboardOpen]);
+
+  if (desktop) {
+    return (
+      <ServerDayProvider day={today} label={clockLabel}>
+        <Ctx.Provider value={value}>
+          <DesktopWorkspace
+            overlays={
+              <>
+                <Toasts />
+                <PersonalizationTracker scope={storageScope} />
+                <Sidebar open={sidebarOpen} onClose={closeSidebar} isAdmin={isAdmin} />
+              </>
+            }
+          >
+            {children}
+          </DesktopWorkspace>
+        </Ctx.Provider>
+      </ServerDayProvider>
+    );
+  }
 
   return (
     <ServerDayProvider day={today} label={clockLabel}>

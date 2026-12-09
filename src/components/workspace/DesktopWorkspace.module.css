@@ -1,0 +1,227 @@
+/* S8 desktop workspace. Only rendered on wide fine-pointer screens (see src/lib/desktopWorkspace.ts). */
+.ws {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--c-canvas);
+  --ws-rail: 56px;
+  --ws-left: clamp(300px, 25vw, 480px);
+  --ws-right: clamp(300px, 23vw, 420px);
+  --lw: var(--ws-left);
+  --rw: var(--ws-right);
+}
+.ws[data-left="rail"] { --lw: var(--ws-rail); }
+.ws[data-right="rail"] { --rw: var(--ws-rail); }
+.ws[data-right="none"] { --rw: 0px; }
+/* Overlay mode: panels float over the chat, so the grid keeps only the rails. */
+.ws[data-workspace="overlay"] { --lw: var(--ws-rail); --rw: var(--ws-rail); }
+.ws[data-workspace="overlay"][data-right="none"] { --rw: 0px; }
+
+/* Skip link: off-screen until it receives keyboard focus. */
+.skip {
+  position: absolute;
+  left: 8px;
+  top: -100px;
+  z-index: 50;
+  padding: 10px 14px;
+  border-radius: var(--r-md, 10px);
+  background: var(--c-canvas);
+  color: var(--c-ink);
+  font-weight: 700;
+  box-shadow: 0 2px 12px rgb(0 0 0 / 0.18);
+}
+.skip:focus { top: 8px; }
+
+.bar {
+  flex: none;
+  height: var(--header-h);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px 0 8px;
+  border-bottom: 1px solid var(--c-border);
+  background: var(--c-canvas);
+  position: relative;
+  z-index: 20;
+}
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--tap);
+  padding: 0 6px;
+  text-decoration: none;
+  color: var(--c-ink);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  border-radius: var(--radius-sm);
+}
+.logo img { width: 36px; height: 36px; object-fit: contain; flex: none; }
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  min-width: 0;
+}
+.navLink {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  color: var(--c-ink-2);
+  text-decoration: none;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.navLink:hover { background: var(--c-surface-muted); color: var(--c-ink); }
+.navLink[aria-current="page"] { background: var(--c-green-050); color: var(--c-green-600); }
+.newChat { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+
+.cols {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--lw) minmax(0, 1fr) var(--rw);
+  grid-template-areas: "left center right";
+}
+
+.side {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--c-canvas);
+}
+.side[data-side="left"] { grid-area: left; border-right: 1px solid var(--c-border); }
+.side[data-side="right"] { grid-area: right; border-left: 1px solid var(--c-border); }
+
+.rail {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 8px;
+}
+.rail[hidden] { display: none; }
+.railBtn {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--c-ink-2);
+  cursor: pointer;
+}
+.railBtn:hover { background: var(--c-surface-muted); color: var(--c-ink); }
+.railBtn[aria-expanded="true"] { background: var(--c-green-050); color: var(--c-green-600); }
+.badge {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--c-green);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+.panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--c-canvas);
+}
+.panel[hidden] { display: none; }
+.panel[data-overlay] {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: min(400px, 70vw);
+  z-index: 30;
+  box-shadow: var(--shadow-float);
+}
+.side[data-side="left"] .panel[data-overlay] { left: 100%; border-right: 1px solid var(--c-border); }
+.side[data-side="right"] .panel[data-overlay] { right: 100%; border-left: 1px solid var(--c-border); }
+
+.paneHead {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 52px;
+  padding: 0 6px 0 16px;
+  border-bottom: 1px solid var(--c-border);
+}
+.paneTitle {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 700;
+  color: var(--c-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.count { color: var(--c-ink-3); font-weight: 600; }
+.paneBody {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* HomeView is absolutely positioned (inset 0) inside a size container: give it a definite box. */
+.homeHost {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+/* The chat composer lives in the centre column; Domov's own composer would be a second one. */
+.homeHost :global([data-home-zone="composer"]) { display: none; }
+
+.center {
+  grid-area: center;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.main {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.chatSlot {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: rgba(0, 0, 0, 0.18);
+}

@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useId, useReducer, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { getProduct } from "@/lib/catalog";
 import { isDemoFeatureEnabled, isStoreFinderEnabled } from "@/lib/features";
 import { useHasCurrentOffers } from "@/lib/useHasCurrentOffers";
@@ -35,6 +36,16 @@ export function HomeView() {
   const [sheetId, setSheetId] = useState<string | null>(null);
   const [storeOpen, setStoreOpen] = useState(false);
   const [categoriesOpen, setCategoriesOpen] = useState(false);
+  // S8 desktop workspace keeps Domov mounted in its side panel across routes: leaving the page (e.g. "Poglej v SPAR
+  // katalogu" in a sheet) closes its sheets. On phones Domov unmounts on navigation, so this never fires there.
+  const pathname = usePathname();
+  const [seenPath, setSeenPath] = useState(pathname);
+  if (seenPath !== pathname) {
+    setSeenPath(pathname);
+    setSheetId(null);
+    setStoreOpen(false);
+    setCategoriesOpen(false);
+  }
   const topRef = useRef<HTMLElement>(null);
   const uid = useId();
   const tabId = (mode: TopMode) => `${uid}-tab-${mode}`;

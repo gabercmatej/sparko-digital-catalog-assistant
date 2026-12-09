@@ -7,6 +7,7 @@ import { storageScopeFor } from "@/lib/storageScope";
 import { CatalogGate } from "@/lib/catalog/CatalogGate";
 import { catalogVersion } from "@/lib/catalog/clientPayload";
 import { serverToday, testClockLabel } from "@/lib/clock";
+import { isDesktopWorkspaceEnabled } from "@/lib/desktopWorkspace";
 
 /** Signed-in app (Domov / Sparko / Moj katalog / letak). Re-checks the session server-side behind the proxy. */
 export default async function AppLayout({
@@ -32,15 +33,20 @@ export default async function AppLayout({
     crossOrigin: "anonymous",
   });
   return (
-    <CatalogGate version={version}>
-      <AppShell
-        isAdmin={session.account.role === "admin"}
-        storageScope={storageScope}
-        today={serverToday()}
-        clockLabel={testClockLabel()}
-      >
-        {children}
-      </AppShell>
-    </CatalogGate>
+    <>
+      {/* S8 desktop workspace marker: on a wide fine-pointer screen globals.css keeps the page hidden until the
+          workspace has rendered (no flash of the stretched phone layout). Absent when the kill switch is off. */}
+      {isDesktopWorkspaceEnabled() && <span data-ws-gate hidden />}
+      <CatalogGate version={version}>
+        <AppShell
+          isAdmin={session.account.role === "admin"}
+          storageScope={storageScope}
+          today={serverToday()}
+          clockLabel={testClockLabel()}
+        >
+          {children}
+        </AppShell>
+      </CatalogGate>
+    </>
   );
 }
