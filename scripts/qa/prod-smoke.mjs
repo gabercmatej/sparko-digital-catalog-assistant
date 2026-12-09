@@ -5,13 +5,17 @@
  * password, the activation link or cookies. Results go to stdout and to --log (no secrets).
  *
  *   node scripts/qa/prod-smoke.mjs --credentials .secrets/s6-smoke-<ts>.txt \
- *       [--base-url https://sparko-digital-catalog-assistant.vercel.app] [--log handover/s6/logs/prod-smoke-<ts>.log]
+ *       [--base-url https://sparko-digital-catalog-assistant.vercel.app] [--log handover/s8/logs/prod-smoke-<ts>.log]
  *       [--expect-engine v2] [--no-chat] [--headed]
  *
  * Flow: unauthenticated checks -> activation in an isolated browser context -> password sign-in -> desktop (1440x900)
  * and mobile (390x844, touch) passes over Home, catalog viewer, Chat, Moj katalog -> second fresh browser is rejected.
  * Every pass also asserts that no pre-S6 (V3.1 or older) catalog is visible and Home is not empty (retention policy).
- * Uses 2 Chat V2 turns of the disposable account's quota. Exit code 0 = all checks passed.
+ * (S8) Home / catalog / Moj katalog also count product images: an <img> that finished loading with naturalWidth 0
+ * fails the run; placeholder fallbacks (span[data-quality][role=img]) are reported. Catalog constants re-verified
+ * against d6e4fca (retained set = NEW_CATALOG_IDS = src/config/catalogRetention.ts).
+ * Cost cap (S8): at most ONE chat turn that reaches the model per run (desktop pass only; the mobile pass checks the
+ * engine probe and that the chat input renders, without sending). --no-chat sends none. Exit code 0 = all checks passed.
  */
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -95,6 +99,28 @@ async function noOldCatalogs(page, where) {
   return text;
 }
 
+const IMG_SEL = "[data-quality] img, [data-mini-card] img, [data-product-card] img";
+// ProductImage fallback = span[data-quality=error|needs_review|missing][role=img]; a real image is an <img> in a
+// span[data-quality]. Failed = finished loading with naturalWidth 0. Images are scrolled into view first so lazy
+// loading is not mistaken for broken. Reports counts and URL tails without query strings only.
+async function imageChecks(page, tag, where) {
+  await page.evaluate(async (sel) => {
+    for (const el of document.querySelectorAll(sel)) {
+      el.scrollIntoView({ block: "center" });
+      await new Promise((r) => setTimeout(r, 15));
+    }
+    window.scrollTo(0, 0);
+  }, IMG_SEL);
+  await page.waitForTimeout(1500);
+  const r = await page.evaluate((sel) => {
+    const imgs = [...new Set(document.querySelectorAll(sel))];
+    const failed = imgs.filter((el) => el.complete && el.naturalWidth === 0).map((el) => (el.getAttribute("src") || "").split("?")[0].slice(-60));
+    return { total: imgs.length, failed, pending: imgs.filter((el) => !el.complete).length, placeholders: document.querySelectorAll('span[data-quality][role="img"]').length };
+  }, IMG_SEL);
+  out(`INFO  ${tag} ${where}: product images ${r.total}, failed ${r.failed.length}, still loading ${r.pending}, placeholders ${r.placeholders}`);
+  check(`${tag} ${where}: no product image failed to load`, r.failed.length === 0, r.failed.slice(0, 3).join(", "));
+}
+
 async function homeChecks(page, tag) {
   await page.goto(`${BASE}/domov`, { waitUntil: "networkidle" });
   check(`${tag} home: authenticated (stays on /domov)`, new URL(page.url()).pathname === "/domov", new URL(page.url()).pathname);
@@ -108,6 +134,7 @@ async function homeChecks(page, tag) {
   const notices = text.split(RETENTION_NOTICE).length - 1;
   out(`INFO  ${tag} home: retention notice shown ${notices}x (expected once while a retained catalog is past its printed validity)`);
   check(`${tag} home: retention notice at most once`, notices <= 1, String(notices));
+  await imageChecks(page, tag, "home");
 }
 
 async function catalogChecks(page, tag) {
@@ -128,9 +155,14 @@ async function catalogChecks(page, tag) {
     await page.keyboard.press("Escape");
   }
   await noOldCatalogs(page, `${tag} catalog`);
+  await imageChecks(page, tag, "catalog");
 }
 
-async function chatChecks(page, tag) {
+// Hard cap: one model-reaching chat turn per run, whatever the call sites do.
+const MAX_CHAT_TURNS = 1;
+let chatTurnsSent = 0;
+
+async function chatChecks(page, tag, { send = true } = {}) {
   const probe = await page.request.get(`${BASE}/api/chat/v2`);
   const body = (probe.headers()["content-type"] ?? "").includes("json") ? await probe.json() : {};
   check(`${tag} chat: engine probe = ${EXPECT_ENGINE}`, probe.status() === 200 && body.engine === EXPECT_ENGINE, `${probe.status()} ${body.engine ?? "-"}`);
@@ -138,6 +170,11 @@ async function chatChecks(page, tag) {
   await page.goto(`${BASE}/domov`, { waitUntil: "networkidle" });
   const input = page.getByPlaceholder(CHAT_PLACEHOLDER);
   await input.first().waitFor({ state: "visible", timeout: 15_000 });
+  if (!send || chatTurnsSent >= MAX_CHAT_TURNS) {
+    check(`${tag} chat: input visible (no turn sent: cap ${MAX_CHAT_TURNS} per run)`, await input.first().isVisible(), "input");
+    return;
+  }
+  chatTurnsSent += 1;
   const endpoint = EXPECT_ENGINE === "v2" ? "/api/chat/v2" : "/api/chat";
   const posted = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === endpoint, { timeout: 60_000 });
   await input.first().fill("Katere mlečne izdelke imate v akciji?");
@@ -184,6 +221,7 @@ async function mojKatalogChecks(page, tag) {
   const saved = await page.locator(SAVED).count();
   check(`${tag} moj katalog: saved product visible`, saved > 0, `${saved} items`);
   await noOldCatalogs(page, `${tag} moj katalog`);
+  await imageChecks(page, tag, "moj katalog");
   await page.reload({ waitUntil: "networkidle" });
   const after = await page.locator(SAVED).count();
   check(`${tag} moj katalog: survives reload`, after > 0, `${after} items`);
@@ -239,7 +277,7 @@ async function main() {
     const mpage = await mctx.newPage();
     await step("mobile home", () => homeChecks(mpage, "mobile"));
     await step("mobile catalog", () => catalogChecks(mpage, "mobile"));
-    await step("mobile chat", () => chatChecks(mpage, "mobile"));
+    await step("mobile chat", () => chatChecks(mpage, "mobile", { send: false }));
     await step("mobile moj katalog", () => mojKatalogChecks(mpage, "mobile"));
     await step("mobile session refresh", async () => {
       await mpage.reload({ waitUntil: "networkidle" });
@@ -251,8 +289,14 @@ async function main() {
     // 5. A second, fresh browser is rejected even with the correct password.
     const other = await browser.newContext();
     await step("second browser", async () => {
-      const r = await other.request.post(`${BASE}/api/auth/login`, { data: { identifier: creds.username, password: creds.password, next: "/domov" } });
-      check("second browser login rejected", r.status() >= 400, String(r.status()));
+      // Send Origin: without it the same-origin guard answers 403 "forbidden" before the device check ever runs,
+      // and the step would pass without testing the one-browser rule.
+      const r = await other.request.post(`${BASE}/api/auth/login`, {
+        headers: { Origin: new URL(BASE).origin },
+        data: { identifier: creds.username, password: creds.password, next: "/domov" },
+      });
+      const body = await r.json().catch(() => ({}));
+      check("second browser login rejected as device_limit", r.status() === 403 && body.code === "device_limit", `${r.status()} ${body.code ?? "no code"}`);
     });
     await other.close();
   } finally {

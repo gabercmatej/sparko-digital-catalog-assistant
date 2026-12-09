@@ -6,7 +6,6 @@
  */
 import { createHash } from "node:crypto";
 import { type Dataset, type DsOffer, fold, needsCard } from "./dataset";
-import { bestOffer } from "./scorer";
 import { formatDate, formatEur } from "./text";
 import type { AmountLabel, BlockLike, EvalCase, FactLike, ReceiptLike, SessionDigest, Transcript, TurnRecord } from "./types";
 

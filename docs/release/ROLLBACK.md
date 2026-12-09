@@ -59,3 +59,41 @@ or Vercel dashboard → Deployments → that deployment → "Promote to Producti
 - Never delete, FLUSH or SCAN-delete keys under `sparko:v2:` — that namespace holds the production reviewer accounts and sessions. A rollback does not touch Upstash.
 - Never set `NEXT_PUBLIC_SPARKO_DEMO_DATE` in production as a "fix"; it must stay unset.
 - Never reset, rotate or revoke reviewer accounts as part of a rollback; accounts are independent of the deployment.
+
+## Rollback triggers (S8)
+
+Production at the time of writing is `41f5bd0` (S6 line, an ancestor of the S7/S8 candidate). Decide in this order; the smaller step wins.
+
+| Observation after a deploy | Step |
+|---|---|
+| Build fails on Vercel (nothing went live) | None needed: production keeps the previous deployment. Fix and push; do not roll back. |
+| Only chat misbehaves: wrong or empty answers, `/api/chat/v2` 5xx, quota errors for ordinary reviewers | Step 1: `CHAT_V2_MODE=internal` (or `off`), redeploy current production. |
+| `PROD-SMOKE.md` fails on login or activation, anonymous pages are open (no redirect to `/prijava`), `/api/*` answers 200 without a session | Step 2 immediately (security), then investigate. |
+| Home empty or showing an expired catalog, wrong retained set, old (pre-S6) catalog visible | Step 2 if it cannot be fixed with a push inside the hour; reviewers see it directly. |
+| Product images: `naturalWidth 0` failures in the smoke on Home / catalog / Moj katalog, or a placeholder count far above the previous release log | Step 2 if images are broken for most products; a few placeholders alone are not a trigger. |
+| Static leaflet/product images 401 or 404 for a signed-in reviewer | Step 2. |
+| Error rate or latency clearly worse than before in Vercel logs for 15 minutes, with no fix ready | Step 2. |
+
+Never a trigger by itself: a single failed chat turn, one missing product photo, visits counters differing in the accounts diff.
+
+## Command reference
+
+```bash
+# state (read-only)
+git rev-parse --short HEAD; git log --oneline -5
+npx vercel ls sparko-digital-catalog-assistant           # find the previous production deployment URL
+npx vercel inspect <deployment-url>                       # commit, env, build status
+# Step 2: roll back to the previous production deployment (Hobby: only the immediately previous one)
+npx vercel rollback <deployment-url>
+npx vercel promote  <deployment-url>                      # when rollback is refused, or to roll forward again
+# Step 1: V2 only (set in Vercel -> Environment Variables, then redeploy the current production)
+#   CHAT_V2_MODE = off | internal | allowlist | all
+# git side (if promote is refused): revert the release range on main and push (push = production deploy)
+git revert -m 1 <merge-sha>            # a merge commit
+git revert <oldest>^..<newest>         # a plain range
+# after any rollback: smoke the restored build
+#   follow docs/release/PROD-SMOKE.md (disposable s5disp- account only)
+```
+
+After a rollback a Hobby project stops auto-assigning the domain: the next push stays unpromoted until `npx vercel promote <url>`.
+Record time, trigger, deployment ids and the `CHAT_V2_MODE` value in the release notes. Accounts in Upstash are never part of a rollback.

@@ -88,7 +88,25 @@ describe("ingest → review → audit → publish → rollback", () => {
     expect(new Set(SAVED_LIVE_IDS)).toEqual(new Set(d.catalog.products.map((p) => p.id)));
     // the published base is the grandfathered sprint 6 version, or an image-only snapshot of it (S7 D7)
     if (base === SPRINT6) expect(auditStatus(root, base)).toEqual({ state: "legacy", marker: "legacy-import" });
-    else expect(auditStatus(root, base)).toMatchObject({ state: "image_only", baseState: "legacy", entry: { base: SPRINT6 } });
+    else {
+      // a chain of image-only snapshots (S7 D7, S8): the current version is publishable as image-only over its own base,
+      // every earlier link is still an audited image-only release (though no longer publishable over the current
+      // version), and the chain ends at sprint 6
+      const chain: string[] = [];
+      let v = base;
+      while (v !== SPRINT6) {
+        expect(chain).not.toContain(v);
+        chain.push(v);
+        const st = v === base ? auditStatus(root, v) : releaseAuditStatus(root, v);
+        if (v !== base) expect(auditStatus(root, v)).toMatchObject({ state: "stale" });
+        expect(st).toMatchObject({ state: "image_only", entry: { version: v } });
+        if (st.state !== "image_only") break;
+        expect(st.baseState).toBe(st.entry.base === SPRINT6 ? "legacy" : "image_only");
+        v = st.entry.base;
+      }
+      expect(v).toBe(SPRINT6);
+      expect(chain.length).toBeGreaterThan(0);
+    }
     expect(releaseAuditStatus(root, SPRINT6)).toEqual({ state: "legacy", marker: "legacy-import" });
     expect(health(root)).toMatchObject({ current: base, ok: true });
   });

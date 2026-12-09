@@ -15,6 +15,7 @@ import { getKnowledge, hasDiet, hasVariant, valueOf, type DietFlag, type Product
 import { kindOf, type KindGroup } from "@/lib/search/kinds";
 import { fold, wordTokens } from "@/lib/search/normalize";
 import type { Product } from "@/lib/types";
+import { dietNegation } from "./negation";
 import { DIETARY_OPTIONS } from "./schema";
 
 export type DietId = (typeof DIETARY_OPTIONS)[number];
@@ -26,6 +27,8 @@ const EDIBLE_CATEGORIES = new Set([
   "sladkarije", "jogurti", "zacimbe", "zajtrk", "malica", "zita", "testenine", "vecerja", "otroska-hrana", "grickalke", "voda",
   "pivo", "alkoholne-pijace", "vino", "caj", "hisni-ljubljencki",
 ]);
+/** Categories that are certainly not food or drink (no knowledge row needed). "drugo" / "otroci" are ambiguous and stay out. */
+export const NON_FOOD_CATEGORIES: ReadonlySet<string> = new Set(["cistila", "dom", "gospodinjstvo", "higiena", "kuhinja", "nega", "vrt", "kozmetika"]);
 const EDIBLE_DEPARTMENTS = new Set(["food", "drinks", "alcohol", "pets"]);
 
 const FLESH_CATEGORIES = ["meso", "perutnina", "mesni-izdelki", "ribe"];
@@ -39,6 +42,13 @@ const PLAIN_MEAT_FISH = [
   "prsut", "riba", "losos", "tuna", "sardela", "skusa", "kozica", "lignji", "hobotnica", "okun", "orada", "brancin", "postrv", "bakalar", "steak",
 ];
 const PLAIN_DRINKS = ["sok", "voda", "vino", "cola", "limonada", "caj", "kava", "energijska", "sirup", "penina", "sampanjec", "nektar", "tonik"];
+/** Wine, beer and wine-based drinks: fining agents (isinglass, gelatine, casein, egg white) are invisible in the catalog. */
+const FINED_DRINKS = ["vino", "penina", "sampanjec", "pivo", "radler"];
+const PLAIN_DRINKS_NO_FINING = PLAIN_DRINKS.filter((l) => !FINED_DRINKS.includes(l));
+/** Words that make coffee / tea a milk-based mix (white coffee, cappuccino, 3in1 …). */
+const COFFEE_MILK_WORDS = new Set(["bela", "beli", "belo", "cappuccino", "capuccino", "kapucino", "latte", "macchiato", "mocha", "mix", "3v1", "2v1", "3in1", "2in1", "frappe"]);
+const COFFEE_MIX_WORDS = new Set([...COFFEE_MILK_WORDS, "instant", "instantna", "instantni", "instantno"]);
+const COFFEE_LEMMAS = new Set(["kava", "caj"]);
 const SPIRITS = ["viski", "vodka", "gin", "rum", "zganje", "brandy", "konjak"];
 
 type Rule = {
@@ -99,7 +109,7 @@ const RULES: Record<DietId, Rule> = {
     allowedGroups: ["dairy", "drinks", "sweets", "bakery", "snacks", "spreads", "cereals", "nuts", "staples", "herbs", "produce"],
     allowedLemmas: new Set(),
     // Kinds that often hide meat, fish stock or gelatine.
-    deniedLemmas: lemmasOf(["pica", "pizza", "burek", "juha", "juhe", "kocka", "omaka", "pasteta", "mesanica", "konzerva", "zacimba"], ["guma", "bonbon", "bombon", "desert", "torta"]),
+    deniedLemmas: lemmasOf(["pica", "pizza", "burek", "juha", "juhe", "kocka", "omaka", "pasteta", "mesanica", "konzerva", "zacimba"], ["guma", "bonbon", "bombon", "desert", "torta"], FINED_DRINKS),
     bannedWordGroups: ["meat"],
     bannedWordLemmas: new Set(),
     bannedRoots: MEAT_FISH_ROOTS,
@@ -109,9 +119,10 @@ const RULES: Record<DietId, Rule> = {
     excludedCategories: [...FLESH_CATEGORIES, ...DAIRY_CATEGORIES],
     allowedGroups: PRODUCE_NUTS_HERBS,
     allowedLemmas: lemmasOf(
-      PLAIN_DRINKS, SPIRITS, ["pivo", "radler", "pijaca"],
-      ["kruh", "hlebec", "tortilja", "grisini"], ["cips", "rizevci"], ["marmelada", "dzem"],
-      ["moka", "sladkor", "sol", "olje", "kis", "kecap", "gorcica", "testenine", "spageti", "makaroni", "riz", "kus", "polenta", "ajvar", "humus", "tofu", "fizol", "koruza", "ovseni", "pasata"],
+      // Bread / pasta / crisps / wine / beer are NOT here: they can hide milk, eggs, whey or fining agents (S8 R2).
+      PLAIN_DRINKS_NO_FINING, SPIRITS, ["pijaca"],
+      ["rizevci"], ["marmelada", "dzem"],
+      ["moka", "sladkor", "sol", "olje", "kis", "kecap", "gorcica", "riz", "kus", "polenta", "ajvar", "humus", "tofu", "fizol", "koruza", "ovseni", "pasata"],
     ),
     deniedLemmas: new Set(),
     bannedWordGroups: ["meat", "dairy"],
@@ -167,11 +178,14 @@ function wordsOf(p: Product, k: ProductKnowledge | null): string[] {
   return [...new Set([...wordTokens(text), ...(k?.ingredientTokens ?? []), ...(k?.headTokens ?? [])])];
 }
 
-function isEdible(p: Product, k: ProductKnowledge | null): boolean {
-  if (p.categories.some((c) => EDIBLE_CATEGORIES.has(c))) return true;
+type Edibility = "edible" | "non_food" | "unclear";
+
+function edibility(p: Product, k: ProductKnowledge | null): Edibility {
+  if (p.categories.some((c) => EDIBLE_CATEGORIES.has(c))) return "edible";
   const dep = k ? valueOf(k.department) : null;
-  // No knowledge row or no department: cannot tell it is non-food, so treat it as food (fail closed).
-  return dep === null || EDIBLE_DEPARTMENTS.has(dep);
+  if (dep !== null) return EDIBLE_DEPARTMENTS.has(dep) ? "edible" : "non_food";
+  // No department: non-food only when every category is explicitly non-food; otherwise unknown (fail closed).
+  return p.categories.length > 0 && p.categories.every((c) => NON_FOOD_CATEGORIES.has(c)) ? "non_food" : "unclear";
 }
 
 function bannedWord(word: string, diet: DietId, rule: Rule): boolean {
@@ -182,23 +196,102 @@ function bannedWord(word: string, diet: DietId, rule: Rule): boolean {
   return rule.bannedRoots.some((r) => word.startsWith(r));
 }
 
-/** True when `p` may be shown to someone who stated `diet`. Unknown diet ids never exclude (the schema rejects them). */
-export function compatibleWithDiet(p: Product, diet: string): boolean {
-  if (!isDietId(diet)) return true;
+export type DietStatus = "compatible" | "incompatible" | "unknown" | "not_applicable";
+export type DietBasis = "printed" | "classified" | "category" | "non_food" | "none";
+export type DietVerdict = { status: DietStatus; basis: DietBasis; why: string };
+
+const verdict = (status: DietStatus, basis: DietBasis, why: string): DietVerdict => ({ status, basis, why });
+
+/** Which diet a borrowed printed flag / variant stands for (vegan counts as proof for lactose-free and vegetarian). */
+const FLAG_DIET: Partial<Record<DietFlag, DietId>> = {
+  vegan: "vegansko", vegetarian: "vegetarijansko", gluten_free: "brez-glutena", lactose_free: "brez-laktoze",
+};
+const VARIANT_DIET: Record<string, DietId> = { vegan: "vegansko", brez_glutena: "brez-glutena", brez_laktoze: "brez-laktoze" };
+
+/** The product's own printed wording, one clause per field so a negation never crosses fields. */
+function printedText(p: Product): string {
+  return [p.name, p.descriptor ?? "", p.line ?? "", ...p.aliases].filter(Boolean).join(" . ");
+}
+
+/** Words of a coffee / tea name that make it a milk (or otherwise mixed) product. */
+function coffeeMixWord(words: string[], diet: DietId): string | undefined {
+  const set = diet === "vegansko" ? COFFEE_MIX_WORDS : diet === "brez-laktoze" ? COFFEE_MILK_WORDS : null;
+  return set ? words.find((w) => set.has(w)) : undefined;
+}
+
+/**
+ * Verdict of `p` against one stated diet. "unknown" (cannot be classified from the catalog data) is NEVER compatible.
+ * basis "printed" = the diet's wording is on the product (knowledge flag / variant); "classified" = inferred from kind
+ * and wording (never to be stated to the user as a claim); "category" = excluded by category; "non_food" = diet N/A.
+ */
+export function dietVerdict(p: Product, diet: string): DietVerdict {
+  if (!isDietId(diet)) return verdict("not_applicable", "none", "unknown_diet_id");
   const rule = RULES[diet];
   const k = getKnowledge(p.id);
-  if (!isEdible(p, k)) return true;
-  if (k && (rule.printed.flags.some((f) => hasDiet(k, f)) || rule.printed.variants.some((v) => hasVariant(k, v)))) return true;
-  if (p.categories.some((c) => rule.excludedCategories.includes(c))) return false;
+  const kindOfProduct = edibility(p, k);
+  if (kindOfProduct === "non_food") return verdict("not_applicable", "non_food", "non_food");
+  const text = printedText(p);
+  const negation = dietNegation(text, diet);
+  if (negation) return verdict("incompatible", "printed", `printed_negation:${negation}`);
+  if (k) {
+    const flag = rule.printed.flags.find((f) => hasDiet(k, f) && !dietNegation(text, FLAG_DIET[f] ?? diet));
+    if (flag) return verdict("compatible", "printed", `printed_flag:${flag}`);
+    const variant = rule.printed.variants.find((v) => hasVariant(k, v) && !dietNegation(text, VARIANT_DIET[v] ?? diet));
+    if (variant) return verdict("compatible", "printed", `printed_variant:${variant}`);
+  }
+  const cat = p.categories.find((c) => rule.excludedCategories.includes(c));
+  if (cat) return verdict("incompatible", "category", `excluded_category:${cat}`);
   const subType = k ? valueOf(k.subType) : null;
   const kind = subType ? kindOf(subType) : undefined;
-  if (!subType || !kind || kind.lemma !== subType) return false;
-  if (rule.deniedLemmas.has(subType)) return false;
-  if (!rule.allowedGroups.includes(kind.group) && !rule.allowedLemmas.has(subType)) return false;
-  return !wordsOf(p, k).some((w) => bannedWord(w, diet, rule));
+  if (!subType || !kind || kind.lemma !== subType) return verdict("unknown", "none", kindOfProduct === "unclear" ? "unclassified_product" : "unknown_subtype");
+  if (rule.deniedLemmas.has(subType)) return verdict("unknown", "none", `ambiguous_kind:${subType}`);
+  if (!rule.allowedGroups.includes(kind.group) && !rule.allowedLemmas.has(subType)) return verdict("unknown", "none", `not_allowlisted:${subType}`);
+  const words = wordsOf(p, k);
+  const banned = words.find((w) => bannedWord(w, diet, rule));
+  if (banned) return verdict("incompatible", "classified", `banned_word:${banned}`);
+  if (COFFEE_LEMMAS.has(subType) || p.categories.some((c) => c === "kava" || c === "caj")) {
+    const mix = coffeeMixWord(words, diet);
+    if (mix) return verdict("incompatible", "classified", `banned_word:${mix}`);
+  }
+  return verdict("compatible", "classified", "allowlisted");
+}
+
+/** True when `p` may be shown to someone who stated `diet`: compatible or not applicable. Unknown never is. */
+export function compatibleWithDiet(p: Product, diet: string): boolean {
+  const s = dietVerdict(p, diet).status;
+  return s === "compatible" || s === "not_applicable";
 }
 
 /** True when `p` satisfies every stated diet. */
 export function compatibleWithDiets(p: Product, diets: readonly string[]): boolean {
   return diets.every((d) => compatibleWithDiet(p, d));
+}
+
+/**
+ * True only when the product's OWN printed data states exactly this diet (knowledge flag / variant, or the wording in
+ * its name). Never inferred: this is the only basis on which a dietary reason may be shown to the user.
+ */
+export function printedDietClaim(p: Product, diet: string): boolean {
+  if (!isDietId(diet)) return false;
+  const raw = printedText(p);
+  // Negated or contradicted wording ("ni vegansko", "lahko vsebuje sledi glutena") is never a printed claim.
+  if (dietNegation(raw, diet)) return false;
+  const k = getKnowledge(p.id);
+  const text = fold(raw);
+  switch (diet) {
+    case "vegansko":
+      return !!k && (hasDiet(k, "vegan") || hasVariant(k, "vegan")) || /\bvegan/.test(text);
+    case "vegetarijansko":
+      return !!k && hasDiet(k, "vegetarian") || /\bvegetar/.test(text);
+    case "brez-glutena":
+      return !!k && (hasDiet(k, "gluten_free") || hasVariant(k, "brez_glutena")) || /\bbrez\s+glutena/.test(text);
+    case "brez-laktoze":
+      return !!k && (hasDiet(k, "lactose_free") || hasVariant(k, "brez_laktoze")) || /\bbrez\s+laktoze/.test(text);
+  }
+}
+
+/** Most specific first: the label shown names the narrowest diet the user stated that the product prints. */
+const DIET_SPECIFICITY: DietId[] = ["vegansko", "vegetarijansko", "brez-laktoze", "brez-glutena"];
+export function printedDietLabelDiet(p: Product, stated: readonly string[]): DietId | null {
+  return DIET_SPECIFICITY.find((d) => stated.includes(d) && printedDietClaim(p, d)) ?? null;
 }

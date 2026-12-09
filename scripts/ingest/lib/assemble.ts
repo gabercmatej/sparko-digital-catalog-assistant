@@ -3,7 +3,6 @@
  * catalogs). Pure apart from reading image headers under public/. Existing rows are never edited, except:
  * a retired catalog's rows MOVE (same ids) from catalog.json to historical.json, and live homeOrder is renumbered.
  */
-import path from "node:path";
 import { buildKnowledge } from "../../catalog/build-knowledge";
 import { fold, identityKeyOf, matchConfidence, mintProductIds } from "../../../src/lib/catalog/identity";
 import { isIsoDate, resolveWindow } from "../../../src/lib/offerPhase";

@@ -31,6 +31,7 @@ const log = (page: Page) => page.getByRole("log", { name: "Pogovor s Sparkom" })
 const lastReply = (page: Page) => log(page).locator('[data-role="assistant"]').last();
 const storedConversations = (page: Page) =>
   page.evaluate(() => (JSON.parse(localStorage.getItem("sparko:v2:u:" + localStorage.getItem("sparko:v2:session-scope")) ?? "{}").conversations ?? []).length as number);
+const sessionScope = (page: Page) => page.evaluate(() => localStorage.getItem("sparko:v2:session-scope") ?? "");
 
 let ip = 0;
 const nextIp = () => `10.77.${Math.floor(Math.random() * 250)}.${(++ip % 250) + 1}`;
@@ -450,12 +451,17 @@ test("per-account storage: one browser, two accounts, no shared conversations", 
   await openChat(page);
   await ask(page, "Koliko stane mleko?");
   expect(await storedConversations(page)).toBe(1);
+  const firstScope = await sessionScope(page);
+  expect(firstScope).not.toBe("");
 
+  // The store announces the account's scope a moment after navigation commits. Reading storage before that looks at no
+  // account at all, so 0 could pass falsely and 1 could fail falsely: wait for the right account, then require the exact count.
   await signOut(page);
   await signIn(page, E2E_ADMIN, E2E_ADMIN_PASSWORD);
   await page.goto("/");
   await expect(chatInput(page)).toBeVisible();
   await expect(log(page).locator("[data-role]")).toHaveCount(0);
+  await expect.poll(async () => { const s = await sessionScope(page); return s !== "" && s !== firstScope; }).toBe(true);
   expect(await storedConversations(page)).toBe(0);
   await expect(page.getByText("Koliko stane mleko?")).toHaveCount(0);
 
@@ -463,5 +469,6 @@ test("per-account storage: one browser, two accounts, no shared conversations", 
   await signIn(page, E2E_V2_INTERNAL_USER, E2E_V2_INTERNAL_PASSWORD);
   await page.goto("/");
   await expect(chatInput(page)).toBeVisible();
+  await expect.poll(() => sessionScope(page)).toBe(firstScope);
   expect(await storedConversations(page)).toBe(1);
 });

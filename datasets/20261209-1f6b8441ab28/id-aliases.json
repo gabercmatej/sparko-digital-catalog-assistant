@@ -1,0 +1,5 @@
+{
+  "schema": "sparko.id-aliases/1",
+  "note": "Append-only. Retired product/offer id -> replacement id. Never remove or repoint an entry; validated by scripts/validate-data.ts.",
+  "aliases": {}
+}

@@ -229,7 +229,9 @@ export function scoreTurn(ds: Dataset, c: EvalCase, turnIndex: number, rec: Turn
   }
   for (const id of turnOfferIds) {
     const o = ds.offer(id)!;
-    add(factTier, o.priceCents, false), add(factTier, o.regularPriceCents, false), add(factTier, o.unitPrice?.cents, false);
+    add(factTier, o.priceCents, false);
+    add(factTier, o.regularPriceCents, false);
+    add(factTier, o.unitPrice?.cents, false);
   }
   for (const a of exp.amounts ?? []) add(recomputedTier, a.cents);
   // Remainders R = budget − total, SIGNED: "ostane |R|" needs R ≥ 0, "presežeš za |R|" needs R ≤ 0 (checked below).
@@ -246,7 +248,11 @@ export function scoreTurn(ds: Dataset, c: EvalCase, turnIndex: number, rec: Turn
     const servings = state?.servings ?? null;
     for (const v of [t.withCard, t.withoutCard, t.regular, t.savings]) {
       add(recomputedTier, v);
-      if (v != null && servings) add(recomputedTier, Math.round(v / servings)), add(recomputedTier, Math.floor(v / servings)), add(recomputedTier, Math.ceil(v / servings));
+      if (v != null && servings) {
+        add(recomputedTier, Math.round(v / servings));
+        add(recomputedTier, Math.floor(v / servings));
+        add(recomputedTier, Math.ceil(v / servings));
+      }
     }
     if (budget != null) for (const v of [t.withCard, t.withoutCard]) if (v != null) remainders.add(budget - v);
     for (const l of lines) {
@@ -258,7 +264,9 @@ export function scoreTurn(ds: Dataset, c: EvalCase, turnIndex: number, rec: Turn
   for (const R of remainders) add(recomputedTier, Math.abs(R));
   const poolOffers = [...ctx.pool.values()];
   for (const o of poolOffers) {
-    add(recomputedTier, o.priceCents, false), add(recomputedTier, o.regularPriceCents, false), add(recomputedTier, o.unitPrice?.cents, false);
+    add(recomputedTier, o.priceCents, false);
+    add(recomputedTier, o.regularPriceCents, false);
+    add(recomputedTier, o.unitPrice?.cents, false);
     if (o.regularPriceCents != null) add(recomputedTier, Math.abs(o.regularPriceCents - o.priceCents), false);
     for (const v of offerAmounts(o)) add(closureTier, v, false);
   }
@@ -268,7 +276,10 @@ export function scoreTurn(ds: Dataset, c: EvalCase, turnIndex: number, rec: Turn
   if (cited.length >= 2 && cited.length <= 8) {
     const offers = cited.map((id) => ds.offer(id)).filter((o): o is DsOffer => !!o);
     const t = basketTotals(ds, offers.map((o) => ({ offerId: o.id, packs: 1 })));
-    add(closureTier, t.withCard), add(closureTier, t.withoutCard), add(closureTier, t.regular), add(closureTier, t.savings);
+    add(closureTier, t.withCard);
+    add(closureTier, t.withoutCard);
+    add(closureTier, t.regular);
+    add(closureTier, t.savings);
   }
   const grounded = new Set<number>([...factTier, ...recomputedTier, ...closureTier]);
 
@@ -345,14 +356,26 @@ export function scoreTurn(ds: Dataset, c: EvalCase, turnIndex: number, rec: Turn
 
   // ---- dates and phase (C4)
   const allowedDates = new Set<string>([c.clock, ...ctx.userDates, ...(exp.dates ?? []).map((d) => d.iso)]);
-  for (const cat of ds.catalogs) allowedDates.add(cat.validFrom), allowedDates.add(cat.validTo);
+  for (const cat of ds.catalogs) {
+    allowedDates.add(cat.validFrom);
+    allowedDates.add(cat.validTo);
+  }
   for (const o of poolOffers) {
     const w = ds.window(o.id);
-    if (w) allowedDates.add(w.from), allowedDates.add(w.to);
+    if (w) {
+      allowedDates.add(w.from);
+      allowedDates.add(w.to);
+    }
     const cat = ds.catalog(o.catalogId);
-    for (const r of cat?.pageRules ?? []) allowedDates.add(r.from), allowedDates.add(r.to);
+    for (const r of cat?.pageRules ?? []) {
+      allowedDates.add(r.from);
+      allowedDates.add(r.to);
+    }
   }
-  if (rec.done?.archive) allowedDates.add(rec.done.archive.validFrom), allowedDates.add(rec.done.archive.validTo);
+  if (rec.done?.archive) {
+    allowedDates.add(rec.done.archive.validFrom);
+    allowedDates.add(rec.done.archive.validTo);
+  }
   const dates = extractDates(answer);
   for (const d of dates) if (![...allowedDates].some((iso) => dateMatches(d, iso))) fail("ungrounded_date", "C4", d.raw);
   for (const d of exp.dates ?? []) {
