@@ -123,6 +123,24 @@ export const DEFAULT_BUDGET: V2Budget = {
 };
 
 /**
+ * S9 A2-08: the Anthropic SDK timeout of the legacy V2 engine, derived from the turn deadline instead of a separate
+ * constant. Every model call already gets its own AbortController that fires at the remaining turn deadline
+ * (orchestrator `call`), so the SDK timeout is only a backstop for a call the controller did not stop.
+ *
+ * The related timeouts, from inner to outer (keep this order when changing any of them):
+ *   1. budget.toolTimeoutMs (4 s)         one tool call
+ *   2. budget.deadlineMs (20 s)           the whole turn; each model call is aborted at the remaining deadline
+ *   3. sdkTimeoutMs(budget) (25 s)        SDK backstop = deadlineMs + SDK_TIMEOUT_MARGIN_MS
+ *   4. client IDLE_TIMEOUT_MS (30 s)      src/components/chat/v2/chatV2.ts, no stream bytes for this long
+ *   5. route maxDuration (60 s) and the turn lock TURN_LOCK_SECONDS (75 s, src/lib/assistant/ratelimit.ts)
+ */
+export const SDK_TIMEOUT_MARGIN_MS = 5_000;
+
+export function sdkTimeoutMs(budget: Pick<V2Budget, "deadlineMs"> = DEFAULT_BUDGET): number {
+  return budget.deadlineMs + SDK_TIMEOUT_MARGIN_MS;
+}
+
+/**
  * List prices, USD per million tokens. cacheRead is the multiple of the input price for cache reads (0.1× on most
  * models, 0.05× on Opus 5.5 / Sonnet 5.5, 0.025× on Fable / Mythos 5.1 and 5.2); 5-minute cache writes are 1.25× input.
  * `long` is the rate card of a call whose prompt (input + cache read + cache write) exceeds LONG_PROMPT_TOKENS

@@ -12,7 +12,7 @@ import { formatPrice, getOffer, getProduct } from "@/lib/catalog";
 import type { MessageBlock } from "@/lib/types";
 import { ljubljanaDate, offerWindow } from "@/lib/promoCalendar";
 import { prefetchQuery } from "@/lib/search/query";
-import { DEFAULT_BUDGET, costByModel, costUsd, planModels, resolveEffort, resolveModel, resolveRouting, type ModelPlan, type ModelRouting, type RouteSignals, type TokenCounts, type V2Budget, type V2Effort } from "./config";
+import { DEFAULT_BUDGET, sdkTimeoutMs, costByModel, costUsd, planModels, resolveEffort, resolveModel, resolveRouting, type ModelPlan, type ModelRouting, type RouteSignals, type TokenCounts, type V2Budget, type V2Effort } from "./config";
 import type { ArchiveWindow, ChatEngine, EngineEvent, EngineTurnInput, EngineUsage, SessionState, SessionStore, ToolContext, ToolDefinition, ToolName, ToolResult } from "./contracts";
 import { actionRefusal, autoProductsBlock, pricedMentions } from "./blocks";
 import { archiveCurrentness, factProvenance } from "./validator";
@@ -1301,10 +1301,11 @@ async function withDeadline<T>(p: Promise<T>, ms: number): Promise<T | null> {
   }
 }
 
-function defaultClient(): ModelClient | null {
+/** S9 A2-08: the SDK timeout is derived from the turn deadline (config.sdkTimeoutMs), not a separate constant. */
+function defaultClient(timeoutMs: number): ModelClient | null {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return null;
-  return new Anthropic({ apiKey, timeout: 30_000, maxRetries: 0 }) as unknown as ModelClient;
+  return new Anthropic({ apiKey, timeout: timeoutMs, maxRetries: 0 }) as unknown as ModelClient;
 }
 
 export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
@@ -1549,7 +1550,7 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
       });
 
       // ---- live loop
-      const client = opts.client === undefined ? defaultClient() : opts.client;
+      const client = opts.client === undefined ? defaultClient(sdkTimeoutMs(budget)) : opts.client;
       let outcome: OrchestratorOutcome | null = null;
       let mode: "live" | "fallback" = "live";
       let notice: string | undefined;
