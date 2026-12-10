@@ -170,9 +170,16 @@ export const RETAILER_LABEL: Record<Retailer, string> = { spar: "SPAR", interspa
 export function productsInCatalog(catalogId: string): Product[] {
   return products.filter((p) => getPrimaryOffer(p.id)?.catalogId === catalogId);
 }
-/** Products flagged "Novo v katalogu" (printed badge or explicit demo pick), editorial order. */
+/**
+ * True only for a "NOVO" badge printed in the leaflet (S9 A4-07). A `demo_editorial` flag is a mock pick and is never
+ * presented to users as a printed badge.
+ */
+export function hasPrintedNewBadge(p: Pick<Product, "isNew" | "newSource">): boolean {
+  return p.isNew && p.newSource === "printed_badge";
+}
+/** Products with a printed "NOVO" badge in the catalog (never a demo pick), editorial order. */
 export function newProducts(): Product[] {
-  return products.filter((p) => p.isNew);
+  return products.filter(hasPrintedNewBadge);
 }
 /** Products whose categories include `slug`, editorial order. */
 export function productsInCategory(slug: string): Product[] {
