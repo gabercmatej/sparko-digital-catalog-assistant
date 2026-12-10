@@ -1,5 +1,5 @@
 /** Integration (C1 / A-08): image.quality reaches the card projection and get_product_details; unreviewed crops lose their src. */
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { data, getCatalog, getPlacements, getProduct, historical } from "@/lib/catalog";
 import { toProductCards } from "@/lib/catalog/projection";
 import { createCatalogTools } from "@/lib/assistant/v2/tools";
@@ -11,6 +11,14 @@ const lookup = { product: getProduct, catalog: getCatalog, placements: getPlacem
 const ctx: ToolContext = { userId: "u", conversationId: "c", turnId: "t", asOf: "2026-12-07", spPlus: false, savedProductIds: [] };
 
 describe("image quality in data paths", () => {
+  // Since the S8 image hotfix (D21) the live data has no needs_review product left, so one real product with an offer
+  // is marked needs_review in memory for this file only (restored afterwards); every assertion below is unchanged.
+  const forced = data.products.find((p) => p.image.quality === "acceptable_source" && p.image.src && data.offers.some((o) => o.productId === p.id))!;
+  const forcedImage = forced.image;
+  if (!data.products.some((p) => p.image.quality === "needs_review")) forced.image = { ...forcedImage, quality: "needs_review" };
+  afterAll(() => {
+    forced.image = forcedImage;
+  });
   const { cards } = toProductCards(data.offers, lookup, { today: "2026-12-07" });
 
   it("projection carries quality and drops src for needs_review / missing", () => {
