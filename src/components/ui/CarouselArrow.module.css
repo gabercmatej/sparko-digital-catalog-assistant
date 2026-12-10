@@ -25,3 +25,9 @@
   opacity: 0.35;
   cursor: default;
 }
+
+/* S9 A1-05: placeholder that keeps the arrow's slot while nothing overflows (not visible, not focusable, aria-hidden). */
+.reserved {
+  visibility: hidden;
+  pointer-events: none;
+}
