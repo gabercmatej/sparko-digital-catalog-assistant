@@ -57,7 +57,9 @@ test.describe("home", () => {
       { action: "Kaj je najbolj znižano", heading: "Najbolj znižano" },
       { action: "Kaj je novega v katalogu", heading: "Novo v katalogu" },
     ]) {
-      const btn = page.getByRole("button", { name: c.action });
+      // Exact name: on the desktop workspace /domov also shows the chat, whose starter "Kaj je najbolj znižano v
+      // katalogu?" is a different action (it asks SPARko) and would match a substring locator.
+      const btn = page.getByRole("button", { name: c.action, exact: true });
       await btn.click();
       await expect(btn).toHaveAttribute("aria-pressed", "true");
       await expect(page.getByRole("tab", { name: "Izdelki" })).toHaveAttribute("aria-selected", "true");

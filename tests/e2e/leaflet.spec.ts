@@ -46,6 +46,13 @@ async function watchSwipeHint(page: Page) {
   });
 }
 
+/** The workspace media gate, read on the blank page BEFORE navigation (after any setViewportSize). Phones and tablets
+ *  answer false and then run exactly the pre-workspace swipe-hint path: no init script, no extra waits, because the
+ *  hint timing checks there are tight (a 300 ms dismissal bound). */
+async function desktopGate(page: Page): Promise<boolean> {
+  return page.evaluate(() => matchMedia("(min-width: 1024px) and (hover: hover) and (pointer: fine)").matches);
+}
+
 /** S8 desktop workspace: true when this window gets it (switch on + a wide window with a fine, hovering pointer). Phones,
  *  tablets, touch screens and narrow windows (and every window with the switch off) answer false and keep the phone checks. */
 async function onDesktopWorkspace(page: Page): Promise<boolean> {
@@ -176,7 +183,8 @@ test("'Moje strani' starts OFF on a fresh open, also with saved items; switching
 });
 
 test("fresh open: 'Moje strani' helper microcopy and the first-open swipe hint (passes clicks, auto-hides)", async ({ page }) => {
-  await watchSwipeHint(page);
+  const desk = await desktopGate(page);
+  if (desk) await watchSwipeHint(page);
   await page.goto(`/letak?katalog=${primary.id}`);
   const toggle = page.getByTestId("filter-toggle");
   await expect(indicator(page)).toHaveText(new RegExp(`^1 / ${N}$`));
@@ -197,7 +205,7 @@ test("fresh open: 'Moje strani' helper microcopy and the first-open swipe hint (
   expect(r).toBeLessThan(180);
   expect(hs.overflow).toBe(false);
 
-  if (await onDesktopWorkspace(page)) {
+  if (desk && (await onDesktopWorkspace(page))) {
     // Desktop workspace (mouse + keyboard): no swipe hint; the leaflet stays on page 1, ready to use.
     await expectNoSwipeHint(page);
     await expect(indicator(page)).toHaveText(new RegExp(`^1 / ${N}$`));
@@ -251,10 +259,11 @@ test("fresh open: 'Moje strani' helper microcopy and the first-open swipe hint (
 
 for (const width of [360, 390, 430, 1280]) {
   test(`swipe hint copy fits, centred and prominent @${width}px`, async ({ page }) => {
-    await watchSwipeHint(page);
     await page.setViewportSize({ width, height: width < 1000 ? 780 : 900 });
+    const desk = await desktopGate(page);
+    if (desk) await watchSwipeHint(page);
     await page.goto(`/letak?katalog=${primary.id}`);
-    if (await onDesktopWorkspace(page)) {
+    if (desk && (await onDesktopWorkspace(page))) {
       // 1280 on the desktop-1440 project with the workspace on: no hint at all (see expectNoSwipeHint).
       await expectNoSwipeHint(page);
       return;
@@ -287,10 +296,11 @@ for (const width of [360, 390, 430, 1280]) {
 }
 
 test("swipe hint hides immediately on interaction and shows only once per session", async ({ page }) => {
-  await watchSwipeHint(page);
+  const desk = await desktopGate(page);
+  if (desk) await watchSwipeHint(page);
   await page.goto(`/letak?katalog=${primary.id}&stran=${BUSY_NO}`);
   const hint = page.getByTestId("swipe-hint");
-  if (await onDesktopWorkspace(page)) {
+  if (desk && (await onDesktopWorkspace(page))) {
     // Desktop workspace: no hint on the first open, after a drag, paging, a reload or a revisit; paging still works.
     await expectNoSwipeHint(page);
     const vp = await stage(page).boundingBox();
@@ -336,10 +346,11 @@ test("swipe hint hides immediately on interaction and shows only once per sessio
 });
 
 test("swipe hint: the 'Naslednja stran' arrow passes through and dismisses it right away", async ({ page }) => {
-  await watchSwipeHint(page);
+  const desk = await desktopGate(page);
+  if (desk) await watchSwipeHint(page);
   await page.goto(`/letak?katalog=${primary.id}`);
   const hint = page.getByTestId("swipe-hint");
-  if (await onDesktopWorkspace(page)) {
+  if (desk && (await onDesktopWorkspace(page))) {
     // Desktop workspace: no hint to pass through; the arrow pages right away.
     await expectNoSwipeHint(page);
     await next(page).click();
