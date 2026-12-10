@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { offerOf } from "./catalog-data";
+import { offerOf } from "../../e2e/catalog-data";
 
 type RawOffer = { productId: string; priceCents: number; priceUnit: string; regularPriceCents: number | null };
 const rawOffers = (JSON.parse(readFileSync("src/data/catalog.json", "utf8")) as { offers: RawOffer[] }).offers;

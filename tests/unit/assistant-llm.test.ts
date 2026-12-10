@@ -302,25 +302,12 @@ describe("rate limiting", () => {
     expect(l.check("a", 61_000).allowed).toBe(true);
   });
 
-  it("live quota without Upstash: allowed in development, disabled in production unless explicitly allowed", async () => {
-    expect(await checkLiveQuota("h", { env: { NODE_ENV: "development" } })).toEqual({ allowed: true });
-    expect(await checkLiveQuota("h", { env: { NODE_ENV: "production" } })).toEqual({ allowed: false, reason: "limiter_not_configured" });
-    expect(await checkLiveQuota("h", { env: { NODE_ENV: "production", ALLOW_UNLIMITED_AI: "true" } })).toEqual({ allowed: true });
-  });
-
-  it("live quota with Upstash uses INCR+EXPIRE pipeline and fails closed", async () => {
-    const env = { NODE_ENV: "production", UPSTASH_REDIS_REST_URL: "https://example.upstash.io", UPSTASH_REDIS_REST_TOKEN: "t" };
-    const fetchImpl = vi.fn(async () => new Response(JSON.stringify([{ result: 5 }, { result: 1 }]), { status: 200 }));
-    expect(await checkLiveQuota("h", { env, fetchImpl: fetchImpl as unknown as typeof fetch })).toEqual({ allowed: true });
-    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe("https://example.upstash.io/pipeline");
-    expect(JSON.parse(String(init.body))[0][0]).toBe("INCR");
-    const over = vi.fn(async () => new Response(JSON.stringify([{ result: 21 }, { result: 1 }]), { status: 200 }));
-    expect(await checkLiveQuota("h", { env, fetchImpl: over as unknown as typeof fetch })).toEqual({ allowed: false, reason: "quota_exceeded" });
-    const broken = vi.fn(async () => {
-      throw new Error("network");
-    });
-    expect(await checkLiveQuota("h", { env, fetchImpl: broken as unknown as typeof fetch })).toEqual({ allowed: false, reason: "limiter_error" });
+  it("live quota without a store: fails closed in production even with ALLOW_UNLIMITED_AI (S9 A5-01)", async () => {
+    const q = (env: Record<string, string>) => checkLiveQuota("h", { accountId: "a1", env });
+    expect(await q({ NODE_ENV: "development" })).toEqual({ allowed: false, reason: "limiter_not_configured" });
+    expect(await q({ NODE_ENV: "development", ALLOW_UNLIMITED_AI: "true" })).toEqual({ allowed: true });
+    expect(await q({ NODE_ENV: "production" })).toEqual({ allowed: false, reason: "limiter_not_configured" });
+    expect(await q({ NODE_ENV: "production", ALLOW_UNLIMITED_AI: "true" })).toEqual({ allowed: false, reason: "limiter_not_configured" });
   });
 });
 

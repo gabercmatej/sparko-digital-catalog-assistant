@@ -21,26 +21,28 @@ npm ci
 npm run typecheck        # next typegen && tsc --noEmit
 npm run lint
 npx vitest run
-E2E_PORT=3200 npm run test:e2e:release   # builds the real-date build, then release-*.spec.ts on 390/768/1440 in internal, off and all
+E2E_PORT=3200 npm run test:e2e:release   # builds once, then release-*.spec.ts at three server clocks in internal, off and all
 ```
 
-`npm run test:e2e:release` leaves the real-date build in `.next`; that is the build to compare against what gets deployed.
-Optional, for regressions in the older specs: `E2E_PORT=3200 npm run test:e2e:legacy` (see "E2E builds" below).
+`npm run test:e2e:release` leaves the production build in `.next`; that is the build to compare against what gets deployed.
+`npm run release:gate` runs typecheck, lint, unit tests, build, `release:check --strict` and this E2E suite in one go.
 
 ### E2E builds
 
-There are two E2E suites, and each needs its own build. `NEXT_PUBLIC_SPARKO_DEMO_DATE` is inlined at build time, so one build cannot serve both.
+One build serves every E2E run (S7). No date is inlined in the client bundle: the server clock comes from the server-only
+`SPARKO_TEST_NOW`, which `scripts/e2e/run.mjs` sets from `E2E_TEST_NOW` when it starts `next start`, together with
+`SPARKO_TEST_CLOCK=1` (a production build ignores `SPARKO_TEST_NOW` without that explicit opt-in, `src/lib/clock.ts`). The
+client takes "today" from the server. Never set `SPARKO_TEST_NOW` or `SPARKO_TEST_CLOCK` in Vercel.
 
-| Suite | Specs | Build | Command |
-|---|---|---|---|
-| release | `tests/e2e/release-*.spec.ts` | real date (`NEXT_PUBLIC_SPARKO_DEMO_DATE` unset), as deployed | `npm run test:e2e:release` |
-| legacy | every other spec, written against the fixture catalog week | **fixture date** `NEXT_PUBLIC_SPARKO_DEMO_DATE=2026-10-28` | `npm run test:e2e:legacy` |
+| Suite | Specs | Command |
+|---|---|---|
+| release | `tests/e2e/release-*.spec.ts`, incl. `release-auth.spec.ts` (anonymous redirect, activation, second browser rejected, revoked session, reviewer blocked from `/skrbnik`) | `npm run test:e2e:release` |
+| legacy | archived in S9 (A5-04) to `tests/e2e-archive/legacy/`; the specs no longer load against the current fixtures | `npm run test:e2e:legacy` only prints where they went |
 
-- **The fixture-date build is test-only and is never deployed.** Never set `NEXT_PUBLIC_SPARKO_DEMO_DATE` in Vercel, and never deploy from a `.next` that `npm run test:e2e:legacy` built.
-- Both scripts build first. `npm run test:e2e:legacy` rebuilds the real-date build when it finishes (unless `E2E_KEEP_FIXTURE_BUILD=1`), so `.next` never stays on the fixture date.
-- `npm run build` writes `.next/sparko-build.json` (`kind: "fixture" | "real"`) and prints `FIXTURE-DATE build (…): test-only, never deploy` for a fixture build. `playwright.config.ts` reads the marker and refuses to run a suite against the wrong kind of build, or with no marker.
-- Extra arguments go to Playwright, e.g. `npm run test:e2e:legacy -- --project=setup --project=mobile-390`. `E2E_SKIP_BUILD=1` reuses an existing build of the right kind; the marker check still applies. `E2E_CHAT_V2_MODE=internal|off|all` limits the release run to one mode.
-- In the legacy suite, all specs run on `mobile-390` (and the `-mobile` specs on `webkit-iphone`); a viewport-agnostic subset runs on `tablet-768` and `desktop-1440` as a smoke; two tests in those specs that assert phone geometry (equal phone gutters in chat, the 2-column recommendations grid) are excluded there by title (`LEGACY_PHONE_ONLY`) and run on 390 only.
+- The release run is a matrix: every clock in `E2E_CLOCKS` (default 2026-12-07, 2026-12-09, 2027-01-05) x every mode in `E2E_CHAT_V2_MODES` (default `internal`, `off`, `all`; S9 A5-06) x every pipeline in `E2E_PIPELINES` (default `legacy`). Each entry starts its own `next start` and a fresh fake Upstash with a random token; the API key and `SPARKO_PAID_API` are blanked.
+- Extra arguments go to Playwright, e.g. `npm run test:e2e:release -- --project=setup --project=mobile-390`. `E2E_SKIP_BUILD=1` reuses the existing build. `E2E_CHAT_V2_MODE=internal|off|all` limits the run to one mode.
+- Projects: Chromium `mobile-390`, `tablet-768`, `desktop-1440` and WebKit `webkit-iphone` (390x664, the iOS engine; S9 A5-06). `release-auth.spec.ts` runs once per engine, on `mobile-390` and `webkit-iphone` (it opens its own fresh browser contexts). Firefox is not installed (A5-07).
+- Skips are not passes: each entry prints `passed/failed/flaky/skipped`, the summary prints the skip total, and a full run (no Playwright arguments) fails when an entry skips more than `scripts/e2e/skip-baseline.json` allows for its mode. Raise the baseline only in a reviewed commit that says which test now skips and why. A mode with no recorded baseline fails too. Measured at SPARKO_TEST_NOW=2026-12-07 (S9 A5-06): `internal` 10, `off` 57. `all` is a provisional 10 (not measured; set equal to `internal`). A low guess can only fail loudly, never hide a skip. Confirm or correct all three, as the most skips across the three clocks, from the first full matrix on the integration branch.
 
 **Also check:**
 - A clean-checkout build: `git worktree add --detach <tmp> HEAD`, then `npm ci` and `npm run build` with no `.env`. Remove the worktree afterwards.

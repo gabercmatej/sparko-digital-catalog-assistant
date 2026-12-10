@@ -366,11 +366,13 @@ export function parseLsTree(text) {
   return out;
 }
 
-/** Compact result summary line. */
+/** Compact result summary line. S9 A5-03: a skipped check is SKIP, never PASS; any skip makes the verdict INCOMPLETE. */
 export function summaryLine(sha, results) {
   const fail = results.filter((r) => r.status === "FAIL").length;
   const warn = results.filter((r) => r.status === "WARN").length;
-  return `RELEASE-CHECK ${sha} ${fail ? "FAIL" : "PASS"} (${fail} fail, ${warn} warn)`;
+  const skip = results.filter((r) => r.status === "SKIP").length;
+  const verdict = fail ? "FAIL" : skip ? "INCOMPLETE" : "PASS";
+  return `RELEASE-CHECK ${sha} ${verdict} (${fail} fail, ${warn} warn${skip ? `, ${skip} skip` : ""})`;
 }
 
 /**
@@ -434,5 +436,53 @@ export function e2eRunnerEnvProblems(text) {
     if (!/^(?:base\b|\{\s*\.\.\.base\b)/.test(arg2)) problems.push(`run(...) without the blanked base env: run(${m[1].slice(0, 60)})`);
   }
   if (!calls.length) problems.push("no run(...) calls found (runner layout changed: update the guard)");
+  return problems;
+}
+
+// ------------------------------------------------------------------------------ S9 Lead 5 (A5-03)
+
+/** Release tags: s<sprint>-<name> (s9-hotfix, s8-m2, ...). Release candidates (-rcN) were never deployed as such. */
+export const RELEASE_TAG_RE = /^s\d+-(?!rc\d)[a-z0-9][a-z0-9-]*$/i;
+/** Historical default before release tags existed (S6 live commit). */
+export const LEGACY_BASE = "41f5bd0";
+
+/**
+ * The release base for a commit: the newest release tag that is an ancestor of the commit but does not point AT it
+ * (a release must be compared with the previous release, not with itself). `refs` are lines of
+ * `git for-each-ref --merged <sha> --sort=-creatordate --format="%(refname:short) %(objectname) %(*objectname)" refs/tags`
+ * (newest first; `%(*objectname)` is the commit of an annotated tag). Falls back to LEGACY_BASE when no tag qualifies.
+ */
+export function pickReleaseBase(refs, sha) {
+  for (const line of refs) {
+    const [name, obj, peeled] = String(line).trim().split(/\s+/);
+    if (!name || !RELEASE_TAG_RE.test(name)) continue;
+    const commit = peeled || obj;
+    if (sha && commit && (commit === sha || sha.startsWith(commit) || commit.startsWith(sha))) continue;
+    return { base: name, source: "tag" };
+  }
+  return { base: LEGACY_BASE, source: "fallback" };
+}
+
+/** Exit code for release-check: FAIL always fails; with --strict (used by release:gate) a SKIP fails too. */
+export function checkExitCode(results, strict = false) {
+  if (results.some((r) => r.status === "FAIL")) return 1;
+  if (strict && results.some((r) => r.status === "SKIP")) return 1;
+  return 0;
+}
+
+// ------------------------------------------------------------------------------ S9 Lead 5 (A5-05)
+
+/**
+ * l. docs/release/ROLLBACK.md must name the release base (the production the release replaces, i.e. the rollback
+ * target), so the runbook cannot silently point at an older deployment. FAIL when the 7-char base sha is missing;
+ * WARN when the base was given as a tag name and that name is missing.
+ */
+export function rollbackDocProblems(text, { baseSha, baseName } = {}) {
+  const problems = [];
+  if (text == null) return [{ level: "FAIL", msg: "docs/release/ROLLBACK.md missing at this commit" }];
+  const short = String(baseSha || "").slice(0, 7);
+  if (!/^[0-9a-f]{7}$/i.test(short)) return [{ level: "FAIL", msg: `release base sha unknown (${baseSha})` }];
+  if (!new RegExp(String.raw`(^|[^0-9a-z])${short}`, "i").test(text)) problems.push({ level: "FAIL", msg: `ROLLBACK.md does not name the release base ${short}: update the anchors table and the "Release base:" line` });
+  if (baseName && !/^[0-9a-f]{7,40}$/i.test(baseName) && !text.includes(baseName)) problems.push({ level: "WARN", msg: `ROLLBACK.md does not name the base tag ${baseName}` });
   return problems;
 }

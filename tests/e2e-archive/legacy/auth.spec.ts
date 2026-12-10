@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Page } from "@playwright/test";
-import { E2E_ADMIN, E2E_ADMIN_PASSWORD, e2eStore, provisionAccount, type Provisioned } from "./auth-credentials";
+import { E2E_ADMIN, E2E_ADMIN_PASSWORD, e2eStore, provisionAccount, type Provisioned } from "../../e2e/auth-credentials";
 
 // Every test starts signed out; "different browsers" are separate browser contexts. The login limiter
 // allows 20 attempts per IP per 15 min, so each context presents its own (spoofed) x-forwarded-for.

@@ -51,7 +51,7 @@ export async function POST(request: Request) {
   try {
     const result = await handleChat(body, {
       provider: providerFromEnv(),
-      liveQuota: () => checkLiveQuota(ipHash),
+      liveQuota: () => checkLiveQuota(ipHash, { accountId: session.account.id }),
       onEvent: (e) => {
         if (e.type === "fallback" && e.category !== "no_provider") console.warn(`[chat] fallback: ${e.category}${"reason" in e && e.reason ? ` (${e.reason})` : ""}`);
       },

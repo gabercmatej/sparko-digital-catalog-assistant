@@ -183,3 +183,105 @@ describe("k. kept TS never imports a .vercelignore'd file", () => {
     expect(tsconfigPaths("{ not json")).toBeNull();
   });
 });
+
+// ------------------------------------------------------------------------------ S9 Lead 5 (A5-03)
+import { spawnSync } from "node:child_process";
+import { pickReleaseBase, checkExitCode, LEGACY_BASE } from "../../scripts/release/lib.mjs";
+import { gateSteps, runGate, shellRunner } from "../../scripts/release/gate.mjs";
+
+describe("S9 A5-03: release base, SKIP is not PASS, release gate", () => {
+  it("base: newest release tag below the commit, never the commit's own tag; legacy fallback", () => {
+    const refs = [
+      "s9-hotfix f91ddcd000000000000000000000000000000000 ",
+      "s8-m2 e7d4b93000000000000000000000000000000000 ",
+      "s7-rc2 d6e4fca000000000000000000000000000000000 ",
+    ];
+    expect(pickReleaseBase(refs, "aaaaaaa1111111111111111111111111111111111")).toEqual({ base: "s9-hotfix", source: "tag" });
+    // The release commit itself carries s9-hotfix: compare with the previous release.
+    expect(pickReleaseBase(refs, "f91ddcd000000000000000000000000000000000").base).toBe("s8-m2");
+    // An annotated tag is matched by its peeled commit; non-release tags and rc tags are ignored.
+    expect(pickReleaseBase(["s9-x 1111111 f91ddcd0", "v1.0 2222222 ", "s7-rc2 d6e4fca "], "f91ddcd0").base).toBe(LEGACY_BASE);
+    expect(pickReleaseBase([], "abc")).toEqual({ base: LEGACY_BASE, source: "fallback" });
+  });
+
+  it("summary and exit: a SKIP is INCOMPLETE, and --strict exits 1 on it", () => {
+    const skipped = [{ status: "PASS" }, { status: "SKIP" }, { status: "SKIP" }];
+    expect(summaryLine("abc1234", skipped)).toBe("RELEASE-CHECK abc1234 INCOMPLETE (0 fail, 0 warn, 2 skip)");
+    expect(summaryLine("abc1234", [...skipped, { status: "FAIL" }])).toBe("RELEASE-CHECK abc1234 FAIL (1 fail, 0 warn, 2 skip)");
+    expect(checkExitCode(skipped)).toBe(0);
+    expect(checkExitCode(skipped, true)).toBe(1);
+    expect(checkExitCode([{ status: "PASS" }, { status: "WARN" }], true)).toBe(0);
+    expect(checkExitCode([{ status: "FAIL" }])).toBe(1);
+  });
+
+  it("--skip-build-checks reports f and h as SKIP (not PASS) and --strict fails the run", () => {
+    const run = (...extra: string[]) => spawnSync(process.execPath, ["scripts/release/release-check.mjs", "--skip-build-checks", "--json", ...extra], { encoding: "utf8", env: { ...process.env, ANTHROPIC_API_KEY: "", SPARKO_PAID_API: "" } });
+    const r = run();
+    const out = JSON.parse(r.stdout);
+    const byId = Object.fromEntries(out.results.map((x: { id: string; status: string }) => [x.id, x.status]));
+    expect(byId.f).toBe("SKIP");
+    expect(byId.h).toBe("SKIP");
+    expect(out.summary).toMatch(/ (INCOMPLETE|FAIL) \(/);
+    expect(out.summary).not.toMatch(/ PASS \(/);
+    expect(out.baseSource).toMatch(/^(tag|fallback)$/);
+    const strict = run("--strict");
+    expect(strict.status).toBe(1);
+  }, 120_000);
+
+  it("gate steps: typecheck, lint, unit, build, strict release-check, release E2E reusing the build", () => {
+    const steps = gateSteps({ NODE_ENV: "test", E2E_PORT: "3250" });
+    expect(steps.map((s) => s.id)).toEqual(["typecheck", "lint", "unit", "build", "release-check", "e2e-release"]);
+    expect(steps.find((s) => s.id === "release-check")!.cmd).toContain("--strict");
+    expect(steps.at(-1)!.env).toMatchObject({ E2E_SKIP_BUILD: "1", E2E_PORT: "3250" });
+  });
+
+  it("a failing step makes the gate exit non-zero, later steps do not run, and no step sees a key", () => {
+    const seen: { cmd: string; key?: string; paid?: string }[] = [];
+    const runner = (cmd: string, env: Record<string, string | undefined>) => {
+      seen.push({ cmd, key: env.ANTHROPIC_API_KEY, paid: env.SPARKO_PAID_API });
+      return cmd === "b" ? 3 : 0;
+    };
+    const steps = [{ id: "a", cmd: "a" }, { id: "b", cmd: "b" }, { id: "c", cmd: "c" }];
+    const { code, results } = runGate(steps, runner, { env: { NODE_ENV: "test", ANTHROPIC_API_KEY: "x", SPARKO_PAID_API: "1" }, log: () => {} });
+    expect(code).not.toBe(0);
+    expect(results.map((r: { status: string }) => r.status)).toEqual(["PASS", "FAIL", "NOT RUN"]);
+    expect(seen.map((s) => s.cmd)).toEqual(["a", "b"]);
+    expect(seen.every((s) => s.key === "" && s.paid === "")).toBe(true);
+    expect(runGate(steps.slice(0, 1), runner, { log: () => {} }).code).toBe(0);
+  });
+
+  it("the real shell runner propagates a failing command's exit code to the gate", () => {
+    const node = JSON.stringify(process.execPath);
+    const { code, results } = runGate(
+      [{ id: "ok", cmd: `${node} -e "process.exit(0)"` }, { id: "bad", cmd: `${node} -e "process.exit(7)"` }, { id: "never", cmd: `${node} -e "process.exit(0)"` }],
+      shellRunner, { log: () => {} },
+    );
+    expect(code).toBe(1);
+    expect(results.map((r: { status: string; exit?: number }) => [r.status, r.exit])).toEqual([["PASS", undefined], ["FAIL", 7], ["NOT RUN", undefined]]);
+  });
+});
+
+// ------------------------------------------------------------------------------ S9 Lead 5 (A5-05)
+import { readFileSync } from "node:fs";
+import { rollbackDocProblems } from "../../scripts/release/lib.mjs";
+
+describe("S9 A5-05: l. ROLLBACK.md names the release base", () => {
+  const sha = "f91ddcd1234567890abcdef1234567890abcdef1";
+  it("passes when the doc names the base sha and tag", () => {
+    expect(rollbackDocProblems("Release base: `f91ddcd` (tag `s9-hotfix`)", { baseSha: sha, baseName: "s9-hotfix" })).toEqual([]);
+  });
+  it("fails when the doc still points at an older release", () => {
+    const p = rollbackDocProblems("Rollback anchor e7d4b93 (tag s8-m2)", { baseSha: sha, baseName: "s9-hotfix" });
+    expect(p.map((x: { level: string }) => x.level)).toEqual(["FAIL", "WARN"]);
+  });
+  it("fails on a missing doc or unresolved base; a sha base needs no tag", () => {
+    expect(rollbackDocProblems(null, { baseSha: sha })[0].level).toBe("FAIL");
+    expect(rollbackDocProblems("f91ddcd", { baseSha: null, baseName: "s9-hotfix" })[0].level).toBe("FAIL");
+    expect(rollbackDocProblems("base f91ddcd", { baseSha: sha, baseName: "f91ddcd" })).toEqual([]);
+    expect(rollbackDocProblems("xf91ddcd", { baseSha: sha })[0].level).toBe("FAIL");
+  });
+  it("the committed ROLLBACK.md names the current base s9-hotfix / f91ddcd", () => {
+    const doc = readFileSync("docs/release/ROLLBACK.md", "utf8");
+    expect(rollbackDocProblems(doc, { baseSha: sha, baseName: "s9-hotfix" })).toEqual([]);
+  });
+});

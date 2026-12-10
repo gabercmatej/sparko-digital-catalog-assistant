@@ -14,18 +14,18 @@ All scripts are pinned to the V3.1 dataset snapshot (`tests/fixtures/datasets/v3
 
 ```
 npx tsx evals/run.ts --engine v1 --set both                      # deterministic V1, no key, free
-npx tsx evals/run.ts --engine v1 --set dev --live --budget-usd 3 # V1 with AI_MODEL from .env
-npx tsx evals/run.ts --engine v2 --set dev --live --judge        # V2 (needs src/lib/assistant/v2/engine.ts)
+SPARKO_PAID_API=1 npx tsx evals/run.ts --engine v1 --set dev --live --budget-usd 3 # V1 with AI_MODEL (PAID)
+SPARKO_PAID_API=1 npx tsx evals/run.ts --engine v2 --set dev --live --judge --budget-usd 2 # V2 + judge (PAID)
 ```
 
-Keys are read from the environment or `.env` (`ANTHROPIC_API_KEY`, `AI_MODEL`) and never printed.
+Keys are read from the process environment only (`ANTHROPIC_API_KEY`, `AI_MODEL`) and never printed; no `.env` file is read (S9 A5-02). `--live` and `--judge` are refused with exit 2, before any SDK client is built, unless `SPARKO_PAID_API=1` is set AND `--budget-usd` is given (`openPaidGate`, `evals/v2/paid.ts`).
 
 | Flag | Meaning |
 |---|---|
 | `--engine v1\|v2` | Engine to drive. V2 is loaded dynamically from `src/lib/assistant/v2/engine.ts` (`createV2Engine(opts)`); if absent the run exits with code 2. |
 | `--set dev\|holdout\|both` | Case set (default dev). |
 | `--live` | Use the model. Without it V1 runs in deterministic (no provider) mode. |
-| `--budget-usd N` | Hard spend cap (default 3). Each call is pre-checked against an upper-bound estimate; once it would exceed the cap the run aborts and remaining turns are marked skipped. |
+| `--budget-usd N` | Hard spend cap, mandatory with `--live` or `--judge` (no default). Each call is pre-checked against an upper-bound estimate; once it would exceed the cap the run aborts and remaining turns are marked skipped. |
 | `--concurrency N` | Parallel cases (default 4). V1 cases are grouped by pinned clock first. |
 | `--judge`, `--judge-model M` | Extra LLM ratings 1-5 for naturalness, helpfulness, Slovenian (default `claude-sonnet-5-5`; no temperature, no prefill). Cost counts separately and is reported. |
 | `--case id1,id2`, `--limit N` | Subset. |

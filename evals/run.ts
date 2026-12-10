@@ -2,11 +2,13 @@
  * SPARko chat benchmark runner.
  *
  *   npx tsx evals/run.ts --engine v1 --set dev                       # deterministic V1 (no key, free)
- *   npx tsx evals/run.ts --engine v1 --set dev --live --budget-usd 3 # V1 with the configured AI_MODEL
- *   npx tsx evals/run.ts --engine v2 --set dev --live                # V2 (needs src/lib/assistant/v2/engine.ts)
- *   npx tsx evals/run.ts --engine v2 --live --budget-usd 2 --sample 60 --tags archive,expired --repeat 2
+ *   SPARKO_PAID_API=1 npx tsx evals/run.ts --engine v1 --set dev --live --budget-usd 3 # V1 with the configured AI_MODEL
+ *   SPARKO_PAID_API=1 npx tsx evals/run.ts --engine v2 --set dev --live --budget-usd 1 # V2
+ *   SPARKO_PAID_API=1 npx tsx evals/run.ts --engine v2 --live --budget-usd 2 --sample 60 --tags archive,expired --repeat 2
  *   npx tsx evals/run.ts --engine v2 --cases <file.json> ...          # external case file (e.g. the private holdout)
  *
+ * S9 A5-02: --live and --judge spend money, so both need SPARKO_PAID_API=1 AND an explicit --budget-usd (openPaidGate,
+ * evals/v2/paid.ts), checked before any SDK client is built. No .env file is read: a key only comes from the process env.
  * See evals/README.md for every flag.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -20,6 +22,7 @@ import { ljubljanaDate } from "../src/lib/promoCalendar";
 import type { ChatRequest, ChatResponse, MessageBlock } from "../src/lib/types";
 import type { ChatEngine, EngineEvent } from "../src/lib/assistant/v2/contracts";
 import { DEFAULT_JUDGE_MODEL, judgeTurn } from "./judge";
+import { openPaidGate, PaidRefused } from "./v2/paid";
 import { installClock } from "./lib/clock";
 import type { BlockSummary, CaseFile, CaseRun, EvalCase, JudgeScore, Metrics, ModelCost, ToolInput, TurnDiag, TurnResult, TurnScore, TurnUsage } from "./lib/types";
 import { aggregate, costUsd, parseEngineLogLine, passByTag, SCORER_VERSION, scoreCase } from "./score";
@@ -63,7 +66,7 @@ type Args = {
 };
 
 function parseArgs(argv: string[]): Args {
-  const a: Args = { engine: "v1", sets: ["dev"], live: false, budgetUsd: 3, concurrency: 4, judge: false, judgeModel: DEFAULT_JUDGE_MODEL, timeoutMs: 12_000, only: [], limit: 0, outDir: join(here, "results"), allowHoldoutLive: false, repeat: 1, tags: [], sample: 0, outDirExplicit: false, families: [] };
+  const a: Args = { engine: "v1", sets: ["dev"], live: false, budgetUsd: 0, concurrency: 4, judge: false, judgeModel: DEFAULT_JUDGE_MODEL, timeoutMs: 12_000, only: [], limit: 0, outDir: join(here, "results"), allowHoldoutLive: false, repeat: 1, tags: [], sample: 0, outDirExplicit: false, families: [] };
   const val = (i: number) => {
     const v = argv[i + 1];
     if (v === undefined) throw new Error(`missing value for ${argv[i]}`);
@@ -96,25 +99,10 @@ function parseArgs(argv: string[]): Args {
     }
   }
   if (!["v1", "v2"].includes(a.engine)) throw new Error("--engine must be v1 or v2");
-  if (!(a.budgetUsd > 0)) throw new Error("--budget-usd must be positive");
+  if (argv.includes("--budget-usd") && !(a.budgetUsd > 0)) throw new Error("--budget-usd must be positive");
   if (!Number.isFinite(a.repeat) || !Number.isFinite(a.sample)) throw new Error("--repeat/--sample must be numbers");
   if (a.clock !== undefined) resolveClock(a.clock);
   return a;
-}
-
-/** Minimal .env loader (never prints values). Existing environment wins. */
-function loadEnv(): void {
-  for (const dir of [process.cwd(), join(here, "..")]) {
-    const f = join(dir, ".env");
-    if (!existsSync(f)) continue;
-    for (const raw of readFileSync(f, "utf8").split(/\r?\n/)) {
-      const m = /^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/.exec(raw);
-      if (!m || raw.trim().startsWith("#")) continue;
-      const v = m[2].replace(/^["']|["']$/g, "");
-      if (process.env[m[1]] === undefined && v !== "") process.env[m[1]] = v;
-    }
-    return;
-  }
 }
 
 // ---------------------------------------------------------------- budget
@@ -207,7 +195,7 @@ function v1Adapter(args: Args, budget: Budget | null): Adapter {
   const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
   const model = (args.model ?? process.env.AI_MODEL ?? "").trim() || "claude-haiku-4-5";
   const live = args.live && !!apiKey;
-  if (args.live && !apiKey) throw new Error("--live needs ANTHROPIC_API_KEY (in the environment or .env)");
+  if (args.live && !apiKey) throw new Error("--live needs ANTHROPIC_API_KEY (in the process environment; .env is not read)");
   const sdk = live ? new Anthropic({ apiKey, timeout: args.timeoutMs, maxRetries: 0 }) : null;
 
   return {
@@ -622,9 +610,21 @@ function markdown(meta: Record<string, unknown>, m: Metrics, byTag: ReturnType<t
 
 // ---------------------------------------------------------------- main
 
-async function main(): Promise<void> {
-  loadEnv();
-  const args = parseArgs(process.argv.slice(2));
+/** Exported for tests (S9 A5-02). `env` is only consulted by the paid gate. */
+export async function main(argv: string[] = process.argv.slice(2), env: Record<string, string | undefined> = process.env): Promise<void> {
+  const args = parseArgs(argv);
+  // S9 A5-02: anything that can spend (--live engine, --judge) passes the paid gate FIRST, before any SDK client,
+  // engine or output directory exists. No implicit budget: --budget-usd must be given.
+  if (args.live || args.judge) {
+    try {
+      args.budgetUsd = openPaidGate(argv, env).capUsd;
+    } catch (e) {
+      if (!(e instanceof PaidRefused)) throw e;
+      console.error(`${e.message}. Nothing run, 0 USD spent.`);
+      process.exitCode = 2;
+      return;
+    }
+  }
   const startedAt = new RealDate();
   const budget = args.live ? new Budget(args.budgetUsd) : null;
   // The V2 engine builds its own client from ANTHROPIC_API_KEY (it ignores opts.live), so a run without --live would

@@ -27,7 +27,7 @@ setup("provision test accounts, activate reviewer and save session", async ({ re
   expect(link.status()).toBe(307);
   const res = await request.post("/api/auth/login", {
     data: { identifier: E2E_REVIEWER, password: E2E_REVIEWER_PASSWORD, next: "/domov" },
-    headers: { "x-forwarded-for": "10.99.0.1" },
+    headers: { "x-forwarded-for": "10.99.0.1", Origin: new URL(baseURL!).origin },
   });
   expect(res.status(), await res.text()).toBe(200);
   const state = await request.storageState({ path: AUTH_STATE_FILE });

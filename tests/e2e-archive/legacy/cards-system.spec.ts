@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { offerOf, pagesWithProducts, primary, productsByPage, secondary } from "./catalog-data";
+import { offerOf, pagesWithProducts, primary, productsByPage, secondary } from "../../e2e/catalog-data";
 
 const SPAR_IDS = productsByPage(primary.id).get(pagesWithProducts(primary.id)[0])!.slice(0, 3);
 const IS_IDS = productsByPage(secondary.id).get(pagesWithProducts(secondary.id)[0])!.slice(0, 2);

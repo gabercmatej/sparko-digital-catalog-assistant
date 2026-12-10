@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Release gate: read-only checks of a commit before it goes to production (push to main = deploy).
-// Usage: node scripts/release/release-check.mjs [--commit <sha>=HEAD] [--base 41f5bd0] [--json] [--skip-build-checks] [--validate-data]
+// Usage: node scripts/release/release-check.mjs [--commit <sha>=HEAD] [--base <rev>=last release tag] [--json] [--skip-build-checks] [--strict] [--validate-data]
+// S9 A5-03: skipped checks report SKIP (never PASS) and make the verdict INCOMPLETE; --strict (release:gate) exits 1 on any SKIP.
 // Never modifies the tree, never checks anything out, never touches the network, never prints a secret value.
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -9,7 +10,7 @@ import path from "node:path";
 import {
   EXPECTED_DATA_RE, HOLDOUT_DIR_MARKER, HOLDOUT_PATH_RE, HOLDOUT_V7_MARKER, devArtifactReason, forbiddenPathReason,
   e2eRunnerEnvProblems, humanSize, inPlaceAssetChanges, isIgnored, keyBlankingProblems, parseDiffAdded, parseIgnore, parseLsTree, scanLine, summaryLine,
-  TYPECHECKED_RE, ignoredImportProblems, tsconfigPaths,
+  TYPECHECKED_RE, ignoredImportProblems, tsconfigPaths, pickReleaseBase, checkExitCode, rollbackDocProblems,
 } from "./lib.mjs";
 
 const args = process.argv.slice(2);
@@ -20,7 +21,7 @@ const opt = (name, def) => {
 const flag = (name) => args.includes(name);
 const JSON_OUT = flag("--json");
 const SKIP_BUILD = flag("--skip-build-checks");
-const BASE = opt("--base", "41f5bd0");
+const STRICT = flag("--strict");
 const ROOT = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
 process.chdir(ROOT);
 
@@ -41,6 +42,16 @@ try {
   process.exit(2);
 }
 const short = sha.slice(0, 7);
+const { base: BASE, source: BASE_SOURCE } = releaseBase();
+
+/** S9 A5-03: --base wins; otherwise the newest release tag below the commit (not the historical 41f5bd0). */
+function releaseBase() {
+  const given = opt("--base", null);
+  if (given) return { base: given, source: "--base" };
+  let refs = [];
+  try { refs = git("for-each-ref", "--merged", sha, "--sort=-creatordate", "--format=%(refname:short) %(objectname) %(*objectname)", "refs/tags").split(/\r?\n/); } catch {}
+  return pickReleaseBase(refs, sha);
+}
 
 // ---------------------------------------------------------------------------------------- a. identity
 let baseOk = false;
@@ -50,7 +61,7 @@ try {
   const commits = git("rev-list", "--count", `${baseSha}..${sha}`).trim();
   const files = git("diff", "--name-only", `${baseSha}..${sha}`).split("\n").filter(Boolean).length;
   add("a", "Commit identity", baseOk ? "PASS" : "FAIL",
-    `commit ${sha}; base ${baseSha.slice(0, 7)} ${baseOk ? "is" : "is NOT"} an ancestor; ${commits} commits, ${files} files changed in base..commit`,
+    `commit ${sha}; base ${BASE}${BASE !== baseSha.slice(0, 7) ? ` (${baseSha.slice(0, 7)})` : ""} [${BASE_SOURCE}] ${baseOk ? "is" : "is NOT"} an ancestor; ${commits} commits, ${files} files changed in base..commit`,
     baseOk ? [] : ["The deployed base is not in this commit's history: a deploy would not be a fast-forward of production."]);
 } catch (e) {
   add("a", "Commit identity", "FAIL", `base ${BASE} cannot be resolved (${String(e.message).split("\n")[0]})`);
@@ -173,7 +184,7 @@ const treeAll = parseLsTree(git("ls-tree", "-r", "-l", sha));
 
 // ------------------------------------------------------------------------------- f. compiled flags
 if (SKIP_BUILD) {
-  add("f", "Compiled flags", "PASS", "skipped (--skip-build-checks)");
+  add("f", "Compiled flags", "SKIP", "skipped (--skip-build-checks): not verified");
 } else {
   const details = [];
   let status = "PASS";
@@ -261,7 +272,7 @@ if (SKIP_BUILD) {
 
 // ------------------------------------------------------------------------------- h. bundle budget
 if (SKIP_BUILD) {
-  add("h", "Bundle budget", "PASS", "skipped (--skip-build-checks)");
+  add("h", "Bundle budget", "SKIP", "skipped (--skip-build-checks): not verified");
 } else if (!fs.existsSync(path.join(".next", "BUILD_ID"))) {
   add("h", "Bundle budget", "FAIL", "no .next build to measure");
 } else {
@@ -280,7 +291,7 @@ if (SKIP_BUILD) {
 {
   const text = ancestorBase ? git("diff", "--name-status", "--no-renames", `${BASE}..${sha}`, "--", "public/products", "public/catalog") : "";
   const modified = inPlaceAssetChanges(text);
-  add("i", "Cached assets modified in place", modified.length ? "WARN" : "PASS",
+  add("i", "Cached assets modified in place", !ancestorBase ? "SKIP" : modified.length ? "WARN" : "PASS",
     ancestorBase ? `${modified.length} file(s) under public/products or public/catalog modified at the same path` : "skipped (no ancestor base)",
     modified.length
       ? [...cap(modified.map((f) => `WARN ${f}`), 15), "Browsers that cached these may show the old image for up to ~1 day: publish under a new path (e.g. new week suffix) instead."]
@@ -345,10 +356,23 @@ if (SKIP_BUILD) {
     `${sources.size} kept type-checked files scanned; ${problems.length} import(s) of excluded files`, cap(details, 20));
 }
 
+// ------------------------------------------------------------ l. ROLLBACK.md names the release base (S9 A5-05)
+{
+  let text = null;
+  try { text = git("show", `${sha}:docs/release/ROLLBACK.md`); } catch {}
+  let baseSha = null;
+  try { baseSha = git("rev-parse", "--verify", `${BASE}^{commit}`).trim(); } catch {}
+  const problems = rollbackDocProblems(text, { baseSha, baseName: BASE });
+  const status = worst(...problems.map((p) => p.level));
+  add("l", "ROLLBACK.md names the release base", status,
+    `base ${BASE}${baseSha ? ` (${baseSha.slice(0, 7)})` : ""}: ${problems.length ? `${problems.length} problem(s)` : "named"}`,
+    problems.map((p) => `${p.level} ${p.msg}`));
+}
+
 // ------------------------------------------------------------------------------------------ output
 const line = summaryLine(short, results);
 if (JSON_OUT) {
-  console.log(JSON.stringify({ commit: sha, base: BASE, results, summary: line }, null, 2));
+  console.log(JSON.stringify({ commit: sha, base: BASE, baseSource: BASE_SOURCE, results, summary: line }, null, 2));
 } else {
   for (const r of results) {
     console.log(`[${r.status}] ${r.id}. ${r.title}: ${r.summary}`);
@@ -356,4 +380,4 @@ if (JSON_OUT) {
   }
   console.log(line);
 }
-process.exit(results.some((r) => r.status === "FAIL") ? 1 : 0);
+process.exit(checkExitCode(results, STRICT));

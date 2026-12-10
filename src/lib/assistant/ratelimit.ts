@@ -1,19 +1,23 @@
 /**
- * Abuse limits for /api/chat.
+ * Abuse and cost limits for /api/chat (V1).
  *
- * 1) Durable live-AI quota (fixed window, per hashed IP) via Upstash Redis REST using plain fetch,
- *    enabled when UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN are set. Default 20 live
- *    requests / 10 minutes. If Upstash is not configured:
- *      - production (NODE_ENV=production) without ALLOW_UNLIMITED_AI=true → live AI is DISABLED
- *        (deterministic answers keep working, response mode "fallback" with a notice);
- *      - development → live AI allowed.
- *    Upstash errors fail closed for live AI only.
+ * 1) Live-AI quota (`checkLiveQuota`, S9 A5-01). The store is resolved through the auth layer (`getStore`), so both
+ *    the Vercel Marketplace names KV_REST_API_URL / KV_REST_API_TOKEN and UPSTASH_REDIS_REST_URL / _TOKEN work.
+ *    A live model call needs ALL of:
+ *      - the per-IP window (default 20 live requests / 10 minutes, hashed IP);
+ *      - the per-account and global DAILY caps, shared with V2 (`checkV2Quota`: same counters, so V1 + V2 together
+ *        stay under CHAT_V2_DAILY_USER_LIMIT / CHAT_V2_DAILY_GLOBAL_LIMIT, default 40 / 1500 per Ljubljana day).
+ *    Fail closed: no store in production → live AI is DISABLED ("limiter_not_configured"), whatever
+ *    ALLOW_UNLIMITED_AI says; a store error → "limiter_error". Only outside production, with no store AND
+ *    ALLOW_UNLIMITED_AI=true, is live AI allowed without counting. A denied quota never blocks the answer: the
+ *    orchestrator returns the deterministic reply with a notice (mode "fallback").
  * 2) Burst limiter for ALL chat requests (default 30 / minute): durable and keyed on the signed-in account
  *    (`accountBurstLimiter`, shared by V1 and V2); the in-memory per-instance limiter is its fallback when the store
  *    is not configured or fails.
  */
 import { createHash } from "node:crypto";
 import { getStore, type Store } from "@/lib/auth/store";
+import { checkV2Quota, type V2QuotaResult } from "@/lib/assistant/v2/sessionStoreQuota";
 
 export const LIVE_LIMIT = 20;
 export const LIVE_WINDOW_SECONDS = 600;
@@ -116,44 +120,50 @@ export const accountBurstLimiter: BurstLimiter = createDurableBurstLimiter({
 
 export type LiveQuotaResult = { allowed: true } | { allowed: false; reason: "quota_exceeded" | "limiter_not_configured" | "limiter_error" };
 
+/** True when the durable store is configured under either name set (UPSTASH_REDIS_REST_* or KV_REST_API_*). */
 export function upstashConfigured(env: Env = process.env): boolean {
-  return !!(env.UPSTASH_REDIS_REST_URL?.trim() && env.UPSTASH_REDIS_REST_TOKEN?.trim());
+  return getStore(env) !== null;
 }
+
+/** Daily per-account + global check; default = the V2 counters (`checkV2Quota`), so V1 and V2 share one budget. */
+export type DailyQuota = (accountId: string) => Promise<V2QuotaResult>;
 
 export async function checkLiveQuota(
   ipHash: string,
-  opts: { env?: Env; fetchImpl?: typeof fetch; now?: number; limit?: number; windowSeconds?: number } = {},
+  opts: { accountId: string; env?: Env; store?: Store | null; daily?: DailyQuota; now?: number; limit?: number; windowSeconds?: number },
 ): Promise<LiveQuotaResult> {
   const env = opts.env ?? process.env;
-  if (!upstashConfigured(env)) {
-    const prod = env.NODE_ENV === "production";
-    if (prod && env.ALLOW_UNLIMITED_AI !== "true") return { allowed: false, reason: "limiter_not_configured" };
-    return { allowed: true };
+  const store = opts.store === undefined ? getStore(env) : opts.store;
+  if (!store) {
+    // Fail closed. ALLOW_UNLIMITED_AI is honoured only outside production (local dev without a store).
+    if (env.NODE_ENV !== "production" && env.ALLOW_UNLIMITED_AI === "true") return { allowed: true };
+    return { allowed: false, reason: "limiter_not_configured" };
   }
   const limit = opts.limit ?? LIVE_LIMIT;
   const windowSeconds = opts.windowSeconds ?? LIVE_WINDOW_SECONDS;
   const windowId = Math.floor((opts.now ?? Date.now()) / 1000 / windowSeconds);
-  const key = `sparko:ai:${ipHash}:${windowId}`;
-  const url = env.UPSTASH_REDIS_REST_URL!.trim().replace(/\/+$/, "");
+  const key = store.key("ai", ipHash, windowId);
   try {
-    const res = await (opts.fetchImpl ?? fetch)(`${url}/pipeline`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${env.UPSTASH_REDIS_REST_TOKEN!.trim()}`, "Content-Type": "application/json" },
-      body: JSON.stringify([
-        ["INCR", key],
-        ["EXPIRE", key, String(windowSeconds + 60)],
-      ]),
-      signal: AbortSignal.timeout(2000),
-      cache: "no-store",
-    });
-    if (!res.ok) return { allowed: false, reason: "limiter_error" };
-    const data = (await res.json()) as { result?: unknown; error?: string }[];
-    const count = Number(Array.isArray(data) ? data[0]?.result : NaN);
-    if (!Number.isFinite(count)) return { allowed: false, reason: "limiter_error" };
-    return count <= limit ? { allowed: true } : { allowed: false, reason: "quota_exceeded" };
+    const [count] = await store.pipeline([
+      ["INCR", key],
+      ["EXPIRE", key, windowSeconds + 60],
+    ]);
+    const n = Number(count);
+    if (!Number.isFinite(n)) return { allowed: false, reason: "limiter_error" };
+    if (n > limit) return { allowed: false, reason: "quota_exceeded" };
   } catch {
     return { allowed: false, reason: "limiter_error" };
   }
+  let daily: V2QuotaResult;
+  try {
+    daily = await (opts.daily ?? ((id: string) => checkV2Quota(id, { env })))(opts.accountId);
+  } catch {
+    return { allowed: false, reason: "limiter_error" };
+  }
+  if (daily.allowed) return { allowed: true };
+  if (daily.reason === "user_daily" || daily.reason === "global_daily") return { allowed: false, reason: "quota_exceeded" };
+  if (daily.reason === "not_configured") return { allowed: false, reason: "limiter_not_configured" };
+  return { allowed: false, reason: "limiter_error" };
 }
 
 // ------------------------------------------------------------- one turn at a time per account (S7 R4 #8)

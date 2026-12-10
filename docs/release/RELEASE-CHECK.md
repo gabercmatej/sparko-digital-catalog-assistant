@@ -5,14 +5,25 @@
 builds, never uses the network, never opens `.env*`, `.secrets/` or holdout files, and redacts every secret value it reports.
 
 ```bash
-npm run release:check                                   # HEAD against base 41f5bd0 (production), after a real build
+npm run release:check                                   # HEAD against the last release tag, after a real build
+npm run release:gate                                    # the whole gate (S9 A5-03), stops at the first failure
 node scripts/release/release-check.mjs --commit <sha> --skip-build-checks    # source checks only, no .next needed
 node scripts/release/release-check.mjs --base <prod-sha> --json --validate-data
 ```
 
-Options: `--commit` (default HEAD), `--base` (default `41f5bd0`, must be an ancestor), `--json`, `--skip-build-checks` (f and h
-reported as skipped), `--validate-data` (also runs the dataset validator). Exit 1 if any check is FAIL, else 0. Last line:
-`RELEASE-CHECK <sha> PASS|FAIL (<n> fail, <n> warn)`.
+Options: `--commit` (default HEAD), `--base` (default: the newest release tag `s<N>-<name>`, not `-rcN`, that is an ancestor of
+the commit and does not point at it; `41f5bd0` only if no tag qualifies; check a prints the base and its source), `--json`,
+`--skip-build-checks` (f and h reported as **SKIP**), `--strict` (exit 1 on any SKIP), `--validate-data` (also runs the dataset
+validator). Exit 1 if any check is FAIL (or, with `--strict`, SKIP), else 0. Last line:
+`RELEASE-CHECK <sha> PASS|INCOMPLETE|FAIL (<n> fail, <n> warn[, <n> skip])`. S9 A5-03: a skipped check is SKIP, never PASS, and
+any SKIP makes the verdict INCOMPLETE (i is SKIP when the base is not an ancestor).
+
+## Release gate (`npm run release:gate`)
+
+`scripts/release/gate.mjs` runs `npm run typecheck`, `npm run lint`, `npx vitest run`, `npm run build`,
+`release-check.mjs --strict`, then `scripts/e2e/run.mjs release` with `E2E_SKIP_BUILD=1` (E2E_PORT default 3250). It stops at the
+first non-zero exit, prints PASS / FAIL / NOT RUN per step and `RELEASE-GATE PASS|FAIL`, and exits 1 on any failure. Every step
+runs with `ANTHROPIC_API_KEY=""` and `SPARKO_PAID_API=""`. `node scripts/release/gate.mjs --list` prints the steps.
 
 ## Checks
 
@@ -28,6 +39,8 @@ reported as skipped), `--validate-data` (also runs the dataset validator). Exit 
 | h | Bundle budget | Runs the bundle-budget script against `.next` (per-route gzip limits, no `historical.json` and no `catalog.json` embedded in `.next/static`). |
 | i | Cached assets modified in place | Files under `public/products/` or `public/catalog/` modified (same path) since base. WARN: they are cached `private, max-age=86400, swr=604800`, so a reviewer may see the old image for about a day; publish under a new path instead. |
 | j | Test servers blank the paid API key | Every file under `scripts/`, `tests/` and `playwright*.ts` (read from the commit) that starts a Next server (`next start/dev`, `npm run dev/start`, `next/dist/bin/next start`) must force `ANTHROPIC_API_KEY: ""` and `SPARKO_PAID_API: ""` once per launch and never assign them a value; `scripts/e2e/run.mjs` must pass its blanked `base` env to the build and every Playwright run. FAIL otherwise, and also if `playwright.config.ts` no longer launches a server (the guard would be blind). An empty value survives `.env` loading (`@next/env` fills only undefined keys), so `""` is an effective block. Unit twin: `tests/unit/e2e-key-guard.test.ts` (part of `npm test`). |
+| k | Uploaded TS never imports a .vercelignore'd file | `next build` type-checks every uploaded `.ts/.tsx/.mts` file; one importing a file excluded by `.vercelignore` fails only on Vercel. FAIL on any such import. |
+| l | ROLLBACK.md names the release base | S9 A5-05. `docs/release/ROLLBACK.md` at the commit must contain the 7-char sha of the release base (the production being replaced, which is the rollback target). FAIL if it does not (the anchors table is stale); WARN if the base is a tag and the tag name is missing. Update the "Release base:" line and the anchors table with every release. Unit test: `tests/unit/release-check.test.ts`. |
 
 ## Manual gate steps the script does not run
 
