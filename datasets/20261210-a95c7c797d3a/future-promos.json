@@ -1,0 +1,143 @@
+{
+  "version": 1,
+  "mock": true,
+  "note": "DEMO MOCK: simulirane akcije za naslednji teden na resničnih izdelkih iz SPAR 49/26; niso iz kataloga in niso uradna ponudba SPAR (scripts/catalog/v3/future_promos.py).",
+  "period": {
+    "from": "2026-12-09",
+    "to": "2026-12-15"
+  },
+  "promos": [
+    {
+      "id": "fp-gustiin-dr-oetker-200g-p12-4926-w50",
+      "productId": "gustiin-dr-oetker-200g-p12-4926",
+      "catalogId": "spar-4926",
+      "validFrom": "2026-12-09",
+      "validTo": "2026-12-15",
+      "priceCents": 109,
+      "regularPriceCents": 188,
+      "discountPercent": 42,
+      "spPlusRequired": true
+    },
+    {
+      "id": "fp-zelatina-v-listicih-dr-oetker-10g-p12-4926-w50",
+      "productId": "zelatina-v-listicih-dr-oetker-10g-p12-4926",
+      "catalogId": "spar-4926",
+      "validFrom": "2026-12-09",
+      "validTo": "2026-12-15",
+      "priceCents": 109,
+      "regularPriceCents": 199,
+      "discountPercent": 45,
+      "spPlusRequired": true
+    },
+    {
+      "id": "fp-cokoladna-torta-slascice-spar-900g-p08-4926-w50",
+      "productId": "cokoladna-torta-slascice-spar-900g-p08-4926",
+      "catalogId": "spar-4926",
+      "validFrom": "2026-12-09",
+      "validTo": "2026-12-15",
+      "priceCents": 889,
+      "regularPriceCents": 1299,
+      "discountPercent": 32,
+      "spPlusRequired": true
+    },
+    {
+      "id": "fp-cokoladna-torta-spar-slascice-900g-p19-4926-w50",
+      "productId": "cokoladna-torta-spar-slascice-900g-p19-4926",
+      "catalogId": "spar-4926",
+      "validFrom": "2026-12-09",
+      "validTo": "2026-12-15",
+      "priceCents": 889,
+      "regularPriceCents": 1299,
+      "discountPercent": 32,
+      "spPlusRequired": true
+    },
+    {
+      "id": "fp-karamelna-torta-spar-slascice-800g-p19-4926-w50",
+      "productId": "karamelna-torta-spar-slascice-800g-p19-4926",
+      "catalogId": "spar-4926",
+      "validFrom": "2026-12-09",
+      "validTo": "2026-12-15",
+      "priceCents": 1279,
+      "regularPriceCents": null,
+      "discountPercent": null,
+      "spPlusRequired": false
+    },
+    {
+      "id": "fp-marmelada-limona-mandarina-despar-premium-350g-p07-4926-w50",
+      "productId": "marmelada-limona-mandarina-despar-premium-350g-p07-4926",
+      "catalogId": "spar-4926",
+      "validFrom": "2026-12-09",
+      "validTo": "2026-12-15",
+      "priceCents": 209,
+      "regularPriceCents": 299,
+      "discountPercent": 30,
+      "spPlusRequired": true
+    },
+    {
+      "id": "fp-colgate-ustna-voda-plax-500ml-p26-4926-w50",
+      "productId": "colgate-ustna-voda-plax-500ml-p26-4926",
+      "catalogId": "spar-4926",
+      "validFrom": "2026-12-09",
+      "validTo": "2026-12-15",
+      "priceCents": 339,
+      "regularPriceCents": 499,
+      "discountPercent": 32,
+      "spPlusRequired": true
+    },
+    {
+      "id": "fp-cokoladni-napitek-spar-350g-p09-4926-w50",
+      "productId": "cokoladni-napitek-spar-350g-p09-4926",
+      "catalogId": "spar-4926",
+      "validFrom": "2026-12-09",
+      "validTo": "2026-12-15",
+      "priceCents": 389,
+      "regularPriceCents": null,
+      "discountPercent": null,
+      "spPlusRequired": false
+    },
+    {
+      "id": "fp-alpsko-mleko-brez-laktoze-1l-p41-4926-w50",
+      "productId": "alpsko-mleko-brez-laktoze-1l-p41-4926",
+      "catalogId": "spar-4926",
+      "validFrom": "2026-12-09",
+      "validTo": "2026-12-15",
+      "priceCents": 129,
+      "regularPriceCents": 199,
+      "discountPercent": 35,
+      "spPlusRequired": true
+    },
+    {
+      "id": "fp-cokolada-dorina-100g-p18-4926-w50",
+      "productId": "cokolada-dorina-100g-p18-4926",
+      "catalogId": "spar-4926",
+      "validFrom": "2026-12-09",
+      "validTo": "2026-12-15",
+      "priceCents": 109,
+      "regularPriceCents": 169,
+      "discountPercent": 36,
+      "spPlusRequired": true
+    },
+    {
+      "id": "fp-bozicna-zvezda-p12-p02-4926-w50",
+      "productId": "bozicna-zvezda-p12-p02-4926",
+      "catalogId": "spar-4926",
+      "validFrom": "2026-12-09",
+      "validTo": "2026-12-15",
+      "priceCents": 199,
+      "regularPriceCents": null,
+      "discountPercent": null,
+      "spPlusRequired": false
+    },
+    {
+      "id": "fp-nescafe-dolce-gusto-kavne-kapsule-p23-4926-w50",
+      "productId": "nescafe-dolce-gusto-kavne-kapsule-p23-4926",
+      "catalogId": "spar-4926",
+      "validFrom": "2026-12-09",
+      "validTo": "2026-12-15",
+      "priceCents": 389,
+      "regularPriceCents": 659,
+      "discountPercent": 41,
+      "spPlusRequired": true
+    }
+  ]
+}
