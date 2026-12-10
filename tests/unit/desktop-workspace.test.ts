@@ -8,6 +8,7 @@ import {
   dockedQuery,
   gateQuery,
   isDesktopWorkspaceEnabled,
+  logoRestore,
   navCurrent,
   parseWorkspaceHint,
   serializeWorkspaceHint,
@@ -147,5 +148,22 @@ describe("S9 bar: current item marks the layout mode", () => {
   });
   it("overlay (not docked) keeps the route-based Pogovor on '/'", () => {
     expect(navCurrent("/", "/", { docked: false, mode: "balanced" })).toBe(true);
+  });
+});
+
+describe("S9 A1-04: the logo restores the balanced layout only when docked", () => {
+  it("docked: balanced thirds with both panels open", () => {
+    expect(logoRestore(true)).toEqual({ mode: "balanced", open: { left: true, right: true } });
+  });
+  it("overlay (1024-1279): only closes the overlay, never touches the remembered mode", () => {
+    const r = logoRestore(false);
+    expect(r).toEqual({ closeOverlay: true });
+    expect("mode" in r).toBe(false);
+  });
+  it("the bar handler goes through logoRestore (no unconditional setMode)", () => {
+    const src = readFileSync(fileURLToPath(new URL("../../src/components/workspace/DesktopWorkspace.tsx", import.meta.url)), "utf8");
+    const body = /const restoreBalanced = \(\) => \{([\s\S]*?)\r?\n {2}\};/.exec(src)?.[1] ?? "";
+    expect(body).toContain("logoRestore(docked)");
+    expect(body).not.toContain('setMode("balanced")');
   });
 });

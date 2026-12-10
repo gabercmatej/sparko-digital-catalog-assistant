@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { startNewChat, useStore } from "@/lib/store/store";
-import { WORKSPACE_COOKIE, navCurrent, serializeWorkspaceHint, type WorkspaceHint, type WorkspaceMode } from "@/lib/desktopWorkspace";
+import { WORKSPACE_COOKIE, logoRestore, navCurrent, serializeWorkspaceHint, type WorkspaceHint, type WorkspaceMode } from "@/lib/desktopWorkspace";
 import { Icon, type IconName } from "../ui/Icon";
 import { useShell } from "../shell/AppShell";
 import styles from "./DesktopWorkspace.module.css";
@@ -124,9 +124,10 @@ export function useWorkspacePanels({ desktop, docked, hint, pathname }: { deskto
   };
   /** The logo: back to three equal columns with both panels open (the overlay window only closes its overlay). */
   const restoreBalanced = () => {
-    setMode("balanced");
-    if (docked) setDockedOpen({ left: true, right: true });
-    else setOverlay(null);
+    const r = logoRestore(docked);
+    if ("closeOverlay" in r) return setOverlay(null);
+    setMode(r.mode);
+    setDockedOpen(r.open);
   };
 
   const state = (s: Side) => (s === "right" && !hasRight ? "none" : isOpen(s) ? "open" : "rail");
