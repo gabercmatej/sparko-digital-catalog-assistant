@@ -121,7 +121,9 @@ const test = base.extend({
 const metrics: Record<string, unknown> = {};
 /** Tab walk limit, and the latest Tab stop at which the composer must be reached from the top of the page. */
 const MAX_STOPS = 80;
-const COMPOSER_MAX_STOP = 12;
+// S9: was 12. The chat ProductCarousel now has two keyboard-operable arrow buttons (Prejšnji/Naslednji izdelki)
+// before the composer when the welcome rail overflows, so the composer can be up to two stops later.
+const COMPOSER_MAX_STOP = 14;
 test.afterAll(() => {
   if (OUT) writeFileSync(path.join(OUT, "metrics.json"), JSON.stringify(metrics, null, 2) + "\n");
 });
