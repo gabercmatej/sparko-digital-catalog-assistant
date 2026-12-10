@@ -87,11 +87,55 @@ whole-profile and opt-out rows of section 6.
   (the preferred store). No other per-account personalization keys exist (no per-account metrics are stored).
 - Account ids are validated (`[A-Za-z0-9_-]`, 1 to 64 characters); anything else is rejected and nothing is written.
 
+## 6b. Erase path while the build flag is OFF (S9 A3-03)
+
+Production ships with `NEXT_PUBLIC_SPARKO_PERSONALIZATION` off. Data written while a build had it on stays
+deletable; nothing below needs the flag to be switched on. Verified by `tests/unit/s9-personalization-off-routes.test.ts`
+(every route discovered on disk, ten OFF spellings) and `tests/unit/lead4-flag-off.test.ts`.
+
+**API: `DELETE /api/personalization`** (`src/app/api/personalization/route.ts`, the only handler with
+`allowWhenOff`). Checks in order:
+
+| Step | Result |
+|---|---|
+| Feature switch | Skipped for this one handler; every other personalization handler answers `404 {code:"disabled"}` first. |
+| Same origin (`requireSameOrigin`) | Cross-site request: `403 {code:"forbidden"}`. |
+| Session | Session store down: `503`; signed out: `401 {code:"unauthorized"}`. |
+| Erase (`deleteAllPersonalization`, `ignoreSwitch`) | `200 {ok:true}`; store error: `503 {code:"unavailable"}` (logged without content). |
+
+It erases, for the signed-in account only, `sparko:v2:pers:{accountId}:profile` and `sparko:v2:pref:{accountId}:store`
+(preferred store), finishing with one `DEL` of both keys (`erasePersonalization`, `src/lib/personalization/keys.ts`).
+Only `DEL` commands run; nothing is read back or recreated. Responses carry `Cache-Control: no-store`. The account
+id comes from the session, never from the request.
+
+**Not available while OFF:** `GET`/`PUT /api/personalization`, `POST .../events`, `POST .../recommendations`,
+`PATCH` and `DELETE /api/personalization/preferences/{key}` (removing a single preference). All answer 404 before
+the origin check, the session or the store, so a client cannot learn whether data exists. The preferred-store
+API (`/api/stores/preferred`) is gated by a different flag (`NEXT_PUBLIC_SPARKO_STORE_FINDER`, off) and also 404s;
+its key is still erased by the delete-all above.
+
+**User interface while OFF:** the settings panel (`PersonalizationSettings`) renders nothing, so there is no button;
+the erase is reachable through the API only (a signed-in same-origin `DELETE`). *Open question / gap:* if data was
+collected while the flag was on, decide whether users need a visible erase control while it is off. Until then
+the operator paths below apply.
+
+**Operator paths (no UI):**
+- Disposable test accounts (`s5disp-*`): `npm run auth:provision -- revoke --user <name>`, then
+  `delete-disposable --user <name>`; the delete includes both personalization keys (`scripts/auth/lib.ts`).
+- Real reviewer accounts: `revoke` ends sessions but does not delete personalization keys; they expire through the
+  TTLs below. Erasing them early needs an exact-key `DEL` of the two keys above (never a pattern or SCAN delete).
+
+**TTLs that apply without any action** (section 6a): profile sliding inactivity TTL 180 days
+(`RETENTION_DAYS`), absolute ceiling 365 days from `consentAt` (`MAX_PROFILE_AGE_DAYS`), 30 days after opting out
+(`DISABLED_RETENTION_DAYS`); the preferred-store key 180 days, refreshed on each write (`PREFERRED_STORE_TTL_SECONDS`).
+While the flag is OFF nothing writes, so no TTL is re-armed and every existing key expires on schedule: at most
+180 days after its last write (30 days for an opted-out profile).
+
 ## 7. User controls (Nastavitve → "Priporočila zate")
 
 On/off; view all stored preferences with source ("tvoja izbira" / "iz tvojih dejanj"), term and expiry; correct a
 category or brand (zanima / ne zanima); remove a single preference; "Izbriši podatke za priporočila" deletes the
-whole record (works even when the build flag is off). Every suggestion shows the reason it was shown.
+whole record. The erase API also works when the build flag is off, but the panel is then hidden (section 6b). Every suggestion shows the reason it was shown.
 
 ## 8. Recommendation behaviour relevant to users
 
