@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { leaflets } from "./leaflets-data";
-import { busiestPage, catalogs, offerOf, pageImage, pageNum, pagesWithProducts, placementsOnPage, primary, productName, productsByPage, secondary } from "./catalog-data";
+import { leaflets } from "../../e2e/leaflets-data";
+import { busiestPage, catalogs, offerOf, pageImage, pageNum, pagesWithProducts, placementsOnPage, primary, productName, productsByPage, secondary } from "../../e2e/catalog-data";
 
 const N = primary.pageCount;
 /** The busiest SPAR page: all product ids on it, its 0-based index and 1-based number. */

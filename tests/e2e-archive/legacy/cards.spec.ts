@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { catalogOfProduct, catalogs, offerOf, primary, productsByPage, pagesWithProducts, secondary } from "./catalog-data";
+import { catalogOfProduct, catalogs, offerOf, primary, productsByPage, pagesWithProducts, secondary } from "../../e2e/catalog-data";
 
 const retailerOfProduct = (id: string) => catalogs.find((c) => c.id === catalogOfProduct(id))!.retailer;
 

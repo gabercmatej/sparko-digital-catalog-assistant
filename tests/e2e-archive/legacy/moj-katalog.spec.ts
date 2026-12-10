@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { catalogs, offerOf, primary, productsByPage, pagesWithProducts } from "./catalog-data";
+import { catalogs, offerOf, primary, productsByPage, pagesWithProducts } from "../../e2e/catalog-data";
 
 // INTERSPAR 15/26 is expired on the reference date (it would be listed as "Ponudba je potekla"), so the second retailer is the current DESPAR catalog.
 const secondary = catalogs.find((c) => c.retailer === "despar")!;

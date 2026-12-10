@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { busiestPage, offerOf, primary } from "./catalog-data";
+import { busiestPage, offerOf, primary } from "../../e2e/catalog-data";
 
 // The busiest SPAR page (several cells of different sizes side by side).
 const BUSY = busiestPage(primary);

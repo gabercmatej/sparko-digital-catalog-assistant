@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { LEAFLET_IDS, cardHref } from "./leaflets-data";
+import { LEAFLET_IDS, cardHref } from "../../e2e/leaflets-data";
 
 test.describe("home", () => {
   test.beforeEach(async ({ page }) => {

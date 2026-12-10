@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { catalogOfProduct, catalogs, retailerLabel } from "./catalog-data";
+import { catalogOfProduct, catalogs, retailerLabel } from "../../e2e/catalog-data";
 
 const chatLog = (page: Page) => page.getByRole("log", { name: "Pogovor s Sparkom" });
 const replies = (page: Page) => chatLog(page).locator('[data-role="assistant"]');

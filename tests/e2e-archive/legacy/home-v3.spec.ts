@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { CATEGORIES, LEAFLET_IDS, cardHref, leaflets } from "./leaflets-data";
+import { CATEGORIES, LEAFLET_IDS, cardHref, leaflets } from "../../e2e/leaflets-data";
 
 const stageImg = (page: Page) => page.locator('[data-testid="leaflet-stage"]').locator(":scope > img");
 const sw = (page: Page) => page.getByTestId("catalog-switch");

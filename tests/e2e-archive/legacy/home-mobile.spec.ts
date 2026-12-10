@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { leaflets } from "./leaflets-data";
+import { leaflets } from "../../e2e/leaflets-data";
 
 // Runs in the Chromium project (390x844) and the WebKit iPhone project (390x664, iOS engine).
 

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { LEAFLET_IDS } from "./leaflets-data";
+import { LEAFLET_IDS } from "../../e2e/leaflets-data";
 
 const COVERS = LEAFLET_IDS.map((id) => `/catalog/${id}/cover.webp`);
 

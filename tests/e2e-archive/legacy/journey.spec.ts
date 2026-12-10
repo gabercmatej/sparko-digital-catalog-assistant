@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { busiestPage, escapeRe, packOf, pdfPageNumberOf, priceOf, primary, productName } from "./catalog-data";
+import { busiestPage, escapeRe, packOf, pdfPageNumberOf, priceOf, primary, productName } from "../../e2e/catalog-data";
 
 // Two SPAR products on the busiest SPAR page, derived from the data (no hard-coded ids).
 const [SKUTA, SECOND] = busiestPage(primary).ids;

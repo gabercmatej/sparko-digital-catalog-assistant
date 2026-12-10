@@ -7,8 +7,9 @@
 //                                                     in E2E_CHAT_V2_MODES (default internal, all; `off` is allowed too)
 //                                                     x every CHAT_V2_PIPELINE in E2E_PIPELINES (default legacy;
 //                                                     `legacy,core` runs both answer pipelines).
-//   npm run test:e2e:legacy  [-- <playwright args>]   the older specs, written against the fixture catalog week, at
-//                                                     server clock 2026-10-28 (E2E_LEGACY_CLOCK).
+//   npm run test:e2e:legacy                           ARCHIVED (S9 A5-04): the older specs no longer load against the
+//                                                     current fixtures and live in tests/e2e-archive/legacy/, outside
+//                                                     testDir. Their auth scenarios moved to release-auth.spec.ts.
 //
 // Ports: next on E2E_PORT (default 3200), the fake Upstash on E2E_UPSTASH_PORT (default E2E_PORT + 1).
 // Set E2E_SKIP_BUILD=1 to reuse the existing .next build. Every run is logged with its clock, mode and exit code.
@@ -20,6 +21,11 @@ const suite = process.argv[2];
 const args = process.argv.slice(3);
 if (suite !== "legacy" && suite !== "release") {
   console.error("usage: node scripts/e2e/run.mjs <legacy|release> [playwright args]");
+  process.exit(2);
+}
+if (suite === "legacy") {
+  console.error("[e2e] the legacy suite is archived (S9 A5-04): tests/e2e-archive/legacy/. To revive a spec, move it back");
+  console.error("[e2e] into tests/e2e/ and fix it against the current fixtures. The release gate is `npm run test:e2e:release`.");
   process.exit(2);
 }
 
