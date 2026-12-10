@@ -37,6 +37,8 @@ describe("A4-01 retention reviewBy", () => {
   it("parses a set date and a missing field", () => {
     expect(parseRetentionConfig('enabled: true,\n  reviewBy: "2027-01-15",')).toEqual({ enabled: true, reviewBy: "2027-01-15" });
     expect(parseRetentionConfig("enabled: false,")).toEqual({ enabled: false, reviewBy: undefined });
+    // Comments that mention `enabled: false` (as the real config's doc comment does) must not be read as code.
+    expect(parseRetentionConfig("/** set `enabled: false` here */\n  enabled: true, // not `enabled: false`\n  reviewBy: null,")).toEqual({ enabled: true, reviewBy: null });
   });
 
   it("reviewBy never changes runtime behaviour (a passed date is ignored by the runtime)", () => {

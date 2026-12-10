@@ -32,7 +32,9 @@ export function markerDatasetCheck(marker, currentId) {
  * Reads `enabled` and `reviewBy` from the text of src/config/catalogRetention.ts. `reviewBy` is `undefined` when the field
  * is missing, `null` when explicitly unset, else the string as written.
  */
-export function parseRetentionConfig(text) {
+export function parseRetentionConfig(raw) {
+  // Doc comments mention `enabled: false`; read only code.
+  const text = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
   const enabled = /\benabled:\s*(true|false)\b/.exec(text);
   const review = /\breviewBy:\s*(null|"([^"]*)")/.exec(text);
   return {
