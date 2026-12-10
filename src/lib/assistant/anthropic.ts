@@ -90,8 +90,19 @@ function mapError(err: unknown): ProviderError {
   return new ProviderError("api", "unknown");
 }
 
-/** Provider from environment, or null when no key is configured. Does not expose env values. */
+/**
+ * S9 A2-03: V1 live-AI kill switch (server-only env CHAT_V1_LIVE). Live stays ON unless the value is "off", "0",
+ * "false" or "no" (any case), so an unset variable keeps today's behaviour. When thrown, V1 answers
+ * deterministically (fallback "no_provider") and makes no paid call.
+ */
+export function v1LiveEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  const v = env.CHAT_V1_LIVE?.trim().toLowerCase();
+  return !(v === "off" || v === "0" || v === "false" || v === "no");
+}
+
+/** Provider from environment, or null when no key is configured or the V1 kill switch is thrown. Does not expose env values. */
 export function providerFromEnv(env: Record<string, string | undefined> = process.env): ChatProvider | null {
+  if (!v1LiveEnabled(env)) return null;
   const apiKey = env.ANTHROPIC_API_KEY?.trim();
   if (!apiKey) return null;
   return createAnthropicProvider({ apiKey, model: env.AI_MODEL });
