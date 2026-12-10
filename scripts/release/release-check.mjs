@@ -244,7 +244,7 @@ function checkReleaseFlagsStep() {
   if (SKIP_BUILD) {
     const r = evaluateFlags(resolveFlags(process.env), "process env");
     const fail = r.status === "FAIL";
-    add("f2", "Release flags", fail ? "FAIL" : "PASS", `build marker skipped (--skip-build-checks); process env ${fail ? "has a forbidden flag ON" : "checked"}`,
+    add("f2", "Release flags", fail ? "FAIL" : "SKIP", `build marker skipped (--skip-build-checks): not verified; process env ${fail ? "has a forbidden flag ON" : "checked"}`,
       r.details.filter((d) => !d.startsWith("ok")));
     return;
   }
@@ -433,7 +433,7 @@ function runDataChecks() {
   }
   // t. A4-03 the build marker names the dataset this commit points to.
   if (SKIP_BUILD) {
-    add("t", "Build marker dataset", "PASS", "skipped (--skip-build-checks)");
+    add("t", "Build marker dataset", "SKIP", "skipped (--skip-build-checks): not verified");
   } else {
     let marker = null;
     try { marker = JSON.parse(fs.readFileSync(path.join(".next", "sparko-build.json"), "utf8")); } catch {}
