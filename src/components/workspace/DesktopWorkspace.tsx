@@ -163,7 +163,7 @@ export function WorkspaceBar({ pathname, ws }: { pathname: string; ws: Workspace
       <button type="button" className="icon-btn" onClick={openSidebar} aria-label="Odpri meni">
         <Icon name="menu" size={24} />
       </button>
-      <Link href="/" className={styles.logo} aria-label="Sparko" onClick={(e) => plainClick(e) && ws.restoreBalanced()}>
+      <Link href="/" className={styles.logo} aria-label="SPARko – uravnotežen pogled" onClick={(e) => plainClick(e) && ws.restoreBalanced()}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/brand/sparko-logo-128.webp" srcSet="/brand/sparko-logo-128.webp 1x, /brand/sparko-logo-256.webp 2x" alt="" width={36} height={36} />
         <span aria-hidden="true">Sparko</span>
