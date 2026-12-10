@@ -12,6 +12,7 @@ import {
   e2eRunnerEnvProblems, humanSize, inPlaceAssetChanges, isIgnored, keyBlankingProblems, parseDiffAdded, parseIgnore, parseLsTree, scanLine, summaryLine,
   TYPECHECKED_RE, ignoredImportProblems, tsconfigPaths, pickReleaseBase, checkExitCode, rollbackDocProblems,
 } from "./lib.mjs";
+import { checkReleaseFlags, evaluateFlags, resolveFlags } from "./flags.mjs"; // S9 A3-01
 
 const args = process.argv.slice(2);
 const opt = (name, def) => {
@@ -231,6 +232,34 @@ if (SKIP_BUILD) {
     status = worst(status, "WARN");
     add("f", "Compiled flags", status, "build marker/age checked; flag values must be verified on Vercel (build-time env cannot be recovered)", details);
   }
+}
+
+// ------------------------------------------------------------------ f2. release flags (S9 A3-01, Lead 3)
+// .next/sparko-build.json records the effective flag booleans of the build (scripts/release/flags.mjs). A release
+// build with personalization, Chat V2 Core (CHAT_V2_PIPELINE=core) or any demo flag ON fails; so does the same flag
+// set in the env this gate runs in. The Vercel project env is still the source of truth for server flags.
+checkReleaseFlagsStep();
+function checkReleaseFlagsStep() {
+  if (SKIP_BUILD) {
+    const r = evaluateFlags(resolveFlags(process.env), "process env");
+    const fail = r.status === "FAIL";
+    add("f2", "Release flags", fail ? "FAIL" : "PASS", `build marker skipped (--skip-build-checks); process env ${fail ? "has a forbidden flag ON" : "checked"}`,
+      r.details.filter((d) => !d.startsWith("ok")));
+    return;
+  }
+  const markerPath = path.join(".next", "sparko-build.json");
+  const buildId = path.join(".next", "BUILD_ID");
+  let marker = null;
+  let markerStale = false;
+  try {
+    marker = JSON.parse(fs.readFileSync(markerPath, "utf8"));
+    if (fs.existsSync(buildId)) markerStale = fs.statSync(markerPath).mtimeMs + 1000 < fs.statSync(buildId).mtimeMs;
+  } catch { marker = null; }
+  const r = checkReleaseFlags({ marker, markerStale, env: process.env });
+  const on = marker?.flags?.values ? Object.entries(marker.flags.values).filter(([, v]) => v === true).map(([k]) => k) : [];
+  add("f2", "Release flags", r.status,
+    marker?.flags ? `build marker flags on: ${on.length ? on.join(", ") : "none"}; personalization/Core/demo must be off` : "build marker has no flag record",
+    r.details);
 }
 
 // ------------------------------------------------------------------------ g. dataset manifest hash
