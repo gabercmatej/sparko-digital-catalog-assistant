@@ -56,11 +56,33 @@
   padding: 0;
 }
 
-/* S8 desktop workspace: the carousel stays inside the centred reading column instead of bleeding to the right
-   edge of a wide centre (phones and tablets never match the gate). */
+/* S8/S9 desktop workspace (phones and tablets never match the gate). The arrows (src/components/ui/CarouselArrow.tsx)
+   sit beside the track, outside the scroller, so they never cover a card; no phone fade or chevron here.
+   In the S8 wide-chat ("expanded") mode the carousel stays inside the centred reading column; in the S9 balanced
+   mode it uses the whole centre column, like the messages and the composer. */
 @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
   :global([data-ws-capable]) .trackWrap {
     max-width: calc(var(--content-max) + 2 * var(--pad-x));
     margin-inline: auto;
+  }
+  .trackWrap[data-arrows] {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding-inline: 8px;
+  }
+  .trackWrap[data-arrows] > .track {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-inline: 4px;
+    scroll-padding-inline: 4px;
+  }
+  .trackWrap[data-arrows]::after {
+    content: none;
+  }
+}
+@media (min-width: 1280px) and (hover: hover) and (pointer: fine) {
+  :global([data-ws-capable]:not([data-mode="expanded"])) .trackWrap {
+    max-width: none;
   }
 }

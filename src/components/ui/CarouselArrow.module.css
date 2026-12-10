@@ -1,0 +1,27 @@
+/* S9 desktop carousel arrow (src/components/ui/CarouselArrow.tsx): rendered only in the desktop workspace. */
+.arrow {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--c-border-strong);
+  border-radius: 999px;
+  background: var(--c-canvas);
+  color: var(--c-ink);
+  cursor: pointer;
+  transition: background-color 0.15s, opacity 0.15s;
+}
+.arrow:hover:not([aria-disabled]) {
+  background: var(--c-green-050);
+}
+.arrow:focus-visible {
+  outline: 2px solid var(--c-green);
+  outline-offset: 2px;
+}
+.arrow[aria-disabled] {
+  opacity: 0.35;
+  cursor: default;
+}

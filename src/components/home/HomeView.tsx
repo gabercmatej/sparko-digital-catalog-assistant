@@ -12,6 +12,9 @@ import { ProductCard } from "../product/ProductCard";
 import { ProductMiniCard } from "../product/ProductMiniCard";
 import { ForYouSection } from "../personalization/ForYouSection";
 import { useStore } from "@/lib/store/store";
+import { useWorkspace } from "@/lib/useDesktopWorkspace";
+import { useCarouselArrows } from "@/lib/useCarouselArrows";
+import { CarouselArrow } from "../ui/CarouselArrow";
 import { Icon, type IconName } from "../ui/Icon";
 import { CatalogCarousel } from "./CatalogCarousel";
 import { CategorySheet } from "./CategorySheet";
@@ -50,6 +53,11 @@ export function HomeView() {
   const uid = useId();
   const tabId = (mode: TopMode) => `${uid}-tab-${mode}`;
   const panelId = `${uid}-panel`;
+  // S9: in the desktop workspace's Domov pane the product rail gets the same prev/next arrows as the chat carousel
+  // (shared hook + button). Phones and tablets (the `/domov` page) render the rail exactly as before.
+  const { active: railArrowsOn } = useWorkspace();
+  const railArrows = useCarouselArrows(railArrowsOn);
+  const railId = `${uid}-rail-list`;
 
   const rail = railItems(state);
   const sheetProduct = sheetId ? getProduct(sheetId) : undefined;
@@ -152,6 +160,12 @@ export function HomeView() {
               Poglej vse
               <Icon name="arrow-right" size={16} strokeWidth={2.2} />
             </button>
+            {railArrowsOn && railArrows.state.overflow && (
+              <div className={styles.railArrows}>
+                <CarouselArrow dir="prev" state={railArrows.state} onPage={railArrows.page} controls={railId} />
+                <CarouselArrow dir="next" state={railArrows.state} onPage={railArrows.page} controls={railId} />
+              </div>
+            )}
           </div>
           {noOffers && (
             <p className={styles.railEmpty} data-testid="home-no-offers" role="status">
@@ -163,7 +177,13 @@ export function HomeView() {
               {retention}
             </p>
           )}
-          <ul className={styles.rail} key={`${railTitle(state)}|${rail.length}|${rail[0]}`} data-testid="home-rail">
+          <ul
+            ref={railArrowsOn ? railArrows.ref : undefined}
+            id={railArrowsOn ? railId : undefined}
+            className={styles.rail}
+            key={`${railTitle(state)}|${rail.length}|${rail[0]}`}
+            data-testid="home-rail"
+          >
             {rail.map((id) => (
               <li key={id} className={styles.railItem}>
                 <ProductMiniCard rail productId={id} onSelect={() => setSheetId(id)} />

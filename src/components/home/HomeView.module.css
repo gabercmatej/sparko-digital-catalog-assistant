@@ -363,4 +363,13 @@
     --pad-t: 12px;
     --extra-max: 12px; /* the phone layout spreads spare height into the zone gaps; the pane keeps them compact */
   }
+  /* S9: prev/next arrows of the product rail, in its title row (outside the scroller, never over a card). */
+  .railArrows {
+    display: flex;
+    gap: 6px;
+    align-self: center;
+  }
+  .railHead:has(.railArrows) .viewAll {
+    margin-left: auto;
+  }
 }
