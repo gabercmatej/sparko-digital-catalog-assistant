@@ -130,11 +130,16 @@ function notALimit(message: string, clause: string, clauseBefore: string, clause
   return false;
 }
 
-/** True when a BUDGET match with an S8 lead is not a budget (see above); always false for the older leads. */
+/**
+ * True when a BUDGET match with an S8 lead is not a budget (see above); always false for the older leads. Re-review M3
+ * N-1: only a match that itself starts with an S8 lead, or is the bare "N € ali manj" form (the match starts with the
+ * amount), is guarded; an older lead followed by "ali manj" ("za 10 € ali manj", "do 10 € ali manj", "imam 10 € ali
+ * manj") reads exactly as on production 76a3d43.
+ */
 export function s8BudgetLeadRejected(before: string, match: string, after: string): boolean {
-  const aliManj = /^\s*ali\s+manj\b/.test(after);
   const lead = match.trimStart();
-  if (!S8_BUDGET_LEAD.test(lead) && !aliManj) return false;
+  const bareAliManj = /^\d/.test(lead) && /^\s*ali\s+manj\b/.test(after);
+  if (!S8_BUDGET_LEAD.test(lead) && !bareAliManj) return false;
   if (/^manj\s+kot\b/.test(lead) && NEGATED_BEFORE.test(before)) return true;
   if (PER_UNIT_AFTER.test(after) || PER_UNIT_BEFORE.test(before)) return true;
   // The clause around the amount: from the last , ; . ! ? before it up to the next one after it.
