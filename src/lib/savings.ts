@@ -10,7 +10,7 @@
  *  - SPAR plus prices are the shown card price, so they are used as is;
  *  - savings = max(0, regular - price) only for a verified numeric regular price, otherwise 0 (never invented).
  */
-import { getPrimaryOffer } from "./catalog";
+import { formatPrice, getPrimaryOffer } from "./catalog";
 import { isOfferPriceable } from "./catalogRetention";
 
 export type CollectionTotals = {
@@ -47,4 +47,12 @@ export function excludedCount(productIds: string[], now?: Date): number {
     if (!o || !isOfferPriceable(o, now)) n++;
   }
   return n;
+}
+
+/**
+ * Display text of a savings amount (S9 A1-01): a saving is shown as a plain positive amount ("1,82 €"), never with a
+ * minus sign, which read as a loss. Negative or non-finite input (never produced by collectionTotals) shows as 0,00 €.
+ */
+export function savingsLabel(cents: number): string {
+  return formatPrice(Number.isFinite(cents) ? Math.max(0, Math.round(cents)) : 0);
 }
