@@ -358,6 +358,9 @@ const NAJ_BO_COUNT = new RegExp(String.raw`\bnaj\s+bo\s+(?:(?:kar|le|samo)\s+)?$
 // "še eno", "še 2": one / two MORE. "za 4", "za štiri": persons or portions (a money amount "za 2 €" is no count).
 const MORE_COUNT = new RegExp(String.raw`\bse\s+(?:(?:kar|samo|le)\s+)?${COUNT_TOKEN}`);
 const FOR_COUNT = new RegExp(String.raw`\bza\s+${COUNT_TOKEN}(?!\s*(?:€|%|(?:eur\w*|evr\w*|jur\w*)\b))`);
+// Re-review M3 R-2: a delta word makes the count a change, not the new total ("naj bo eno mleko več", "naj bo 2 mleka
+// več", "samo 1 mleko manj", "naj bo 1 mleko dodatno"): no deterministic set edit, the model handles the message.
+const DELTA_WORD = /\b(?:vec|manj|dodatn\w*|dodaj\w*|zraven|povrhu|povrh|extra|ekstra|plus|minus)\b/;
 const SAVED_LIST = /\b(moj\w*\s+katalog\w*|shranjen\w*)\b/;
 const EDIT_FILLER = /^(ne|ampak|raje|naj|bodo|bo|samo|popravi\w*|spremeni\w*|namesto|nocem|ne\w*|vrzi|ven|pozabi\w*|crtaj\w*|na)$/;
 
@@ -398,7 +401,7 @@ function readBasketEdit(text: string, f: string, state: SessionState): BasketFol
   // "jajc naj bo 3"); "naj bo še eno mleko" (one MORE) and "naj bo za 4" (for four people) are no set edit. Any lead:
   // "še N" asks for more, so setting the line to N could lower it, and "za N" names persons or portions, not packs.
   if (!SET_LEAD_OTHER.test(f) && !NAJ_BO_COUNT.test(f)) return undefined;
-  if (MORE_COUNT.test(f) || FOR_COUNT.test(f)) return undefined;
+  if (MORE_COUNT.test(f) || FOR_COUNT.test(f) || DELTA_WORD.test(f)) return undefined;
   const after = /\bampak\b(.*)$/.exec(f);
   const n = packCount(after ? after[1] : f);
   if (n === null) return undefined;
