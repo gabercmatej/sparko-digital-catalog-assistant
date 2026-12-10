@@ -151,6 +151,15 @@ number of products that would show images the S8 rules reject. With it, the plan
 history line carries `pre-S8 image rules not met: ...` and `imageRegressionsAccepted` (rules, product count). Any other
 release that breaks these rules is refused.
 
+Emergency rollback past a later image decision: the decision log is global, so a decision logged after a release
+(e.g. `placeholder` for a product it still shows) makes `image_decisions` fail for that release too. If the target was
+live before (it is `current`/`previous` or appears in `datasets/history.jsonl`), the rollback is refused with a message
+naming the failing ids and pointing to `--accept-image-regressions`; with the flag it goes ahead, prints a boxed
+`WARNING` listing the product ids that will show images the log forbids, and the history line records
+`image decisions overridden (--accept-image-regressions): <ids>` and `imageRegressionsAccepted`. Only this check is
+waived; every other gate still applies, a never-published version is still refused, an unreadable decision log still
+refuses, and `publish` never accepts the flag. Publish a fixed version as soon as possible afterwards.
+
 ## Image-only snapshots (`snapshot-images`)
 
 An image migration does not change offer data: new packshot paths, quality labels, variants or crops, written straight into `src/data/` by the image tooling. It is versioned with:

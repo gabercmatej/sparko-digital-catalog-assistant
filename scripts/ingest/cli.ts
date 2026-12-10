@@ -254,6 +254,8 @@ function main(argv: string[]): number {
     }
     case "rollback": {
       const r = rollback(root, { to: flag(a, "to"), by: by(a), reason: flag(a, "reason") === "true" ? undefined : flag(a, "reason"), yes: has(a, "yes"), acceptImageRegressions: has(a, "accept-image-regressions") });
+      // review M3 B-M1: the emergency rollback past the decision log names every product it brings back (stderr, loud)
+      for (const w of r.warnings ?? []) console.error(`\n${"!".repeat(72)}\n${w}\n${"!".repeat(72)}`);
       print({
         ...r,
         note: r.done

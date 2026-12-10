@@ -488,6 +488,10 @@ describe("decisions.jsonl is kept and enforced through publish, rollback, re-imp
     const r = rollback(root, { to: forged, by: "approver", reason: "test", yes: true });
     expect(r.done).toBe(false);
     expect(r.refused.join()).toMatch(new RegExp(`image_decisions: .*${placeholder.productId}`));
+    // review M3 B-M1: the emergency flag covers only a release that was live before; this one never was
+    const withFlag = rollback(root, { to: forged, by: "approver", reason: "test", yes: true, acceptImageRegressions: true });
+    expect(withFlag.done).toBe(false);
+    expect(withFlag.refused.join()).toMatch(new RegExp(`image_decisions: .*${placeholder.productId}`));
     expect(readPointer(root)!.current).toBe(cur);
     expectLogIntact();
   }, T);
@@ -541,6 +545,62 @@ describe("decisions.jsonl is kept and enforced through publish, rollback, re-imp
       expect(c.pass, `${ver}: ${c.detail}`).toBe(true);
     }
     expectLogIntact();
+  }, T);
+});
+
+// ------------------------------------------------------------------ review M3 B-M1: emergency rollback past a later decision
+describe("a decision logged after a release does not lock the emergency rollback to it (review M3 B-M1)", () => {
+  it("rollback to the previous release: refused without --accept-image-regressions, allowed with it (warning names the ids, history records it); publish stays refused", () => {
+    const root = rootWithLog("imgstep-later-decision");
+    const { current: cur, previous: prev } = readPointer(root)!;
+    expect(prev).toBeTruthy();
+    expect(rollback(root, { by: "approver", reason: "baseline" }).refused).toEqual([]); // rollback-able before the new line
+    // the reviewer's scenario: ONE placeholder decision for a product both releases show as an image
+    const curIds = new Set(parseTexts(readVersionTexts(root, cur)).catalog.products.map((p) => p.id));
+    const decided = loadImageDecisions(root).decisions;
+    const shown = parseTexts(readVersionTexts(root, prev!)).catalog.products.find(
+      (p) => curIds.has(p.id) && !decided.has(p.id) && (p.image.quality === "acceptable_source" || p.image.quality === "verified_clean"),
+    )!;
+    expect(shown).toBeDefined();
+    const sep = logBytes(root).at(-1) === 0x0a ? "" : "\n";
+    fs.appendFileSync(decisionsPath(root), `${sep}${JSON.stringify({ productId: shown.id, decision: "placeholder", reason: "test: decided after both releases" })}\n`);
+    for (const ver of [cur, prev!]) expect(validateDataset(root, parseTexts(readVersionTexts(root, ver)), null).find((c) => c.name === "image_decisions")!.pass, ver).toBe(false);
+    const historyBefore = readHistory(root).length;
+    const snap = readSrcTexts(root);
+
+    for (const yes of [false, true]) {
+      const r = rollback(root, { by: "approver", reason: "emergency", yes });
+      expect(r.done).toBe(false);
+      const msg = r.refused.join("\n");
+      expect(msg).toMatch(new RegExp(`re-validation of ${prev} failed: image_decisions: 1: ${shown.id}: placeholder decision`));
+      expect(msg).toMatch(/--accept-image-regressions/);
+      expect(r.imageRegressions).toEqual({ rules: ["image_decisions"], products: 1, accepted: false });
+    }
+    expect(readPointer(root)!.current).toBe(cur);
+    expect(readHistory(root)).toHaveLength(historyBefore);
+    expect(readSrcTexts(root)).toEqual(snap);
+
+    const done = rollback(root, { by: "approver", reason: "emergency", yes: true, acceptImageRegressions: true });
+    expect(done.refused).toEqual([]);
+    expect(done).toMatchObject({ from: cur, to: prev, done: true, imageRegressions: { rules: ["image_decisions"], products: 1, accepted: true } });
+    expect(done.warnings!.join("\n")).toMatch(new RegExp(`^WARNING: ${prev} was live before but breaks 1 reviewed image decision\\(s\\).*: ${shown.id}$`, "m"));
+    expect(readPointer(root)).toMatchObject({ current: prev, previous: cur });
+    expect(readHistory(root).at(-1)).toMatchObject({
+      action: "rollback",
+      from: cur,
+      to: prev,
+      reason: "emergency",
+      note: `image decisions overridden (--accept-image-regressions): ${shown.id}`,
+      imageRegressionsAccepted: { rules: ["image_decisions"], products: 1 },
+    });
+
+    // publish has no such path: the release just rolled back from is refused against the same log line
+    const historyAfter = readHistory(root).length;
+    const pub = publish(root, cur, { by: "approver", yes: true, allowPending: true });
+    expect(pub.done).toBe(false);
+    expect(pub.refused.join("\n")).toMatch(new RegExp(`image_decisions: 1: ${shown.id}: placeholder decision`));
+    expect(readPointer(root)!.current).toBe(prev);
+    expect(readHistory(root)).toHaveLength(historyAfter);
   }, T);
 });
 
