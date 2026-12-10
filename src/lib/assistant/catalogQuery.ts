@@ -4,7 +4,7 @@
  * plainly that its offers have expired (with the printed dates), never presenting expired prices as current.
  */
 import { activeProducts, activeProductsInCatalog } from "@/lib/activeCatalog";
-import { formatDate, formatShortDate, getPrimaryOffer } from "@/lib/catalog";
+import { formatDate, formatShortDate, getPrimaryOffer, hasPrintedNewBadge } from "@/lib/catalog";
 import { userFacingCatalogs } from "@/lib/catalogRetention";
 import { catalogValidity } from "@/lib/offerStatus";
 import { printedStatus } from "@/lib/offerPhase";
@@ -82,7 +82,7 @@ export function catalogAnswer(c: Catalog, now?: Date): CatalogAnswer {
  */
 export function newInCatalog(now?: Date): { text: string; products: Product[] } {
   const list = activeProducts(now);
-  const printed = list.filter((p) => p.isNew);
+  const printed = list.filter(hasPrintedNewBadge);
   if (printed.length) return { text: "Novo v aktualni ponudbi (z oznako NOVO v katalogu):", products: printed };
   const starts = list.map((p) => getPrimaryOffer(p.id)!.validity.from ?? "").sort().reverse();
   const newest = starts[0];

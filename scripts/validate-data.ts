@@ -10,6 +10,7 @@
  *
  * Run: npx tsx scripts/validate-data.ts   (npm run validate:data)
  */
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -131,6 +132,35 @@ function checkImage(label: string, img: { src: string; width: number; height: nu
     err(`${label}: ${img.src} is ${size.width}x${size.height}, JSON says ${img.width}x${img.height}`);
 }
 
+// ------------------------------------------------------------- canonical source PDFs (S9 A4-05)
+/**
+ * The canonical source of a user-facing catalog is its PUBLISHED PDF (public/<pdfUrl>), recorded with its sha256 in
+ * datasets/source-pdfs.json. The hand-downloaded original in the repo root is provenance only (untracked, may be absent).
+ */
+type SourcePdfRecord = { catalogs: Record<string, { path: string; sha256: string; bytes?: number }> };
+const SOURCE_PDFS = path.join(ROOT, "datasets", "source-pdfs.json");
+const sourcePdfs: SourcePdfRecord | null = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(SOURCE_PDFS, "utf8")) as SourcePdfRecord;
+  } catch {
+    return null;
+  }
+})();
+function checkCanonicalPdf(c: { id: string; pdfUrl: string; sourceFile: string }) {
+  if (!isUserFacingCatalog(c.id)) {
+    if (!fs.existsSync(path.join(ROOT, c.sourceFile))) warn(`catalog ${c.id}: source file ${c.sourceFile} not found in repo root`);
+    return;
+  }
+  const rec = sourcePdfs?.catalogs?.[c.id];
+  const published = `public${c.pdfUrl}`;
+  if (!rec) return err(`catalog ${c.id}: no canonical source PDF hash in datasets/source-pdfs.json`);
+  if (rec.path !== published) return err(`catalog ${c.id}: datasets/source-pdfs.json path ${rec.path} != published ${published}`);
+  const file = path.join(ROOT, published);
+  if (!fs.existsSync(file)) return; // the missing published PDF is reported by the asset policy above
+  const h = createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+  if (h !== rec.sha256) err(`catalog ${c.id}: ${published} sha256 ${h.slice(0, 12)}... != recorded canonical ${String(rec.sha256).slice(0, 12)}...`);
+}
+
 // ------------------------------------------------------------- catalogs & pages
 const catalogById = new Map(catalogs.map((c) => [c.id, c]));
 const pageKeys = new Set<string>();
@@ -141,7 +171,7 @@ for (const c of catalogs) {
   checkImage(`catalog ${c.id} cover`, c.cover, false);
   if (c.pages.length !== c.pageCount) err(`catalog ${c.id}: ${c.pages.length} page entries but pageCount=${c.pageCount}`);
   if (c.validFrom > c.validTo) err(`catalog ${c.id}: validFrom ${c.validFrom} after validTo ${c.validTo}`);
-  if (!fs.existsSync(path.join(ROOT, c.sourceFile))) warn(`catalog ${c.id}: source file ${c.sourceFile} not found in repo root`);
+  checkCanonicalPdf(c);
   if (c.homeOrder === null) err(`catalog ${c.id}: current catalogs need a homeOrder`);
   for (const r of c.pageRules) {
     if (r.from > r.to) err(`catalog ${c.id}: page rule ${r.pdfPages.join(",")} from after to`);

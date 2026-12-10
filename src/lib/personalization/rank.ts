@@ -16,7 +16,7 @@
  * No stock or purchase claims are ever made.
  */
 import { activeProducts } from "@/lib/activeCatalog";
-import { catalogs, getCatalog, getPrimaryOffer, getProduct, leafletShortTitle, products } from "@/lib/catalog";
+import { catalogs, getCatalog, getPrimaryOffer, getProduct, hasPrintedNewBadge, leafletShortTitle, products } from "@/lib/catalog";
 import { offerPhase, isUserFacingCatalog } from "@/lib/catalogRetention";
 import { referenceDate } from "@/lib/promoCalendar";
 import { areCategoriesRelated } from "@/lib/recommendations";
@@ -327,7 +327,7 @@ function scoreCandidate(c: Candidate, v: ProfileView | null, ctx: Required<Pick<
   const discount = (pct(o) / 100) * RANK_WEIGHTS.discount * discountFactor;
   if (pct(o) > 0) consider("discount", { percent: pct(o) }, discount * 0.9);
   let score = personal + discount;
-  if (p.isNew) score += RANK_WEIGHTS.isNew;
+  if (hasPrintedNewBadge(p)) score += RANK_WEIGHTS.isNew;
   if (o.availability?.restricted) score += RANK_WEIGHTS.restricted;
   return { ...c, score, personal, related, brandBoost, requested, reason: best };
 }
@@ -568,7 +568,7 @@ function newCatalogRecommendations(
     }
   }
   // Cold start / fill: printed "NOVO" first, then the best discounts of the new catalogs, editorial order.
-  const fill = [...pool].sort((a, b) => Number(b.product.isNew) - Number(a.product.isNew) || pct(b.offer) - pct(a.offer) || a.product.editorialRank - b.product.editorialRank);
+  const fill = [...pool].sort((a, b) => Number(hasPrintedNewBadge(b.product)) - Number(hasPrintedNewBadge(a.product)) || pct(b.offer) - pct(a.offer) || a.product.editorialRank - b.product.editorialRank);
   const perCat = new Map<string, number>();
   for (const c of fill) {
     if (out.length >= limit) break;

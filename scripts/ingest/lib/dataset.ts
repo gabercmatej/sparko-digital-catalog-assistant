@@ -339,11 +339,27 @@ export type ManifestExtras = {
   base?: DatasetManifest | null;
 };
 
+/**
+ * S9 A4-04: catalog id -> sha256 of the canonical (published) source PDF, from `<root>/datasets/source-pdfs.json`.
+ * Empty when the record is absent or unreadable (fresh test roots). Used as the last fallback for sourcePdfSha256.
+ */
+export function recordedSourcePdfs(root: string): Map<string, string> {
+  try {
+    const rec = JSON.parse(fs.readFileSync(path.join(datasetsDir(root), "source-pdfs.json"), "utf8")) as { catalogs?: Record<string, { sha256?: unknown }> };
+    return new Map(
+      Object.entries(rec.catalogs ?? {}).flatMap(([id, e]) => (typeof e?.sha256 === "string" && /^[0-9a-f]{64}$/.test(e.sha256) ? [[id, e.sha256] as const] : [])),
+    );
+  } catch {
+    return new Map();
+  }
+}
+
 export function buildManifest(root: string, texts: Texts, d: Loaded, checks: Check[], version: string, extras: ManifestExtras = {}): DatasetManifest {
   const a = all(d);
   const firstPl = firstPlacements(a.placements);
   const liveIds = new Set(d.catalog.catalogs.map((c) => c.id));
   const basePdf = new Map((extras.base?.catalogs ?? []).map((c) => [c.id, c.sourcePdfSha256]));
+  const recordedPdf = recordedSourcePdfs(root);
   const catalogs = a.catalogs.map((c) => {
     const windows = a.offers.filter((o) => o.catalogId === c.id).map((o) => offerWindow(o, c, firstPl.get(o.id)));
     return {
@@ -351,7 +367,7 @@ export function buildManifest(root: string, texts: Texts, d: Loaded, checks: Che
       validFrom: c.validFrom,
       validTo: c.validTo,
       role: liveIds.has(c.id) ? ("live" as const) : ("historical" as const),
-      sourcePdfSha256: extras.sourcePdfSha256?.[c.id] ?? basePdf.get(c.id) ?? null,
+      sourcePdfSha256: extras.sourcePdfSha256?.[c.id] ?? basePdf.get(c.id) ?? recordedPdf.get(c.id) ?? null,
       latestValidTo: latestValidTo([...windows, { from: c.validFrom, to: c.validTo }]) ?? c.validTo,
     };
   });

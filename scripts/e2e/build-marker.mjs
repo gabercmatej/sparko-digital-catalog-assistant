@@ -3,10 +3,11 @@
 // tools that check it (evals/browser/run.ts expects kind "real"). Never fails the build (it also runs on Vercel).
 import fs from "node:fs";
 import path from "node:path";
+import { datasetMarker } from "./dataset-marker.mjs";
 
 try {
   const out = path.join(process.cwd(), ".next", "sparko-build.json");
-  const marker = { kind: "real", demoDate: null, builtAt: new Date().toISOString() };
+  const marker = { kind: "real", demoDate: null, builtAt: new Date().toISOString(), ...datasetMarker(process.cwd()) };
 
   // S9 A3-01 (Lead 3): resolved feature flags (names + effective booleans only, never raw env values).
   // release:check fails a build whose marker records personalization, Core or a demo flag ON.

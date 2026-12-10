@@ -1,0 +1,8 @@
+# S9 A4-04: pinned Python dependencies of the catalog extraction pipeline (scripts/catalog/**, tests/catalog/**).
+# Interpreter: CPython 3.12 (verified with 3.12.10). Versions are the ones that produced the S6-S8 datasets.
+# Install:  python -m pip install -r scripts/catalog/requirements.txt
+# The pipeline is offline: it never fetches catalogs (spar.si returns 403; download manually), and calls no paid API.
+PyMuPDF==1.28.2                  # import pymupdf: PDF text/words, page rendering, recompression
+Pillow==12.3.0                   # import PIL: page/packshot images (WebP/JPEG)
+numpy==2.5.3                     # pixel arrays for segmentation / packshot cropping
+opencv-python-headless==5.1.0.95 # import cv2: packshot contour detection (scripts/catalog/extract)

@@ -13,6 +13,7 @@ import {
   TYPECHECKED_RE, ignoredImportProblems, tsconfigPaths, pickReleaseBase, checkExitCode, rollbackDocProblems,
 } from "./lib.mjs";
 import { checkReleaseFlags, evaluateFlags, resolveFlags } from "./flags.mjs"; // S9 A3-01
+import { ljubljanaToday, markerDatasetCheck, parseRetentionConfig, retentionReviewCheck, sourcePdfCheck } from "./data-checks.mjs";
 
 const args = process.argv.slice(2);
 const opt = (name, def) => {
@@ -396,6 +397,51 @@ if (SKIP_BUILD) {
   add("l", "ROLLBACK.md names the release base", status,
     `base ${BASE}${baseSha ? ` (${baseSha.slice(0, 7)})` : ""}: ${problems.length ? `${problems.length} problem(s)` : "named"}`,
     problems.map((p) => `${p.level} ${p.msg}`));
+}
+
+// ------------------------------------------------- r/s/t. S9 Lead 4 data checks (scripts/release/data-checks.mjs)
+runDataChecks();
+function runDataChecks() {
+  const sha256 = (b) => createHash("sha256").update(b).digest("hex");
+  const blob = (p) => git("show", `${sha}:${p}`);
+  // r. A4-01 retention review date (U-01). Unset -> WARN; passed -> FAIL. Never affects runtime behaviour.
+  let retainedIds = [];
+  try {
+    const text = blob("src/config/catalogRetention.ts");
+    const cfg = parseRetentionConfig(text);
+    const ids = /retainedCatalogIds:\s*\[([^\]]*)\]/.exec(text);
+    retainedIds = ids ? [...ids[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]) : [];
+    const r = retentionReviewCheck(cfg, ljubljanaToday());
+    add("r", "Catalog retention review date", r.status, r.summary, r.details);
+  } catch (e) {
+    add("r", "Catalog retention review date", "FAIL", `cannot read retention config: ${String(e.message).split("\n")[0]}`);
+  }
+  // s. A4-04/A4-05 canonical source PDF hashes (published copies); absent PDFs are skipped, never fetched.
+  try {
+    const record = JSON.parse(blob("datasets/source-pdfs.json"));
+    const tracked = new Set(treeAll.map((f) => f.path));
+    const hashOf = (p) => (tracked.has(p) ? sha256(gitBuf("show", `${sha}:${p}`)) : null);
+    const manifestPdf = {};
+    try {
+      const ver = JSON.parse(blob("datasets/current.json")).current;
+      for (const c of JSON.parse(blob(`datasets/${ver}/manifest.json`)).catalogs ?? []) manifestPdf[c.id] = c.sourcePdfSha256 ?? null;
+    } catch {}
+    const r = sourcePdfCheck(record, retainedIds, hashOf, manifestPdf);
+    add("s", "Canonical source PDF hashes", r.status, r.summary, cap(r.details, 20));
+  } catch (e) {
+    add("s", "Canonical source PDF hashes", "FAIL", `cannot read datasets/source-pdfs.json: ${String(e.message).split("\n")[0]}`);
+  }
+  // t. A4-03 the build marker names the dataset this commit points to.
+  if (SKIP_BUILD) {
+    add("t", "Build marker dataset", "PASS", "skipped (--skip-build-checks)");
+  } else {
+    let marker = null;
+    try { marker = JSON.parse(fs.readFileSync(path.join(".next", "sparko-build.json"), "utf8")); } catch {}
+    let currentId = null;
+    try { currentId = JSON.parse(blob("datasets/current.json")).current; } catch {}
+    const r = markerDatasetCheck(marker, currentId);
+    add("t", "Build marker dataset", r.status, r.summary, r.details);
+  }
 }
 
 // ------------------------------------------------------------------------------------------ output
