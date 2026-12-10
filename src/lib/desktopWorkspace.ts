@@ -70,3 +70,14 @@ export function parseWorkspaceHint(value: string | undefined | null): WorkspaceH
 export function serializeWorkspaceHint(h: WorkspaceHint): string {
   return `${WORKSPACE_COOKIE_VERSION}${h.docked ? 1 : 0}${h.left ? 1 : 0}${h.right ? 1 : 0}${h.mode === "expanded" ? "e" : "b"}`;
 }
+
+/**
+ * S9: which bar item is current (aria-current="page", which also draws the pill). Domov and Moj katalog follow the
+ * route. "Pogovor" marks the layout mode on the docked workspace: active only in the expanded mode; in the balanced
+ * three-column mode no item is current on "/". In overlay mode (1024-1279) the chat is the whole centre, so "/" keeps
+ * Pogovor current as before.
+ */
+export function navCurrent(href: string, pathname: string, ws: { docked: boolean; mode: WorkspaceMode }): boolean {
+  if (pathname !== href) return false;
+  return href !== "/" || !ws.docked || ws.mode === "expanded";
+}

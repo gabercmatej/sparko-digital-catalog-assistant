@@ -8,6 +8,7 @@ import {
   dockedQuery,
   gateQuery,
   isDesktopWorkspaceEnabled,
+  navCurrent,
   parseWorkspaceHint,
   serializeWorkspaceHint,
   WORKSPACE_COOKIE,
@@ -124,5 +125,27 @@ describe("S8 desktop workspace: CSS breakpoints match the config", () => {
     for (const g of gated.filter((g) => g.min === DESKTOP_WORKSPACE.minWidthPx)) expect(g.q.startsWith(gateQuery()), `${g.file}: ${g.q}`).toBe(true);
     expect(gated.filter((g) => g.file === "components/shell/AppShell.module.css").map((g) => g.min)).toContain(DESKTOP_WORKSPACE.dockedMinWidthPx);
     expect(dockedQuery()).toBe(`(min-width: ${DESKTOP_WORKSPACE.dockedMinWidthPx}px)`);
+  });
+});
+
+describe("S9 bar: current item marks the layout mode", () => {
+  const docked = (mode: "balanced" | "expanded") => ({ docked: true, mode });
+  it("balanced docked '/': no item is current", () => {
+    for (const href of ["/domov", "/", "/moj-katalog"]) expect(navCurrent(href, "/", docked("balanced"))).toBe(false);
+  });
+  it("expanded docked '/': only Pogovor is current", () => {
+    expect(navCurrent("/", "/", docked("expanded"))).toBe(true);
+    expect(navCurrent("/domov", "/", docked("expanded"))).toBe(false);
+    expect(navCurrent("/moj-katalog", "/", docked("expanded"))).toBe(false);
+  });
+  it("Domov and Moj katalog follow the route in either mode", () => {
+    for (const mode of ["balanced", "expanded"] as const) {
+      expect(navCurrent("/domov", "/domov", docked(mode))).toBe(true);
+      expect(navCurrent("/moj-katalog", "/moj-katalog", docked(mode))).toBe(true);
+      expect(navCurrent("/", "/domov", docked(mode))).toBe(false);
+    }
+  });
+  it("overlay (not docked) keeps the route-based Pogovor on '/'", () => {
+    expect(navCurrent("/", "/", { docked: false, mode: "balanced" })).toBe(true);
   });
 });

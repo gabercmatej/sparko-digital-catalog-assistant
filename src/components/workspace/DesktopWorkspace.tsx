@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { startNewChat, useStore } from "@/lib/store/store";
-import { WORKSPACE_COOKIE, serializeWorkspaceHint, type WorkspaceHint, type WorkspaceMode } from "@/lib/desktopWorkspace";
+import { WORKSPACE_COOKIE, navCurrent, serializeWorkspaceHint, type WorkspaceHint, type WorkspaceMode } from "@/lib/desktopWorkspace";
 import { Icon, type IconName } from "../ui/Icon";
 import { useShell } from "../shell/AppShell";
 import styles from "./DesktopWorkspace.module.css";
@@ -174,7 +174,7 @@ export function WorkspaceBar({ pathname, ws }: { pathname: string; ws: Workspace
             key={n.href}
             href={n.href}
             className={styles.navLink}
-            aria-current={pathname === n.href ? "page" : undefined}
+            aria-current={navCurrent(n.href, pathname, ws) ? "page" : undefined}
             onClick={n.href === "/" ? (e) => plainClick(e) && ws.expand() : undefined}
           >
             {n.label}

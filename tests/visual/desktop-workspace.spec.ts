@@ -184,7 +184,10 @@ for (const size of [
       await expect(page.locator("[data-ws]")).toHaveAttribute("data-ws", size.mode);
       await expect(page.locator("#main")).toBeVisible();
       const nav = page.getByRole("navigation", { name: "Glavna navigacija" });
-      if (route !== "/letak") await expect(nav.locator('a[aria-current="page"]')).toHaveAttribute("href", route);
+      // S9: on the docked "/" the bar shows the layout mode: balanced = no item current, expanded = Pogovor current.
+      const balancedHome = route === "/" && size.mode === "docked" && (await page.locator("[data-ws]").getAttribute("data-mode")) === "balanced";
+      if (balancedHome) await expect(nav.locator('a[aria-current="page"]')).toHaveCount(0);
+      else if (route !== "/letak") await expect(nav.locator('a[aria-current="page"]')).toHaveAttribute("href", route);
       if (route === "/" || route === "/domov") await expect(page.locator("#chat-input")).toBeVisible();
       if (route === "/moj-katalog") await expect(page.getByRole("heading", { name: "Moj katalog", level: 1 })).toBeVisible();
       if (route === "/letak") await expect(page.locator('[data-testid="leaflet-stage"]')).toBeVisible();

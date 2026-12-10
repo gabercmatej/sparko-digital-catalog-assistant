@@ -62,6 +62,23 @@ async function columns(page: Page) {
 const shell = (page: Page) => page.locator("[data-ws]");
 const navLinks = (page: Page) => page.getByRole("navigation", { name: "Glavna navigacija" }).getByRole("link");
 
+/**
+ * The bar shows the layout mode: exactly `current` (an href) carries aria-current="page" and the green pill, or no
+ * item does (null). The pointer is parked away from the bar so :hover cannot paint a pill.
+ */
+async function expectNavCurrent(page: Page, current: string | null, ctx: string) {
+  const vp = page.viewportSize()!;
+  await page.mouse.move(vp.width / 2, vp.height - 4);
+  const nav = page.getByRole("navigation", { name: "Glavna navigacija" });
+  await expect(nav.locator('a[aria-current="page"]'), `${ctx}: aria-current`).toHaveCount(current ? 1 : 0);
+  if (current) await expect(nav.locator('a[aria-current="page"]'), `${ctx}: aria-current`).toHaveAttribute("href", current);
+  const bgs = await navLinks(page).evaluateAll((as) => as.map((a) => [a.getAttribute("href"), getComputedStyle(a).backgroundColor] as const));
+  for (const [href, bg] of bgs) {
+    const clear = bg === "rgba(0, 0, 0, 0)" || bg === "transparent";
+    expect(clear, `${ctx}: ${href} pill (background ${bg})`).toBe(href !== current);
+  }
+}
+
 async function expectBalanced(page: Page, ctx: string) {
   await expect(shell(page)).toHaveAttribute("data-mode", "balanced");
   // Grid changes apply on the next layout: poll until the three columns settle.
@@ -202,7 +219,8 @@ for (const vp of DOCKED) {
       // Header order and the saved-count badge.
       await expect(navLinks(page)).toHaveText(["Domov", "Pogovor", `Moj katalog${SAVED.length}`]);
       await expect(navLinks(page).nth(2).locator(`[aria-label="${SAVED.length} izdelkov"]`)).toBeVisible();
-      await expect(navLinks(page).nth(1)).toHaveAttribute("aria-current", "page");
+      // Balanced "/": no bar item is current (Pogovor has no pill), so the bar does not claim the expanded chat.
+      await expectNavCurrent(page, null, `${name} balanced /`);
 
       // Balanced: three equal columns, composer visible, every route keeps the document within the viewport.
       const m = await expectBalanced(page, `${name} /`);
@@ -212,6 +230,7 @@ for (const vp of DOCKED) {
         await page.goto(route);
         await page.waitForLoadState("networkidle");
         await expect(shell(page)).toHaveAttribute("data-mode", "balanced");
+        if (route !== "/letak") await expectNavCurrent(page, route, `${name} balanced ${route}`);
         const r = await columns(page);
         expect(r.docScrollW, `${route}: document wider than the viewport`).toBeLessThanOrEqual(r.innerWidth);
       }
@@ -225,10 +244,10 @@ for (const vp of DOCKED) {
         if (r.method() === "POST" && new URL(r.url()).pathname.startsWith("/api/chat")) chatPosts.push(r.url());
       });
 
-      // Pogovor -> expanded (the S8 grid); aria-current stays on Pogovor.
+      // Pogovor -> expanded (the S8 grid); Pogovor becomes current (aria-current + pill).
       await navLinks(page).nth(1).click();
       await expectExpanded(page, `${name} expanded`);
-      await expect(navLinks(page).nth(1)).toHaveAttribute("aria-current", "page");
+      await expectNavCurrent(page, "/", `${name} expanded /`);
       await expect(page.locator("header[data-ws-bar]")).toHaveAttribute("data-mode", "expanded");
       if (OUT && [1440, 1920].includes(vp.width) && !vp.dpr) await page.screenshot({ path: path.join(OUT, `after-${name}-expanded.png`) });
 
@@ -238,6 +257,9 @@ for (const vp of DOCKED) {
       await expect(shell(page)).toHaveAttribute("data-left", "rail");
       await expect(shell(page)).toHaveAttribute("data-right", "rail");
       await page.getByRole("link", { name: "Sparko", exact: true }).click();
+      // Pogovor loses the pill at once (same render as the mode switch, no reload).
+      await expect(page.getByRole("navigation", { name: "Glavna navigacija" }).locator('a[aria-current="page"]')).toHaveCount(0, { timeout: 1000 });
+      await expectNavCurrent(page, null, `${name} after logo`);
       await expect(shell(page)).toHaveAttribute("data-left", "open");
       await expect(shell(page)).toHaveAttribute("data-right", "open");
       await expectBalanced(page, `${name} after logo`);
@@ -292,6 +314,12 @@ test.describe("S9 behaviour at 1440x900", () => {
       const cols = (await ws.evaluate((el) => getComputedStyle(el).gridTemplateColumns)).trim();
       if (mode === "balanced") expect(cols, `SSR ${value}`).toBe("minmax(0px, 1fr) minmax(0px, 1fr) minmax(0px, 1fr)");
       else expect(cols, `SSR ${value}`).toMatch(/^\d+(\.\d+)?px minmax\(0px, 1fr\) \d+(\.\d+)?px$/);
+      // The server renders the bar for the cookie's mode: Pogovor current only when expanded. CSS locators, because the
+      // wrapper is hidden until hydration and role queries skip hidden elements.
+      await expect(p.locator("[data-ws-bar] nav a"), `SSR nav links ${value}`).toHaveCount(3);
+      const cur = p.locator('[data-ws-bar] nav a[aria-current="page"]');
+      if (mode === "balanced") await expect(cur, `SSR nav ${value}`).toHaveCount(0);
+      else await expect(cur, `SSR nav ${value}`).toHaveAttribute("href", "/");
       await ctx.close();
     }
     // (b) With JavaScript on, the mode attribute never changes during load and hydration (no layout shift).
@@ -429,6 +457,8 @@ for (const vp of [
         expect(m.center, ctx).toBeGreaterThanOrEqual(m.innerWidth - 120);
         expect(m.docScrollW, ctx).toBeLessThanOrEqual(m.innerWidth);
         expect(m.composerInView, ctx).toBe(true);
+        // Overlay: the chat is the whole centre, so "/" keeps Pogovor current (unchanged from S8).
+        await expectNavCurrent(page, "/", ctx);
       };
       await check("overlay /");
       await navLinks(page).nth(1).click();
