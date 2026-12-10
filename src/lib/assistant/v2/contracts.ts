@@ -183,8 +183,9 @@ export type EngineTurnInput = {
   /** Injected clock for tests/evals; defaults to new Date(). */
   now?: Date;
   /**
-   * Core pipeline only (review H1): aborted when the browser goes away. The core engine stops before its next model
-   * call, tool call and commit, and an aborted turn commits nothing. The frozen legacy engine never receives it.
+   * Aborted when the browser goes away. Core pipeline (review H1): the core engine stops before its next model call,
+   * tool call and commit, and an aborted turn commits nothing. Legacy engine (S9 A2-02): only the model call is linked
+   * to it (the call in flight is cancelled, no further model call starts); everything else runs as before.
    */
   signal?: AbortSignal;
   /**

@@ -51,6 +51,12 @@ export type OrchestratorInput = {
   /** Turn start (ms, same clock as `now`). */
   startedAt: number;
   now?: () => number;
+  /**
+   * S9 A2-02: the caller's stop signal (the browser went away). Linked into every model call's own controller: an
+   * abort cancels the HTTP stream in flight (usage already reported is still accounted) and no further model call
+   * starts. The turn then ends like a deadline (fallback "timeout").
+   */
+  signal?: AbortSignal;
 };
 
 export type LoopUsage = {
@@ -415,9 +421,11 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
    */
   async function* call(params: Anthropic.MessageStreamParams, gate: StreamGate): AsyncGenerator<EngineEvent, CallResult> {
     const ms = remainingMs();
-    if (ms <= 0) throw new DeadlineError();
+    if (ms <= 0 || input.signal?.aborted) throw new DeadlineError();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), ms);
+    const onStop = () => controller.abort();
+    input.signal?.addEventListener("abort", onStop, { once: true });
     const stream = input.client.messages.stream(params, { signal: controller.signal });
     let start: Anthropic.Usage | null = null;
     let out = 0;
@@ -500,6 +508,7 @@ export async function* runOrchestrator(input: OrchestratorInput): AsyncGenerator
       throw e;
     } finally {
       clearTimeout(timer);
+      input.signal?.removeEventListener("abort", onStop);
     }
   }
 

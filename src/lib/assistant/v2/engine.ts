@@ -1608,6 +1608,8 @@ export function createV2Engine(opts: V2EngineOptions = {}): ChatEngine {
           existingLines: existingLinesOf(working.basket),
           startedAt,
           now: clock,
+          // S9 A2-02: the browser going away aborts the model call in flight; no further model call starts.
+          signal: input.signal,
         });
         for (;;) {
           const step = await gen.next();

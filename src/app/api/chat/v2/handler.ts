@@ -176,7 +176,8 @@ export async function handleV2(request: Request, deps: V2Deps, opts: { heartbeat
     void deps.turnLock.release(lockKey, lockToken).catch(() => undefined);
   };
   // H1: on a stop the lock is given back only once the engine's generator has actually settled, so no second turn can
-  // start while the first one could still call the model or commit. Core pipeline only: the turn also gets an abort signal.
+  // start while the first one could still call the model or commit. Both pipelines get the turn's abort signal (S9 A2-02:
+  // the legacy engine links it into its model calls only; its input is otherwise unchanged).
   const core = chatPipeline(env) === "core";
   const turnAbort = new AbortController();
 
@@ -186,12 +187,12 @@ export async function handleV2(request: Request, deps: V2Deps, opts: { heartbeat
     const engine = deps.engine(quota.allowed ? {} : { client: null, offlineReason: "quota" });
     // S7 clock (CONTRACTS §1): the turn's "today" is the server day (SPARKO_TEST_NOW outside production), the same one
     // the shell hands to the UI, so cards and prose never disagree about validity.
-    // C4: preferences reach the core prompt only (the legacy engine's input stays exactly as it was). A failing or slow
+    // C4: preferences reach the core prompt only (the legacy engine's input stays as it was, plus the abort signal). A failing or slow
     // store never blocks the turn: no hints.
     const personalHints = core && deps.personalization ? await deps.personalization.chatHints(userId).catch(() => null) : null;
     const input = core
       ? { userId, ...body, now: serverNow(), signal: turnAbort.signal, ...(personalHints ? { personalHints } : {}) }
-      : { userId, ...body, now: serverNow() };
+      : { userId, ...body, now: serverNow(), signal: turnAbort.signal };
     iterator = engine.run(input)[Symbol.asyncIterator]();
   } catch (err) {
     unlock();
@@ -227,10 +228,11 @@ export async function handleV2(request: Request, deps: V2Deps, opts: { heartbeat
     if (stopped) return;
     stopped = true;
     flushToolLog();
-    // The abort signal only reaches the core pipeline (the legacy engine is frozen and ignores it).
-    if (core) turnAbort.abort();
+    // Core: the whole turn stops. Legacy (S9 A2-02): the model call in flight is cancelled, no further one starts.
+    turnAbort.abort();
     if (settled) return unlock();
-    // The step in flight ends (core: sees the abort; legacy: runs to its end); return() then finishes the generator.
+    // The step in flight ends (core: sees the abort; legacy: its model call is cancelled, any other work runs to its
+    // end); return() then finishes the generator.
     // Only then is the lock free (R6-08: the legacy branch used to unlock first).
     const inFlight: Promise<unknown> = pending ?? Promise.resolve();
     void inFlight
