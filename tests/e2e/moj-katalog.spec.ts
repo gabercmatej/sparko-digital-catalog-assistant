@@ -324,13 +324,22 @@ test("totals bar: no info button and no partial-coverage texts", async ({ page }
 
 test("totals bar sits directly above the bottom navigation in both tabs and does not overlay content", async ({ page }) => {
   await seed(page, SAVED);
+  const desktop = await onDesktopWorkspace(page);
   for (const tab of ["Moji izdelki", "Priporočila zate"]) {
     await page.getByRole("tab", { name: new RegExp(tab) }).click();
     await expect(bar(page)).toBeVisible();
     const b = (await bar(page).boundingBox())!;
     const n = (await nav(page).boundingBox())!;
-    expect(b.y + b.height).toBeLessThanOrEqual(n.y + 1);
-    expect(n.y - (b.y + b.height)).toBeLessThan(4);
+    if (desktop) {
+      // Desktop workspace: the navigation is in the top bar, so the totals bar sits at the bottom edge of the window.
+      const ih = await page.evaluate(() => window.innerHeight);
+      expect(b.y).toBeGreaterThanOrEqual(n.y + n.height);
+      expect(b.y + b.height).toBeLessThanOrEqual(ih + 1);
+      expect(ih - (b.y + b.height)).toBeLessThan(4);
+    } else {
+      expect(b.y + b.height).toBeLessThanOrEqual(n.y + 1);
+      expect(n.y - (b.y + b.height)).toBeLessThan(4);
+    }
     expect(b.height).toBeGreaterThanOrEqual(52);
     expect(b.height).toBeLessThanOrEqual(72);
     const scroll = (await page.locator("main .page-scroll").first().boundingBox())!;
