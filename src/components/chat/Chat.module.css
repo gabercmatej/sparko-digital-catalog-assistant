@@ -6,6 +6,13 @@
   display: flex;
   flex-direction: column;
 }
+/* S9 desktop balanced mode: the chat is one of three equal columns and uses its full width (no nested reading
+   column; bubbles keep their own caps). Expanded mode keeps the S8 centred column. */
+@media (min-width: 1280px) and (hover: hover) and (pointer: fine) {
+  :global([data-ws-capable]:not([data-mode="expanded"])) .page {
+    --gutter: var(--pad-x);
+  }
+}
 .scroll {
   display: flex;
   flex-direction: column;

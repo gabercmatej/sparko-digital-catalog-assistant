@@ -3,7 +3,16 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DESKTOP_WORKSPACE } from "@/config/desktopWorkspace";
-import { dockedQuery, gateQuery, isDesktopWorkspaceEnabled, parseWorkspaceHint, serializeWorkspaceHint, WORKSPACE_COOKIE } from "@/lib/desktopWorkspace";
+import {
+  defaultWorkspaceHint,
+  dockedQuery,
+  gateQuery,
+  isDesktopWorkspaceEnabled,
+  parseWorkspaceHint,
+  serializeWorkspaceHint,
+  WORKSPACE_COOKIE,
+  WORKSPACE_COOKIE_VERSION,
+} from "@/lib/desktopWorkspace";
 
 describe("S8 desktop workspace switch", () => {
   afterEach(() => vi.unstubAllEnvs());
@@ -35,21 +44,44 @@ describe("S8 desktop workspace switch", () => {
     expect(gateQuery({ ...DESKTOP_WORKSPACE, minWidthPx: 1100 })).toContain("(min-width: 1100px)");
   });
 
-  it("layout cookie: round-trips every panel layout", () => {
+  it("layout cookie (S9 v2): round-trips every panel layout and mode", () => {
     expect(WORKSPACE_COOKIE).toBe("sparko_ws");
+    expect(WORKSPACE_COOKIE_VERSION).toBe("2");
     for (const docked of [false, true])
       for (const left of [false, true])
-        for (const right of [false, true]) {
-          const v = serializeWorkspaceHint({ docked, left, right });
-          expect(v).toMatch(/^[01]{3}$/);
-          expect(parseWorkspaceHint(v)).toEqual({ docked, left, right });
-        }
-    expect(parseWorkspaceHint("110")).toEqual({ docked: true, left: true, right: false });
+        for (const right of [false, true])
+          for (const mode of ["balanced", "expanded"] as const) {
+            const v = serializeWorkspaceHint({ docked, left, right, mode });
+            expect(v).toMatch(/^2[01]{3}[be]$/);
+            expect(parseWorkspaceHint(v)).toEqual({ docked, left, right, mode });
+          }
+    expect(serializeWorkspaceHint({ docked: true, left: true, right: false, mode: "expanded" })).toBe("2110e");
+    expect(parseWorkspaceHint("2101b")).toEqual({ docked: true, left: false, right: true, mode: "balanced" });
   });
 
-  it.each([undefined, null, "", "1", "1111", "abc", "11x", " 111", "2 1"])("layout cookie: %j renders the phone markup (no hint)", (v) => {
-    expect(parseWorkspaceHint(v)).toBeNull();
+  it("the default layout is balanced with both panels open", () => {
+    expect(defaultWorkspaceHint(true)).toEqual({ docked: true, left: true, right: true, mode: "balanced" });
+    expect(defaultWorkspaceHint(false)).toEqual({ docked: false, left: true, right: true, mode: "balanced" });
   });
+
+  // An S8 value still marks a workspace window (server keeps rendering the workspace: no layout shift), but its old
+  // panel layout is obsolete: the user gets the balanced default with both panels open.
+  it.each([
+    ["111", true],
+    ["100", true],
+    ["110", true],
+    ["001", false],
+    ["000", false],
+  ] as const)("layout cookie: obsolete S8 value %j -> balanced default (docked kept)", (v, docked) => {
+    expect(parseWorkspaceHint(v)).toEqual(defaultWorkspaceHint(docked));
+  });
+
+  it.each([undefined, null, "", "1", "1111", "abc", "11x", " 111", "2 1", "2111", "2111x", "3111b", "2111bb", " 2111b", "2111E", "21x1b"])(
+    "layout cookie: %j renders the phone markup (no hint)",
+    (v) => {
+      expect(parseWorkspaceHint(v)).toBeNull();
+    },
+  );
 });
 
 /**

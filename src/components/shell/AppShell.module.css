@@ -69,6 +69,12 @@
   .shell[data-ws-capable][data-ws="overlay"],
   .shell[data-ws-capable][data-right="rail"] { --rw: var(--ws-rail); }
   .shell[data-ws-capable][data-right="none"] { --rw: 0px; }
+  /* S9 balanced mode (default; everything but data-mode="expanded"): Domov | Pogovor | Moj katalog in three equal
+     columns. A collapsed rail or the absent right pane keeps its own width; the open columns share the rest equally. */
+  .shell[data-ws-capable]:not([data-mode="expanded"]) {
+    --ws-left: minmax(0, 1fr);
+    --ws-right: minmax(0, 1fr);
+  }
 }
 /* Very wide windows: a somewhat wider reading column for the chat / pages in the centre (phones: 680 px). */
 @media (min-width: 1800px) and (hover: hover) and (pointer: fine) {

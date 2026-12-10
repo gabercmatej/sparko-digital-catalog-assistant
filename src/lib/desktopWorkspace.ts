@@ -37,15 +37,36 @@ export function dockedQuery(cfg: DesktopWorkspaceConfig = DESKTOP_WORKSPACE): st
 /** Functional layout cookie (no account data): set only by a window that shows the workspace. */
 export const WORKSPACE_COOKIE = "sparko_ws";
 
-/** What the last workspace window looked like: docked panels or overlays, and which docked panels were open. */
-export type WorkspaceHint = { docked: boolean; left: boolean; right: boolean };
+/**
+ * Docked layout of the centre column: "balanced" (S9 default: Domov | Pogovor | Moj katalog in three equal columns) or
+ * "expanded" (chosen with the Pogovor nav item: the wide-chat grid of S8, side panels still docked next to it).
+ */
+export type WorkspaceMode = "balanced" | "expanded";
 
-/** Cookie value -> hint; anything else (absent, tampered) -> null, i.e. render the phone markup. */
+/** What the last workspace window looked like: docked panels or overlays, which docked panels were open, and the mode. */
+export type WorkspaceHint = { docked: boolean; left: boolean; right: boolean; mode: WorkspaceMode };
+
+/** Version prefix of the current cookie value ("2" + docked + left + right + b|e). S8 wrote bare "[01]{3}" values. */
+export const WORKSPACE_COOKIE_VERSION = "2";
+
+/** The layout everyone starts from (and every obsolete S8 value is reset to): both panels open, balanced columns. */
+export function defaultWorkspaceHint(docked: boolean): WorkspaceHint {
+  return { docked, left: true, right: true, mode: "balanced" };
+}
+
+/**
+ * Cookie value -> hint; anything else (absent, tampered) -> null, i.e. render the phone markup.
+ * An obsolete S8 value ("[01]{3}") still says "this window shows the workspace" (so the server keeps rendering it and
+ * there is no layout shift), but its panel layout is dropped: the user gets the balanced default.
+ */
 export function parseWorkspaceHint(value: string | undefined | null): WorkspaceHint | null {
-  if (!value || !/^[01]{3}$/.test(value)) return null;
-  return { docked: value[0] === "1", left: value[1] === "1", right: value[2] === "1" };
+  if (!value) return null;
+  if (/^[01]{3}$/.test(value)) return defaultWorkspaceHint(value[0] === "1");
+  const m = /^2([01])([01])([01])([be])$/.exec(value);
+  if (!m) return null;
+  return { docked: m[1] === "1", left: m[2] === "1", right: m[3] === "1", mode: m[4] === "e" ? "expanded" : "balanced" };
 }
 
 export function serializeWorkspaceHint(h: WorkspaceHint): string {
-  return `${h.docked ? 1 : 0}${h.left ? 1 : 0}${h.right ? 1 : 0}`;
+  return `${WORKSPACE_COOKIE_VERSION}${h.docked ? 1 : 0}${h.left ? 1 : 0}${h.right ? 1 : 0}${h.mode === "expanded" ? "e" : "b"}`;
 }

@@ -223,10 +223,11 @@ export function AppShell({
         data-ws={desktop ? (docked ? "docked" : "overlay") : undefined}
         data-left={desktop ? ws.state("left") : undefined}
         data-right={desktop ? ws.state("right") : wsCapable && !ws.hasRight ? "none" : undefined}
+        data-mode={desktop ? ws.mode : undefined}
       >
         {desktop && <WorkspaceSkipLink chatInCenter={chatHere} />}
         {!desktop && !ownsHeader && <Header />}
-        {desktop && <WorkspaceBar pathname={pathname} />}
+        {desktop && <WorkspaceBar pathname={pathname} ws={ws} />}
         <StorageWarning />
         {/* Overlay panel open (the same state that renders the scrim): the chat behind it is inert, so it is modal for
             keyboard and assistive tech too. overlaySide is null when docked, off the gate and on phones: no attribute. */}
