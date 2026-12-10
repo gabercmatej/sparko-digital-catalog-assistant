@@ -67,11 +67,42 @@ const PER_UNIT_AFTER = new RegExp(String.raw`^\s*(?:ali\s+manj\s*)?(?:\/\s*[a-z0
 // The unit before the amount: "na kos manj kot 1 €", "cena na kg manj kot 10 €".
 const PER_UNIT_BEFORE = new RegExp(String.raw`(?:^|[^a-z0-9])${PER_UNIT}\s*[,:]?\s*$`);
 // A past price, read in the clause that carries the amount only: "prej sem rekel manj kot 10 €" and "to je bilo
-// predrago, manj kot 5 €" are budgets. A bare time word ("prej", "lani") counts only in a question.
+// predrago, manj kot 5 €" are budgets.
 const PAST_PRICE_VERB = /\b(?:stal[aoie]?|kostal\w*|je\s+bil[aoi]?|so\s+bil[aoi]?|bil[aoi]?\s+(?:je|so))\b/;
-const PAST_TIME = /\b(?:prej|prejsnj\w*|lani|vceraj|nekoc)\b/;
-// A present price question: "ali stane manj kot 3 €?" ("kosilo, ki stane manj kot 10 €" stays a budget).
-const PRICE_VERB_BEFORE = /\b(?:stane\w*|kosta\w*)(?:\s+(?:res|zdaj|sedaj|se|samo|le|tam))?\s*$/;
+
+// Re-review M3 R-1: the S8 leads are a budget only when the clause is plausibly the shopper's own spending limit; when
+// in doubt there is none (production 76a3d43 read none of these leads). On top of the rules above, rejected are:
+// - any question: the sentence carrying the amount ends with "?" or the clause opens with "ali" / "koliko"
+//   ("mleko manj kot 2 €?", "a pride to manj kot 5 €?", "ali stane manj kot 3 €?", "prej je stalo manj kot 3 €?");
+// - a measure or pack unit right next to the amount: the price of a unit, not the total ("manj kot 5 € kila",
+//   "meso manj kot 10 eur kg", "manj kot 2 € liter", "liter manj kot 1 €");
+const UNIT_NEXT_AFTER = new RegExp(String.raw`^\s*(?:ali\s+manj\s*)?\(?\s*${PIECE_UNIT}\b`);
+const MEASURE_UNIT = String.raw`(?:kos(?:a|e|ov|u)?|kom|komad\w*|kg|kil(?:o|a|u|ogram\w*)|l|lit(?:er|ra|ru|rov|ri|rih)|dl|ml|g|dag)`;
+const UNIT_NEXT_BEFORE = new RegExp(String.raw`(?:^|[^a-z0-9])${MEASURE_UNIT}\s*[,:]?\s*$`);
+// - money that is not the price of the goods, or a money flow other than buying, anywhere in the message: saving,
+//   paying, spending, earning, getting money back, delivery and other fees, a voucher, a price elsewhere
+//   ("privarčujem manj kot 2 €", "plačal sem manj kot 2 €", "porabim manj kot 20 €", "dobim manj kot 2 € nazaj",
+//   "dostava manj kot 5 €", "poštnina kvečjemu 3 €", "bon manj kot 30 €", "drugje manj kot 2 €");
+const NOT_GOODS_MONEY =
+  /\b(?:plac\w*|porab\w*|zaprav\w*|privarc\w*|prispar\w*|sparam\w*|sparal\w*|zasluz\w*|dobi(?:m|s|mo|te|jo|l\w*)?|vrn\w*|vrac\w*|nazaj|zaracun\w*|odstej\w*|strosk\w*|strosek|dostav\w*|postnin\w*|bon(?:a|u|om|i|ov|e)?|vavcer\w*|kavcij\w*|napitnin\w*|provizij\w*|clanarin\w*|drugje|drugod|konkurenc\w*)\b/;
+// - another verb in the clause than a request or a limit (the shopper is not the subject, or does something else with
+//   the money): a 1st-person or 3rd-person-plural present form ("prišparam", "porabim", "stanejo"), a past participle
+//   next to its auxiliary ("sem plačala", "je prišel"), an amount verb ("to pride manj kot 5 €", "znese manj kot
+//   5 €"; read like a copula, so "kosilo, ki pride manj kot 10 €" stays). Kept: "rabim", "iščem", "želim", "imam",
+//   "kupim", "prosim", "sem rekel", "bi kupil", … The few nouns with a verb ending ("džem", "balzam") are kept too.
+const VERB_FORM = /^[a-z]{2,}(?:am|em|im|amo|emo|imo|ajo|ejo|ijo)$/;
+const REQUEST_VERB =
+  /^(?:imam\w*|mam|rabim\w*|iscem\w*|zelim\w*|hocem\w*|potrebujem\w*|kupim\w*|kupujem\w*|vzamem\w*|dodam\w*|s?kuham\w*|pripravim\w*|naredim\w*|specem\w*|prosim|dzem|balzam)$/;
+const PARTICIPLE = /^[a-z]{2,}[aeiou]l[aoie]?$/;
+const AUX = /^(?:sem|si|je|smo|ste|so|sta|bi|bom|bos|bo|bomo|boste|bodo)$/;
+const REQUEST_PARTICIPLE = /^(?:rekl\w*|rekel|napisal\w*|mislil\w*|zelel\w*|hotel\w*|iskal\w*|rabil\w*|potreboval\w*|imel\w*|kupil\w*|narocil\w*)$/;
+function otherVerb(clause: string): boolean {
+  const t = clause.split(/[^a-z0-9]+/).filter(Boolean);
+  return t.some((w, i) => {
+    if (VERB_FORM.test(w)) return !REQUEST_VERB.test(w) && !/^[sz]$/.test(t[i - 1] ?? "");
+    return PARTICIPLE.test(w) && !REQUEST_PARTICIPLE.test(w) && (AUX.test(t[i - 1] ?? "") || AUX.test(t[i + 1] ?? ""));
+  });
+}
 
 // Review M3 A-H2: "manj kot N €" is also the ordinary way to state a difference, a saving, a discount or a coupon
 // threshold, or to ask whether something is below N €; such a sentence is no shopping limit. Rejected:
@@ -86,13 +117,16 @@ const CHEAPER_DEARER_CLAUSE = /\b(?:ceneje|cenejs\w*|drazje|drazj\w*)\b/;
 //   manj kot 1 €", "ali je mleko manj kot 1 €?", "je to manj kot 5 €?", "to je 2 € ali manj ceneje"). Not after a
 //   relative "ki" / "kar" or a wish "naj" ("kosilo, ki stane manj kot 10 €", "naj bo manj kot 10 €"), and not when the
 //   clause names the budget itself ("proračun je manj kot 20 €").
-const COPULA = /(?:^|[^a-z0-9])(?:([a-z]+)\s+)?(?:je|so|sta|bo|bodo|ni|niso|stane\w*|kosta\w*)(?=[^a-z0-9]|$)/g;
+const COPULA =
+  /(?:^|[^a-z0-9])(?:([a-z]+)\s+)?(?:je|so|sta|bo|bodo|ni|niso|stane\w*|kosta\w*|pride\w*|znes\w*|znas\w*|velja\w*|ostane\w*|izpade\w*)(?=[^a-z0-9]|$)/g;
 const COPULA_OK_AFTER = /^(?:ki|kar|naj)$/;
 const BUDGET_NAMED = /\b(?:proracun\w*|budget\w*|limit\w*|omejitev\w*|na\s+voljo)\b/;
-function notALimit(message: string, clause: string, clauseBefore: string): boolean {
+function notALimit(message: string, clause: string, clauseBefore: string, clauseAfter: string): boolean {
   if (NOT_A_LIMIT_MESSAGE.test(message) || CHEAPER_DEARER_CLAUSE.test(clause)) return true;
   if (BUDGET_NAMED.test(clauseBefore)) return false;
-  for (const m of clauseBefore.matchAll(COPULA)) if (!m[1] || !COPULA_OK_AFTER.test(m[1])) return true;
+  for (const part of [clauseBefore, clauseAfter]) {
+    for (const m of part.matchAll(COPULA)) if (!m[1] || !COPULA_OK_AFTER.test(m[1])) return true;
+  }
   return false;
 }
 
@@ -110,10 +144,13 @@ export function s8BudgetLeadRejected(before: string, match: string, after: strin
   // A question: the sentence ends with "?", or the clause opens with "ali" / "koliko".
   const question = /^[^.!]*\?/.test(after) || /^\s*(?:ali|al|koliko)\b/.test(clauseBefore);
   const clause = `${clauseBefore} ${match} ${clauseAfter}`;
-  if (notALimit(`${before} ${match} ${after}`, clause, clauseBefore)) return true;
+  const message = `${before} ${match} ${after}`;
+  if (notALimit(message, clause, clauseBefore, clauseAfter)) return true;
   if (PAST_PRICE_VERB.test(clause)) return true;
-  if (question && PAST_TIME.test(clause)) return true;
-  return question && PRICE_VERB_BEFORE.test(before);
+  if (UNIT_NEXT_AFTER.test(after) || UNIT_NEXT_BEFORE.test(clauseBefore)) return true;
+  if (NOT_GOODS_MONEY.test(message)) return true;
+  if (otherVerb(clauseBefore) || otherVerb(clauseAfter)) return true;
+  return question;
 }
 
 /** The first BUDGET match in folded text that is a budget (S8 leads guarded by s8BudgetLeadRejected), or null. */
