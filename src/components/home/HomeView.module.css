@@ -363,6 +363,39 @@
     --pad-t: 12px;
     --extra-max: 12px; /* the phone layout spreads spare height into the zone gaps; the pane keeps them compact */
   }
+  /* S9 A1-02: the product rail stays inside the pane's content column (no bleed to the pane edges) and shows only
+     whole cards: as many as fit at the canonical 94 px (gap 8 px), widened to fill the column exactly. */
+  :global([data-side="left"]) .rail {
+    --rail-n: 2;
+    margin-inline: 0;
+    padding-inline: 0;
+    scroll-padding-inline: 0;
+    scroll-snap-type: x mandatory;
+  }
+  :global([data-side="left"]) .railItem {
+    --rail-card-w: 100%;
+    width: calc((100cqw - 2 * var(--pad-x) - (var(--rail-n) - 1) * 8px) / var(--rail-n));
+  }
+  @container home (min-width: 346px) {
+    :global([data-side="left"]) .rail {
+      --rail-n: 3;
+    }
+  }
+  @container home (min-width: 448px) {
+    :global([data-side="left"]) .rail {
+      --rail-n: 4;
+    }
+  }
+  @container home (min-width: 550px) {
+    :global([data-side="left"]) .rail {
+      --rail-n: 5;
+    }
+  }
+  @container home (min-width: 652px) {
+    :global([data-side="left"]) .rail {
+      --rail-n: 6;
+    }
+  }
   /* S9: prev/next arrows of the product rail, in its title row (outside the scroller, never over a card). */
   .railArrows {
     display: flex;
