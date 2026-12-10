@@ -4,7 +4,7 @@
 //
 //   npm run test:e2e:release [-- <playwright args>]   release-*.spec.ts on 390/768/1440 at every clock in E2E_CLOCKS
 //                                                     (default 2026-12-07, 2026-12-09, 2027-01-05) x every CHAT_V2_MODE
-//                                                     in E2E_CHAT_V2_MODES (default internal, all; `off` is allowed too)
+//                                                     in E2E_CHAT_V2_MODES (default internal, off, all; S9 A5-06)
 //                                                     x every CHAT_V2_PIPELINE in E2E_PIPELINES (default legacy;
 //                                                     `legacy,core` runs both answer pipelines).
 //   npm run test:e2e:legacy                           ARCHIVED (S9 A5-04): the older specs no longer load against the
@@ -13,12 +13,19 @@
 //
 // Ports: next on E2E_PORT (default 3200), the fake Upstash on E2E_UPSTASH_PORT (default E2E_PORT + 1).
 // Set E2E_SKIP_BUILD=1 to reuse the existing .next build. Every run is logged with its clock, mode and exit code.
+// S9 A5-06: every entry writes a Playwright JSON report (E2E_JSON_REPORT); its counts are printed and, on a full run (no
+// extra Playwright args), the skip count is held to scripts/e2e/skip-baseline.json per CHAT_V2_MODE: more skips fail.
 import { spawnSync } from "node:child_process";
 import { createConnection } from "node:net";
 import { randomBytes } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { matrixExitCode, reportCounts, skipVerdict } from "./skips.mjs";
 
 const suite = process.argv[2];
-const args = process.argv.slice(3);
+// `node run.mjs release -- --project=x` passes the "--" through (npm strips it): drop it, or Playwright ignores the filters.
+const args = process.argv.slice(3).filter((a, i) => !(i === 0 && a === "--"));
 if (suite !== "legacy" && suite !== "release") {
   console.error("usage: node scripts/e2e/run.mjs <legacy|release> [playwright args]");
   process.exit(2);
@@ -31,11 +38,12 @@ if (suite === "legacy") {
 
 const list = (v, dflt) => (v ? v.split(",").map((s) => s.trim()).filter(Boolean) : dflt);
 const CLOCKS = list(process.env.E2E_CLOCKS, ["2026-12-07", "2026-12-09", "2027-01-05"]);
-const MODES = list(process.env.E2E_CHAT_V2_MODES ?? process.env.E2E_CHAT_V2_MODE, ["internal", "all"]);
+const MODES = list(process.env.E2E_CHAT_V2_MODES ?? process.env.E2E_CHAT_V2_MODE, ["internal", "off", "all"]);
 const PIPELINES = list(process.env.E2E_PIPELINES, ["legacy"]).map((p) => (p.toLowerCase() === "core" ? "core" : "legacy"));
 const LEGACY_CLOCK = process.env.E2E_LEGACY_CLOCK ?? "2026-10-28";
 const PORT = process.env.E2E_PORT ?? "3200";
 const UPSTASH_PORT = process.env.E2E_UPSTASH_PORT ?? String(Number(PORT) + 1);
+const BASELINE = JSON.parse(fs.readFileSync(new URL("./skip-baseline.json", import.meta.url), "utf8"));
 
 /** True when something already listens on the port (a leftover server from an earlier or concurrent run). */
 function listening(port) {
@@ -77,9 +85,22 @@ for (const { clock, mode, pipeline } of matrix) {
   }
   // A fresh random fake-store token per entry: an ad-hoc run elsewhere that reuses the port cannot touch this store.
   const E2E_UPSTASH_TOKEN = randomBytes(16).toString("hex");
-  const code = run(`npx playwright test ${quoted}`.trim(), { ...base, E2E_SUITE: suite, E2E_TEST_NOW: clock, E2E_CHAT_V2_MODE: mode, E2E_CHAT_V2_PIPELINE: pipeline, E2E_UPSTASH_TOKEN });
-  results.push({ clock, mode, pipeline, code });
+  const E2E_JSON_REPORT = path.join(os.tmpdir(), `sparko-e2e-${process.pid}-${results.length}.json`);
+  fs.rmSync(E2E_JSON_REPORT, { force: true });
+  const code = run(`npx playwright test ${quoted}`.trim(), { ...base, E2E_SUITE: suite, E2E_TEST_NOW: clock, E2E_CHAT_V2_MODE: mode, E2E_CHAT_V2_PIPELINE: pipeline, E2E_UPSTASH_TOKEN, E2E_JSON_REPORT });
+  let counts = null;
+  try { counts = reportCounts(JSON.parse(fs.readFileSync(E2E_JSON_REPORT, "utf8"))); } catch {}
+  fs.rmSync(E2E_JSON_REPORT, { force: true });
+  results.push({ clock, mode, pipeline, code, counts, skips: skipVerdict(counts, mode, BASELINE) });
 }
+// The baseline describes the full release run; ad-hoc runs (extra Playwright args, e.g. one project) only report.
+const enforceSkips = suite === "release" && !quoted;
 console.log("\n[e2e] summary");
-for (const r of results) console.log(`[e2e] ${suite} clock=${r.clock} mode=${r.mode} pipeline=${r.pipeline} exit=${r.code}`);
-process.exit(results.some((r) => r.code !== 0) ? 1 : 0);
+let skippedTotal = 0;
+for (const r of results) {
+  skippedTotal += r.counts?.skipped ?? 0;
+  const c = r.counts ? `passed=${r.counts.passed} failed=${r.counts.failed} flaky=${r.counts.flaky} skipped=${r.counts.skipped}` : "counts=unknown";
+  console.log(`[e2e] ${suite} clock=${r.clock} mode=${r.mode} pipeline=${r.pipeline} exit=${r.code} ${c} skips=${r.skips.ok ? "ok" : enforceSkips ? "FAIL" : "not-enforced"} (${r.skips.reason})`);
+}
+console.log(`[e2e] skipped total: ${skippedTotal}${enforceSkips ? "" : " (baseline not enforced: ad-hoc run with Playwright args)"}`);
+process.exit(matrixExitCode(results, { enforceSkips }));

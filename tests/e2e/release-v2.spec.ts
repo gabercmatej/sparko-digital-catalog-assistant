@@ -35,6 +35,9 @@ const sessionScope = (page: Page) => page.evaluate(() => localStorage.getItem("s
 
 let ip = 0;
 const nextIp = () => `10.77.${Math.floor(Math.random() * 250)}.${(++ip % 250) + 1}`;
+const ipOf = new WeakMap<BrowserContext, string>();
+/** API-request POSTs send no Origin of their own (a browser does), and state-changing routes reject a missing one. */
+const originOf = (baseURL: string) => ({ Origin: new URL(baseURL).origin });
 
 const opened: BrowserContext[] = [];
 test.afterEach(async () => {
@@ -47,14 +50,18 @@ async function contextFor(browser: Browser, baseURL: string, who: "admin" | "int
     baseURL,
     viewport,
     storageState: who === "internal" ? V2_INTERNAL_STATE_FILE : { cookies: [], origins: [] },
-    extraHTTPHeaders: { "x-forwarded-for": nextIp(), Origin: new URL(baseURL).origin },
   });
   opened.push(context);
+  // Own client IP per context (login/chat limiters are per IP). Not via extraHTTPHeaders: WebKit fails the app's own
+  // CORS-mode fetches "due to access control checks" when a page-level header is injected.
+  const clientIp = nextIp();
+  await context.route(/\/api\//, (route) => route.continue({ headers: { ...route.request().headers(), "x-forwarded-for": clientIp } }));
+  ipOf.set(context, clientIp);
   // Fresh sign-in per test: the storage test signs out, which ends the saved session for later projects. The internal
   // reviewer keeps the device cookie from setup (one browser per reviewer), so only its session is renewed here.
   if (who !== "none") {
     const [identifier, password] = who === "admin" ? [E2E_ADMIN, E2E_ADMIN_PASSWORD] : [E2E_V2_INTERNAL_USER, E2E_V2_INTERNAL_PASSWORD];
-    const res = await context.request.post("/api/auth/login", { data: { identifier, password, next: "/domov" } });
+    const res = await context.request.post("/api/auth/login", { data: { identifier, password, next: "/domov" }, headers: { "x-forwarded-for": clientIp, ...originOf(baseURL) } });
     expect(res.status(), await res.text()).toBe(200);
   }
   return { context, page: await context.newPage() };
@@ -94,10 +101,21 @@ async function openChat(page: Page): Promise<{ posts: string[] }> {
   return { posts };
 }
 
+/** Fills the chat composer until the app has taken the text (Send enabled): WebKit can drop a fill made before the
+ * composer is live, leaving text in the field that the app never saw. */
+async function fillComposer(page: Page, text: string) {
+  const send = page.locator('form button[data-action="send"]');
+  await expect(async () => {
+    await chatInput(page).fill("");
+    await chatInput(page).fill(text);
+    await expect(send).toBeEnabled({ timeout: 500 });
+  }).toPass({ timeout: 15_000 });
+}
+
 async function ask(page: Page, text: string) {
   const users = log(page).locator('[data-role="user"]');
   const before = await users.count();
-  await chatInput(page).fill(text);
+  await fillComposer(page, text);
   await chatInput(page).press("Enter");
   await expect(users).toHaveCount(before + 1);
   await expect(page.getByRole("status", { name: "Sparko piše odgovor" })).toHaveCount(0, { timeout: 20_000 });
@@ -136,7 +154,7 @@ test.describe(`access gate (CHAT_V2_MODE=${MODE})`, () => {
       if (MODE === "off") expect(p.status, who).toBe(404);
       else expect(p, who).toEqual({ status: 200, engine: eligible ? "v2" : "v1" });
 
-      const post = await req.post("/api/chat/v2", { data: v2Body() });
+      const post = await req.post("/api/chat/v2", { data: v2Body(), headers: originOf(baseURL!) });
       if (eligible) {
         expect(post.status(), who).toBe(200);
         expect(post.headers()["content-type"], who).toContain("text/event-stream");
@@ -166,12 +184,12 @@ test.describe(`access gate (CHAT_V2_MODE=${MODE})`, () => {
     const req = page.request;
     const spoofs: Record<string, string>[] = [{ "x-chat-engine": "v2" }, { "x-sparko-v2": "1" }, { "x-sparko-role": "admin", "x-user": "e2e-admin" }];
     for (const headers of spoofs) {
-      const res = await req.post("/api/chat/v2?engine=v2&v2=1&role=admin", { data: { ...v2Body(), engine: "v2", role: "admin", username: "e2e-admin" }, headers });
+      const res = await req.post("/api/chat/v2?engine=v2&v2=1&role=admin", { data: { ...v2Body(), engine: "v2", role: "admin", username: "e2e-admin" }, headers: { ...headers, ...originOf(baseURL!) } });
       expect(res.status(), JSON.stringify(headers)).toBe(404);
     }
     // Extra client cookies next to the real session cookie change nothing either.
     await page.context().addCookies([{ name: "chat_v2", value: "on", url: baseURL! }]);
-    expect((await req.post("/api/chat/v2", { data: v2Body() })).status()).toBe(404);
+    expect((await req.post("/api/chat/v2", { data: v2Body(), headers: originOf(baseURL!) })).status()).toBe(404);
     await page.goto("/");
     await page.evaluate(() => {
       localStorage.setItem("sparko:chat-v2", "1");
@@ -186,7 +204,7 @@ test.describe(`access gate (CHAT_V2_MODE=${MODE})`, () => {
     const { context } = await contextFor(browser, baseURL!, "none");
     const p = await probe(context.request);
     expect(p.engine).toBeNull();
-    const post = await context.request.post("/api/chat/v2", { data: v2Body(), maxRedirects: 0 });
+    const post = await context.request.post("/api/chat/v2", { data: v2Body(), maxRedirects: 0, headers: { "x-forwarded-for": ipOf.get(context)!, ...originOf(baseURL!) } });
     expect(post.status()).not.toBe(200);
   });
 });
@@ -332,7 +350,11 @@ async function sendAsap(page: Page, text: string, prior = 0) {
   // `prior` = user turns already stored (a returning session), so a re-send can never be mistaken for the first one.
   await expect(async () => {
     if ((await users.count()) <= prior) {
-      if ((await chatInput(page).inputValue()) !== text) await chatInput(page).fill(text);
+      // Refill when the field or the app lost the text (WebKit: a fill before hydration stays in the DOM only).
+      if ((await chatInput(page).inputValue()) !== text || (await page.locator('form button[data-action="send"]:enabled').count()) === 0) {
+        await chatInput(page).fill("");
+        await chatInput(page).fill(text);
+      }
       await chatInput(page).press("Enter");
     }
     await expect(users).toHaveCount(prior + 1, { timeout: 500 });
@@ -440,6 +462,7 @@ async function signOut(page: Page) {
 
 async function signIn(page: Page, username: string, password: string) {
   await page.goto("/prijava");
+  await page.waitForLoadState("networkidle"); // hydrated: WebKit drops text typed into the server-rendered form
   await page.getByLabel("Uporabniško ime ali e-pošta").fill(username);
   await page.getByLabel("Geslo", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Prijavi se" }).click();

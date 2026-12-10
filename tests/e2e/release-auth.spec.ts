@@ -28,15 +28,19 @@ async function freshBrowser(browser: Browser, baseURL: string, viewport = { widt
     baseURL,
     viewport,
     storageState: { cookies: [], origins: [] },
-    extraHTTPHeaders: { "x-forwarded-for": nextIp(), Origin: new URL(baseURL).origin },
   });
   opened.push(context);
+  // Own client IP per context. Not via extraHTTPHeaders: WebKit fails the app's own CORS-mode fetches "due to access
+  // control checks" when a page-level header is injected. The page's /api requests carry it via the route instead.
+  const clientIp = nextIp();
+  await context.route(/\/api\//, (route) => route.continue({ headers: { ...route.request().headers(), "x-forwarded-for": clientIp } }));
   return { context, page: await context.newPage() };
 }
 
 const newReviewer = (): Promise<Provisioned> => provisionAccount(e2eStore(), uniqueName(), "reviewer");
 
 async function fillLogin(page: Page, identifier: string, password: string, button = "Prijavi se") {
+  await page.waitForLoadState("networkidle"); // hydrated: WebKit drops text typed into the server-rendered form
   await page.getByLabel("Uporabniško ime ali e-pošta").fill(identifier);
   await page.getByLabel("Geslo", { exact: true }).fill(password);
   await page.getByRole("button", { name: button }).click();
@@ -65,7 +69,7 @@ test("anonymous: the app redirects to /prijava and the APIs answer 401", async (
     await expect(page).toHaveURL(/\/prijava/);
   }
   await expect(page.getByRole("button", { name: "Prijavi se" })).toBeVisible();
-  const chat = await context.request.post("/api/chat", { data: { messages: [{ role: "user", content: "pozdravljen" }] } });
+  const chat = await context.request.post("/api/chat", { data: { messages: [{ role: "user", content: "pozdravljen" }] }, headers: { Origin: new URL(baseURL!).origin } });
   expect(chat.status()).toBe(401);
   expect((await context.request.get("/api/admin/accounts")).status()).toBe(401);
 });

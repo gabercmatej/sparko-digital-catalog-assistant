@@ -31,7 +31,9 @@ test("security headers: report-only CSP, HSTS, Permissions-Policy, frame and sni
 test("no screen reports a CSP violation", async ({ page }) => {
   const violations: string[] = [];
   page.on("console", (m) => {
-    if (/Content Security Policy|Content-Security-Policy/i.test(m.text())) violations.push(m.text());
+    // WebKit also logs that a report-only policy without report-to "will have no effect": a notice about the policy
+    // itself (report-only by design, next.config.ts), not a violation by the page.
+    if (/Content Security Policy|Content-Security-Policy/i.test(m.text()) && !/delivered in report-only mode/i.test(m.text())) violations.push(m.text());
   });
   await page.addInitScript(() => {
     document.addEventListener("securitypolicyviolation", (e) => {

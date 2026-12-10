@@ -159,7 +159,13 @@ test(`chat at ${TODAY}: asking for this week's offers never prices an expired of
   });
   await page.goto("/");
   const input = page.getByPlaceholder("Vprašaj Sparka o katalogu …");
-  await input.fill("Kaj je ta teden v akciji?");
+  await expect(input).toBeVisible();
+  // Refill until the app has taken the text (Send enabled): WebKit can drop a fill made before the composer is live.
+  await expect(async () => {
+    await input.fill("");
+    await input.fill("Kaj je ta teden v akciji?");
+    await expect(page.locator('form button[data-action="send"]')).toBeEnabled({ timeout: 500 });
+  }).toPass({ timeout: 15_000 });
   await input.press("Enter");
   const reply = page.getByRole("log", { name: "Pogovor s Sparkom" }).locator('[data-role="assistant"]').last();
   await expect(page.getByRole("status", { name: "Sparko piše odgovor" })).toHaveCount(0, { timeout: 20_000 });
