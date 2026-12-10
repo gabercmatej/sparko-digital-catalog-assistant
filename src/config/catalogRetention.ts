@@ -18,6 +18,12 @@ export type CatalogRetentionConfig = {
   reason: string;
   retainedCatalogIds: readonly string[];
   notice: string;
+  /**
+   * S9 A4-01: agreed end of the temporary policy, "YYYY-MM-DD" (Ljubljana date), or null while undecided (U-01).
+   * Read ONLY by `npm run release:check` (step r): null -> WARN, within 7 days -> WARN, passed -> FAIL. The runtime
+   * never reads it, so it never changes what users see; turning the policy off is still `enabled: false`.
+   */
+  reviewBy: string | null;
 };
 
 export const CATALOG_RETENTION: CatalogRetentionConfig = {
@@ -25,4 +31,5 @@ export const CATALOG_RETENTION: CatalogRetentionConfig = {
   reason: "spar-client-testing",
   retainedCatalogIds: ["spar-4926", "specialitete-2026", "despar-koper-1926", "spar-4826"],
   notice: "Katalogi so na voljo za testiranje aplikacije. Veljavnost ponudb je navedena v posameznem katalogu.",
+  reviewBy: null, // U-01: user decision pending (A4-02). Set a date here once agreed with the client.
 };
