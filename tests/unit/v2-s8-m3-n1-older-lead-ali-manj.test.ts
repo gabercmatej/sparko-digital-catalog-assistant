@@ -29,6 +29,6 @@ describe("S8 M3 N-1: the ledger keeps the production budget fact for the same in
   it.each(PRODUCTION)("%s", (q, cents) => {
     const l = new TurnLedger("2026-10-30");
     l.addUserText(q);
-    expect(l.facts.filter((f) => f.kind === "total" && f.label === "budget").map((f) => f.cents), q).toEqual([cents]);
+    expect(l.facts.flatMap((f) => (f.kind === "total" && f.label === "budget" ? [f.cents] : [])), q).toEqual([cents]);
   });
 });
