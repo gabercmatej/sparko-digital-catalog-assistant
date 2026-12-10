@@ -361,7 +361,54 @@
   :global([data-side="left"]) .column {
     justify-content: flex-start;
     --pad-t: 12px;
-    --extra-max: 12px; /* the phone layout spreads spare height into the zone gaps; the pane keeps them compact */
+    /* S9 A1-06: in a tall pane the catalog zone grows into the free height (never below the phone size, never
+       taller than a card whose cover already spans its width, plus the arrow row); only the height a capped
+       catalog cannot use goes to the two zone gaps. --pane-slack covers what --others does not estimate (rail
+       notice, wrapped action labels). */
+    --pane-slack: 88px;
+    --cat-floor: calc(var(--ip-pad-t) + var(--ip-head-h) + var(--ip-chips-h) + 2 * var(--ip-gap) + 2 * var(--row-h) + 1px);
+    --cat-cap: calc((100cqw - 2 * var(--pad-x) - var(--seg-w) - var(--seg-gap) - 8px) / 2 * 1.36 + 100px);
+    --cat-h: clamp(var(--cat-floor), calc(100cqh - var(--others) - var(--pane-slack)), var(--cat-cap));
+    --extra: min(max(0px, calc((100cqh - var(--others) - var(--pane-slack) - var(--cat-h)) * 0.5)), var(--extra-max));
+    --extra-max: 160px;
+  }
+  @container home (min-width: 700px) {
+    :global([data-side="left"]) .column {
+      --cat-floor: var(--cat-min);
+    }
+  }
+  /* S9 A1-02: the product rail stays inside the pane's content column (no bleed to the pane edges) and shows only
+     whole cards: as many as fit at the canonical 94 px (gap 8 px), widened to fill the column exactly. */
+  :global([data-side="left"]) .rail {
+    --rail-n: 2;
+    margin-inline: 0;
+    padding-inline: 0;
+    scroll-padding-inline: 0;
+    scroll-snap-type: x mandatory;
+  }
+  :global([data-side="left"]) .railItem {
+    --rail-card-w: 100%;
+    width: calc((100cqw - 2 * var(--pad-x) - (var(--rail-n) - 1) * 8px) / var(--rail-n));
+  }
+  @container home (min-width: 346px) {
+    :global([data-side="left"]) .rail {
+      --rail-n: 3;
+    }
+  }
+  @container home (min-width: 448px) {
+    :global([data-side="left"]) .rail {
+      --rail-n: 4;
+    }
+  }
+  @container home (min-width: 550px) {
+    :global([data-side="left"]) .rail {
+      --rail-n: 5;
+    }
+  }
+  @container home (min-width: 652px) {
+    :global([data-side="left"]) .rail {
+      --rail-n: 6;
+    }
   }
   /* S9: prev/next arrows of the product rail, in its title row (outside the scroller, never over a card). */
   .railArrows {

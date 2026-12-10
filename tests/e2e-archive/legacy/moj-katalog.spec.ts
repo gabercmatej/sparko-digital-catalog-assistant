@@ -274,7 +274,7 @@ function expectedTotals(ids: string[]) {
     total += o.priceCents;
     if (typeof o.regularPriceCents === "number") savings += Math.max(0, o.regularPriceCents - o.priceCents);
   }
-  return { total: eur(total), savings: savings > 0 ? `−${eur(savings)}` : eur(savings) };
+  return { total: eur(total), savings: eur(savings) };
 }
 const packIds = rawOffers.filter((o) => o.priceUnit === "pack" || o.priceUnit === "kos");
 const WITH_REGULAR = packIds.find((o) => typeof o.regularPriceCents === "number" && o.regularPriceCents > o.priceCents)!.productId;

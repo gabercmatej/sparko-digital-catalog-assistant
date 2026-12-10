@@ -16,7 +16,7 @@ const SAVED = [WITH_REG, NO_REG, KG];
 function expected(ids: string[]) {
   const total = ids.reduce((a, id) => a + byId(id).priceCents, 0);
   const sv = ids.reduce((a, id) => a + (typeof byId(id).regularPriceCents === "number" ? Math.max(0, byId(id).regularPriceCents! - byId(id).priceCents) : 0), 0);
-  return { total: eur(total), savings: sv > 0 ? `−${eur(sv)}` : eur(sv) };
+  return { total: eur(total), savings: eur(sv) };
 }
 
 async function seed(page: Page, ids: string[], path = "/moj-katalog") {
@@ -47,10 +47,10 @@ test("total equals the sum of the saved card prices, per-kg included", async ({ 
   expect(cents.reduce((a, b) => a + b, 0)).toBe(SAVED.reduce((a, id) => a + byId(id).priceCents, 0));
 });
 
-test("split bar: price white on red, savings red on yellow with a leading minus; halves centred and equal; no info / coverage text", async ({ page }) => {
+test("split bar: price white on red, savings red on yellow as a plain positive amount (S9 A1-01: no minus); halves centred and equal; no info / coverage text", async ({ page }) => {
   await seed(page, SAVED);
   const sv = bar(page).locator("[data-total-savings]");
-  await expect(sv).toHaveText(/^−\d+,\d{2} €$/);
+  await expect(sv).toHaveText(/^\d+,\d{2} €$/);
   const red = await page.evaluate(() => {
     const el = document.createElement("i");
     el.style.color = "var(--c-red)";

@@ -156,3 +156,13 @@
     font-size: 23px;
   }
 }
+
+/* S9 A1-03, desktop workspace only (the gate query, see src/lib/desktopWorkspace.ts): the tall chat column centres the
+   welcome block instead of pinning it to the top (no empty band above the composer). "safe" keeps the top reachable
+   when the block is taller than the space; equal block padding keeps the free space above and below balanced. */
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  .inner {
+    justify-content: safe center;
+    padding-block: 12px;
+  }
+}

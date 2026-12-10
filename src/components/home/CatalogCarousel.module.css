@@ -298,3 +298,36 @@
     transition: none;
   }
 }
+
+/* S9 A1-02, desktop workspace Domov pane only (phones and tablets never match the gate): exactly two whole cards per
+   view (snap points land on card edges, so no card is ever cut at the pane edge), and the prev/next arrows sit in a
+   row under the cards, either side of the progress bar, instead of on top of the cards. */
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  :global([data-side="left"]) .carousel {
+    --prog-h: 40px;
+  }
+  /* S9 A1-06: the pane --cat-h depends on 100cqw, which inside the carousel (an inline-size container) would
+     resolve against the carousel, not the pane, so the track takes its height from the carousel box instead. */
+  :global([data-side="left"]) .track {
+    height: calc(100% - var(--prog-h));
+  }
+  :global([data-side="left"]) .slide {
+    width: calc((100cqw - var(--gap)) / 2);
+  }
+  :global([data-side="left"]) .arrow {
+    top: auto;
+    bottom: 0;
+    width: 32px;
+    height: 32px;
+    box-shadow: none;
+  }
+  :global([data-side="left"]) .prev {
+    left: 0;
+  }
+  :global([data-side="left"]) .next {
+    right: 0;
+  }
+  :global([data-side="left"]) .progress {
+    bottom: 14px;
+  }
+}

@@ -8,7 +8,7 @@ vi.mock("@/lib/catalogRetention", async (orig) => {
   return { ...mod, isOfferPriceable: (o: { id: string }, now?: Date) => !state.nonCurrent.has(o.id) && mod.isOfferPriceable(o as never, now) };
 });
 
-import { collectionTotals } from "@/lib/savings";
+import { collectionTotals, savingsLabel } from "@/lib/savings";
 
 type O = NonNullable<ReturnType<typeof getPrimaryOffer>>;
 const withOffer = products.map((p) => ({ id: p.id, o: getPrimaryOffer(p.id)! })).filter((x) => !!x.o);
@@ -116,5 +116,24 @@ describe("collectionTotals", () => {
     expect(t.totalCents).not.toBe(promo!.priceCents);
     const regular = x.o.regularPriceCents;
     expect(t.savingsCents).toBe(typeof regular === "number" ? Math.max(0, regular - x.o.priceCents) : 0);
+  });
+});
+
+describe("savingsLabel (S9 A1-01)", () => {
+  it.each([
+    [0, "0,00 €"],
+    [1, "0,01 €"],
+    [182, "1,82 €"],
+    [12345, "123,45 €"],
+  ])("%i cents is the plain positive amount %j, never with a minus", (cents, text) => {
+    const label = savingsLabel(cents);
+    expect(label).toBe(text);
+    expect(label).not.toMatch(/[-−]/);
+    expect(label).toMatch(/^\d+,\d{2} €$/);
+  });
+
+  it("negative or non-finite input shows 0,00 € (a saving is never shown as a loss)", () => {
+    expect(savingsLabel(-50)).toBe("0,00 €");
+    expect(savingsLabel(Number.NaN)).toBe("0,00 €");
   });
 });

@@ -11,7 +11,7 @@
  *  - savings = savingCents(price, regular) from src/lib/pricing (the one shared definition, S9 A2-07), 0 when it is
  *    null (no verified regular price above the price; never invented).
  */
-import { getPrimaryOffer } from "./catalog";
+import { formatPrice, getPrimaryOffer } from "./catalog";
 import { isOfferPriceable } from "./catalogRetention";
 import { savingCents } from "./pricing";
 
@@ -47,4 +47,12 @@ export function excludedCount(productIds: string[], now?: Date): number {
     if (!o || !isOfferPriceable(o, now)) n++;
   }
   return n;
+}
+
+/**
+ * Display text of a savings amount (S9 A1-01): a saving is shown as a plain positive amount ("1,82 €"), never with a
+ * minus sign, which read as a loss. Negative or non-finite input (never produced by collectionTotals) shows as 0,00 €.
+ */
+export function savingsLabel(cents: number): string {
+  return formatPrice(Number.isFinite(cents) ? Math.max(0, Math.round(cents)) : 0);
 }

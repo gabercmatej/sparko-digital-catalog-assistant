@@ -1,6 +1,6 @@
 "use client";
 import { formatPrice } from "@/lib/catalog";
-import type { CollectionTotals } from "@/lib/savings";
+import { savingsLabel, type CollectionTotals } from "@/lib/savings";
 import styles from "./CollectionSummary.module.css";
 
 /**
@@ -16,7 +16,7 @@ function excludedNote(n: number): string {
 
 export function CollectionSummary({ totals, hydrated, excluded = 0 }: { totals: CollectionTotals; hydrated: boolean; excluded?: number }) {
   const total = formatPrice(totals.totalCents);
-  const savings = formatPrice(totals.savingsCents);
+  const savings = savingsLabel(totals.savingsCents);
 
   return (
     <div className={styles.bar} data-collection-summary role="group" aria-label="Povzetek cen v Mojem katalogu" aria-busy={!hydrated}>
@@ -34,7 +34,7 @@ export function CollectionSummary({ totals, hydrated, excluded = 0 }: { totals: 
         <span className={styles.label}>Skupni prihranek</span>
         {hydrated ? (
           <strong className={styles.value} data-total-savings aria-label={`Skupni prihranek ${savings}`}>
-            {totals.savingsCents > 0 ? `\u2212${savings}` : savings}
+            {savings}
           </strong>
         ) : (
           <span className={styles.skeleton} aria-hidden="true" />

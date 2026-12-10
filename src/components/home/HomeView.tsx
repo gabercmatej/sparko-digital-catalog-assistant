@@ -161,7 +161,7 @@ export function HomeView() {
               Poglej vse
               <Icon name="arrow-right" size={16} strokeWidth={2.2} />
             </button>
-            {railArrowsOn && railArrows.state.overflow && (
+            {railArrowsOn && (
               <div className={styles.railArrows}>
                 <CarouselArrow dir="prev" state={railArrows.state} onPage={railArrows.page} controls={railId} />
                 <CarouselArrow dir="next" state={railArrows.state} onPage={railArrows.page} controls={railId} />

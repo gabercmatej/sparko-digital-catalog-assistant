@@ -81,3 +81,12 @@ export function navCurrent(href: string, pathname: string, ws: { docked: boolean
   if (pathname !== href) return false;
   return href !== "/" || !ws.docked || ws.mode === "expanded";
 }
+
+/**
+ * S9 A1-04: what the logo does. Docked: back to balanced thirds with both panels open. Overlay window (1024-1279):
+ * only the open overlay closes; the remembered docked mode is left alone (the mode only exists while docked).
+ */
+export type LogoRestore = { mode: "balanced"; open: { left: true; right: true } } | { closeOverlay: true };
+export function logoRestore(docked: boolean): LogoRestore {
+  return docked ? { mode: "balanced", open: { left: true, right: true } } : { closeOverlay: true };
+}
