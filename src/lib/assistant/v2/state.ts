@@ -11,7 +11,7 @@ import { allKnowledge, valueOf } from "@/lib/catalog/knowledge";
 import { packPrice, unitPrice } from "@/lib/pricing";
 import { offerWindow } from "@/lib/promoCalendar";
 import type { Referent, SessionState } from "./contracts";
-import { BUDGET, CHEAPER, contentWords, DIETS, EURO_WORDS, EXCLUDE, fold, SAME } from "./words";
+import { CHEAPER, contentWords, DIETS, EURO_WORDS, EXCLUDE, fold, matchBudget, SAME } from "./words";
 export { contentWords, fold, isSmallTalk, SMALL_TALK } from "./words";
 
 export type Constraints = SessionState["constraints"];
@@ -350,13 +350,26 @@ type BasketLines = NonNullable<SessionState["basket"]>["lines"];
 
 // Generic grammar of changing the open list: remove verbs, and "ne 2, ampak 3" / "raje 3" / "naj bodo 3" / "samo 1".
 const BASKET_REMOVE = /\b(odstrani\w*|izbrisi\w*|zbrisi\w*|brez|crtaj\w*|pozabi\w*|vrzi\s+ven|ne\s+rabim|ne\s+potrebujem|ne\s+zelim|ne\s+hocem|ne\s+bom\s+(?:kupil\w*|vzel\w*)|nocem)\b/;
-const BASKET_SET = /\b(ampak|raje|naj\s+bod\w*|samo|popravi\w*|spremeni\w*|namesto)\b/;
+const BASKET_SET = /\b(ampak|raje|naj\s+bo(?:d\w*)?|samo|popravi\w*|spremeni\w*|namesto)\b/;
+// The set leads other than the singular "naj bo", which counts only with an explicit count right after it.
+const SET_LEAD_OTHER = /\b(ampak|raje|naj\s+bod\w*|samo|popravi\w*|spremeni\w*|namesto)\b/;
+const COUNT_TOKEN = String.raw`(?:\d{1,2}(?![\d.,])|(?:en|ena|eno|enega|dva|dve|tri|stiri|pet|sest|sedem|osem|devet|deset)\b)`;
+const NAJ_BO_COUNT = new RegExp(String.raw`\bnaj\s+bo\s+(?:(?:kar|le|samo)\s+)?${COUNT_TOKEN}`);
+// "še eno", "še 2": one / two MORE. "za 4", "za štiri": persons or portions (a money amount "za 2 €" is no count).
+const MORE_COUNT = new RegExp(String.raw`\bse\s+(?:(?:kar|samo|le)\s+)?${COUNT_TOKEN}`);
+const FOR_COUNT = new RegExp(String.raw`\bza\s+${COUNT_TOKEN}(?!\s*(?:€|%|(?:eur\w*|evr\w*|jur\w*)\b))`);
+// Re-review M3 R-2: a delta word makes the count a change, not the new total ("naj bo eno mleko več", "naj bo 2 mleka
+// več", "samo 1 mleko manj", "naj bo 1 mleko dodatno"): no deterministic set edit, the model handles the message.
+const DELTA_WORD = /\b(?:vec|manj|dodatn\w*|dodaj\w*|zraven|povrhu|povrh|extra|ekstra|plus|minus)\b/;
+// Re-review M3 N-3: a negated "ne več" / "nič več" / "ne manj" ("raje 3 mleka, ne več": 3, not more) restates the
+// total; it is no change word and is dropped before the DELTA_WORD test, so these keep the production 76a3d43 set edit.
+const NEGATED_DELTA = /\b(?:ne|nic)\s+(?:vec|manj)\b(?!\s+kot\b)/g;
 const SAVED_LIST = /\b(moj\w*\s+katalog\w*|shranjen\w*)\b/;
 const EDIT_FILLER = /^(ne|ampak|raje|naj|bodo|bo|samo|popravi\w*|spremeni\w*|namesto|nocem|ne\w*|vrzi|ven|pozabi\w*|crtaj\w*|na)$/;
 
 /** The list line a message points at: a named product / item word, an ordinal, else the line changed last. */
 function editTarget(text: string, f: string, lines: BasketLines, state: SessionState): BasketLines[number] | undefined {
-  const words = contentWords(text).filter((w) => !EDIT_FILLER.test(w) && !/^\d+$/.test(w));
+  const words = contentWords(text).filter((w) => !EDIT_FILLER.test(w) && !PACK_WORD.test(w) && !/^\d+$/.test(w));
   if (words.length) {
     const hits = lines.filter((l) => {
       const name = getProduct(l.productId)?.name ?? "";
@@ -387,11 +400,47 @@ function readBasketEdit(text: string, f: string, state: SessionState): BasketFol
     return target ? { includeBasket: true, edit: { kind: "remove", n: target.n } } : undefined;
   }
   if (!BASKET_SET.test(f) || ADD_Q.test(f) || TOTAL_Q.test(f)) return undefined;
+  // Review M3 A-H1: the singular "naj bo" is a set lead only right before an explicit count ("naj bo 3", "naj bo kar 2",
+  // "jajc naj bo 3"); "naj bo še eno mleko" (one MORE) and "naj bo za 4" (for four people) are no set edit. Any lead:
+  // "še N" asks for more, so setting the line to N could lower it, and "za N" names persons or portions, not packs.
+  if (!SET_LEAD_OTHER.test(f) && !NAJ_BO_COUNT.test(f)) return undefined;
+  if (MORE_COUNT.test(f) || FOR_COUNT.test(f) || DELTA_WORD.test(f.replace(NEGATED_DELTA, " "))) return undefined;
   const after = /\bampak\b(.*)$/.exec(f);
   const n = packCount(after ? after[1] : f);
   if (n === null) return undefined;
   const target = editTarget(text, f, lines, state);
-  return target ? { includeBasket: true, edit: { kind: "set", n: target.n, packs: n } } : undefined;
+  if (!target) return undefined;
+  // Review L3: "naj bo 10 jajc" on an 18-egg pack counts eggs, not packs. A count followed by a word other than a
+  // pack word is a pack count only when one pack is one piece; on a multi-piece pack the message is left to the model.
+  // Delta review L3: a bare count ("jajc naj bo 10", nothing after the number) is read as packs on a multi-piece pack
+  // only while it is small; "jajc naj bo 2" sets 2 packs, "jajc naj bo 10" (ten eggs or ten packs) goes to the model.
+  const unit = countUnitWord(after ? after[1] : f);
+  const bare = unit === null || EDIT_FILLER.test(unit) || /^(prosim|hvala|in|pa|zdaj|potem)$/.test(unit);
+  const packWord = unit !== null && PACK_WORD.test(unit);
+  if (!packWord && (!bare || n > MAX_BARE_PACKS) && isMultiPiece(target.productId)) return undefined;
+  return { includeBasket: true, edit: { kind: "set", n: target.n, packs: n } };
+}
+
+/** Largest bare count read as packs of a multi-piece product (see readBasketEdit). */
+const MAX_BARE_PACKS = 4;
+
+const PACK_WORD = /^(pak\w*|paket\w*|embalaz\w*|skatl\w*|skatel\w*|karton\w*|vreck\w*|vrec\w*|zavoj\w*|x)$/;
+
+/** The word right after the count packCount reads ("10 jajc" → "jajc"), or null when the count ends the message. */
+function countUnitWord(text: string): string | null {
+  const f = text.replace(/\b(\d{1,2}|[a-z]+)\s+(oseb\w*|ljudi|clan\w*)\b/g, " ");
+  const digit = /(?<![\d.,#])(\d{1,2})(?![\d.,])(?!\s*(?:€|%|(?:eur\w*|evr\w*|jur\w*|kg|dag|g|ml|cl|dl|l|x)\b))\s*([a-z]+)?/.exec(f);
+  if (digit) return digit[2] ?? null;
+  const words = f.split(/[^a-z]+/).filter(Boolean);
+  const i = words.findIndex((w) => NUMBER_WORDS[w]);
+  return i >= 0 ? (words[i + 1] ?? null) : null;
+}
+
+/** One pack holds several pieces the user may count ("18 kosov" eggs, "6 x 100 g"). */
+function isMultiPiece(productId: string): boolean {
+  const p = getProduct(productId);
+  if (!p) return true;
+  return (p.quantity?.unit === "kos" && p.quantity.amount >= 2) || /\d+\s*[x×]\s*\d/.test(p.packSize);
 }
 
 function readBasketFollowUp(text: string, f: string, state: SessionState, focus: Referent | undefined): BasketFollowUp | undefined {
@@ -557,9 +606,9 @@ export function interpretFollowUp(text: string, state: SessionState): FollowUp {
   }
 
   // Budget ("naj bo do 10 evrov").
-  const b = f.match(BUDGET);
+  const b = matchBudget(f);
   if (b) {
-    const cents = parseEuroCents(b[1] ?? b[2]);
+    const cents = parseEuroCents(b[1] ?? b[2] ?? b[3]);
     if (cents > 0) {
       out.kinds.push("budget");
       out.constraints.budgetCents = cents;

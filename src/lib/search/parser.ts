@@ -10,7 +10,7 @@
  *  - brand detection against a lexicon of known brands; synonyms and category words are attached to terms.
  * Pure: no catalog access except the lexicon passed in.
  */
-import { ADJECTIVE_FORM, CATEGORY_WORDS, IDIOMS, INTENT_CATEGORIES, KIND_NOUN_STEMS, NEGATED_ADJECTIVE, STRICT_NOUN_STEMS, OCCASIONS, PRODUCE_STEMS, PRODUCE_WORDS, STOPWORDS, SYNONYMS, VARIANT_STEMS, diminutiveBases, editDistance, fold, stem, wordTokens } from "./normalize";
+import { ADJECTIVE_FORM, CATEGORY_WORDS, ENGLISH_NOUNS, IDIOMS, INTENT_CATEGORIES, KIND_NOUN_STEMS, NEGATED_ADJECTIVE, STRICT_NOUN_STEMS, OCCASIONS, PRODUCE_STEMS, PRODUCE_WORDS, STOPWORDS, SYNONYMS, VARIANT_STEMS, diminutiveBases, editDistance, fold, stem, wordTokens } from "./normalize";
 import { isKindWord } from "./kinds";
 
 export type QueryTerm =
@@ -141,6 +141,13 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
     const [f, dim] = factor[unit];
     terms.push({ kind: "size", text: `${m[1]} ${unit}`, base: Math.round(n * f), dim });
   });
+  // A fat figure beside a dairy word written with a fat word instead of the percent sign ("mleko 3,5 m.m.",
+  // "jogurt 1,5 mm", "skuta 0,5 mascobe"). Review L2: a bare decimal ("mleko 3,5", "mleko do 1,5", "mleko 2x 1,5")
+  // may be a price, a volume or a pack size, so it is never read as fat; the dairy word must be a whole word
+  // ("sirup 0,7" is not "sir").
+  if (/(?:^|\s)(?:mlek\w*|jogurt\w*|smetan\w*|kefir\w*|skut\w*|masl[oa]\w*|sir(?:a|u|om|i|ov|e|n\w*|ck\w*)?)(?=[\s,.;:!?]|$)/.test(text)) {
+    cut(/(?<![\d,.])(\d+,\d)\s*(?:m\.\s*m\.?|mm|mascob\w*|mast\w*)(?=[\s,;:!?]|$)/g, (m) => terms.push({ kind: "percent", text: `${m[1]} %`, value: toNumber(m[1]) }));
+  }
   // "6x0,5" with no unit: the pack count is certain, the per-piece size is not (l? kg?): keep the count only.
   cut(/(\d+)\s*[x×]\s*\d+(?:[.,]\d+)?(?=\s|$)/g, (m) => terms.push({ kind: "pack", text: m[0].trim(), count: Number(m[1]) }));
   cut(/(\d+)\s*(?:x|×|kos\w*|pak\w*)(?=\s|$)/g, (m) => terms.push({ kind: "pack", text: m[0].trim(), count: Number(m[1]) }));
@@ -185,6 +192,9 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
   let afterWithout = false;
   let purposeRequest = false;
   let lastNegated = false;
+  // English nouns are read only when every content word is one ("milk chocolate"), never beside a literal word.
+  const contentWords = wordTokens(text).filter((t) => !/^\d+$/.test(t) && !STOPWORDS.has(t));
+  const englishQuery = contentWords.length > 0 && contentWords.every((t) => !!ENGLISH_NOUNS[t] && !brandWords.has(t));
   for (const typed of wordTokens(text)) {
     // A misspelt brand word is matched as the brand word; text stays what the user typed, correction says the fix.
     const brandCorrection = brandFix.get(typed) ?? null;
@@ -209,7 +219,8 @@ export function parseQuery(raw: string, options: ParseOptions = {}): ParsedQuery
     // A diminutive base reaches SYNONYMS only for a word that is not itself a product noun: "kolač" is a kind of its
     // own (cake), not the small form of "kola" (cola).
     const typedKind = brandCorrection === null && isKindWord(w);
-    const syn = SYNONYMS[w] ?? SYNONYMS[s] ?? (typedKind ? [] : bases.map((b) => SYNONYMS[b]).find(Boolean)) ?? [];
+    const english = englishQuery ? ENGLISH_NOUNS[w] : undefined;
+    const syn = SYNONYMS[w] ?? SYNONYMS[s] ?? english ?? (typedKind ? [] : bases.map((b) => SYNONYMS[b]).find(Boolean)) ?? [];
     const occ = OCCASIONS[w] ?? OCCASIONS[s] ?? [];
     const synStems = syn.map(stem);
     // Diminutive bases are candidates only when the word itself is not a known dictionary word.

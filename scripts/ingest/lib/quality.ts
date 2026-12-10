@@ -5,7 +5,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { parseTexts, readVersionTexts, type Texts, validateDataset } from "./dataset";
+import { parseTexts, readVersionTexts, splitChecks, type Texts, validateDataset, type ValidationSplit } from "./dataset";
 import { webpSize, writeAtomic, writeJson } from "./fsutil";
 import { assetFile, DATA_FILES, publicDir, runDir } from "./paths";
 import { CSV_COLUMNS, exportReviewCsv, parseCsv, readRunState, type RunState } from "./pipeline";
@@ -44,9 +44,10 @@ export type Quality = {
   records: { total: number; byState: Record<string, number>; byKind: Record<string, number>; autoAccepted: number; review: number; rejected: number; nonPriced: number; manualReviewSharePct: number | null };
   checks: { failingRules: Record<string, number>; uncertainFlags: Record<string, number> };
   evidence: { acceptedWithPriceEvidence: number; accepted: number; coveragePct: number | null };
-  images: { byQuality: Record<string, number>; needsReview: number } | null;
+  images: { byQuality: Record<string, number>; bySelected: Record<string, number>; decided: number; needsReview: number } | null;
   validity: Record<string, unknown>;
-  validation: { passed: boolean | null; failed: string[] };
+  /** factual = ids, prices, dates, identities, audit; visual = image metadata, image quality, decisions, assets (reported separately) */
+  validation: { passed: boolean | null; failed: string[]; factual: ValidationSplit | null; visual: ValidationSplit | null };
   gate: { publishable: boolean; reasons: string[]; warnings: string[] };
   failedSteps: { step: string; error: string | null }[];
 };
@@ -60,17 +61,17 @@ export function qualityReport(root: string, runId: string): Quality {
   const verified = recs.filter((r) => r.state === "verified");
   const withEvidence = verified.filter((r) => (r.fields.priceCents?.evidence ?? []).some((e) => Array.isArray(e.bbox)));
   // a fresh validation of the run's work copy (assets may have been added since the run)
-  let validation: Quality["validation"] = { passed: null, failed: ["not assembled yet"] };
+  let validation: Quality["validation"] = { passed: null, failed: ["not assembled yet"], factual: null, visual: null };
   const work = path.join(dir, "work");
   if (DATA_FILES.every((f) => fs.existsSync(path.join(work, f)))) {
     const texts = Object.fromEntries(DATA_FILES.map((f) => [f, fs.readFileSync(path.join(work, f), "utf8")])) as Texts;
     const base = s.base ? parseTexts(readVersionTexts(root, s.base)) : null;
     const staged = path.join(dir, "public");
     const checks: Check[] = validateDataset(root, parseTexts(texts), base, fs.existsSync(staged) ? [staged] : []);
-    validation = { passed: checks.every((c) => c.pass), failed: checks.filter((c) => !c.pass).map((c) => `${c.name}: ${c.detail}`) };
+    validation = { passed: checks.every((c) => c.pass), failed: checks.filter((c) => !c.pass).map((c) => `${c.name}: ${c.detail}`), ...splitChecks(checks) };
   }
   const assets = fs.existsSync(path.join(dir, "assets.json"))
-    ? (JSON.parse(fs.readFileSync(path.join(dir, "assets.json"), "utf8")) as { products: Record<string, { quality: string }> })
+    ? (JSON.parse(fs.readFileSync(path.join(dir, "assets.json"), "utf8")) as { products: Record<string, { quality: string; selected?: string | null; decision?: string }> })
     : null;
   const gate = out(s, "publish_gate") as { publishable?: boolean; reasons?: string[]; warnings?: string[] };
   const failedSteps = Object.entries(s.steps)
@@ -113,6 +114,8 @@ export function qualityReport(root: string, runId: string): Quality {
     images: assets
       ? {
           byQuality: count(Object.values(assets.products), (p) => p.quality),
+          bySelected: count(Object.values(assets.products), (p) => p.selected ?? "none"),
+          decided: Object.values(assets.products).filter((p) => p.decision).length,
           needsReview: Object.values(assets.products).filter((p) => p.quality === "needs_review" || p.quality === "missing").length,
         }
       : null,
@@ -137,8 +140,10 @@ function qualityMarkdown(q: Quality): string {
     `- Failing checks: ${kv(q.checks.failingRules)}`,
     `- Uncertain flags: ${kv(q.checks.uncertainFlags)}`,
     `- Price evidence (bbox) on accepted records: ${q.evidence.acceptedWithPriceEvidence}/${q.evidence.accepted} (${q.evidence.coveragePct ?? "-"} %)`,
-    `- Product images: ${q.images ? kv(q.images.byQuality) : "not staged (extract-run source)"}`,
+    `- Product images: ${q.images ? `${kv(q.images.byQuality)}; accepted candidate ${kv(q.images.bySelected)}; reviewed decisions applied ${q.images.decided}` : "not staged (extract-run source)"}`,
     `- Validation (fresh): ${q.validation.passed === null ? "not assembled" : q.validation.passed ? "passed" : "FAILED"}`,
+    `  - factual (ids, prices, dates, audit): ${splitLine(q.validation.factual)}`,
+    `  - visual (image metadata, quality, decisions, assets): ${splitLine(q.validation.visual)}`,
     `- Publishable: ${q.gate.publishable ? "yes (after audit; publishing is a separate, authorised step)" : "no"}`,
   ];
   if (q.failedSteps.length) lines.push("", "## Failed steps", "", ...q.failedSteps.map((f) => `- ${f.step}: ${f.error}`));
@@ -155,6 +160,10 @@ const value = (f: unknown) => (f && typeof f === "object" && "value" in f ? (f a
  * Writes `<run>/review.html` (static, self-contained apart from images copied next to it into `review-assets/`).
  * Every value is untrusted PDF text: reviewHtml.ts renders it via textContent only.
  */
+function splitLine(v: ValidationSplit | null): string {
+  return v === null ? "not assembled" : v.passed ? "passed" : `FAILED (${v.failed.join(", ")})`;
+}
+
 function listOrNone(v: unknown): string {
   return Array.isArray(v) ? (v.length ? v.join(", ") : "none") : v == null ? "?" : String(v);
 }

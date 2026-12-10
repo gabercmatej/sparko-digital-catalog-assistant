@@ -1,5 +1,8 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  ignoredImportProblems, resolveImport, tsconfigPaths,
   forbiddenPathReason, isIgnored, parseDiffAdded, parseIgnore, parseLsTree, redact, scanLine, summaryLine, devArtifactReason, inPlaceAssetChanges,
 } from "../../scripts/release/lib.mjs";
 
@@ -117,5 +120,66 @@ describe("in-place cached asset changes", () => {
       "public/catalog/spar-4926/katalog.pdf",
     ]);
     expect(inPlaceAssetChanges("")).toEqual([]);
+  });
+});
+
+describe("k. kept TS never imports a .vercelignore'd file", () => {
+  const root = path.resolve(__dirname, "../..");
+  const read = (p: string) => fs.readFileSync(path.join(root, p), "utf8");
+  const HISTORICAL = ["scripts/perf/chat-route-latency.ts", "scripts/qa/screens-provision.ts"];
+  const CRED = "tests/e2e/auth-credentials.ts";
+  const ALIAS = { "@/*": ["./src/*"] };
+  const realIgnore = read(".vercelignore");
+  const check = (files: Record<string, string>, ignore: string, extraTracked: string[] = []) =>
+    ignoredImportProblems(new Map(Object.entries(files)), new Set([...Object.keys(files), ...extraTracked]), parseIgnore(ignore), ALIAS);
+
+  it("the real 2026-12-09 cases pass with the current .vercelignore and fail without their exclusions", () => {
+    const files = Object.fromEntries(HISTORICAL.map((p) => [p, read(p)]));
+    expect(fs.existsSync(path.join(root, CRED))).toBe(true);
+    expect(check(files, realIgnore, [CRED])).toEqual([]);
+    const before = realIgnore.split(/\r?\n/).filter((l) => !HISTORICAL.some((h) => l === `/${h}`)).join("\n");
+    expect(before).not.toBe(realIgnore.replace(/\r\n/g, "\n"));
+    const problems = check(files, before, [CRED]);
+    expect(problems.map((p) => [p.from, p.target])).toEqual(HISTORICAL.map((h) => [h, CRED]));
+    expect(problems[0].spec).toBe("../../tests/e2e/auth-credentials");
+  });
+
+  it("type-only imports, re-exports and type queries still fail (tsc needs the file)", () => {
+    const files = {
+      "scripts/a.ts": 'import type { Account } from "../tests/e2e/auth-credentials";\n',
+      "scripts/b.ts": 'export type { Account } from "../tests/e2e/auth-credentials";\n',
+      "scripts/c.ts": 'type T = typeof import("../tests/e2e/auth-credentials");\n',
+      "scripts/d.tsx": 'import { type Account } from "../tests/e2e/auth-credentials.js";\n',
+    };
+    expect(check(files, "/tests", [CRED]).map((p) => p.from)).toEqual(Object.keys(files));
+  });
+
+  it("npm packages are ignored, even when named like an excluded directory", () => {
+    const files = { "src/x.ts": 'import { test } from "@playwright/test";\nimport t from "tests";\nimport n from "next/server";\nimport w from "work";\n' };
+    expect(check(files, "/tests\n/work\nnode_modules", ["tests/index.ts", "work.ts"])).toEqual([]);
+    expect(resolveImport("src/x.ts", "tests", new Set(["tests/index.ts"]), ALIAS)).toBeNull();
+  });
+
+  it("tsconfig path aliases, index files, JSON imports and dynamic imports resolve to excluded files", () => {
+    const files = {
+      "src/app/page.tsx": 'import { h } from "@/dev/helpers";\n',
+      "scripts/eval.ts": 'import cases from "../evals/cases/set.json";\nconst m = await import("../planning");\n',
+    };
+    const problems = check(files, "/src/dev\n/evals/cases\n/planning", ["src/dev/helpers/index.ts", "evals/cases/set.json", "planning/index.ts"]);
+    expect(problems.map((p) => p.target)).toEqual(["evals/cases/set.json", "planning/index.ts", "src/dev/helpers/index.ts"]);
+  });
+
+  it("ignores commented-out imports, strings, excluded importers and kept targets", () => {
+    const files = {
+      "src/ok.ts": '// import x from "../tests/e2e/auth-credentials";\n/* import y from "../tests/e2e/auth-credentials"; */\nconst s = "import z from \'../tests/e2e/auth-credentials\'";\nimport { k } from "./kept";\n',
+      "src/kept.ts": "export const k = 1;\n",
+      "tests/e2e/spec.ts": 'import { a } from "./auth-credentials";\n',
+    };
+    expect(check(files, "/tests", [CRED])).toEqual([]);
+  });
+
+  it("reads tsconfig paths from JSON with comments", () => {
+    expect(tsconfigPaths('{ // c\n "compilerOptions": { "paths": { "@/*": ["./src/*"] }, },\n}')).toEqual(ALIAS);
+    expect(tsconfigPaths("{ not json")).toBeNull();
   });
 });

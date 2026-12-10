@@ -7,6 +7,8 @@
  *   and nothing is written;
  * - it needs --yes and --by;
  * - `rollback` restores the previous bytes exactly, and `publish <snapshot>` re-applies it.
+ * S8: a new version needs image-quality metadata on every product, so the migration also marks the untouched sprint 6
+ * images needs_review; a partial migration that leaves products without it is refused (last test).
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -51,15 +53,22 @@ function imageChange(opts: { writeAssets?: boolean } = {}): Cat {
         fs.writeFileSync(f, webpHeader(w, w));
       }
   }
+  // S8: every product of a new version needs a quality state; the sprint 6 images were never reviewed, so the rest of
+  // the migration marks them needs_review (as the S7 migration did with every product it did not accept)
+  for (const p of c.products.slice(3)) if (!p.image.quality) p.image = { ...p.image, quality: "needs_review" };
   for (const pl of c.placements.slice(0, 2)) pl.geometry = { visual: pl.bbox, tap: pl.bbox, highlight: pl.bbox };
   return c;
 }
+/** Products of the base, and the image fields the migration changes: 3 x (src, width, height, variants, quality) + 2
+ *  geometries + the quality of every other product. */
+const nProducts = () => (JSON.parse(baseCatalog) as Cat).products.length;
+const fieldsChanged = () => 3 * 5 + 2 + (nProducts() - 3);
 
 beforeAll(() => {
   root = makeRoot("snapimg");
   extra = path.join(root, "extra-assets");
   // start from the grandfathered sprint 6 version whatever the committed pointer names (a later snapshot is rolled back)
-  if (readPointer(root)!.current !== BASE) expect(rollback(root, { to: BASE, yes: true, by: BY, reason: "test starts from the sprint 6 base" }).refused).toEqual([]);
+  if (readPointer(root)!.current !== BASE) expect(rollback(root, { to: BASE, yes: true, by: BY, reason: "test starts from the sprint 6 base", acceptImageRegressions: true }).refused).toEqual([]);
   else syncSrcData(root, BASE); // the working tree's src/data may carry an unversioned image migration
   expect(drift(root, BASE)).toEqual([]);
   baseBytes = srcBytes();
@@ -135,16 +144,16 @@ describe("ingest snapshot-images", () => {
     expect(r.refused).toEqual([]);
     expect(r.done).toBe(true);
     snap = r.version!;
-    expect(r.proof).toMatchObject({ ok: true, productsChanged: 3, placementGeometry: 2 });
-    expect(r.proof!.byField).toMatchObject({ "image.src": 3, "image.width": 3, "image.height": 3, "image.variants": 3, "image.quality": 3, "placement.geometry": 2 });
-    expect(r.proof!.imageFieldsChanged).toBe(17);
+    expect(r.proof).toMatchObject({ ok: true, productsChanged: nProducts(), placementGeometry: 2 });
+    expect(r.proof!.byField).toMatchObject({ "image.src": 3, "image.width": 3, "image.height": 3, "image.variants": 3, "image.quality": nProducts(), "placement.geometry": 2 });
+    expect(r.proof!.imageFieldsChanged).toBe(fieldsChanged());
     expect(readPointer(root)).toMatchObject({ current: snap, previous: BASE, publishedBy: BY });
     expect(drift(root, snap)).toEqual([]);
     expect(releaseRefusals(root, snap)).toEqual([]);
     const log = readAuditLog(root, snap);
     expect(log).toHaveLength(1);
-    expect(log[0]).toMatchObject({ type: "image-snapshot", version: snap, base: BASE, by: BY, imageFieldsChanged: 17 });
-    expect((log[0] as { note: string }).note).toMatch(/^image-only snapshot, no offer data changed, 17 image fields changed/);
+    expect(log[0]).toMatchObject({ type: "image-snapshot", version: snap, base: BASE, by: BY, imageFieldsChanged: fieldsChanged() });
+    expect((log[0] as { note: string }).note).toMatch(new RegExp(`^image-only snapshot, no offer data changed, ${fieldsChanged()} image fields changed`));
     expect(releaseAuditStatus(root, snap)).toMatchObject({ state: "image_only", baseState: "legacy" });
     expect(auditStatus(root, BASE)).toEqual({ state: "legacy", marker: "legacy-import" });
     const h = readHistory(root);
@@ -158,7 +167,7 @@ describe("ingest snapshot-images", () => {
   it("rollback restores the previous bytes exactly; publish re-applies the snapshot", () => {
     const hist = readHistory(root).length;
     const snapBytes = srcBytes();
-    const rb = rollback(root, { yes: true, by: BY, reason: "round trip" });
+    const rb = rollback(root, { yes: true, by: BY, reason: "round trip", acceptImageRegressions: true });
     expect(rb.refused).toEqual([]);
     expect(readPointer(root)).toMatchObject({ current: BASE, previous: snap });
     const after = srcBytes();
@@ -180,6 +189,17 @@ describe("ingest snapshot-images", () => {
     expect(readHistory(root).slice(hist).map((e) => e.action)).toEqual(["rollback", "publish"]);
     expect(readHistory(root).at(-1)!.audit).toMatchObject({ state: "image_only", base: BASE });
     expect(health(root).ok).toBe(true);
+  }, T);
+
+  it("S8: a migration that leaves products without image-quality metadata is refused (visual validation)", () => {
+    const c = imageChange();
+    delete (c.products[4].image as Record<string, unknown>).quality;
+    writeCatalog(c);
+    const r = snapshotImages(root, opts({ yes: true, by: BY }));
+    expect(r.done).toBe(false);
+    expect(r.refused.join("\n")).toMatch(/image_metadata/);
+    expect(readPointer(root)!.current).toBe(snap);
+    syncSrcData(root, snap);
   }, T);
 
   it("a snapshot whose files no longer prove image-only is not a release", () => {

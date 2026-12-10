@@ -13,7 +13,9 @@
  *   tsx scripts/ingest/cli.ts audit <runId|version> [--export [file] [--n <N>, default all] [--seed <hex>] | --apply <file> --by <name>]
  *   tsx scripts/ingest/cli.ts diff <vA> <vB>
  *   tsx scripts/ingest/cli.ts publish <runId|version> [--yes --by <name>] [--allow-pending]
- *   tsx scripts/ingest/cli.ts rollback [--to <version>] [--yes --by <name> --reason "<why>"]
+ *   tsx scripts/ingest/cli.ts rollback [--to <version>] [--yes --by <name> --reason "<why>"] [--accept-image-regressions]
+ *        --accept-image-regressions: required to roll back to a grandfathered release (sprint 6) that shows images the
+ *        S8 image rules / reviewed decision log forbid; the history records the acknowledgement
  *   tsx scripts/ingest/cli.ts repair [--yes --by <name>]
  *   tsx scripts/ingest/cli.ts snapshot-images [--yes --by <name>]
  *        version an image-only change of src/data (image metadata / placement geometry only; refuses anything else)
@@ -37,7 +39,7 @@ import { qualityReport, writeReviewPage } from "./lib/quality";
 import { health, publish, readHistory, repair, rollback, snapshotImages } from "./lib/release";
 
 type Args = { _: string[]; flags: Map<string, string[]> };
-const BOOL = new Set(["dry-run", "yes", "json", "help", "allow-partial", "allow-pending", "html"]);
+const BOOL = new Set(["dry-run", "yes", "json", "help", "allow-partial", "allow-pending", "html", "accept-image-regressions"]);
 
 function parseArgs(argv: string[]): Args {
   const a: Args = { _: [], flags: new Map() };
@@ -251,7 +253,9 @@ function main(argv: string[]): number {
       return plan.refused.length ? 1 : 0;
     }
     case "rollback": {
-      const r = rollback(root, { to: flag(a, "to"), by: by(a), reason: flag(a, "reason") === "true" ? undefined : flag(a, "reason"), yes: has(a, "yes") });
+      const r = rollback(root, { to: flag(a, "to"), by: by(a), reason: flag(a, "reason") === "true" ? undefined : flag(a, "reason"), yes: has(a, "yes"), acceptImageRegressions: has(a, "accept-image-regressions") });
+      // review M3 B-M1: the emergency rollback past the decision log names every product it brings back (stderr, loud)
+      for (const w of r.warnings ?? []) console.error(`\n${"!".repeat(72)}\n${w}\n${"!".repeat(72)}`);
       print({
         ...r,
         note: r.done

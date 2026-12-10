@@ -72,6 +72,21 @@ export const STOPWORDS = new Set([
   "delam", "delamo", "pripravljam", "seznam", "seznama", "seznamu",
 ]);
 
+/**
+ * English product nouns (tourists, expats) → the Slovenian kind word the catalog prints. Looked up by the exact typed
+ * word only, never by stem ("milka" stems to "milk" but is a brand), and only in a query whose words are all English
+ * nouns of this map: a literal catalog word next to it ("fish fingers", "barcaffe coffee") keeps the literal reading.
+ */
+export const ENGLISH_NOUNS: Record<string, string[]> = {
+  wine: ["vino"], wines: ["vino"], beer: ["pivo"], beers: ["pivo"], milk: ["mleko"], cheese: ["sir"], cheeses: ["sir"],
+  bread: ["kruh"], butter: ["maslo"], egg: ["jajce"], eggs: ["jajce"], meat: ["meso"], chicken: ["piscanec"],
+  fish: ["riba"], rice: ["riz"], sugar: ["sladkor"], salt: ["sol"], flour: ["moka"], oil: ["olje"], honey: ["med"],
+  water: ["voda"], juice: ["sok"], coffee: ["kava"], tea: ["caj"], chocolate: ["cokolada"], chips: ["cips"], crisps: ["cips"],
+  yogurt: ["jogurt"], yoghurt: ["jogurt"], apple: ["jabolko"], apples: ["jabolko"], potato: ["krompir"], potatoes: ["krompir"],
+  tomato: ["paradiznik"], tomatoes: ["paradiznik"], onion: ["cebula"], garlic: ["cesen"], soap: ["milo"], sausage: ["klobasa"],
+  sausages: ["klobasa"], ham: ["sunka"], cookies: ["keks"], biscuits: ["keks"], vegetables: ["zelenjava"], fruit: ["sadje"],
+};
+
 /** Folded word → equivalent folded words (both directions listed explicitly). */
 export const SYNONYMS: Record<string, string[]> = {
   kola: ["cola"],

@@ -1,4 +1,6 @@
 // Pure helpers of scripts/release/release-check.mjs (no git, no fs, no network): importable by vitest.
+// The only import is the TypeScript scanner (already a devDependency) for the import-closure check (k).
+import ts from "typescript";
 // Secret scanning never returns or prints the matched secret: findings carry only a redacted snippet.
 
 // ------------------------------------------------------------------------------------------ redaction
@@ -253,6 +255,98 @@ export function isIgnored(filePath, rules) {
     if (hit) ignored = !rule.negate;
   }
   return ignored;
+}
+
+// --------------------------------------------------------------------- .vercelignore import closure (k)
+// Vercel uploads tracked files minus .vercelignore, and `next build` type-checks every **/*.ts|tsx|mts in tsconfig
+// `include`. A kept TS file that imports (relative or tsconfig path alias, type-only included) a file that .vercelignore
+// removes therefore breaks the production build while every local build passes. Imports of npm packages are ignored.
+// Import extraction uses the TypeScript scanner (ts.preProcessFile: skips comments and strings, sees `import type`,
+// `export ... from`, `import("x")`, `require("x")`, `import x = require("x")`, leading `/// <reference path>`).
+
+/** Files `next build` type-checks (tsconfig include **\/*.ts, **\/*.tsx, **\/*.mts; .d.ts and .cts too). */
+export const TYPECHECKED_RE = /\.(?:ts|tsx|mts|cts)$/;
+
+/** Module specifiers a TS/TSX source imports, type-only and dynamic imports included. */
+export function importSpecifiers(text) {
+  const info = ts.preProcessFile(text, true, true);
+  return [
+    ...info.importedFiles.map((f) => ({ spec: f.fileName, reference: false })),
+    ...info.referencedFiles.map((f) => ({ spec: f.fileName, reference: true })),
+  ];
+}
+
+function posixJoin(dir, rel) {
+  const out = dir ? dir.split("/") : [];
+  for (const seg of rel.split("/")) {
+    if (seg === "" || seg === ".") continue;
+    if (seg === "..") { if (!out.length) return null; out.pop(); } else out.push(seg);
+  }
+  return out.join("/");
+}
+
+const EXTS = [".ts", ".tsx", ".mts", ".cts", ".d.ts", ".js", ".jsx", ".mjs", ".cjs", ".json"];
+const JS_TO_TS = { ".js": [".ts", ".tsx", ".d.ts"], ".jsx": [".tsx"], ".mjs": [".mts", ".d.mts"], ".cjs": [".cts", ".d.cts"] };
+
+/** Repo-relative candidate paths for a resolved base (no extension probing beyond what TS bundler resolution does). */
+function candidatesFor(base) {
+  const c = [base, ...EXTS.map((e) => base + e), ...EXTS.map((e) => `${base}/index${e}`)];
+  const m = /(\.(?:js|jsx|mjs|cjs))$/.exec(base);
+  if (m) for (const e of JS_TO_TS[m[1]]) c.push(base.slice(0, -m[1].length) + e);
+  return c;
+}
+
+/**
+ * Resolves `spec` imported from `fromFile` to a tracked repo path, or null for npm packages / unresolvable specifiers.
+ * `paths` is tsconfig compilerOptions.paths with `./`-relative targets (e.g. { "@/*": ["./src/*"] }); no baseUrl.
+ */
+export function resolveImport(fromFile, spec, tracked, paths = {}, reference = false) {
+  const dir = fromFile.includes("/") ? fromFile.slice(0, fromFile.lastIndexOf("/")) : "";
+  const bases = [];
+  if (spec.startsWith("./") || spec.startsWith("../") || spec === "." || spec === ".." || (reference && !spec.startsWith("/"))) {
+    bases.push(posixJoin(dir, spec));
+  } else {
+    for (const [pattern, targets] of Object.entries(paths)) {
+      const star = pattern.indexOf("*");
+      let captured = null;
+      if (star < 0) { if (spec === pattern) captured = ""; }
+      else {
+        const pre = pattern.slice(0, star), post = pattern.slice(star + 1);
+        if (spec.length >= pre.length + post.length && spec.startsWith(pre) && spec.endsWith(post)) captured = spec.slice(pre.length, spec.length - post.length);
+      }
+      if (captured === null) continue;
+      for (const t of targets) bases.push(posixJoin("", t.replace("*", captured)));
+    }
+  }
+  for (const base of bases) {
+    if (base === null) continue;
+    for (const c of candidatesFor(base)) if (tracked.has(c)) return c;
+  }
+  return null;
+}
+
+/**
+ * Kept (uploaded) TS files that import a tracked file .vercelignore removes. `sources` is a Map path -> text of the
+ * kept type-checked files; `tracked` a Set of all tracked paths; `rules` from parseIgnore. Returns
+ * [{ from, spec, target }] sorted by file.
+ */
+export function ignoredImportProblems(sources, tracked, rules, paths = {}) {
+  const out = [];
+  for (const [from, text] of sources) {
+    if (!TYPECHECKED_RE.test(from) || isIgnored(from, rules)) continue;
+    for (const { spec, reference } of importSpecifiers(text)) {
+      const target = resolveImport(from, spec, tracked, paths, reference);
+      if (target && isIgnored(target, rules)) out.push({ from, spec, target });
+    }
+  }
+  return out.sort((a, b) => a.from.localeCompare(b.from) || a.spec.localeCompare(b.spec));
+}
+
+/** tsconfig compilerOptions.paths from tsconfig.json text (JSON with optional comments / trailing commas). */
+export function tsconfigPaths(text) {
+  const cfg = ts.parseConfigFileTextToJson("tsconfig.json", text);
+  if (cfg.error || !cfg.config) return null;
+  return cfg.config.compilerOptions?.paths ?? {};
 }
 
 // ------------------------------------------------------------------------------------------ helpers
