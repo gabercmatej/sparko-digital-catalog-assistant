@@ -306,6 +306,11 @@
   :global([data-side="left"]) .carousel {
     --prog-h: 40px;
   }
+  /* S9 A1-06: the pane --cat-h depends on 100cqw, which inside the carousel (an inline-size container) would
+     resolve against the carousel, not the pane, so the track takes its height from the carousel box instead. */
+  :global([data-side="left"]) .track {
+    height: calc(100% - var(--prog-h));
+  }
   :global([data-side="left"]) .slide {
     width: calc((100cqw - var(--gap)) / 2);
   }

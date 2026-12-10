@@ -99,6 +99,9 @@ for (const vp of VIEWPORTS) {
       // A1-06: no vertical overflow, and the last zone ends near the bottom of the pane (no empty band).
       expect(g.home.scrollH, "pane content overflows").toBeLessThanOrEqual(g.home.clientH + 1);
       expect(g.home.b - g.railSection.b, "empty band under the rail").toBeLessThanOrEqual(48);
+      // A1-06: the catalog cards grow with the zone (no gap between the cards and their arrow row).
+      expect(g.top.b - g.track.b, "gap under the catalog cards").toBeLessThanOrEqual(44);
+      for (const s of g.slides) expect(g.track.b - s.b, "card shorter than its track").toBeLessThanOrEqual(4);
     });
 
     test("A1-05: rail title row does not shift when the rail stops overflowing", async ({ page }) => {
