@@ -25,6 +25,14 @@
 - **PDF copies** (`public/catalog/<id>/katalog.pdf`): SPAR 49/26 and 48/26 were recompressed with PyMuPDF (images to
   150 dpi / JPEG q85, garbage collection); pages that recompression damaged were kept original. Same page count, order
   and words. All copies are < 50 MB. Page images, boxes and packshots are rendered from the original root PDFs.
+- **Canonical source PDF (S9 A4-05):** for every user-facing catalog the canonical source is the **published copy**
+  `public/catalog/<id>/katalog.pdf` (served at `pdfUrl`; the file users open). Its sha256 and size are recorded in
+  `datasets/source-pdfs.json`, with the hand-downloaded original (`originalDownload`: file name, sha256, bytes) as
+  provenance only. The root download is untracked and may be absent; it is never fetched (spar.si returns 403, download
+  manually). Enforced by `npm run validate:data` (published copy must match the record: error; no root-file warning for
+  user-facing catalogs) and `npm run release:check` step s (verifies tracked copies, skips absent files). The ingest
+  manifest builder fills `sourcePdfSha256` from the record at the next dataset publish; existing manifests keep `null`.
+  Replacing a published PDF = update the record in the same commit.
 
 ## V3.1 (28. 10. 2026): the six catalogs of October/November — now historical (S6)
 
@@ -122,7 +130,9 @@ prigrizki 10, ribe 10, zelenjava 9, sadje 8, kruh 7, zamrznjeno 7, namazi 6, oma
 
 ## How the data was produced
 
-Scripts live in `scripts/catalog/` (Python 3.12 + PyMuPDF + Pillow + numpy; development-time only, never at runtime):
+Scripts live in `scripts/catalog/` (Python 3.12 + PyMuPDF + Pillow + numpy + OpenCV; versions pinned in
+`scripts/catalog/requirements.txt`, install with `python -m pip install -r scripts/catalog/requirements.txt`;
+development-time only, never at runtime):
 
 | Script | Purpose |
 | --- | --- |
