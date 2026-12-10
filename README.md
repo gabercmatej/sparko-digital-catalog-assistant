@@ -115,8 +115,8 @@ Without any environment variables SPARko runs in **limited mode** (deterministic
 | --- | --- |
 | `ANTHROPIC_API_KEY` | Server-side key for live AI answers |
 | `AI_MODEL` | Optional model override (default `claude-haiku-4-5`) |
-| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Persistent rate limiting, required for live AI in production |
-| `ALLOW_UNLIMITED_AI` | `true` enables live AI in production without rate limiting (private demos only) |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` (or `KV_REST_API_URL`, `KV_REST_API_TOKEN`) | Durable store: sign-in, rate limits and live-AI quotas; required for live AI in production |
+| `ALLOW_UNLIMITED_AI` | Local development only: `true` allows live AI without a store. Ignored in production since S9 A5-01 |
 
 ### Reviewer access (login)
 
