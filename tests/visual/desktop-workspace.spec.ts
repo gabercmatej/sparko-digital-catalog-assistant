@@ -21,10 +21,12 @@ const zoom = (w: number, h: number, z: number, e: Vp["expect"]): Vp => ({
 });
 const VIEWPORTS: Vp[] = [
   { name: "1024x768", width: 1024, height: 768, dpr: 1, expect: "overlay" },
+  { name: "1279x800", width: 1279, height: 800, dpr: 1, expect: "overlay" },
   { name: "1280x720", width: 1280, height: 720, dpr: 1, expect: "docked" },
   { name: "1280x800", width: 1280, height: 800, dpr: 1, expect: "docked" },
   { name: "1366x768", width: 1366, height: 768, dpr: 1, expect: "docked" },
   { name: "1440x900", width: 1440, height: 900, dpr: 1, expect: "docked" },
+  { name: "1720x1000", width: 1720, height: 1000, dpr: 1, expect: "docked" },
   { name: "1920x1080", width: 1920, height: 1080, dpr: 1, expect: "docked" },
   { name: "2560x1440", width: 2560, height: 1440, dpr: 1, expect: "docked" },
   { name: "1366x600", width: 1366, height: 600, dpr: 1, expect: "docked" },
@@ -153,10 +155,12 @@ for (const vp of VIEWPORTS) {
           expect(m.centerBox!.w).toBeGreaterThanOrEqual(m.innerWidth - 120);
         }
         if (vp.expect === "docked" && route === "/") {
-          // The chat is the dominant column: at least 560 px and wider than each side panel.
-          expect(m.centerBox!.w).toBeGreaterThanOrEqual(560);
-          expect(m.centerBox!.w).toBeGreaterThan(m.leftBox!.w);
-          expect(m.centerBox!.w).toBeGreaterThan(m.rightBox!.w);
+          // S9 (replaces the S8 "dominant chat column" default): the docked default is balanced, three equal columns
+          // (Domov | Pogovor | Moj katalog, within 2 px). The S8 grid is now the expanded mode, which
+          // desktop-balanced.spec.ts asserts (chat >= 560 px and wider than each side panel).
+          await expect(page.locator("[data-ws]")).toHaveAttribute("data-mode", "balanced");
+          const ws = [m.leftBox!.w, m.centerBox!.w, m.rightBox!.w];
+          expect(Math.max(...ws) - Math.min(...ws), `${route}: balanced columns ${ws.join("/")}`).toBeLessThanOrEqual(2);
         }
       }
       metrics[vp.name] = shots;
