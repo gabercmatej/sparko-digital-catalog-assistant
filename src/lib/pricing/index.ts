@@ -103,25 +103,38 @@ export function linePrice(offer: Pick<Offer, "priceCents" | "priceUnit" | "regul
   return { priced: true, packs, unitCents: pp.cents, lineCents: pp.cents * packs, regularLineCents: reg ? reg.cents * packs : null, basis: pp.basis };
 }
 
+/**
+ * S9 A2-07: THE definition of a saving, shared by Moj katalog (src/lib/savings.ts), the basket / recipe tools and
+ * active_offers. regular − price in integer cents, or null when the regular price is unknown (null / not a finite
+ * number) or not above the price. Never negative, never invented. scripts/validate-data.ts already rejects offers
+ * whose regular price is not above the price, so on valid data this equals the old unclamped `regular − price`.
+ */
+export function savingCents(priceCents: number, regularCents: number | null | undefined): number | null {
+  if (typeof regularCents !== "number" || !Number.isFinite(regularCents) || regularCents <= priceCents) return null;
+  return regularCents - priceCents;
+}
+
 export type BasketTotals = {
   totalCents: number;
   /** Null when any priced line lacks a regular price (never partially summed). */
   regularTotalCents: number | null;
-  /** regular − total, null when regularTotalCents is null. */
+  /** Sum of the per-line savings (savingCents), null when regularTotalCents is null; a line whose regular is not above its price adds 0. */
   savingsCents: number | null;
 };
 
 export function basketTotals(lines: readonly Pick<PricedLine, "lineCents" | "regularLineCents">[]): BasketTotals {
   let total = 0;
   let regular: number | null = 0;
+  let saving = 0;
   for (const l of lines) {
     total += l.lineCents;
     regular = regular === null || l.regularLineCents === null ? null : regular + l.regularLineCents;
+    saving += savingCents(l.lineCents, l.regularLineCents) ?? 0;
   }
-  return { totalCents: total, regularTotalCents: regular, savingsCents: regular === null ? null : regular - total };
+  return { totalCents: total, regularTotalCents: regular, savingsCents: regular === null ? null : saving };
 }
 
-/** Savings of one offer per pack, null without a verified regular price. */
+/** Savings of one offer per pack (savingCents), null without a verified regular price above the price. */
 export function savingsCents(offer: Pick<Offer, "priceCents" | "regularPriceCents">): number | null {
-  return offer.regularPriceCents === null ? null : offer.regularPriceCents - offer.priceCents;
+  return savingCents(offer.priceCents, offer.regularPriceCents);
 }

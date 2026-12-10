@@ -6,6 +6,7 @@ import { getKnowledge, valueOf } from "@/lib/catalog/knowledge";
 import { CATEGORY_WORDS, fold, stem, wordTokens } from "@/lib/search/normalize";
 import { comparablePrice, defineTool, err, noActiveOffersError, offerDto, offerFacts, ok, productDto, upcomingHint, type OfferDto, type ProductDto, type UpcomingHint } from "./common";
 import { s } from "./schema";
+import { savingCents } from "@/lib/pricing";
 import { BANNER_FILTER, bannerFilter } from "./searchProducts";
 
 const SORTS = ["discount", "savings", "price", "relevance"] as const;
@@ -61,11 +62,10 @@ export type ActiveOffersData = {
   next_catalog: UpcomingHint["next_catalog"];
 };
 
-/** Saving per pack in cents (regular − price), only for pack prices with a printed regular price. */
+/** Saving per pack in cents (pricing.savingCents), only for pack prices with a printed regular price above the price. */
 export function savingsCents(v: OfferView): number | null {
   const o = v.offer;
-  if (o.priceUnit !== "pack" || o.regularPriceCents === null || o.regularPriceCents <= o.priceCents) return null;
-  return o.regularPriceCents - o.priceCents;
+  return o.priceUnit === "pack" ? savingCents(o.priceCents, o.regularPriceCents) : null;
 }
 
 /** Deterministic order of an offer list (ties: editorial rank, then product id). */

@@ -85,6 +85,28 @@ describe("checkV2Quota with store", () => {
     expect((await checkV2Quota("u1", { env, store, now: after })).allowed).toBe(true);
   });
 
+  it("A2-01: one user over its cap does not burn the global counter", async () => {
+    const { store, counters } = fakeStore();
+    const env = { CHAT_V2_DAILY_USER_LIMIT: "2", CHAT_V2_DAILY_GLOBAL_LIMIT: "5" };
+    const results = [];
+    for (let i = 0; i < 10; i++) results.push(await checkV2Quota("u1", { env, store, now: NOW }));
+    expect(results.filter((r) => r.allowed)).toHaveLength(2);
+    expect(results.slice(2).every((r) => !r.allowed && r.reason === "user_daily")).toBe(true);
+    expect(counters.get("sparko:chat2:quota:g:2026-10-28")).toBe(2);
+    expect(counters.get("sparko:chat2:quota:u:u1:2026-10-28")).toBe(10);
+    expect(await checkV2Quota("u2", { env, store, now: NOW })).toEqual({ allowed: true });
+    expect(counters.get("sparko:chat2:quota:g:2026-10-28")).toBe(3);
+  });
+
+  it("A2-01: a global-cap denial still counts on both keys; user keys never skip the user check", async () => {
+    const { store, counters } = fakeStore();
+    const env = { CHAT_V2_DAILY_USER_LIMIT: "10", CHAT_V2_DAILY_GLOBAL_LIMIT: "1" };
+    expect((await checkV2Quota("a", { env, store, now: NOW })).allowed).toBe(true);
+    expect(await checkV2Quota("b", { env, store, now: NOW })).toEqual({ allowed: false, reason: "global_daily" });
+    expect(counters.get("sparko:chat2:quota:g:2026-10-28")).toBe(2);
+    expect(counters.get("sparko:chat2:quota:u:b:2026-10-28")).toBe(1);
+  });
+
   it("fails closed on store errors", async () => {
     const { store } = fakeStore({ fail: true });
     expect(await checkV2Quota("u1", { env: {}, store, now: NOW })).toEqual({ allowed: false, reason: "store_error" });
@@ -113,8 +135,17 @@ describe("checkV2Quota without store", () => {
     expect((await run("a")).allowed).toBe(true);
     expect((await run("a")).allowed).toBe(true);
     expect(await run("a")).toEqual({ allowed: false, reason: "user_daily" });
-    expect((await run("b")).allowed).toBe(false); // global counter already at 4 (denied attempts count)
+    expect((await run("b")).allowed).toBe(true); // A2-01: a's user-denied attempt did not take a global slot (g = 3)
     expect(await run("c")).toEqual({ allowed: false, reason: "global_daily" });
+  });
+
+  it("A2-01 (memory): user-denied attempts do not burn the global counter", async () => {
+    const memory = new Map<string, number>();
+    const env = { CHAT_V2_DAILY_USER_LIMIT: "2", CHAT_V2_DAILY_GLOBAL_LIMIT: "5" };
+    for (let i = 0; i < 10; i++) await checkV2Quota("a", { env, store: null, now: NOW, memory });
+    expect(memory.get("g:2026-10-28")).toBe(2);
+    expect(memory.get("u:a:2026-10-28")).toBe(10);
+    expect(await checkV2Quota("b", { env, store: null, now: NOW, memory })).toEqual({ allowed: true });
   });
 
   it("resolves the store from env credentials when store is not passed", async () => {

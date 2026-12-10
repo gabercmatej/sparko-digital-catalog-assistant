@@ -8,10 +8,12 @@
  *    upcoming / not yet valid, which is listed as "Velja od …" but never priced) are excluded from both sums; retained catalogs (client-testing policy) count at their printed price;
  *    the saved items stay in the list and `excludedCount()` tells how many were left out;
  *  - SPAR plus prices are the shown card price, so they are used as is;
- *  - savings = max(0, regular - price) only for a verified numeric regular price, otherwise 0 (never invented).
+ *  - savings = savingCents(price, regular) from src/lib/pricing (the one shared definition, S9 A2-07), 0 when it is
+ *    null (no verified regular price above the price; never invented).
  */
 import { getPrimaryOffer } from "./catalog";
 import { isOfferPriceable } from "./catalogRetention";
+import { savingCents } from "./pricing";
 
 export type CollectionTotals = {
   /** Sum of the shown prices (cents) of all saved products with a current offer. */
@@ -32,9 +34,7 @@ export function collectionTotals(productIds: string[], now?: Date): CollectionTo
     if (!o || !isOfferPriceable(o, now)) continue;
     t.totalCents += o.priceCents;
     t.pricedCount++;
-    if (typeof o.regularPriceCents === "number" && Number.isFinite(o.regularPriceCents)) {
-      t.savingsCents += Math.max(0, o.regularPriceCents - o.priceCents);
-    }
+    t.savingsCents += savingCents(o.priceCents, o.regularPriceCents) ?? 0;
   }
   return t;
 }

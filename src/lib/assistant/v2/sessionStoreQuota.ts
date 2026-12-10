@@ -1,8 +1,10 @@
 /**
  * Daily caps on LIVE v2 model turns, per user and global. Day = Europe/Ljubljana calendar date.
  *
- * With a store: counters via INCR + EXPIRE in one pipeline. A denied attempt is still counted (the INCR happens
- * before the decision); that only makes the cap slightly stricter, never looser.
+ * With a store: counters via INCR + EXPIRE. The user counter is taken first; the global counter is taken only when
+ * the user is still under the per-user limit (S9 A2-01), so one account that keeps sending after its own cap cannot
+ * use up the global quota. An attempt denied by the user cap still counts on the user key (cap stricter, never
+ * looser); an attempt denied by the global cap counts on both.
  * Without a store: production fails closed ("not_configured"); elsewhere an in-process counter is used.
  * Deliberately independent of ALLOW_UNLIMITED_AI. Nothing here logs user ids, keys or tokens.
  */
@@ -51,16 +53,19 @@ export async function checkV2Quota(
     try {
       const uKey = store.key("quota", "u", userId, day);
       const gKey = store.key("quota", "g", day);
-      const res = await store.pipeline([
+      const uRes = await store.pipeline([
         ["INCR", uKey],
         ["EXPIRE", uKey, COUNTER_TTL_SECONDS],
+      ]);
+      const u = Number(uRes[0]);
+      if (!Number.isFinite(u)) return { allowed: false, reason: "store_error" };
+      if (u > perUser) return { allowed: false, reason: "user_daily" };
+      const gRes = await store.pipeline([
         ["INCR", gKey],
         ["EXPIRE", gKey, COUNTER_TTL_SECONDS],
       ]);
-      const u = Number(res[0]);
-      const g = Number(res[2]);
-      if (!Number.isFinite(u) || !Number.isFinite(g)) return { allowed: false, reason: "store_error" };
-      if (u > perUser) return { allowed: false, reason: "user_daily" };
+      const g = Number(gRes[0]);
+      if (!Number.isFinite(g)) return { allowed: false, reason: "store_error" };
       if (g > global) return { allowed: false, reason: "global_daily" };
       return { allowed: true };
     } catch {
@@ -74,10 +79,10 @@ export async function checkV2Quota(
   const uKey = `u:${userId}:${day}`;
   const gKey = `g:${day}`;
   const u = (mem.get(uKey) ?? 0) + 1;
-  const g = (mem.get(gKey) ?? 0) + 1;
   mem.set(uKey, u);
-  mem.set(gKey, g);
   if (u > perUser) return { allowed: false, reason: "user_daily" };
+  const g = (mem.get(gKey) ?? 0) + 1;
+  mem.set(gKey, g);
   if (g > global) return { allowed: false, reason: "global_daily" };
   return { allowed: true };
 }
