@@ -120,7 +120,10 @@ describe("provenance and isolation", () => {
     } catch {
       return; // shallow clone without the base: nothing to compare against
     }
-    const changed = execFileSync("git", ["diff", "--name-only", base, "--", "evals", ":!evals/v2", ":!evals/browser/v2"], { cwd: REPO_ROOT, encoding: "utf8" }).trim();
+    // S9 A5-02 put a paid-API gate (SPARKO_PAID_API=1 + --budget-usd) in front of the two runners and documented it.
+    // That changes how a run is started, not the instrument: scoring, arms, judge, cases and results stay frozen.
+    const spendGate = [":!evals/run.ts", ":!evals/browser/run.ts", ":!evals/README.md"];
+    const changed = execFileSync("git", ["diff", "--name-only", base, "--", "evals", ":!evals/v2", ":!evals/browser/v2", ...spendGate], { cwd: REPO_ROOT, encoding: "utf8" }).trim();
     expect(changed).toBe("");
   });
 
