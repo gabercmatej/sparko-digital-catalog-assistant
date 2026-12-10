@@ -307,7 +307,7 @@ describe("decisions: placeholder stays a placeholder, a restore is the reviewed 
     const shown = base.catalog.products.find((p) => p.id === real.productId)!;
     shown.image = { ...shown.image, src: `${reviewedPrefix(real)}320.webp`, width: 320, height: 320, variants: undefined, quality: real.quality };
     expect(validateDataset(root, base, null).find((x) => x.name === "image_decisions")!.pass).toBe(true);
-    const { line: _l, ...rest } = real;
+    const rest = Object.fromEntries(Object.entries(real).filter(([k]) => k !== "line")) as Omit<typeof real, "line">;
     const forged: Record<string, object> = {
       price_badge: { ...rest, reviews: [{ by: "R1", verdict: "pass", defects: ["price_badge"] }, { by: "R2", verdict: "pass" }] },
       producer: { ...rest, producer: "R1", reviews: [{ by: "R1", verdict: "pass" }, { by: "R2", verdict: "pass" }, { by: "R3", verdict: "pass" }] },
