@@ -52,6 +52,19 @@ function rootWithLog(label: string): string {
   return r;
 }
 const logBytes = (root: string) => fs.readFileSync(decisionsPath(root));
+/**
+ * Appends one well-formed placeholder decision (the shape recover.py writes) to the TEMP root's copy of the log; the
+ * repository log is never touched. The tests below used to look a placeholder up in the live log, which only held
+ * while no product had a restore as its latest line (after the image hotfix none has), so each builds its own.
+ */
+function appendPlaceholder(root: string, productId: string, reason: string): void {
+  const sep = logBytes(root).at(-1) === 0x0a ? "" : "\n";
+  fs.appendFileSync(
+    decisionsPath(root),
+    `${sep}${JSON.stringify({ productId, catalogId: "synthetic", decision: "placeholder", producer: "PA", reason, before: { src: `/products/${productId}.webp`, quality: "needs_review" }, at: "2026-12-10T00:00:00Z", pipeline: "2.0.0", tool: "recover/1", reviews: [] })}
+`,
+  );
+}
 const restoreOk = (d: ImageDecision) => restoreRefusal(d) === null;
 /** Human audit sign-off of `version` (every sampled offer ok), as ingest-r3-verify. */
 function signOff(root: string, version: string): void {
@@ -195,6 +208,7 @@ describe("validate: complete image-quality metadata, factual and visual reported
   });
   const clone = () => JSON.parse(JSON.stringify(base)) as typeof base;
   const check = (d: typeof base, name: string) => validateDataset(root, d, null).find((c) => c.name === name)!;
+  const checkIn = (r: string, d: typeof base, name: string) => validateDataset(r, d, null).find((c) => c.name === name)!;
   const decisions = () => [...loadImageDecisions(root).decisions.values()];
 
   it("the current release passes both, and honours every reviewed decision", () => {
@@ -220,17 +234,25 @@ describe("validate: complete image-quality metadata, factual and visual reported
   });
 
   it("a placeholder decision shown as an image fails image_decisions; hidden (needs_review) it passes", () => {
-    const dec = decisions().find((x) => x.decision === "placeholder" && base.catalog.products.some((p) => p.id === x.productId))!;
-    expect(dec).toBeDefined();
+    // Synthetic fixture: the live log has no effective placeholder after the image hotfix, so this test gets its own
+    // temp root and logs a placeholder for a product (overriding any earlier line), then hides it in the cloned dataset
+    // the way a release honouring that decision would.
+    const own = rootWithLog("imgstep-validate-placeholder");
+    const hidden = base.catalog.products.find((p) => p.image.quality === "acceptable_source" || p.image.quality === "verified_clean")!;
+    expect(hidden).toBeDefined();
+    appendPlaceholder(own, hidden.id, "test: synthetic placeholder decision");
+    const dec = loadImageDecisions(own).decisions.get(hidden.id)!;
+    expect(dec.decision).toBe("placeholder");
     const d = clone();
     const p = d.catalog.products.find((x) => x.id === dec.productId)!;
+    p.image.quality = "needs_review"; // synthetic: the state a release honouring the placeholder is in
     expect(["needs_review", "missing"]).toContain(p.image.quality);
     p.image.quality = "acceptable_source";
-    expect(check(d, "image_decisions")).toMatchObject({ pass: false });
-    expect(check(d, "image_decisions").detail).toContain(dec.productId);
-    expect(splitChecks(validateDataset(root, d, null)).factual.passed).toBe(true);
+    expect(checkIn(own, d, "image_decisions")).toMatchObject({ pass: false });
+    expect(checkIn(own, d, "image_decisions").detail).toContain(dec.productId);
+    expect(splitChecks(validateDataset(own, d, null)).factual.passed).toBe(true);
     p.image.quality = "needs_review";
-    expect(check(d, "image_decisions").pass).toBe(true);
+    expect(checkIn(own, d, "image_decisions").pass).toBe(true);
   });
 
   it("a reviewed restore passes only with its reviewed asset at no more than its reviewed quality", () => {
@@ -474,7 +496,14 @@ describe("decisions.jsonl is kept and enforced through publish, rollback, re-imp
     const cur = readPointer(root)!.current;
     const texts = { ...readVersionTexts(root, cur) };
     const cat = JSON.parse(texts["catalog.json"]);
-    const placeholder = [...loadImageDecisions(root).decisions.values()].find((x) => x.decision === "placeholder" && cat.products.some((p: Product) => p.id === x.productId))!;
+    // Synthetic fixture: log a placeholder (in this temp root's log copy, restored at the end) for a product
+    // (it overrides any earlier line); the live log has no effective placeholder after the image hotfix.
+    const hiddenP = cat.products.find((p: Product) => p.image.quality === "acceptable_source" || p.image.quality === "verified_clean")!;
+    expect(hiddenP).toBeDefined();
+    appendPlaceholder(root, hiddenP.id, "test: synthetic placeholder decision");
+    const withLine = logBytes(root);
+    const placeholder = loadImageDecisions(root).decisions.get(hiddenP.id)!;
+    expect(placeholder.decision).toBe("placeholder");
     const p = cat.products.find((x: Product) => x.id === placeholder.productId);
     p.image.quality = "acceptable_source";
     texts["catalog.json"] = JSON.stringify(cat, null, 2) + "\n";
@@ -493,6 +522,8 @@ describe("decisions.jsonl is kept and enforced through publish, rollback, re-imp
     expect(withFlag.done).toBe(false);
     expect(withFlag.refused.join()).toMatch(new RegExp(`image_decisions: .*${placeholder.productId}`));
     expect(readPointer(root)!.current).toBe(cur);
+    expect(logBytes(root).equals(withLine)).toBe(true); // rollbacks left the log as it was (with the synthetic line)
+    fs.writeFileSync(decisionsPath(root), before); // siblings share this root: back to the real log
     expectLogIntact();
   }, T);
 
@@ -554,6 +585,26 @@ describe("a decision logged after a release does not lock the emergency rollback
     const root = rootWithLog("imgstep-later-decision");
     const { current: cur, previous: prev } = readPointer(root)!;
     expect(prev).toBeTruthy();
+    // Fixture: the live log may already hold decisions logged AFTER the previous release (the image hotfix re-cropped a
+    // product and logged a new restore, so the two releases show different reviewed images of it), which makes that
+    // rollback legitimately refused. Establish the premise instead of assuming it: in this temp copy only, drop every
+    // log line of each product whose decision the previous release does not honour. No decision, no violation: both
+    // releases then honour the log, as when this rollback was first reviewed.
+    const prevProducts = parseTexts(readVersionTexts(root, prev!)).catalog.products;
+    const unhonoured = new Set<string>();
+    for (const [id, d] of loadImageDecisions(root).decisions) {
+      const p = prevProducts.find((x) => x.id === id);
+      if (p && decisionViolation(p, d)) unhonoured.add(id);
+    }
+    const kept = fs.readFileSync(decisionsPath(root), "utf8").split(/\r?\n/).filter((l) => {
+      if (!l.trim()) return true;
+      try {
+        return !unhonoured.has((JSON.parse(l) as { productId: string }).productId);
+      } catch {
+        return true;
+      }
+    });
+    fs.writeFileSync(decisionsPath(root), kept.join("\n"));
     expect(rollback(root, { by: "approver", reason: "baseline" }).refused).toEqual([]); // rollback-able before the new line
     // the reviewer's scenario: ONE placeholder decision for a product both releases show as an image
     const curIds = new Set(parseTexts(readVersionTexts(root, cur)).catalog.products.map((p) => p.id));
@@ -824,9 +875,12 @@ describe("staging: a product printed twice gets one image; a re-imported reviewe
 
   it("only new products take the staged image; a logged decision overrides it; existing products are untouched", () => {
     const root = rootWithLog("imgstep-apply");
+    // Synthetic fixture: the live log has no effective placeholder after the image hotfix, so log one in this temp root.
+    appendPlaceholder(root, "synthetic-placeholder-product", "test: synthetic placeholder decision");
     const log = loadImageDecisions(root);
     const dec = [...log.decisions.values()];
-    const ph = dec.find((x) => x.decision === "placeholder")!;
+    const ph = log.decisions.get("synthetic-placeholder-product")!;
+    expect(ph.decision).toBe("placeholder");
     const rs = dec.find((x) => x.decision === "restore" && x.recipe?.method !== "v2" && restoreOk(x))!;
     const img = (q: Product["image"]["quality"]) => ({ src: "/products/old.webp", width: 400, height: 400, quality: q });
     const products = [
