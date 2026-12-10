@@ -1,0 +1,30 @@
+{
+  "schema": "sparko.source-pdfs/1",
+  "note": "S9 A4-04/A4-05. Canonical source = the PUBLISHED copy (path, served at the catalog's pdfUrl), the exact PDF users open. originalDownload is provenance only (the file as downloaded from spar.si by hand, from which page images were rendered; not tracked, never fetched). spar-4926 and spar-4826 were recompressed with PyMuPDF for publishing (same pages, order and words; docs/DATA.md), so their published hash differs from the download; the other two are byte-identical. Verified by npm run release:check (step s) and npm run validate:data.",
+  "catalogs": {
+    "spar-4926": {
+      "path": "public/catalog/spar-4926/katalog.pdf",
+      "sha256": "205474e1baf2a15fa6a5d97172659d3e271829a445c34a01965b6555f19ed195",
+      "bytes": 45045754,
+      "originalDownload": { "file": "261202-1-Katalog_4926.pdf", "sha256": "b71ce2e4753194a5c0ee2327a824655c969b7abca975a2d583bf651f1c715c92", "bytes": 89076351 }
+    },
+    "specialitete-2026": {
+      "path": "public/catalog/specialitete-2026/katalog.pdf",
+      "sha256": "383fbbf3d183fd5ac0759427ddfaa2305d57a894937749c3a33d5cb1752f8db2",
+      "bytes": 16297842,
+      "originalDownload": { "file": "261202-2-Katalog_Specialitet_2026.pdf", "sha256": "383fbbf3d183fd5ac0759427ddfaa2305d57a894937749c3a33d5cb1752f8db2", "bytes": 16297842 }
+    },
+    "despar-koper-1926": {
+      "path": "public/catalog/despar-koper-1926/katalog.pdf",
+      "sha256": "e9cebe00250439f6395c54c4ce3aa58f20486f1011ba7ae709d771ceb5747c2d",
+      "bytes": 4022581,
+      "originalDownload": { "file": "261202-3-Katalog_DESPAR_planet_Koper_1926.pdf", "sha256": "e9cebe00250439f6395c54c4ce3aa58f20486f1011ba7ae709d771ceb5747c2d", "bytes": 4022581 }
+    },
+    "spar-4826": {
+      "path": "public/catalog/spar-4826/katalog.pdf",
+      "sha256": "de327b2993817e9f56e6d32a1886516e49ec8dcfad5ff512c132cc3b1d43f93f",
+      "bytes": 32600899,
+      "originalDownload": { "file": "261125-1-Katalog_4826.pdf", "sha256": "b20f0093e007345c5825215837e20ad2eae028aad9387b52e341134a850bb56e", "bytes": 52188220 }
+    }
+  }
+}
