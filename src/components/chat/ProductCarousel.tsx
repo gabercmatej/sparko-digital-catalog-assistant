@@ -27,7 +27,7 @@ export function ProductCarousel({ onSelect }: { onSelect: (productId: string) =>
 
   // S8 desktop workspace: the carousel is ONE tab stop (roving tabindex; arrows, Home and End move between cards), so the
   // keyboard reaches the composer in a few stops instead of after 200+ cards. Phones and tablets are unchanged.
-  const { active: roving } = useWorkspace();
+  const { active: roving, docked: arrowsOn } = useWorkspace();
   const current = useRef(0);
   const roved = useRef(false); // tabindex was written at least once (workspace on); only then is there anything to undo
   const cards = () => [...(trackRef.current?.querySelectorAll<HTMLElement>('[role="listitem"] button') ?? [])].filter((b) => !b.closest("[aria-hidden=true]"));
@@ -62,9 +62,10 @@ export function ProductCarousel({ onSelect }: { onSelect: (productId: string) =>
     list[Math.max(0, Math.min(list.length - 1, to))]?.focus();
   };
 
-  // S9 desktop workspace: visible prev/next arrows beside the track (shared with the Domov rail) instead of the phone's
-  // fade-edge chevron. Phones and tablets keep the markup above exactly (no arrows, no observers, no id).
-  const arrows = useCarouselArrows(roving);
+  // S9 docked desktop workspace (>= 1280 px): visible prev/next arrows beside the track (shared with the Domov rail)
+  // instead of the fade-edge chevron. Phones, tablets and the 1024-1279 overlay mode keep the S8 markup exactly (no
+  // arrows, no observers, no id; the overlay keeps its in-track chevron and fade).
+  const arrows = useCarouselArrows(arrowsOn);
   const trackId = useId();
   const arrowsRef = arrows.ref;
   const setTrack = useCallback(
@@ -83,11 +84,11 @@ export function ProductCarousel({ onSelect }: { onSelect: (productId: string) =>
 
   return (
     <section className={styles.wrap} aria-label="Izdelki iz kataloga">
-      <div className={styles.trackWrap} data-at-end={atEnd || undefined} data-arrows={roving || undefined}>
-        {roving && <CarouselArrow dir="prev" state={arrows.state} onPage={arrows.page} controls={trackId} />}
+      <div className={styles.trackWrap} data-at-end={atEnd || undefined} data-arrows={arrowsOn || undefined}>
+        {arrowsOn && <CarouselArrow dir="prev" state={arrows.state} onPage={arrows.page} controls={trackId} />}
         <div
           ref={setTrack}
-          id={roving ? trackId : undefined}
+          id={arrowsOn ? trackId : undefined}
           className={styles.track}
           onScroll={update}
           onFocus={onFocus}
@@ -101,8 +102,8 @@ export function ProductCarousel({ onSelect }: { onSelect: (productId: string) =>
             </div>
           ))}
         </div>
-        {roving && <CarouselArrow dir="next" state={arrows.state} onPage={arrows.page} controls={trackId} />}
-        {!roving && !atEnd && (
+        {arrowsOn && <CarouselArrow dir="next" state={arrows.state} onPage={arrows.page} controls={trackId} />}
+        {!arrowsOn && !atEnd && (
           <button type="button" className={styles.next} onClick={next} aria-label="Naslednji izdelki" tabIndex={-1}>
             <Icon name="chevron-right" size={20} strokeWidth={2} />
           </button>

@@ -15,6 +15,8 @@ const ALL = pagesWithProducts(primary.id).flatMap((i) => productsByPage(primary.
 const SAVED = ALL.slice(0, 3);
 const PREV = "Prejšnji izdelki";
 const NEXT = "Naslednji izdelki";
+/** L-2: the workspace logo link has a Slovenian accessible name (the visible logo is unchanged). */
+const LOGO = "SPARko – uravnotežen pogled";
 
 const test = base.extend({
   page: async ({ playwright, viewport, deviceScaleFactor, storageState, baseURL, reducedMotion, timezoneId, locale }, provide) => {
@@ -102,6 +104,25 @@ async function expectExpanded(page: Page, ctx: string) {
   expect(m.center, ctx).toBeGreaterThan(m.right);
   expect(m.docScrollW, `${ctx}: document wider than the viewport`).toBeLessThanOrEqual(m.innerWidth);
   return m;
+}
+
+/**
+ * M-2: every route but "/" keeps the S8 (e7d4b93) grid in either mode: left clamp(300px, 25vw, 480px), right
+ * clamp(300px, 23vw, 420px) (or a rail / no right pane), the centre takes the rest.
+ */
+async function expectS8Grid(page: Page, ctx: string) {
+  const vw = page.viewportSize()!.width;
+  const clamp = (lo: number, v: number, hi: number) => Math.max(lo, Math.min(v, hi));
+  const m = await columns(page);
+  const s = await page.evaluate(() => {
+    const el = document.querySelector("[data-ws]")!;
+    return { width: el.getBoundingClientRect().width, left: el.getAttribute("data-left"), right: el.getAttribute("data-right") };
+  });
+  if (s.left === "open") expect(Math.abs(m.left - clamp(300, vw * 0.25, 480)), `${ctx}: S8 left ${m.left}`).toBeLessThanOrEqual(2);
+  if (s.right === "open") expect(Math.abs(m.right - clamp(300, vw * 0.23, 420)), `${ctx}: S8 right ${m.right}`).toBeLessThanOrEqual(2);
+  if (s.left === "open" && s.right === "open") expect(m.center, `${ctx}: centre is the dominant column`).toBeGreaterThan(Math.max(m.left, m.right));
+  expect(m.docScrollW, `${ctx}: document wider than the viewport`).toBeLessThanOrEqual(m.innerWidth);
+  return { ...m, shellWidth: s.width, leftState: s.left, rightState: s.right };
 }
 
 /** Arrow state must match the scroller's real geometry (hidden when nothing overflows). */
@@ -226,13 +247,24 @@ for (const vp of DOCKED) {
       const m = await expectBalanced(page, `${name} /`);
       expect(m.composerInView, "composer visible").toBe(true);
       if (OUT && [1440, 1920].includes(vp.width) && !vp.dpr) await page.screenshot({ path: path.join(OUT, `after-${name}-balanced.png`) });
+      // M-2: the balanced thirds are for "/" only; the other routes keep the S8 grid and S8 nav state (pathname match).
       for (const route of ["/domov", "/moj-katalog", "/letak"]) {
         await page.goto(route);
         await page.waitForLoadState("networkidle");
         await expect(shell(page)).toHaveAttribute("data-mode", "balanced");
-        if (route !== "/letak") await expectNavCurrent(page, route, `${name} balanced ${route}`);
-        const r = await columns(page);
-        expect(r.docScrollW, `${route}: document wider than the viewport`).toBeLessThanOrEqual(r.innerWidth);
+        await expect(shell(page)).not.toHaveAttribute("data-chat-route");
+        await expectNavCurrent(page, route === "/letak" ? null : route, `${name} balanced ${route}`);
+        const r = await expectS8Grid(page, `${name} balanced ${route}`);
+        if (vp.width === 1280 && route === "/letak") {
+          // e7d4b93 at 1280: 320 | 660 | 300 (the leaflet's next-page chevron clears the page edge again).
+          expect(Math.abs(r.center - 660), `${name} /letak centre ${r.center} vs e7d4b93 660`).toBeLessThanOrEqual(2);
+          if (OUT && !vp.dpr) await page.screenshot({ path: path.join(OUT, `after-${name}-letak.png`) });
+        }
+        if (vp.width === 1280 && route === "/moj-katalog") {
+          // e7d4b93 at 1280: Domov 320 | full Moj katalog 960 (no right pane).
+          expect(Math.abs(r.left - 320), `${name} /moj-katalog left ${r.left}`).toBeLessThanOrEqual(2);
+          expect(Math.abs(r.center - (r.shellWidth - 320)), `${name} /moj-katalog centre ${r.center}`).toBeLessThanOrEqual(2);
+        }
       }
       await page.goto("/");
       await page.waitForLoadState("networkidle");
@@ -256,7 +288,7 @@ for (const vp of DOCKED) {
       await page.getByRole("button", { name: "Skrij Moj katalog" }).click();
       await expect(shell(page)).toHaveAttribute("data-left", "rail");
       await expect(shell(page)).toHaveAttribute("data-right", "rail");
-      await page.getByRole("link", { name: "Sparko", exact: true }).click();
+      await page.getByRole("link", { name: LOGO, exact: true }).click();
       // Pogovor loses the pill at once (same render as the mode switch, no reload).
       await expect(page.getByRole("navigation", { name: "Glavna navigacija" }).locator('a[aria-current="page"]')).toHaveCount(0, { timeout: 1000 });
       await expectNavCurrent(page, null, `${name} after logo`);
@@ -284,7 +316,7 @@ test.describe("S9 behaviour at 1440x900", () => {
     await page.reload();
     await page.waitForLoadState("networkidle");
     await expectExpanded(page, "expanded after reload");
-    await page.getByRole("link", { name: "Sparko", exact: true }).click();
+    await page.getByRole("link", { name: LOGO, exact: true }).click();
     await expect.poll(async () => (await page.context().cookies()).find((c) => c.name === "sparko_ws")?.value).toBe("2111b");
     await page.reload();
     await page.waitForLoadState("networkidle");
@@ -420,7 +452,8 @@ for (const vp of [
       }
 
       // Window resize recomputes too.
-      await page.setViewportSize({ width: vp.width - 200, height: vp.height });
+      // (Stays docked: arrows are a docked-only feature, see "S9 carousel arrows only when docked".)
+      await page.setViewportSize({ width: vp.width - 100, height: vp.height });
       await page.waitForTimeout(300);
       const chatId = await chat.getByRole("button", { name: NEXT }).getAttribute("aria-controls");
       await arrowsConsistent(page.locator(`[id="${chatId}"]`), chat);
@@ -461,10 +494,62 @@ for (const vp of [
         await expectNavCurrent(page, "/", ctx);
       };
       await check("overlay /");
+      // M-1: overlay keeps the S8 carousel exactly: no arrows, the in-track chevron and the fade edge.
+      await expect(page.locator("[data-carousel-arrow]")).toHaveCount(0);
+      const chat = page.locator('section[aria-label="Izdelki iz kataloga"]').first();
+      await expect(chat.locator("[data-mini-card]").first()).toBeVisible();
+      await expect(chat.locator("[data-arrows]")).toHaveCount(0);
+      await expect(chat.getByRole("button", { name: NEXT })).toBeVisible();
+      expect(await chat.locator(":scope > div").first().evaluate((el) => getComputedStyle(el, "::after").content), "overlay fade").not.toBe("none");
+      // Balanced thirds never apply in overlay.
+      expect((await shell(page).evaluate((el) => getComputedStyle(el).gridTemplateColumns)).includes("1fr")).toBe(false);
       await navLinks(page).nth(1).click();
       await check("overlay after Pogovor");
-      await page.getByRole("link", { name: "Sparko", exact: true }).click();
+      await page.getByRole("link", { name: LOGO, exact: true }).click();
       await check("overlay after logo");
+    });
+  });
+}
+
+// M-1: carousel arrows only in docked mode (>= 1280). 1100 and 1279 are overlay: no arrows anywhere (chat carousel,
+// Domov panel); 1280 and wider: arrows on the chat carousel and the Domov rail.
+for (const vp of [
+  { width: 1100, height: 800 },
+  { width: 1279, height: 800 },
+  { width: 1280, height: 800 },
+  { width: 1440, height: 900 },
+  { width: 1920, height: 1080 },
+]) {
+  test.describe(`S9 carousel arrows only when docked ${vp.width}x${vp.height}`, () => {
+    test.use({ viewport: vp, deviceScaleFactor: 1, reducedMotion: "reduce", timezoneId: "Europe/Ljubljana", locale: "sl-SI" });
+
+    test(vp.width >= 1280 ? "arrows present" : "no arrows", async ({ page }) => {
+      await seedSaved(page, SAVED);
+      await page.goto("/");
+      await page.waitForLoadState("networkidle");
+      const chat = page.locator('section[aria-label="Izdelki iz kataloga"]').first();
+      await expect(chat.locator("[data-mini-card]").first()).toBeVisible();
+      if (vp.width < 1280) {
+        await expect(shell(page)).toHaveAttribute("data-ws", "overlay");
+        await expect(page.locator("[data-carousel-arrow]")).toHaveCount(0);
+        await expect(chat.getByRole("button", { name: PREV })).toHaveCount(0);
+        await expect(chat.getByRole("button", { name: NEXT })).toHaveCount(1); // the S8 in-track chevron
+        // The Domov overlay panel's rail: no arrows either.
+        await page.getByRole("button", { name: "Pokaži Domov" }).click();
+        await expect(page.locator('[data-testid="home-rail"] [data-mini-card]').first()).toBeVisible();
+        await expect(page.locator("[data-carousel-arrow]")).toHaveCount(0);
+        if (OUT && vp.width === 1100) {
+          await page.keyboard.press("Escape");
+          await page.screenshot({ path: path.join(OUT, `after-${vp.width}x${vp.height}-root.png`) });
+        }
+      } else {
+        await expect(shell(page)).toHaveAttribute("data-ws", "docked");
+        await expect(chat.locator('[data-carousel-arrow="prev"]')).toBeVisible();
+        await expect(chat.locator('[data-carousel-arrow="next"]')).toBeVisible();
+        const rail = page.locator('[data-side="left"]');
+        await expect(rail.locator('[data-carousel-arrow="next"]')).toBeVisible();
+        if (OUT && vp.width !== 1920) await page.screenshot({ path: path.join(OUT, `after-${vp.width}x${vp.height}-root.png`) });
+      }
     });
   });
 }

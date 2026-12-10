@@ -164,6 +164,11 @@ for (const vp of VIEWPORTS) {
           const ws = [m.leftBox!.w, m.centerBox!.w, m.rightBox!.w];
           expect(Math.max(...ws) - Math.min(...ws), `${route}: balanced columns ${ws.join("/")}`).toBeLessThanOrEqual(2);
         }
+        if (vp.expect === "docked" && route !== "/") {
+          // S9 fix 2 (M-2): the balanced thirds are "/" only; every other route keeps the S8 grid (dominant centre).
+          expect(m.centerBox!.w, `${route}: S8 centre`).toBeGreaterThan(m.leftBox!.w);
+          if (m.rightBox) expect(m.centerBox!.w, `${route}: S8 centre`).toBeGreaterThan(m.rightBox.w);
+        }
       }
       metrics[vp.name] = shots;
     });

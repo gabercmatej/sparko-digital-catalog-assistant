@@ -53,9 +53,10 @@ export function HomeView() {
   const uid = useId();
   const tabId = (mode: TopMode) => `${uid}-tab-${mode}`;
   const panelId = `${uid}-panel`;
-  // S9: in the desktop workspace's Domov pane the product rail gets the same prev/next arrows as the chat carousel
-  // (shared hook + button). Phones and tablets (the `/domov` page) render the rail exactly as before.
-  const { active: railArrowsOn } = useWorkspace();
+  // S9: in the docked desktop workspace's Domov pane (>= 1280 px) the product rail gets the same prev/next arrows as the
+  // chat carousel (shared hook + button). Phones, tablets (the `/domov` page) and the 1024-1279 overlay panel render the
+  // rail exactly as before.
+  const { docked: railArrowsOn } = useWorkspace();
   const railArrows = useCarouselArrows(railArrowsOn);
   const railId = `${uid}-rail-list`;
 

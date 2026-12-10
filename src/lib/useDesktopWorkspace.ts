@@ -41,6 +41,12 @@ export function useDockedPanels(serverHint = false): boolean {
  * containing block for fixed elements), and the dialog belongs over the whole window. `host` is a stable getter, read
  * when a dialog opens, so the context value only changes with `active`: a context change while a streamed Suspense
  * boundary is still hydrating makes React drop the server HTML and render that boundary again on the client.
+ * `docked` (S9) is true only while the workspace is shown with docked side panels (>= 1280 px; hint-based on the server
+ * like `active`); the overlay mode (1024-1279 px) keeps the S8 rendering, so S9-only extras (carousel arrows) gate on it.
  */
-export const WorkspaceContext = createContext<{ active: boolean; host: () => HTMLElement | null }>({ active: false, host: () => null });
+export const WorkspaceContext = createContext<{ active: boolean; docked: boolean; host: () => HTMLElement | null }>({
+  active: false,
+  docked: false,
+  host: () => null,
+});
 export const useWorkspace = () => useContext(WorkspaceContext);

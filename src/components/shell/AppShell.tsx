@@ -78,7 +78,8 @@ export function AppShell({
   // value right after hydration, and React then re-renders still-streaming Suspense boundaries on the client.
   const shellRef = useRef<HTMLDivElement>(null);
   const getHost = useCallback(() => shellRef.current, []);
-  const wsValue = useMemo(() => ({ active: desktop, host: desktop ? getHost : noHost }), [desktop, getHost]);
+  const wsDocked = desktop && docked;
+  const wsValue = useMemo(() => ({ active: desktop, docked: wsDocked, host: desktop ? getHost : noHost }), [desktop, wsDocked, getHost]);
 
   // Per-account state: a different account (scope) drops the previous account's in-memory state first.
   useEffect(() => {
@@ -224,6 +225,7 @@ export function AppShell({
         data-left={desktop ? ws.state("left") : undefined}
         data-right={desktop ? ws.state("right") : wsCapable && !ws.hasRight ? "none" : undefined}
         data-mode={desktop ? ws.mode : undefined}
+        data-chat-route={(wsCapable && pathname === "/") || undefined}
       >
         {desktop && <WorkspaceSkipLink chatInCenter={chatHere} />}
         {!desktop && !ownsHeader && <Header />}
