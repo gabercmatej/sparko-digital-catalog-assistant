@@ -155,7 +155,72 @@ export function s8BudgetLeadRejected(before: string, match: string, after: strin
   if (UNIT_NEXT_AFTER.test(after) || UNIT_NEXT_BEFORE.test(clauseBefore)) return true;
   if (NOT_GOODS_MONEY.test(message)) return true;
   if (otherVerb(clauseBefore) || otherVerb(clauseAfter)) return true;
-  return question;
+  if (question) return true;
+  // The other clauses of the sentence that carries the amount.
+  const sentenceBefore = before.slice(Math.max(before.lastIndexOf("."), before.lastIndexOf("!"), before.lastIndexOf("?")) + 1);
+  const sentenceEnd = after.search(/[.!?]/);
+  const others = [
+    ...sentenceBefore.slice(0, sentenceBefore.length - clauseBefore.length).split(/[,;]/),
+    ...(end < 0 ? [] : (sentenceEnd < 0 ? after : after.slice(0, sentenceEnd)).slice(end + 1).split(/[,;]/)),
+  ];
+  return !shoppersOwnRequest(clauseBefore, clauseAfter.replace(/^\s*ali\s+manj\b/, ""), others);
+}
+
+// Re-review M3 N-2: on top of the rejections above, an S8 lead is a budget only on POSITIVE evidence that the clause is
+// the shopper's own request; a denylist of other subjects, verbs and money nouns keeps leaking ("včeraj sem kupil sir za
+// manj kot 3 €", "sosed ima manj kot 5 €", "pokojnina manj kot 700 €"). Evidence, read in the clause that carries the
+// amount (the amount itself and an "ali manj" after it left out):
+// - a 1st-person request or cooking verb ("rabim", "iščem", "imam", "kupujem", "skuham", "prosim", …), an imperative
+//   ("pokaži", "poišči", "predlagaj", "sestavi", …), a wish ("naj bo", "rad bi", "bi kupil"), "sem rekel / napisal", or
+//   the budget named ("proračun", "limit");
+// - or an elliptical request: every word is a goods or meal word, a filler ("za", "in", "vse skupaj", "mi"), a number or
+//   a person word ("mleko manj kot 10 €", "kosilo za 2 osebi manj kot 10 €", "nakup za vse skupaj manj kot 20 €"), or
+//   the clause is a relative "ki / kar stane" after such a clause. Then every other clause of the sentence must be
+//   evidence, elliptical too, or a price complaint ("to je bilo predrago, manj kot 5 €"): "kosilo za 4 osebe, manj kot
+//   20 €" and "manj kot 10 €" alone are budgets, "super, manj kot 5 €" and "v Hoferju je mleko poceni, sir manj kot 5 €"
+//   are not.
+// Unknown product words give no budget (production 76a3d43 set none): when in doubt, no deterministic result (D20).
+const REQUEST_WORD =
+  /^(?:imam|imamo|mam|rabim\w*|iscem\w*|zelim\w*|hocem\w*|potrebujem\w*|kupim\w*|kupujem\w*|vzamem\w*|s?kuham\w*|pripravim\w*|naredim\w*|specem\w*|prosim|(?:pokazi|poisci|isci|najdi|predlagaj|priporoci|svetuj|daj|sestavi|izberi|dodaj|naredi|pripravi|ponudi)(?:te)?|proracun\w*|budget\w*|limit\w*|omejitev\w*)$/;
+const WISH_PARTICIPLE = /^(?:kupil\w*|imel\w*|rabil\w*|zelel\w*|hotel\w*|iskal\w*|potreboval\w*|narocil\w*|rad|rada|radi)$/;
+const SAID_PARTICIPLE = /^(?:rekl\w*|rekel|napisal\w*|mislil\w*|omenil\w*)$/;
+const GOODS_WORD = new RegExp(
+  "^(?:" +
+    [
+      // meals and the purchase itself
+      "kosil", "vecerj", "zajtrk", "malic", "obrok", "recept", "jed", "jedi", "hran", "pijac", "sestavin", "nakup",
+      "kosaric", "izdelk", "artikl", "namirnic",
+      // common groceries
+      "mlek", "mlecn", "sir", "skut", "jogurt", "kefir", "smetan", "masl", "jajc", "jajck", "kruh", "peciv", "testenin",
+      "riz", "mok", "sladkor", "olj", "kav", "caj", "sok", "vod", "piv", "vin", "mes", "piscan", "perutnin", "govedin",
+      "svinjin", "salam", "sunk", "klobas", "hrenovk", "rib", "tun", "sadj", "sadn", "jabolk", "banan", "pomaranc",
+      "zelenjav", "krompir", "paradiznik", "solat", "cebul", "sladolad", "cokolad", "sladkarij", "sladk", "piskot",
+      "cips", "grickalk", "namaz", "omak", "zacimb", "kosmic", "musli", "cistil", "plenic",
+    ].join("|") +
+    ")(?:[a-z]{0,4})$",
+);
+const BUDGET_FILLER =
+  /^(?:\d+|za|in|pa|ter|vse|vsega|vsi|skupaj|prosim|mi|nam|zame|z|s|iz|brez|tudi|samo|le|nekaj|raje|rajsi|oseb\w*|en|ena|eno|enega|dva|dve|dveh|tri|treh|stiri|stirih|pet|petih|sest|sedem|osem|devet|deset)$/;
+const PRICE_COMPLAINT = /\b(?:predrag\w*|predraz\w*|prevec)\b/;
+const tokens = (s: string) => s.split(/[^a-z0-9]+/).filter(Boolean);
+function requestEvidence(clause: string): boolean {
+  const t = tokens(clause);
+  if (/\bnaj\s+(?:bo|bodo|bosta|bi)\b/.test(clause)) return true;
+  return t.some((w, i) =>
+    REQUEST_WORD.test(w) ||
+    (WISH_PARTICIPLE.test(w) && (t[i - 1] === "bi" || t[i + 1] === "bi")) ||
+    (SAID_PARTICIPLE.test(w) && AUX.test(t[i - 1] ?? "") && t[i - 1] !== "bi"),
+  );
+}
+const elliptical = (clause: string) => tokens(clause).every((w) => GOODS_WORD.test(w) || BUDGET_FILLER.test(w));
+function shoppersOwnRequest(clauseBefore: string, clauseAfter: string, others: string[]): boolean {
+  const clause = `${clauseBefore} ${clauseAfter}`;
+  if (requestEvidence(clause)) return true;
+  // "kosilo, ki stane manj kot 10 €": the relative describes the goods of the clause before it.
+  const relative = /^\s*(?:ki|kar)\s+(?:stane\w*|kosta\w*|pride|bo|bodo|je)\s*$/.test(clauseBefore);
+  if (!relative && !elliptical(clause)) return false;
+  if (relative && !elliptical(clauseAfter)) return false;
+  return others.every((o) => elliptical(o) || requestEvidence(o) || PRICE_COMPLAINT.test(o));
 }
 
 /** The first BUDGET match in folded text that is a budget (S8 leads guarded by s8BudgetLeadRejected), or null. */
