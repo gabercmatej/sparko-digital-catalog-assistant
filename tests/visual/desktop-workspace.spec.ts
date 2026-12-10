@@ -22,11 +22,14 @@ const zoom = (w: number, h: number, z: number, e: Vp["expect"]): Vp => ({
 const VIEWPORTS: Vp[] = [
   { name: "1024x768", width: 1024, height: 768, dpr: 1, expect: "overlay" },
   { name: "1280x720", width: 1280, height: 720, dpr: 1, expect: "docked" },
+  { name: "1280x800", width: 1280, height: 800, dpr: 1, expect: "docked" },
   { name: "1366x768", width: 1366, height: 768, dpr: 1, expect: "docked" },
   { name: "1440x900", width: 1440, height: 900, dpr: 1, expect: "docked" },
   { name: "1920x1080", width: 1920, height: 1080, dpr: 1, expect: "docked" },
   { name: "2560x1440", width: 2560, height: 1440, dpr: 1, expect: "docked" },
   { name: "1366x600", width: 1366, height: 600, dpr: 1, expect: "docked" },
+  zoom(1366, 768, 1.25, "overlay"),
+  zoom(1366, 768, 1.5, "mobile"),
   zoom(1440, 900, 1.25, "overlay"),
   zoom(1440, 900, 1.5, "mobile"),
   zoom(1440, 900, 2, "mobile"),
@@ -141,6 +144,14 @@ for (const vp of VIEWPORTS) {
         if (route === "/" || (route === "/domov" && vp.expect !== "mobile")) {
           expect(m.composer?.inView, `${route}: composer not fully visible`).toBe(true);
         }
+        if (vp.expect !== "mobile") {
+          // The workspace owns the viewport: the document itself never scrolls vertically (panes scroll inside).
+          expect(m.docScrollH, `${route}: document taller than the viewport`).toBeLessThanOrEqual(m.innerHeight);
+        }
+        if (vp.expect === "overlay" && route === "/") {
+          // Overlay mode: only the two collapsed rails sit beside the chat, which keeps nearly the full width.
+          expect(m.centerBox!.w).toBeGreaterThanOrEqual(m.innerWidth - 120);
+        }
         if (vp.expect === "docked" && route === "/") {
           // The chat is the dominant column: at least 560 px and wider than each side panel.
           expect(m.centerBox!.w).toBeGreaterThanOrEqual(560);
@@ -149,6 +160,60 @@ for (const vp of VIEWPORTS) {
         }
       }
       metrics[vp.name] = shots;
+    });
+  });
+}
+
+// Direct load, reload and history on every workspace route, docked at the smallest laptop and at 1440, and in overlay.
+for (const size of [
+  { width: 1280, height: 720, mode: "docked" },
+  { width: 1440, height: 900, mode: "docked" },
+  { width: 1024, height: 768, mode: "overlay" },
+] as const) {
+  test.describe(`navigation at ${size.width}x${size.height}`, () => {
+    test.use({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1, reducedMotion: "reduce", timezoneId: "Europe/Ljubljana", locale: "sl-SI" });
+
+    const expectRoute = async (page: Page, route: string) => {
+      await expect.poll(() => new URL(page.url()).pathname).toBe(route);
+      await expect(page.locator("[data-ws]")).toHaveAttribute("data-ws", size.mode);
+      await expect(page.locator("#main")).toBeVisible();
+      const nav = page.getByRole("navigation", { name: "Glavna navigacija" });
+      if (route !== "/letak") await expect(nav.locator('a[aria-current="page"]')).toHaveAttribute("href", route);
+      if (route === "/" || route === "/domov") await expect(page.locator("#chat-input")).toBeVisible();
+      if (route === "/moj-katalog") await expect(page.getByRole("heading", { name: "Moj katalog", level: 1 })).toBeVisible();
+      if (route === "/letak") await expect(page.locator('[data-testid="leaflet-stage"]')).toBeVisible();
+      const m = await measure(page);
+      expect(m.docScrollW, `${route}: document wider than the viewport`).toBeLessThanOrEqual(m.innerWidth);
+      expect(m.docScrollH, `${route}: document taller than the viewport`).toBeLessThanOrEqual(m.innerHeight);
+    };
+
+    test("direct load, reload, nav links, back/forward on every route", async ({ page }) => {
+      await seedSaved(page, SAVED);
+      for (const route of ["/", "/domov", "/moj-katalog", "/letak"]) {
+        await page.goto(route);
+        await page.waitForLoadState("networkidle");
+        await expectRoute(page, route);
+        await page.reload();
+        await page.waitForLoadState("networkidle");
+        await expectRoute(page, route);
+      }
+      await page.goto("/");
+      await page.waitForLoadState("networkidle");
+      const nav = page.getByRole("navigation", { name: "Glavna navigacija" });
+      const visited = ["/"];
+      for (const route of ["/domov", "/moj-katalog", "/"]) {
+        await nav.locator(`a[href="${route}"]`).click();
+        await expectRoute(page, route);
+        visited.push(route);
+      }
+      for (let i = visited.length - 2; i >= 0; i--) {
+        await page.goBack();
+        await expectRoute(page, visited[i]);
+      }
+      for (let i = 1; i < visited.length; i++) {
+        await page.goForward();
+        await expectRoute(page, visited[i]);
+      }
     });
   });
 }

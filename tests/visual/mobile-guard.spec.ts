@@ -25,6 +25,17 @@ const VIEWPORTS: Record<string, Vp[]> = {
     { name: "desk-1440x900", width: 1440, height: 900, touch: false },
     { name: "desk-1920x1080", width: 1920, height: 1080, touch: false },
   ],
+  // Same-base control (S8 M2 on M3): every viewport here must stay below the workspace gate, so a build with the
+  // workspace ON must render byte-for-byte like the same commit built with NEXT_PUBLIC_SPARKO_DESKTOP_WORKSPACE=off.
+  // 1023 px with a mouse is one pixel under the breakpoint; 1180x820 is a landscape tablet (wide, but touch).
+  control: [
+    { name: "phone-390x844", width: 390, height: 844, touch: true },
+    { name: "phone-412x915", width: 412, height: 915, touch: true },
+    { name: "tablet-768x1024", width: 768, height: 1024, touch: true },
+    { name: "tablet-820x1180", width: 820, height: 1180, touch: true },
+    { name: "tablet-1180x820", width: 1180, height: 820, touch: true },
+    { name: "mouse-1023x768", width: 1023, height: 768, touch: false },
+  ],
 };
 
 const SAVED = pagesWithProducts(primary.id).flatMap((i) => productsByPage(primary.id).get(i)!).slice(0, 3);
@@ -152,6 +163,12 @@ for (const group of GROUPS) {
         }));
         if (OUT) writeFileSync(path.join(OUT, `media-${group}-${vp.name}.json`), JSON.stringify(m, null, 2) + "\n");
         console.log(`MEDIA ${group} ${vp.name} ${JSON.stringify(m)}`);
+        if (group === "control") {
+          // The control only means something below the workspace gate (min-width 1024 + hover + fine pointer).
+          const gate = await page.evaluate(() => matchMedia("(min-width: 1024px) and (hover: hover) and (pointer: fine)").matches);
+          expect(gate, `${vp.name} must be below the workspace gate`).toBe(false);
+          await expect(page.locator("[data-ws]")).toHaveCount(0);
+        }
       });
 
       test("domov", async ({ page }) => {
