@@ -469,3 +469,20 @@ export function checkExitCode(results, strict = false) {
   if (strict && results.some((r) => r.status === "SKIP")) return 1;
   return 0;
 }
+
+// ------------------------------------------------------------------------------ S9 Lead 5 (A5-05)
+
+/**
+ * l. docs/release/ROLLBACK.md must name the release base (the production the release replaces, i.e. the rollback
+ * target), so the runbook cannot silently point at an older deployment. FAIL when the 7-char base sha is missing;
+ * WARN when the base was given as a tag name and that name is missing.
+ */
+export function rollbackDocProblems(text, { baseSha, baseName } = {}) {
+  const problems = [];
+  if (text == null) return [{ level: "FAIL", msg: "docs/release/ROLLBACK.md missing at this commit" }];
+  const short = String(baseSha || "").slice(0, 7);
+  if (!/^[0-9a-f]{7}$/i.test(short)) return [{ level: "FAIL", msg: `release base sha unknown (${baseSha})` }];
+  if (!new RegExp(String.raw`(^|[^0-9a-z])${short}`, "i").test(text)) problems.push({ level: "FAIL", msg: `ROLLBACK.md does not name the release base ${short}: update the anchors table and the "Release base:" line` });
+  if (baseName && !/^[0-9a-f]{7,40}$/i.test(baseName) && !text.includes(baseName)) problems.push({ level: "WARN", msg: `ROLLBACK.md does not name the base tag ${baseName}` });
+  return problems;
+}

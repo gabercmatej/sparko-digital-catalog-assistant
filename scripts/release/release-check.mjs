@@ -10,7 +10,7 @@ import path from "node:path";
 import {
   EXPECTED_DATA_RE, HOLDOUT_DIR_MARKER, HOLDOUT_PATH_RE, HOLDOUT_V7_MARKER, devArtifactReason, forbiddenPathReason,
   e2eRunnerEnvProblems, humanSize, inPlaceAssetChanges, isIgnored, keyBlankingProblems, parseDiffAdded, parseIgnore, parseLsTree, scanLine, summaryLine,
-  TYPECHECKED_RE, ignoredImportProblems, tsconfigPaths, pickReleaseBase, checkExitCode,
+  TYPECHECKED_RE, ignoredImportProblems, tsconfigPaths, pickReleaseBase, checkExitCode, rollbackDocProblems,
 } from "./lib.mjs";
 
 const args = process.argv.slice(2);
@@ -354,6 +354,19 @@ if (SKIP_BUILD) {
   if (problems.length) details.push("Fix: also exclude the importing file in .vercelignore (if dev-only), or stop excluding the imported file.");
   add("k", "Uploaded TS never imports a .vercelignore'd file", status,
     `${sources.size} kept type-checked files scanned; ${problems.length} import(s) of excluded files`, cap(details, 20));
+}
+
+// ------------------------------------------------------------ l. ROLLBACK.md names the release base (S9 A5-05)
+{
+  let text = null;
+  try { text = git("show", `${sha}:docs/release/ROLLBACK.md`); } catch {}
+  let baseSha = null;
+  try { baseSha = git("rev-parse", "--verify", `${BASE}^{commit}`).trim(); } catch {}
+  const problems = rollbackDocProblems(text, { baseSha, baseName: BASE });
+  const status = worst(...problems.map((p) => p.level));
+  add("l", "ROLLBACK.md names the release base", status,
+    `base ${BASE}${baseSha ? ` (${baseSha.slice(0, 7)})` : ""}: ${problems.length ? `${problems.length} problem(s)` : "named"}`,
+    problems.map((p) => `${p.level} ${p.msg}`));
 }
 
 // ------------------------------------------------------------------------------------------ output

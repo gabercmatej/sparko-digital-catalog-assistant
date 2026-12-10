@@ -2,29 +2,20 @@
 
 Production deploys from `main` (Vercel project `sparko-digital-catalog-assistant`). Choose the **smallest** step that fixes the problem. Background: `docs/v2/RELEASE-RUNBOOK.md` §5.
 
+Release base: `f91ddcd` (tag `s9-hotfix`). `scripts/release/release-check.mjs` (check l) fails when this file does not name
+the release base it computes, so update this section with every release: the outgoing production becomes the rollback target.
+
 | | Deployment | Commit |
 |---|---|---|
-| Current production (S6, 2026-12-07) | `sparko-digital-catalog-assistant-hv723tflm-matej-gaberc.vercel.app` (and the docs/QA-script-only commit after it) | 2c7e918 |
-| Earlier S6 build (picker defect, superseded) | `sparko-digital-catalog-assistant-9za3hryjl-matej-gaberc.vercel.app` | e4602a1 |
-| Failed build (never live) | `sparko-digital-catalog-assistant-j50ni1emg-matej-gaberc.vercel.app` | dd1b825 (TS2307 in `evals/browser`, fixed by `.vercelignore`) |
-| Pre-S6 (full rollback target) | `sparko-digital-catalog-assistant-mdavje3mu-matej-gaberc.vercel.app` | caa291f |
+| Current production (S9 hotfix, live 2026-12-10) | `sparko-digital-catalog-assistant-hnvc7mgad-matej-gaberc.vercel.app` (`dpl_2n9m53Vn8y5zWeuFdJXyAy3SGiAH`) | f91ddcd (tag `s9-hotfix`) |
+| Previous production, **the rollback anchor** (S8 M2 desktop workspace) | `sparko-digital-catalog-assistant-kceoyhapq-matej-gaberc.vercel.app` (`dpl_ERMS5K12u1t3iybAvDEY1ebiGbHQ`) | e7d4b93 (tag `s8-m2`) |
+| Before that (S8 M3, no desktop workspace) | `sparko-digital-catalog-assistant-4rliev99c-matej-gaberc.vercel.app` | 1ef96e3 (tag `s8-m3`) |
+| Older anchors, only if every S8 build is broken | `…-rzvedpy5f-…` (S8 M1) / `…-8rh7phild-…` (S6) | 76a3d43 / 41f5bd0 |
 
-S6 note: because several S6 deployments followed caa291f, mdavje3mu is no longer the *immediately* previous production
-deployment, so Hobby `vercel rollback` may refuse it. Order of preference: (1) Chat V2 problem only → set
-`CHAT_V2_MODE=internal` in Vercel and redeploy (V1 answers ordinary reviewers, nothing else changes); (2) full rollback →
-`npx vercel promote sparko-digital-catalog-assistant-mdavje3mu-matej-gaberc.vercel.app` (then set `CHAT_V2_MODE=internal`),
-or, if promote is refused, `git revert` the S6 range on main and push. Accounts in Upstash are untouched by any of these.
-
-When a new release is promoted, update this table: the outgoing production becomes the rollback target.
-
-**S6 (client-testing release, see `S6-RELEASE-RUNBOOK.md`)**: once the S6 RC is live, the table becomes
-current = `<S6 deployment>` / `<RC sha>`, rollback target = `…-mdavje3mu-…` / caa291f (`npx vercel rollback sparko-digital-catalog-assistant-mdavje3mu-matej-gaberc.vercel.app`).
-S6 runs with `CHAT_V2_MODE=all`; after a full rollback set it back to `internal` (what caa291f ran with). Hobby: only the
-immediately previous production deployment can be rolled back to, and a rollback turns off domain auto-assignment —
-the next push stays unpromoted until `npx vercel promote <url>`. caa291f has no catalog retention policy and shows the
-expired V3.1 catalogs; items saved from the four S6 catalogs do not resolve there until roll-forward. To disable only the
-retention policy, do NOT roll back: follow runbook §6 (flag in `src/config/catalogRetention.ts`, Lead 3) — and only once
-valid catalogs are ingested, otherwise Home is empty.
+Order of preference: (1) chat problem only → step 1 (env change + redeploy, nothing else changes); (2) the release itself
+is broken → step 2, promote the previous production deployment `…-kceoyhapq-…` (e7d4b93). Hobby: a rollback turns off
+domain auto-assignment, so the next push stays unpromoted until `npx vercel promote <url>`. Accounts in Upstash are
+untouched by any of these.
 
 ## Step 1 — Chat V2 off (app is fine, V2 misbehaves)
 
@@ -35,24 +26,31 @@ valid catalogs are ingested, otherwise Home is empty.
    - `GET /api/chat/v2` returns **404**; the chat posts to `/api/chat` (V1).
    - Open V2 conversations continue on V1 at the next page load. No data migration; `sparko:chat2:*` keys expire on their own (state 24 h, quotas 48 h).
 
+**Cost exposure (S9 A5-01).** Step 1 moves reviewers from V2 to the V1 route `/api/chat`. Until A5-01 is live in production,
+V1 has only a per-IP limit and, with the production store configured under `KV_*` names and `ALLOW_UNLIMITED_AI` present,
+no working limiter at all: step 1 therefore **raises** live-model cost exposure. Watch the Anthropic usage page while step 1
+is in effect and keep it short. Once A5-01 is deployed, V1 shares the V2 daily caps (40 per account, 1500 global per
+Ljubljana day) and fails closed in production without a store, so step 1 no longer raises the ceiling.
+
 Per-user V2 can be narrowed without turning it off: `CHAT_V2_MODE=internal` (admins + `CHAT_V2_INTERNAL`) or `allowlist` (+ `CHAT_V2_ALLOWLIST`). Each change needs a redeploy.
 
 ## Step 2 — Full rollback (the release itself is broken: build, UI, auth, WP0)
 
-Run from the main checkout (the one with `.vercel`). Pick the newest known-good deployment:
+Run from the main checkout (the one with `.vercel`; it holds the project link, no token is passed on the command line).
+Promote the previous production deployment:
 
 ```bash
-# S8 Milestone 1 (commit 76a3d43, live 2026-12-09 18:29 CET): the anchor for anything released after it
-npx --yes vercel promote https://sparko-digital-catalog-assistant-rzvedpy5f-matej-gaberc.vercel.app
-# S6 (commit 41f5bd0): only if Milestone 1 itself is the problem
-npx --yes vercel promote https://sparko-digital-catalog-assistant-8rh7phild-matej-gaberc.vercel.app
+# Previous production: S8 M2, commit e7d4b93 (tag s8-m2). The anchor for f91ddcd and anything released after it.
+npx --yes vercel promote https://sparko-digital-catalog-assistant-kceoyhapq-matej-gaberc.vercel.app
+# Only if M2 itself is the problem: S8 M3, commit 1ef96e3 (no desktop workspace)
+npx --yes vercel promote https://sparko-digital-catalog-assistant-4rliev99c-matej-gaberc.vercel.app
 ```
 
 or Vercel dashboard → Deployments → that deployment → "Promote to Production". Then:
 
 - Also set `CHAT_V2_MODE=off`, so a later redeploy of the new code does not silently re-enable V2.
 - `main` still points at the broken commit: the next push redeploys it. Revert on `main` (or keep pushes off `main`) until fixed.
-- Browser data (F-4): the pre-WP0 build shares one `localStorage` key per browser. With the one-browser-per-reviewer rule this is contained, but do not share a browser between accounts until WP0 is back. Prefer step 1 for V2-only problems — it keeps WP0.
+- Browser data (F-4), only when promoting the S6 anchor `…-8rh7phild-…`: that pre-WP0 build shares one `localStorage` key per browser. With the one-browser-per-reviewer rule this is contained, but do not share a browser between accounts until WP0 is back. Prefer step 1 for V2-only problems — it keeps WP0.
 
 ## Step 3 — Afterwards
 
@@ -65,9 +63,9 @@ or Vercel dashboard → Deployments → that deployment → "Promote to Producti
 - Never set `NEXT_PUBLIC_SPARKO_DEMO_DATE` in production as a "fix"; it must stay unset.
 - Never reset, rotate or revoke reviewer accounts as part of a rollback; accounts are independent of the deployment.
 
-## Rollback triggers (S8)
+## Rollback triggers
 
-Production since 2026-12-09 18:29 CET is `76a3d43` (S8 Milestone 1); before that it was `41f5bd0` (S6 line, an ancestor of every S7/S8 candidate). Later S8 milestones roll back to Milestone 1 first. Decide in this order; the smaller step wins.
+Production since 2026-12-10 is `f91ddcd` (S9 hotfix); before that it was `e7d4b93` (S8 M2). Decide in this order; the smaller step wins.
 
 | Observation after a deploy | Step |
 |---|---|

@@ -229,7 +229,7 @@ describe("S9 A5-03: release base, SKIP is not PASS, release gate", () => {
   }, 120_000);
 
   it("gate steps: typecheck, lint, unit, build, strict release-check, release E2E reusing the build", () => {
-    const steps = gateSteps({ E2E_PORT: "3250" });
+    const steps = gateSteps({ NODE_ENV: "test", E2E_PORT: "3250" });
     expect(steps.map((s) => s.id)).toEqual(["typecheck", "lint", "unit", "build", "release-check", "e2e-release"]);
     expect(steps.find((s) => s.id === "release-check")!.cmd).toContain("--strict");
     expect(steps.at(-1)!.env).toMatchObject({ E2E_SKIP_BUILD: "1", E2E_PORT: "3250" });
@@ -242,7 +242,7 @@ describe("S9 A5-03: release base, SKIP is not PASS, release gate", () => {
       return cmd === "b" ? 3 : 0;
     };
     const steps = [{ id: "a", cmd: "a" }, { id: "b", cmd: "b" }, { id: "c", cmd: "c" }];
-    const { code, results } = runGate(steps, runner, { env: { ANTHROPIC_API_KEY: "x", SPARKO_PAID_API: "1" }, log: () => {} });
+    const { code, results } = runGate(steps, runner, { env: { NODE_ENV: "test", ANTHROPIC_API_KEY: "x", SPARKO_PAID_API: "1" }, log: () => {} });
     expect(code).not.toBe(0);
     expect(results.map((r: { status: string }) => r.status)).toEqual(["PASS", "FAIL", "NOT RUN"]);
     expect(seen.map((s) => s.cmd)).toEqual(["a", "b"]);
@@ -258,5 +258,30 @@ describe("S9 A5-03: release base, SKIP is not PASS, release gate", () => {
     );
     expect(code).toBe(1);
     expect(results.map((r: { status: string; exit?: number }) => [r.status, r.exit])).toEqual([["PASS", undefined], ["FAIL", 7], ["NOT RUN", undefined]]);
+  });
+});
+
+// ------------------------------------------------------------------------------ S9 Lead 5 (A5-05)
+import { readFileSync } from "node:fs";
+import { rollbackDocProblems } from "../../scripts/release/lib.mjs";
+
+describe("S9 A5-05: l. ROLLBACK.md names the release base", () => {
+  const sha = "f91ddcd1234567890abcdef1234567890abcdef1";
+  it("passes when the doc names the base sha and tag", () => {
+    expect(rollbackDocProblems("Release base: `f91ddcd` (tag `s9-hotfix`)", { baseSha: sha, baseName: "s9-hotfix" })).toEqual([]);
+  });
+  it("fails when the doc still points at an older release", () => {
+    const p = rollbackDocProblems("Rollback anchor e7d4b93 (tag s8-m2)", { baseSha: sha, baseName: "s9-hotfix" });
+    expect(p.map((x: { level: string }) => x.level)).toEqual(["FAIL", "WARN"]);
+  });
+  it("fails on a missing doc or unresolved base; a sha base needs no tag", () => {
+    expect(rollbackDocProblems(null, { baseSha: sha })[0].level).toBe("FAIL");
+    expect(rollbackDocProblems("f91ddcd", { baseSha: null, baseName: "s9-hotfix" })[0].level).toBe("FAIL");
+    expect(rollbackDocProblems("base f91ddcd", { baseSha: sha, baseName: "f91ddcd" })).toEqual([]);
+    expect(rollbackDocProblems("xf91ddcd", { baseSha: sha })[0].level).toBe("FAIL");
+  });
+  it("the committed ROLLBACK.md names the current base s9-hotfix / f91ddcd", () => {
+    const doc = readFileSync("docs/release/ROLLBACK.md", "utf8");
+    expect(rollbackDocProblems(doc, { baseSha: sha, baseName: "s9-hotfix" })).toEqual([]);
   });
 });
