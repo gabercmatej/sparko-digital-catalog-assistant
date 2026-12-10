@@ -26,6 +26,16 @@ async function seed(page: Page, productIds: string[], path = "/moj-katalog") {
   await page.goto(path);
 }
 
+/** S8 desktop workspace: true when this window gets it (switch on + a wide window with a fine, hovering pointer). Phones,
+ *  tablets, touch screens and narrow windows (and every window with the switch off) answer false and keep the phone checks. */
+async function onDesktopWorkspace(page: Page): Promise<boolean> {
+  const on = await page.evaluate(
+    () => !!document.querySelector("[data-ws-capable]") && matchMedia("(min-width: 1024px) and (hover: hover) and (pointer: fine)").matches,
+  );
+  if (on) await expect(page.locator("[data-ws]")).toBeAttached();
+  return on;
+}
+
 const rows = (page: Page) => page.locator("main ul > li[data-product-id]:not([data-reco-item])");
 const nav = (page: Page) => page.getByRole("navigation", { name: "Glavna navigacija" });
 
@@ -34,10 +44,24 @@ test("page header: menu, centred title, trash; the global logo header is replace
   await expect(page.getByRole("heading", { name: "Moj katalog", level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Odstrani izdelke" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Več možnosti" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Nov pogovor" })).toHaveCount(0);
   const title = (await page.getByRole("heading", { name: "Moj katalog", level: 1 }).boundingBox())!;
-  const vp = page.viewportSize()!;
-  expect(Math.abs(title.x + title.width / 2 - vp.width / 2)).toBeLessThan(6);
+  if (await onDesktopWorkspace(page)) {
+    // Desktop workspace: the workspace bar (menu, logo, navigation, "Nov pogovor") is the only bar; the page header is a
+    // left-aligned title row with the page actions below it, with no second menu button and no second "Nov pogovor".
+    await expect(page.getByRole("banner")).toHaveCount(1);
+    await expect(page.getByRole("banner").getByRole("button", { name: "Nov pogovor" })).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Nov pogovor" })).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Odpri meni" })).toHaveCount(1);
+    const main = (await page.locator("main#main").boundingBox())!;
+    const bar = (await page.getByRole("banner").boundingBox())!;
+    expect(title.y).toBeGreaterThanOrEqual(bar.y + bar.height - 0.5);
+    expect(title.x).toBeGreaterThanOrEqual(main.x - 0.5);
+    expect(title.x - main.x).toBeLessThan(48);
+  } else {
+    await expect(page.getByRole("button", { name: "Nov pogovor" })).toHaveCount(0);
+    const vp = page.viewportSize()!;
+    expect(Math.abs(title.x + title.width / 2 - vp.width / 2)).toBeLessThan(6);
+  }
   // The menu button opens the sidebar.
   await page.getByRole("button", { name: "Odpri meni" }).click();
   await expect(page.getByRole("dialog", { name: "Meni" })).toBeVisible();

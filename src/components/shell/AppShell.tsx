@@ -28,6 +28,8 @@ type ShellCtx = {
   keyboardOpen: boolean;
 };
 
+const noHost = () => null;
+
 const Ctx = createContext<ShellCtx>({ sidebarOpen: false, openSidebar: () => {}, closeSidebar: () => {}, keyboardOpen: false });
 export const useShell = () => useContext(Ctx);
 
@@ -72,8 +74,11 @@ export function AppShell({
   const ws = useWorkspacePanels({ desktop, docked, hint: wsHint, pathname });
   // The chat lives in the shell: on `/` everywhere, and on `/domov` in the workspace (Domov is then its left pane).
   const chatHere = pathname === "/" || (desktop && pathname === "/domov");
-  const [shellEl, setShellEl] = useState<HTMLDivElement | null>(null);
-  const wsValue = useMemo(() => ({ active: desktop, host: desktop ? shellEl : null }), [desktop, shellEl]);
+  // The shell element is read through a stable getter (not state): setting state from the ref would change the context
+  // value right after hydration, and React then re-renders still-streaming Suspense boundaries on the client.
+  const shellRef = useRef<HTMLDivElement>(null);
+  const getHost = useCallback(() => shellRef.current, []);
+  const wsValue = useMemo(() => ({ active: desktop, host: desktop ? getHost : noHost }), [desktop, getHost]);
 
   // Per-account state: a different account (scope) drops the previous account's in-memory state first.
   useEffect(() => {
@@ -211,7 +216,7 @@ export function AppShell({
     <Ctx.Provider value={value}>
     <WorkspaceContext.Provider value={wsValue}>
       <div
-        ref={setShellEl}
+        ref={shellRef}
         className={styles.shell}
         data-keyboard={keyboardOpen || undefined}
         data-ws-capable={wsCapable || undefined}

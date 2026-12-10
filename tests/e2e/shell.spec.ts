@@ -6,6 +6,16 @@ async function fresh(page: Page, path = "/") {
   await page.goto(path);
 }
 
+/** S8 desktop workspace: true when this window gets it (switch on + a wide window with a fine, hovering pointer). Phones,
+ *  tablets, touch screens and narrow windows (and every window with the switch off) answer false and keep the phone checks. */
+async function onDesktopWorkspace(page: Page): Promise<boolean> {
+  const on = await page.evaluate(
+    () => !!document.querySelector("[data-ws-capable]") && matchMedia("(min-width: 1024px) and (hover: hover) and (pointer: fine)").matches,
+  );
+  if (on) await expect(page.locator("[data-ws]")).toBeAttached();
+  return on;
+}
+
 const chatLog = (page: Page) => page.getByRole("log", { name: "Pogovor s Sparkom" });
 
 /** The document never scrolls: programmatic scrolling bypasses overflow:hidden, so it exposes any real overflow. */
@@ -56,7 +66,14 @@ for (const vp of [
     // The initial screen fits: no inner scrolling needed either (two starters fully visible above the composer).
     expect(m.sh).toBeLessThanOrEqual(m.ch + 1);
     expect(m.startersBottom).toBeLessThanOrEqual(m.scBottom + 0.5);
-    expect(m.formBottom).toBeLessThanOrEqual((r.nav?.top ?? r.ih) + 0.5);
+    if (await onDesktopWorkspace(page)) {
+      // Desktop workspace: the navigation is in the top bar, so the composer sits below it and inside the window.
+      expect(r.nav).not.toBeNull();
+      expect(m.formTop).toBeGreaterThanOrEqual(r.nav!.bottom - 0.5);
+      expect(m.formBottom).toBeLessThanOrEqual(r.ih + 0.5);
+    } else {
+      expect(m.formBottom).toBeLessThanOrEqual((r.nav?.top ?? r.ih) + 0.5);
+    }
     // Shell fills the whole available viewport (no centred max-width frame).
     expect(Math.abs(m.shellW - vp.width)).toBeLessThan(1);
     expect(Math.abs(m.shellH - vp.height)).toBeLessThan(1);

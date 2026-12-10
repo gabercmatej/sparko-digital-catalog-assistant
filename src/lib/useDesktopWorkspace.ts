@@ -36,9 +36,11 @@ export function useDockedPanels(serverHint = false): boolean {
 
 /**
  * Workspace state for components below the shell: `active` is the same value the shell renders with (hint-based on
- * the server, so pages can leave out what the side panes already show); `host` is the shell element while the
+ * the server, so pages can leave out what the side panes already show); `host()` returns the shell element while the
  * workspace is shown, else null. Dialogs inside a side pane portal into it: the panes are size containers (a
- * containing block for fixed elements), and the dialog belongs over the whole window.
+ * containing block for fixed elements), and the dialog belongs over the whole window. `host` is a stable getter, read
+ * when a dialog opens, so the context value only changes with `active`: a context change while a streamed Suspense
+ * boundary is still hydrating makes React drop the server HTML and render that boundary again on the client.
  */
-export const WorkspaceContext = createContext<{ active: boolean; host: HTMLElement | null }>({ active: false, host: null });
+export const WorkspaceContext = createContext<{ active: boolean; host: () => HTMLElement | null }>({ active: false, host: () => null });
 export const useWorkspace = () => useContext(WorkspaceContext);

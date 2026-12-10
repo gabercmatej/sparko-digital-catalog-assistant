@@ -36,6 +36,37 @@ const stage = (page: Page) => page.locator('[data-testid="leaflet-stage"]');
 const box = (page: Page, productId: string) => stage(page).locator(`[data-product-id="${productId}"]`);
 const next = (page: Page) => page.getByRole("button", { name: "Naslednja stran" });
 
+/** Records (before any page script runs) whether a swipe hint was ever attached to the DOM, even for one frame. */
+async function watchSwipeHint(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __swipeHintEver?: boolean };
+    new MutationObserver(() => {
+      if (document.querySelector('[data-testid="swipe-hint"]')) w.__swipeHintEver = true;
+    }).observe(document, { childList: true, subtree: true });
+  });
+}
+
+/** S8 desktop workspace: true when this window gets it (switch on + a wide window with a fine, hovering pointer). Phones,
+ *  tablets, touch screens and narrow windows (and every window with the switch off) answer false and keep the phone checks. */
+async function onDesktopWorkspace(page: Page): Promise<boolean> {
+  await expect(indicator(page)).toBeVisible();
+  const on = await page.evaluate(
+    () => !!document.querySelector("[data-ws-capable]") && matchMedia("(min-width: 1024px) and (hover: hover) and (pointer: fine)").matches,
+  );
+  if (on) await expect(page.locator("[data-ws]")).toBeAttached();
+  return on;
+}
+
+/** Desktop-workspace equivalent of the first-open swipe hint checks: with a mouse there is nothing to swipe, so the hint
+ *  never appears (not even for a frame, through the whole window in which the phone hint would fade in and hold) and its
+ *  once-per-session flag stays unclaimed (a later phone-sized visit in the same session still gets it). */
+async function expectNoSwipeHint(page: Page) {
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => (window as unknown as { __swipeHintEver?: boolean }).__swipeHintEver ?? false)).toBe(false);
+  await expect(page.getByTestId("swipe-hint")).toHaveCount(0);
+  expect(await page.evaluate(() => sessionStorage.getItem("sparko:swipeHintSeen"))).toBeNull();
+}
+
 async function geometry(page: Page) {
   return page.evaluate(() => {
     const r = (el: Element | null) => {
@@ -81,7 +112,13 @@ for (const [w, h] of [
     // Contain-fit: limited by width or by height.
     expect(Math.abs(g.stage.w - g.viewport.w) < 1 || Math.abs(g.stage.h - g.viewport.h) < 1).toBe(true);
     expect(g.stage.w / g.stage.h).toBeCloseTo(pageImage(primary, BUSY.index).width / pageImage(primary, BUSY.index).height, 2);
-    expect(g.stage.b).toBeLessThanOrEqual(g.nav.t + 0.5);
+    if (await onDesktopWorkspace(page)) {
+      // Desktop workspace: the navigation is in the top bar, so the page sits below it (and inside the window).
+      expect(g.stage.t).toBeGreaterThanOrEqual(g.nav.b - 0.5);
+      expect(g.stage.b).toBeLessThanOrEqual(g.ih + 0.5);
+    } else {
+      expect(g.stage.b).toBeLessThanOrEqual(g.nav.t + 0.5);
+    }
     expect(g.vScroll).toBe(false);
     expect(g.docY).toBe(0);
     expect(g.docH).toBeLessThanOrEqual(g.ih);
@@ -139,6 +176,7 @@ test("'Moje strani' starts OFF on a fresh open, also with saved items; switching
 });
 
 test("fresh open: 'Moje strani' helper microcopy and the first-open swipe hint (passes clicks, auto-hides)", async ({ page }) => {
+  await watchSwipeHint(page);
   await page.goto(`/letak?katalog=${primary.id}`);
   const toggle = page.getByTestId("filter-toggle");
   await expect(indicator(page)).toHaveText(new RegExp(`^1 / ${N}$`));
@@ -159,6 +197,12 @@ test("fresh open: 'Moje strani' helper microcopy and the first-open swipe hint (
   expect(r).toBeLessThan(180);
   expect(hs.overflow).toBe(false);
 
+  if (await onDesktopWorkspace(page)) {
+    // Desktop workspace (mouse + keyboard): no swipe hint; the leaflet stays on page 1, ready to use.
+    await expectNoSwipeHint(page);
+    await expect(indicator(page)).toHaveText(new RegExp(`^1 / ${N}$`));
+    return;
+  }
   const hint = page.getByTestId("swipe-hint");
   await expect(hint).toBeVisible();
   await expect(hint).toHaveText("Podrsaj levo ali desno za ogled kataloga");
@@ -207,8 +251,14 @@ test("fresh open: 'Moje strani' helper microcopy and the first-open swipe hint (
 
 for (const width of [360, 390, 430, 1280]) {
   test(`swipe hint copy fits, centred and prominent @${width}px`, async ({ page }) => {
+    await watchSwipeHint(page);
     await page.setViewportSize({ width, height: width < 1000 ? 780 : 900 });
     await page.goto(`/letak?katalog=${primary.id}`);
+    if (await onDesktopWorkspace(page)) {
+      // 1280 on the desktop-1440 project with the workspace on: no hint at all (see expectNoSwipeHint).
+      await expectNoSwipeHint(page);
+      return;
+    }
     const hint = page.getByTestId("swipe-hint");
     await expect(hint).toBeVisible();
     const m = await hint.evaluate((el) => {
@@ -237,8 +287,29 @@ for (const width of [360, 390, 430, 1280]) {
 }
 
 test("swipe hint hides immediately on interaction and shows only once per session", async ({ page }) => {
+  await watchSwipeHint(page);
   await page.goto(`/letak?katalog=${primary.id}&stran=${BUSY_NO}`);
   const hint = page.getByTestId("swipe-hint");
+  if (await onDesktopWorkspace(page)) {
+    // Desktop workspace: no hint on the first open, after a drag, paging, a reload or a revisit; paging still works.
+    await expectNoSwipeHint(page);
+    const vp = await stage(page).boundingBox();
+    await page.mouse.move(vp!.x + vp!.width / 2, vp!.y + vp!.height / 3);
+    await page.mouse.down();
+    await page.mouse.move(vp!.x + vp!.width / 2 + 5, vp!.y + vp!.height / 3);
+    await page.mouse.up();
+    await next(page).click();
+    await expect(indicator(page)).toHaveText(pageNum(BUSY_NO + 1, primary));
+    await expect(page).toHaveURL(new RegExp(`stran=${BUSY_NO + 1}`));
+    await page.reload();
+    await expect(indicator(page)).toHaveText(pageNum(BUSY_NO + 1, primary));
+    await expectNoSwipeHint(page);
+    await page.goto("/");
+    await page.goto(`/letak?katalog=${primary.id}`);
+    await expect(indicator(page)).toHaveText(new RegExp(`^1 / ${N}$`));
+    await expectNoSwipeHint(page);
+    return;
+  }
   await expect(hint).toBeVisible();
   // Pointer interaction on the page viewport.
   const vp = await stage(page).boundingBox();
@@ -265,8 +336,16 @@ test("swipe hint hides immediately on interaction and shows only once per sessio
 });
 
 test("swipe hint: the 'Naslednja stran' arrow passes through and dismisses it right away", async ({ page }) => {
+  await watchSwipeHint(page);
   await page.goto(`/letak?katalog=${primary.id}`);
   const hint = page.getByTestId("swipe-hint");
+  if (await onDesktopWorkspace(page)) {
+    // Desktop workspace: no hint to pass through; the arrow pages right away.
+    await expectNoSwipeHint(page);
+    await next(page).click();
+    await expect(indicator(page)).toHaveText(pageNum(2, primary));
+    return;
+  }
   await expect(hint).toBeVisible();
   await next(page).click();
   await expect(hint).toHaveCount(0, { timeout: 300 });

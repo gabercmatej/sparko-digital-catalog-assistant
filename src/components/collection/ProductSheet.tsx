@@ -68,5 +68,7 @@ export function ProductSheet({
       </div>
     </div>
   );
-  return host ? createPortal(sheet, host) : sheet;
+  // Read when the sheet opens (after the shell has mounted): in the workspace the dialog is portalled over the whole window.
+  const target = host();
+  return target ? createPortal(sheet, target) : sheet;
 }
