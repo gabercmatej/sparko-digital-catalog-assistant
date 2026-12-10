@@ -366,11 +366,13 @@ export function parseLsTree(text) {
   return out;
 }
 
-/** Compact result summary line. */
+/** Compact result summary line. S9 A5-03: a skipped check is SKIP, never PASS; any skip makes the verdict INCOMPLETE. */
 export function summaryLine(sha, results) {
   const fail = results.filter((r) => r.status === "FAIL").length;
   const warn = results.filter((r) => r.status === "WARN").length;
-  return `RELEASE-CHECK ${sha} ${fail ? "FAIL" : "PASS"} (${fail} fail, ${warn} warn)`;
+  const skip = results.filter((r) => r.status === "SKIP").length;
+  const verdict = fail ? "FAIL" : skip ? "INCOMPLETE" : "PASS";
+  return `RELEASE-CHECK ${sha} ${verdict} (${fail} fail, ${warn} warn${skip ? `, ${skip} skip` : ""})`;
 }
 
 /**
@@ -435,4 +437,35 @@ export function e2eRunnerEnvProblems(text) {
   }
   if (!calls.length) problems.push("no run(...) calls found (runner layout changed: update the guard)");
   return problems;
+}
+
+// ------------------------------------------------------------------------------ S9 Lead 5 (A5-03)
+
+/** Release tags: s<sprint>-<name> (s9-hotfix, s8-m2, ...). Release candidates (-rcN) were never deployed as such. */
+export const RELEASE_TAG_RE = /^s\d+-(?!rc\d)[a-z0-9][a-z0-9-]*$/i;
+/** Historical default before release tags existed (S6 live commit). */
+export const LEGACY_BASE = "41f5bd0";
+
+/**
+ * The release base for a commit: the newest release tag that is an ancestor of the commit but does not point AT it
+ * (a release must be compared with the previous release, not with itself). `refs` are lines of
+ * `git for-each-ref --merged <sha> --sort=-creatordate --format="%(refname:short) %(objectname) %(*objectname)" refs/tags`
+ * (newest first; `%(*objectname)` is the commit of an annotated tag). Falls back to LEGACY_BASE when no tag qualifies.
+ */
+export function pickReleaseBase(refs, sha) {
+  for (const line of refs) {
+    const [name, obj, peeled] = String(line).trim().split(/\s+/);
+    if (!name || !RELEASE_TAG_RE.test(name)) continue;
+    const commit = peeled || obj;
+    if (sha && commit && (commit === sha || sha.startsWith(commit) || commit.startsWith(sha))) continue;
+    return { base: name, source: "tag" };
+  }
+  return { base: LEGACY_BASE, source: "fallback" };
+}
+
+/** Exit code for release-check: FAIL always fails; with --strict (used by release:gate) a SKIP fails too. */
+export function checkExitCode(results, strict = false) {
+  if (results.some((r) => r.status === "FAIL")) return 1;
+  if (strict && results.some((r) => r.status === "SKIP")) return 1;
+  return 0;
 }

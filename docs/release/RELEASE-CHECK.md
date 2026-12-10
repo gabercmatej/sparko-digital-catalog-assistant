@@ -5,14 +5,25 @@
 builds, never uses the network, never opens `.env*`, `.secrets/` or holdout files, and redacts every secret value it reports.
 
 ```bash
-npm run release:check                                   # HEAD against base 41f5bd0 (production), after a real build
+npm run release:check                                   # HEAD against the last release tag, after a real build
+npm run release:gate                                    # the whole gate (S9 A5-03), stops at the first failure
 node scripts/release/release-check.mjs --commit <sha> --skip-build-checks    # source checks only, no .next needed
 node scripts/release/release-check.mjs --base <prod-sha> --json --validate-data
 ```
 
-Options: `--commit` (default HEAD), `--base` (default `41f5bd0`, must be an ancestor), `--json`, `--skip-build-checks` (f and h
-reported as skipped), `--validate-data` (also runs the dataset validator). Exit 1 if any check is FAIL, else 0. Last line:
-`RELEASE-CHECK <sha> PASS|FAIL (<n> fail, <n> warn)`.
+Options: `--commit` (default HEAD), `--base` (default: the newest release tag `s<N>-<name>`, not `-rcN`, that is an ancestor of
+the commit and does not point at it; `41f5bd0` only if no tag qualifies; check a prints the base and its source), `--json`,
+`--skip-build-checks` (f and h reported as **SKIP**), `--strict` (exit 1 on any SKIP), `--validate-data` (also runs the dataset
+validator). Exit 1 if any check is FAIL (or, with `--strict`, SKIP), else 0. Last line:
+`RELEASE-CHECK <sha> PASS|INCOMPLETE|FAIL (<n> fail, <n> warn[, <n> skip])`. S9 A5-03: a skipped check is SKIP, never PASS, and
+any SKIP makes the verdict INCOMPLETE (i is SKIP when the base is not an ancestor).
+
+## Release gate (`npm run release:gate`)
+
+`scripts/release/gate.mjs` runs `npm run typecheck`, `npm run lint`, `npx vitest run`, `npm run build`,
+`release-check.mjs --strict`, then `scripts/e2e/run.mjs release` with `E2E_SKIP_BUILD=1` (E2E_PORT default 3250). It stops at the
+first non-zero exit, prints PASS / FAIL / NOT RUN per step and `RELEASE-GATE PASS|FAIL`, and exits 1 on any failure. Every step
+runs with `ANTHROPIC_API_KEY=""` and `SPARKO_PAID_API=""`. `node scripts/release/gate.mjs --list` prints the steps.
 
 ## Checks
 
