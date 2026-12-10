@@ -228,7 +228,9 @@ export function AppShell({
         {!desktop && !ownsHeader && <Header />}
         {desktop && <WorkspaceBar pathname={pathname} />}
         <StorageWarning />
-        <main className={styles.main} id="main">
+        {/* Overlay panel open (the same state that renders the scrim): the chat behind it is inert, so it is modal for
+            keyboard and assistive tech too. overlaySide is null when docked, off the gate and on phones: no attribute. */}
+        <main className={styles.main} id="main" inert={ws.overlaySide !== null || undefined}>
           {chatHere && <ChatView />}
           {children}
         </main>

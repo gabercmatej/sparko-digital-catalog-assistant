@@ -27,13 +27,17 @@ export function ProductCarousel({ onSelect }: { onSelect: (productId: string) =>
   // keyboard reaches the composer in a few stops instead of after 200+ cards. Phones and tablets are unchanged.
   const { active: roving } = useWorkspace();
   const current = useRef(0);
+  const roved = useRef(false); // tabindex was written at least once (workspace on); only then is there anything to undo
   const cards = () => [...(trackRef.current?.querySelectorAll<HTMLElement>('[role="listitem"] button') ?? [])].filter((b) => !b.closest("[aria-hidden=true]"));
   useEffect(() => {
-    const list = cards();
     if (!roving) {
-      for (const b of list) b.removeAttribute("tabindex");
+      if (!roved.current) return; // phones/tablets: no DOM work at all, cards keep no tabindex (as at 1ef96e3)
+      roved.current = false; // desktop window left the gate: hand the cards back their native tab order
+      for (const b of cards()) b.removeAttribute("tabindex");
       return;
     }
+    roved.current = true;
+    const list = cards();
     current.current = Math.min(current.current, Math.max(0, list.length - 1));
     list.forEach((b, i) => (b.tabIndex = i === current.current ? 0 : -1));
   });

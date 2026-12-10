@@ -183,7 +183,8 @@ export function WorkspacePane({ ws, side, extra, children }: { ws: WorkspacePane
   const { saved, hydrated } = useStore();
   const count = hydrated ? saved.length : 0;
   return (
-    <aside className={styles.side} data-side={side} aria-label={p.title}>
+    // While the OTHER pane is open as an overlay this one (rail included) is behind the scrim: inert, like #main.
+    <aside className={styles.side} data-side={side} aria-label={p.title} inert={(ws.overlaySide !== null && ws.overlaySide !== side) || undefined}>
       <div className={styles.rail} hidden={ws.docked && open}>
         <button
           ref={(el) => {

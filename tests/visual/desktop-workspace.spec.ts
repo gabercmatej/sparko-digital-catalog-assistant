@@ -430,4 +430,88 @@ test.describe("behaviour at 1440x900", () => {
     await expect(page.locator("#ws-domov")).toBeHidden();
     await expect(page.locator("#chat-input")).toBeVisible();
   });
+
+  test("overlay mode (1100): #main and the other pane are inert while a panel is open; Esc, scrim and docking clear it", async ({ page }) => {
+    await page.setViewportSize({ width: 1100, height: 800 });
+    await seedSaved(page, SAVED);
+    await page.goto("/");
+    await page.waitForLoadState("networkidle");
+    const ws = page.locator("[data-ws]");
+    await expect(ws).toHaveAttribute("data-ws", "overlay");
+    const main = page.locator("#main");
+    const left = page.locator('aside[data-side="left"]');
+    const right = page.locator('aside[data-side="right"]');
+    const show = page.getByRole("button", { name: "Pokaži Moj katalog" });
+    // The panel's own close button (in overlay mode the rail button next to it is also labelled "Skrij Moj katalog").
+    const close = page.locator("#ws-moj-katalog").getByRole("button", { name: "Skrij Moj katalog" });
+    const open = async () => {
+      await show.focus();
+      await page.keyboard.press("Enter");
+      await expect(page.locator("#ws-moj-katalog")).toBeVisible();
+    };
+    // Closed: nothing is inert.
+    await expect(main).not.toHaveAttribute("inert");
+    await expect(left).not.toHaveAttribute("inert");
+
+    // Open: the chat and the other pane (its rail included) are inert; the open pane and the top bar are not.
+    await open();
+    await expect(main).toHaveAttribute("inert", "");
+    await expect(left).toHaveAttribute("inert", "");
+    await expect(right).not.toHaveAttribute("inert");
+    await expect(page.locator("header[data-ws-bar]")).not.toHaveAttribute("inert");
+    await expect(close).toBeFocused();
+
+    // Esc clears it.
+    await close.focus();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#ws-moj-katalog")).toBeHidden();
+    await expect(main).not.toHaveAttribute("inert");
+    await expect(left).not.toHaveAttribute("inert");
+    await expect(show).toBeFocused();
+
+    // A scrim click clears it.
+    await open();
+    await expect(main).toHaveAttribute("inert", "");
+    await page.locator("[data-ws-scrim]").click({ position: { x: 300, y: 200 } });
+    await expect(page.locator("#ws-moj-katalog")).toBeHidden();
+    await expect(main).not.toHaveAttribute("inert");
+    await expect(left).not.toHaveAttribute("inert");
+
+    // Growing to a docked width clears it (no scrim, both panes docked).
+    await open();
+    await expect(main).toHaveAttribute("inert", "");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(ws).toHaveAttribute("data-ws", "docked");
+    await expect(page.locator("[data-ws-scrim]")).toHaveCount(0);
+    await expect(main).not.toHaveAttribute("inert");
+    await expect(left).not.toHaveAttribute("inert");
+    await expect(right).not.toHaveAttribute("inert");
+  });
+
+  test("overlay mode (1100): Tab from the open panel never lands inside #main", async ({ page }) => {
+    await page.setViewportSize({ width: 1100, height: 800 });
+    await seedSaved(page, SAVED);
+    await page.goto("/");
+    await page.waitForLoadState("networkidle");
+    await expect(page.locator("[data-ws]")).toHaveAttribute("data-ws", "overlay");
+    await page.getByRole("button", { name: "Pokaži Moj katalog" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#ws-moj-katalog")).toBeVisible();
+    await expect(page.locator("#ws-moj-katalog").getByRole("button", { name: "Skrij Moj katalog" })).toBeFocused();
+    // Forward walk: never the chat, never the inert left pane; the open pane is reached.
+    const stops: string[] = [];
+    for (let i = 0; i < 40; i++) {
+      await page.keyboard.press("Tab");
+      stops.push(
+        await page.evaluate(() => {
+          const a = document.activeElement as HTMLElement | null;
+          if (!a || a === document.body) return "body";
+          const where = a.closest("#main") ? "main" : a.closest("[data-side]")?.getAttribute("data-side") ?? (a.closest("header") ? "bar" : "other");
+          return `${where}:${a.tagName}:${(a.getAttribute("aria-label") || a.textContent || "").trim().slice(0, 30)}`;
+        }),
+      );
+    }
+    expect(stops.filter((s) => s.startsWith("main:") || s.startsWith("left:")), `tab stops: ${JSON.stringify(stops)}`).toEqual([]);
+    expect(stops.some((s) => s.startsWith("right:")), `tab stops: ${JSON.stringify(stops)}`).toBe(true);
+  });
 });

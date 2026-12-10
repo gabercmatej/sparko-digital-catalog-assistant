@@ -17,6 +17,7 @@ export type DesktopWorkspaceConfig = {
   dockedMinWidthPx: number;
 };
 
+// Also written literally in the CSS media queries (AppShell.module.css, DesktopWorkspace.module.css and the other gated *.module.css); tests/unit/desktop-workspace.test.ts checks they match.
 export const DESKTOP_WORKSPACE: DesktopWorkspaceConfig = {
   enabled: true,
   minWidthPx: 1024,

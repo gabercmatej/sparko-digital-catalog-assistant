@@ -12,7 +12,8 @@ import { DESKTOP_WORKSPACE, type DesktopWorkspaceConfig } from "@/config/desktop
  * - without the cookie (first visit) the server renders the phone markup, and CSS under the gate media query
  *   (AppShell.module.css, `[data-ws-capable]`) already lays it out in the workspace grid; the bar and panes are added
  *   after hydration. Phones and tablets never match the gate, never get the cookie and render exactly as before.
- * The media queries in AppShell.module.css must match these (1024 / 1280 px).
+ * The media queries in AppShell.module.css (and every other gated *.module.css) must match these (1024 / 1280 px);
+ * tests/unit/desktop-workspace.test.ts checks it.
  */
 
 const OFF = new Set(["off", "0", "false", "no"]);

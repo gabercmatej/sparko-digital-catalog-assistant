@@ -186,3 +186,23 @@
   z-index: 20;
   background: rgba(0, 0, 0, 0.18);
 }
+
+/*
+ * Workspace chrome exists only inside the gate (src/lib/desktopWorkspace.ts gateQuery; the grid in AppShell.module.css).
+ * A stale `sparko_ws` cookie (a desktop window later narrowed or zoomed below the gate, a tablet once used with a mouse)
+ * makes the server render this markup where the gate is false: until hydration swaps in the phone shell, only the page
+ * itself (`main#main`) may paint. Inside the gate the display values below are exactly the ones set above (.skip has
+ * none of its own: `inline`, blockified by `position: absolute`), so the desktop rendering is unchanged.
+ */
+.skip,
+.bar,
+.side,
+.scrim {
+  display: none;
+}
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  .skip { display: inline; }
+  .bar,
+  .side { display: flex; }
+  .scrim { display: block; }
+}

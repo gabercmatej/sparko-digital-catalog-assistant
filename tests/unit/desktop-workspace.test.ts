@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DESKTOP_WORKSPACE } from "@/config/desktopWorkspace";
 import { dockedQuery, gateQuery, isDesktopWorkspaceEnabled, parseWorkspaceHint, serializeWorkspaceHint, WORKSPACE_COOKIE } from "@/lib/desktopWorkspace";
@@ -46,5 +49,48 @@ describe("S8 desktop workspace switch", () => {
 
   it.each([undefined, null, "", "1", "1111", "abc", "11x", " 111", "2 1"])("layout cookie: %j renders the phone markup (no hint)", (v) => {
     expect(parseWorkspaceHint(v)).toBeNull();
+  });
+});
+
+/**
+ * The breakpoints are written twice: in the config (read by the JS gate, src/lib/desktopWorkspace.ts) and literally in the
+ * CSS media queries (CSS cannot import them). If they drift, the JS shell and the CSS layout disagree at some widths.
+ */
+describe("S8 desktop workspace: CSS breakpoints match the config", () => {
+  const SRC = fileURLToPath(new URL("../../src", import.meta.url));
+  const cssFiles = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? cssFiles(join(dir, e.name)) : e.name.endsWith(".css") ? [join(dir, e.name)] : []));
+  // Every media query that targets the workspace: a min-width together with the fine, hovering pointer of the gate.
+  // (Width-less hover queries, e.g. CatalogCarousel's `(hover: hover) and (pointer: fine)`, are not breakpoints.)
+  const gated = cssFiles(SRC).flatMap((f) =>
+    [...readFileSync(f, "utf8").matchAll(/@media([^{]*)\{/g)]
+      .map((m) => m[1].replace(/\s+/g, " ").trim())
+      .filter((q) => /min-width/.test(q) && (/\(hover: hover\)/.test(q) || /\(pointer: fine\)/.test(q)))
+      .map((q) => ({ file: relative(SRC, f).replace(/\\/g, "/"), q, min: Number(/\(min-width: (\d+)px\)/.exec(q)?.[1]) })),
+  );
+  /** Not a gate or docked breakpoint: the wide reading-column tier of the docked layout (AppShell.module.css). */
+  const WIDE_READING_COLUMN_PX = 1800;
+
+  it("finds the gated media queries (the scan itself works)", () => {
+    expect(gated.length).toBeGreaterThanOrEqual(8);
+    expect(gated.map((g) => g.file)).toEqual(expect.arrayContaining(["components/shell/AppShell.module.css", "components/workspace/DesktopWorkspace.module.css"]));
+  });
+
+  it("every gate or docked media query uses minWidthPx / dockedMinWidthPx", () => {
+    for (const g of gated) {
+      expect(g.q, `${g.file}: ${g.q}`).toMatch(/^\(min-width: \d+px\) and \(hover: hover\) and \(pointer: fine\)/);
+      if (g.file === "components/shell/AppShell.module.css" && g.min === WIDE_READING_COLUMN_PX) continue;
+      expect([DESKTOP_WORKSPACE.minWidthPx, DESKTOP_WORKSPACE.dockedMinWidthPx], `${g.file}: ${g.q}`).toContain(g.min);
+    }
+    expect(WIDE_READING_COLUMN_PX).toBeGreaterThan(DESKTOP_WORKSPACE.dockedMinWidthPx);
+  });
+
+  it("the gate query in CSS is exactly gateQuery(), and AppShell has the docked tier at dockedMinWidthPx", () => {
+    for (const file of ["components/shell/AppShell.module.css", "components/workspace/DesktopWorkspace.module.css"]) {
+      expect(gated.filter((g) => g.file === file).map((g) => g.q), file).toContain(gateQuery());
+    }
+    for (const g of gated.filter((g) => g.min === DESKTOP_WORKSPACE.minWidthPx)) expect(g.q.startsWith(gateQuery()), `${g.file}: ${g.q}`).toBe(true);
+    expect(gated.filter((g) => g.file === "components/shell/AppShell.module.css").map((g) => g.min)).toContain(DESKTOP_WORKSPACE.dockedMinWidthPx);
+    expect(dockedQuery()).toBe(`(min-width: ${DESKTOP_WORKSPACE.dockedMinWidthPx}px)`);
   });
 });

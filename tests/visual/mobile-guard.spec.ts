@@ -96,6 +96,9 @@ async function shoot(page: Page, group: string, vp: Vp, screen: string, reopen?:
     mkdirSync(path.dirname(dest), { recursive: true });
     writeFileSync(dest, prev!);
   } else if (reopen) {
+    // NB both screenshot checks below: `maxDiffPixels: 0` WITHOUT `threshold: 0`, so Playwright's default per-pixel colour
+    // threshold (0.2) still applies; small colour shifts pass. The decisive mobile/tablet evidence is the DOM + computed
+    // layout-box equality checks, not this screenshot.
     for (let i = 0; ; i++) {
       try {
         await expect(page).toHaveScreenshot(file, { maxDiffPixels: 0, timeout: 6000, ...SHOT });
