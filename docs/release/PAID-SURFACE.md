@@ -6,11 +6,11 @@ A key only ever comes from the process env or from a `.env` file. The S8 worktre
 
 | Script (npm alias) | What spends | Gate that must be passed | Default model |
 |---|---|---|---|
-| `evals/run.ts` | V1/V2 answer turns, optional judge | `--live` and `ANTHROPIC_API_KEY`. `SPARKO_PAID_API` is **not** required. `--budget-usd` defaults to 3. | V1 `AI_MODEL ?? claude-haiku-4-5` (line 208). V2: the app default, see below. Judge `claude-haiku-5-5`. |
+| `evals/run.ts` | V1/V2 answer turns, optional judge | S9 A5-02: `--live` or `--judge` needs `SPARKO_PAID_API=1` AND an explicit `--budget-usd` (`openPaidGate`), checked before any SDK client is built; otherwise exit 2. No `.env` is read; no default budget. | V1 `AI_MODEL ?? claude-haiku-4-5` (line 208). V2: the app default, see below. Judge `claude-haiku-5-5`. |
 | `evals/arms.ts` (used by `evals/run.ts`) | per-arm V2 turns | same as `evals/run.ts --live` | the arms set `CHAT_V2_MODEL`/`CHAT_V2_MODEL_ROUTING` to haiku or sonnet (`claude-sonnet-5-5`) |
 | `evals/v2/run.ts` (`eval:dev-open`) | live V2 engine and/or LLM judge | `SPARKO_PAID_API=1` + `--engine live --budget-usd N` or `--judge --budget-usd N` (`openPaidGate`, `evals/v2/paid.ts`). Fails closed. | engine: the app default. Judge `claude-haiku-5-5` (`evals/v2/judge.ts:17`). |
 | `evals/v2/run-mutations.ts` (`eval:mutations`), `evals/v2/extraction.ts` (`eval:extraction`) | none found in source (no live/budget switch) | none needed | none |
-| `evals/browser/run.ts` | a real `next start` on port 3203 using the **`.env` key** | `--budget-usd > 0` only (line 43). **No `SPARKO_PAID_API` gate.** An empty key is deleted (line 70) so that `.env` wins. Weakest gate in the repo. | app default (`CHAT_V2_MODE=internal`) |
+| `evals/browser/run.ts` | a real `next start` on port 3203 using the process-env key | S9 A5-02: `SPARKO_PAID_API=1` AND `--budget-usd > 0` (`openPaidGate`), checked before any build, store or server; otherwise exit 2. An absent key is passed as `""`, so a `.env` file can never supply one. | app default (`CHAT_V2_MODE=internal`) |
 | `evals/browser/v2/harness.ts` (`eval:browser`) | the same, V2 | `SPARKO_PAID_API=1` and `--budget-usd`. Otherwise the key is blanked and it runs a deterministic mock. | app default |
 | `scripts/chat/compare-live.ts` | side-by-side answers | `SPARKO_PAID_API=1`, `ANTHROPIC_API_KEY` and `0 < --budget-usd ≤ 50`; otherwise exit 2 | each variant: `claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5` (line 26) |
 | `scripts/catalog/extract/vision.py` | vision extraction | `--vision on` with `SPARKO_PAID_API=1` and `--budget-usd > 0` (`check_mode`, line 25). `npm run ingest` always deletes `SPARKO_PAID_API` from the child env (`scripts/ingest/lib/adapters.ts:97`), so ingest cannot turn it on. | set in vision.py (not inventoried) |
@@ -31,18 +31,17 @@ The model follows from that:
 
 Do not change any production variable for S8.
 
-`ALLOW_UNLIMITED_AI` is checked in one place, `src/lib/assistant/ratelimit.ts:130` inside `checkLiveQuota`:
+`ALLOW_UNLIMITED_AI` is checked in one place, `checkLiveQuota` in `src/lib/assistant/ratelimit.ts`. Since S9 A5-01 (F-01):
 
 ```ts
-if (!upstashConfigured(env)) {
-  if (prod && env.ALLOW_UNLIMITED_AI !== "true") return { allowed: false, reason: "limiter_not_configured" };
-  return { allowed: true };
+if (!store) {
+  if (env.NODE_ENV !== "production" && env.ALLOW_UNLIMITED_AI === "true") return { allowed: true };
+  return { allowed: false, reason: "limiter_not_configured" };
 }
 ```
 
-- **What it lifts.** It matters only when `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` are **not** configured. Without the flag, production then **disables live AI entirely**: deterministic answers, response mode "fallback" with a notice. With `ALLOW_UNLIMITED_AI=true`, live AI is allowed **with no per-IP quota**.
-- **When Upstash is configured, which is the case in production, the flag has no effect.** The durable per-IP live quota applies: `LIVE_LIMIT = 20` live requests per `LIVE_WINDOW_SECONDS = 600` (ratelimit.ts:18-19), keyed `sparko:ai:<ipHash>:<window>`. An Upstash error fails closed for live AI (`limiter_error`).
-- **What it never touches:**
-  - the burst limiter: 30 requests a minute per account, durable, with a memory fallback (ratelimit.ts:20, 109);
-  - the V2 session-store quota, which is deliberately independent of it (`src/lib/assistant/v2/sessionStoreQuota.ts:7`).
-- **Risk.** If the Upstash env ever goes missing in production, the flag turns "live AI off" into "live AI with no quota". It is a safety net that fails open. Keep it in mind for the manifest. No change proposed.
+- **Store names.** The store is resolved through the auth layer (`getStore` / `storeCredentials`), so the production names `KV_REST_API_URL`/`KV_REST_API_TOKEN` count. Before A5-01 only `UPSTASH_REDIS_REST_*` counted, so in production (KV_* plus `ALLOW_UNLIMITED_AI`) the V1 quota was bypassed.
+- **What a V1 live call needs now:** the per-IP window (`LIVE_LIMIT = 20` per `LIVE_WINDOW_SECONDS = 600`, key `<prefix>ai:<ipHash>:<window>`) AND the per-account and global daily caps shared with V2 (`checkV2Quota`, default 40 per account and 1,500 global per Ljubljana day; V1 and V2 turns count against the same counters).
+- **Fail closed.** No store in production: live AI off, whatever the flag says. A store error: `limiter_error`, no paid call. A refused quota still returns the deterministic answer with a notice.
+- **The flag** now matters only outside production with no store. Removing it from production (A5-12, U-02) is a hygiene step, not a cost control.
+- **What it never touched:** the burst limiter (30 a minute per account) and the V2 daily quota.

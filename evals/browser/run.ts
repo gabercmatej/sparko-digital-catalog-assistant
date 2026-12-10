@@ -1,13 +1,16 @@
 /**
  * Chat V2 browser harness orchestrator (Quality lead).
  *
- *   npx tsx evals/browser/run.ts --budget-usd 1.5 [--grep "c01|c06"] [--project mobile-390] [--skip-build] [--out DIR]
+ *   SPARKO_PAID_API=1 npx tsx evals/browser/run.ts --budget-usd 1.5 [--grep "c01|c06"] [--project mobile-390] [--skip-build] [--out DIR]
  *   npx tsx evals/browser/run.ts --dry [--grep ...] [--project ...] [--expect N]   # list only: no build/server/spend
  *
  * 1. Builds the real-date production build (NEXT_PUBLIC_SPARKO_DEMO_DATE removed), unless --skip-build.
  * 2. Starts an in-process TEST-ONLY fake Upstash on 127.0.0.1:3213. Accounts, sessions and V2 quotas live there and
  *    vanish with the process: the real store is never touched.
- * 3. Starts `next start -p 3203` with the REAL provider (ANTHROPIC_API_KEY from .env), CHAT_V2_MODE=internal and a
+ * 0. S9 A5-02: refuses (exit 2, before any build, store or server) unless SPARKO_PAID_API=1 AND --budget-usd > 0
+ *    (openPaidGate, evals/v2/paid.ts).
+ * 3. Starts `next start -p 3203` with the REAL provider (ANTHROPIC_API_KEY from the process env only; an absent key is
+ *    passed as "" so a .env file can never supply one), CHAT_V2_MODE=internal and a
  *    disposable `s5disp-` reviewer as the only internal user. Auth secret, password and session exist only in memory.
  * 4. Provisions + activates + signs in that reviewer (real flow), checks the engine probe says v2 and that one live
  *    preflight turn streams `done` mode "live".
@@ -22,6 +25,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { request } from "@playwright/test";
 import { createStore } from "../../src/lib/auth/store";
+import { openPaidGate, PaidRefused } from "../v2/paid";
 import { provisionAccount } from "../../tests/e2e/auth-credentials";
 import { FAKE_TOKEN, startFakeUpstash } from "../../tests/support/fake-upstash";
 import type { TurnRecord } from "./chat-v2.spec";
@@ -39,11 +43,18 @@ function arg(name: string): string | undefined {
 const flag = (name: string) => process.argv.includes(`--${name}`);
 
 const DRY = flag("dry");
-const budget = Number(arg("budget-usd"));
-if (!DRY && (!Number.isFinite(budget) || budget <= 0)) {
-  console.error("--budget-usd <positive number> is required");
-  process.exit(2);
+/** S9 A5-02: the paid gate runs before anything else (no output dir, build, fake store or server exists yet). */
+function paidBudget(): number {
+  if (DRY) return 0;
+  try {
+    return openPaidGate(process.argv.slice(2)).capUsd;
+  } catch (e) {
+    if (!(e instanceof PaidRefused)) throw e;
+    console.error(`[browser] ${e.message}. Nothing built or started, 0 USD spent. Use --dry to list conversations for free.`);
+    process.exit(2);
+  }
 }
+const budget = paidBudget();
 const OUT = resolve(arg("out") ?? resolve(ROOT, "../handover/logs-s5/evals/browser"));
 const STAMP = new Date().toISOString().replace(/[-:]/g, "").replace(/\..*/, "").replace("T", "-");
 mkdirSync(OUT, { recursive: true });
@@ -67,7 +78,9 @@ process.on("SIGINT", () => {
 function childEnv(over: Record<string, string>): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env, ...over };
   delete env.NEXT_PUBLIC_SPARKO_DEMO_DATE; // real-date build and server: never rewind the clock
-  if (!env.ANTHROPIC_API_KEY) delete env.ANTHROPIC_API_KEY; // an empty value would shadow .env
+  // S9 A5-02: the key comes from the process env only. An empty value survives Next's .env loading, so a .env file
+  // in the checkout can never supply a key.
+  if (!env.ANTHROPIC_API_KEY) env.ANTHROPIC_API_KEY = "";
   return env;
 }
 
