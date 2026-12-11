@@ -34,7 +34,8 @@ describe("S9 A1-05: CarouselArrow reserved slot", () => {
   });
   it("the Domov rail mounts its arrow slots whenever docked (not only while the rail overflows)", () => {
     const src = readFileSync("src/components/home/HomeView.tsx", "utf8");
-    expect(src).toContain("{railArrowsOn && (");
+    // S9 hotfix 2: the arrows sit beside the cards (prev before the list, next after it).
+    expect(src).toMatch(/\{railArrowsOn && <CarouselArrow dir="prev"[\s\S]*<ul[\s\S]*\{railArrowsOn && <CarouselArrow dir="next"/);
     expect(src).not.toMatch(/railArrowsOn && railArrows\.state\.overflow/);
   });
 });

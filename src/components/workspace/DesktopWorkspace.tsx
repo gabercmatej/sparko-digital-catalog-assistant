@@ -3,7 +3,19 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { startNewChat, useStore } from "@/lib/store/store";
-import { WORKSPACE_COOKIE, logoRestore, navCurrent, serializeWorkspaceHint, type WorkspaceHint, type WorkspaceMode } from "@/lib/desktopWorkspace";
+import {
+  ALL_OPEN,
+  FOCUS_PRESET,
+  WORKSPACE_COOKIE,
+  isChatRoute,
+  logoRestore,
+  navCurrent,
+  serializeWorkspaceHint,
+  workspaceMode,
+  type Column,
+  type OpenColumns,
+  type WorkspaceHint,
+} from "@/lib/desktopWorkspace";
 import { Icon, type IconName } from "../ui/Icon";
 import { useShell } from "../shell/AppShell";
 import styles from "./DesktopWorkspace.module.css";
@@ -13,16 +25,14 @@ import styles from "./DesktopWorkspace.module.css";
  * (src/components/shell/AppShell.tsx) keeps ONE tree on every device and adds these next to its `main#main`:
  * LEFT Domov | CENTER the Sparko chat (or the leaflet / full Moj katalog when the URL asks for them) | RIGHT Moj katalog.
  * - `/` and `/domov`: chat in the centre (`/domov` also opens the Domov panel); `/letak` and `/moj-katalog`: the page.
- * - Docked (>= 1280 px): both panels sit next to the chat and collapse to 56 px rails (remembered in the layout cookie).
+ * - Docked (>= 1280 px): every open column takes an equal share; a collapsed one is a 56 px icon rail (remembered in
+ *   the layout cookie). The bar items are focus presets: Domov / Pogovor / Moj katalog wide, the other two as rails;
+ *   the logo opens all three. The order is always Domov | Pogovor | Moj katalog, and nothing is remounted: a collapsed
+ *   Pogovor keeps the chat mounted (only hidden by CSS).
  * - Overlay (1024-1279 px): the chat keeps the full width; a rail opens its panel over the chat (Esc / scrim closes).
- * S9 docked layout modes (`data-mode` on the shell, remembered in the layout cookie):
- * - "balanced" (default): Domov | Pogovor | Moj katalog as three equal columns.
- * - "expanded": the S8 grid (wide chat, fixed side panels), entered by clicking "Pogovor" in the bar.
- *   The Sparko logo returns to balanced and reopens both panels (client navigation only: the chat stays).
  */
 
 export type Side = "left" | "right";
-type Docked = Record<Side, boolean>;
 
 const PANE: Record<Side, { id: string; title: string; icon: IconName; show: string; hide: string }> = {
   left: { id: "ws-domov", title: "Domov", icon: "home", show: "Pokaži Domov", hide: "Skrij Domov" },
@@ -46,6 +56,12 @@ function writeCookie(value: string | null) {
 /** A same-tab left click (a Ctrl/Cmd/Shift click opens a new tab and must not change this window's layout). */
 const plainClick = (e: React.MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 
+/** The open columns a route needs: `/domov` shows Domov; a page (/letak, /moj-katalog, ...) and `/` show the centre. */
+function routeNeeds(open: OpenColumns, pathname: string): OpenColumns {
+  if (pathname === "/domov") return open.left ? open : { ...open, left: true };
+  return open.center ? open : { ...open, center: true };
+}
+
 export type WorkspacePanels = ReturnType<typeof useWorkspacePanels>;
 
 /**
@@ -53,38 +69,40 @@ export type WorkspacePanels = ReturnType<typeof useWorkspacePanels>;
  * the cookie is rewritten whenever this window shows the workspace and removed when it no longer does.
  */
 export function useWorkspacePanels({ desktop, docked, hint, pathname }: { desktop: boolean; docked: boolean; hint: WorkspaceHint | null; pathname: string }) {
-  const [dockedOpen, setDockedOpen] = useState<Docked>(() => {
-    const d = hint ? { left: hint.left, right: hint.right } : { left: true, right: true };
-    return pathname === "/domov" ? { ...d, left: true } : d;
-  });
+  const [open, setOpenCols] = useState<OpenColumns>(() =>
+    routeNeeds(hint ? { left: hint.left, center: hint.center, right: hint.right } : { ...ALL_OPEN }, pathname),
+  );
   const [overlay, setOverlay] = useState<Side | null>(() => (pathname === "/domov" ? "left" : null));
-  const [mode, setMode] = useState<WorkspaceMode>(() => hint?.mode ?? "balanced");
+  // A focus preset chosen together with a navigation: applied when the route arrives (instead of the route default).
+  const [intent, setIntent] = useState<{ path: string; open: OpenColumns } | null>(null);
   const overlaySide = desktop && !docked ? overlay : null;
-  const isOpen = (s: Side) => (docked ? dockedOpen[s] : overlaySide === s);
+  const isOpen = (s: Side) => (docked ? open[s] : overlaySide === s);
   const hasRight = pathname !== "/moj-katalog"; // the full Moj katalog is already in the centre
+  const centerOpen = !docked || open.center;
+  const mode = workspaceMode(open);
 
-  // Route changes: `/domov` opens the Domov panel; any other navigation closes an overlay so the new page is visible.
+  // Route changes: a pending focus preset for this route wins; else `/domov` opens the Domov panel and any other
+  // route shows the centre. In overlay mode `/domov` opens the Domov overlay and any other navigation closes it.
   const [seenPath, setSeenPath] = useState(pathname);
   if (seenPath !== pathname) {
     setSeenPath(pathname);
-    if (pathname === "/domov") {
-      if (docked) {
-        if (!dockedOpen.left) setDockedOpen({ ...dockedOpen, left: true });
-      } else setOverlay("left");
-    } else {
-      setOverlay(null);
-    }
+    if (intent) setIntent(null);
+    if (docked) {
+      const next = intent && intent.path === pathname ? intent.open : routeNeeds(open, pathname);
+      if (next !== open) setOpenCols(next);
+    } else if (pathname === "/domov") setOverlay("left");
+    else setOverlay(null);
   }
 
   useEffect(() => {
-    if (desktop) writeCookie(serializeWorkspaceHint({ docked, ...dockedOpen, mode }));
+    if (desktop) writeCookie(serializeWorkspaceHint({ docked, ...open }));
     else if (document.cookie.split("; ").some((c) => c.startsWith(`${WORKSPACE_COOKIE}=`))) writeCookie(null);
-  }, [desktop, docked, dockedOpen, mode]);
+  }, [desktop, docked, open]);
 
   // Keep keyboard focus on the control that replaces the one just pressed (rail <-> panel header).
   const railBtn = useRef<Record<Side, HTMLButtonElement | null>>({ left: null, right: null });
   const headBtn = useRef<Record<Side, HTMLButtonElement | null>>({ left: null, right: null });
-  const focusNext = useRef<{ side: Side; to: "rail" | "head" } | null>(null);
+  const focusNext = useRef<{ side: Side | "center"; to: "rail" | "head" } | null>(null);
   // Ref setters for the panes (a pane must not write into the hook's refs itself: they are this hook's state).
   const setRailBtn = useCallback((side: Side, el: HTMLButtonElement | null) => {
     railBtn.current[side] = el;
@@ -96,14 +114,30 @@ export function useWorkspacePanels({ desktop, docked, hint, pathname }: { deskto
     const f = focusNext.current;
     if (!f) return;
     focusNext.current = null;
+    if (f.side === "center") return document.getElementById("chat-input")?.focus({ preventScroll: true });
     (f.to === "rail" ? railBtn.current[f.side] : headBtn.current[f.side])?.focus({ preventScroll: true });
   });
 
-  const setOpen = (side: Side, open: boolean) => {
-    if (docked) setDockedOpen((p) => ({ ...p, [side]: open }));
-    else setOverlay(open ? side : null);
-    focusNext.current = { side, to: open ? "head" : "rail" };
+  /** At least one docked column stays open: the last open one cannot be collapsed. */
+  const canCollapse = (c: Column) => {
+    if (!docked) return true;
+    const others = (["left", "center", "right"] as const).filter((k) => k !== c && open[k] && (k !== "right" || hasRight));
+    return others.length > 0;
   };
+
+  const setOpen = (side: Side, value: boolean) => {
+    if (docked) {
+      if (!value && !canCollapse(side)) return;
+      setOpenCols((p) => ({ ...p, [side]: value }));
+    } else setOverlay(value ? side : null);
+    focusNext.current = { side, to: value ? "head" : "rail" };
+  };
+  const openCenter = () => {
+    setOpenCols((p) => (p.center ? p : { ...p, center: true }));
+    focusNext.current = { side: "center", to: "head" };
+  };
+  /** Shows the chat column (a conversation was opened or sent from elsewhere). Stable: safe in context values. */
+  const revealChat = useCallback(() => setOpenCols((p) => (p.center ? p : { ...p, center: true })), []);
 
   // Esc closes an overlay panel (not while a dialog such as the product sheet or the menu has focus: Esc is theirs).
   useEffect(() => {
@@ -118,20 +152,43 @@ export function useWorkspacePanels({ desktop, docked, hint, pathname }: { deskto
     return () => document.removeEventListener("keydown", onKey);
   }, [overlaySide]);
 
-  /** "Pogovor" in the bar: the docked workspace widens the chat (the S8 grid). Only a click changes the mode. */
-  const expand = () => {
-    if (docked) setMode("expanded");
+  /**
+   * A bar item on the docked workspace: its focus preset (that column wide, the other two rails), again on every click.
+   * `path` is where the click navigates (the preset is applied now and once more when that route arrives).
+   */
+  const focus = (href: string, path: string) => {
+    const preset = FOCUS_PRESET[href];
+    if (!docked || !preset) return;
+    setOpenCols({ ...preset });
+    setIntent(path === pathname ? null : { path, open: { ...preset } });
   };
-  /** The logo: back to three equal columns with both panels open (the overlay window only closes its overlay). */
+  /** The logo: all three columns open (the overlay window only closes its overlay). */
   const restoreBalanced = () => {
     const r = logoRestore(docked);
     if ("closeOverlay" in r) return setOverlay(null);
-    setMode(r.mode);
-    setDockedOpen(r.open);
+    setOpenCols(r.open);
+    setIntent(null);
   };
 
   const state = (s: Side) => (s === "right" && !hasRight ? "none" : isOpen(s) ? "open" : "rail");
-  return { docked, hasRight, overlaySide, isOpen, setOpen, state, setRailBtn, setHeadBtn, mode, expand, restoreBalanced };
+  return {
+    docked,
+    hasRight,
+    overlaySide,
+    isOpen,
+    open,
+    centerOpen,
+    canCollapse,
+    setOpen,
+    openCenter,
+    revealChat,
+    state,
+    setRailBtn,
+    setHeadBtn,
+    mode,
+    focus,
+    restoreBalanced,
+  };
 }
 
 /** First tab stop: jumps straight to the chat composer (or to the page when the centre shows a page). */
@@ -160,7 +217,7 @@ export function WorkspaceBar({ pathname, ws }: { pathname: string; ws: Workspace
   const { saved, hydrated } = useStore();
   const count = hydrated ? saved.length : 0;
   return (
-    <header className={styles.bar} data-ws-bar data-mode={ws.docked ? ws.mode : undefined}>
+    <header className={styles.bar} data-ws-bar>
       <button type="button" className="icon-btn" onClick={openSidebar} aria-label="Odpri meni">
         <Icon name="menu" size={24} />
       </button>
@@ -176,7 +233,16 @@ export function WorkspaceBar({ pathname, ws }: { pathname: string; ws: Workspace
             href={n.href}
             className={styles.navLink}
             aria-current={navCurrent(n.href, pathname, ws) ? "page" : undefined}
-            onClick={n.href === "/" ? (e) => plainClick(e) && ws.expand() : undefined}
+            onClick={(e) => {
+              if (!ws.docked || !plainClick(e)) return; // overlay mode and new-tab clicks: the plain link
+              if (n.href === "/moj-katalog") {
+                // Docked: Moj katalog is the right column (wide); the chat route stays, so nothing is remounted.
+                e.preventDefault();
+                const path = isChatRoute(pathname) ? pathname : "/";
+                ws.focus(n.href, path);
+                if (path !== pathname) router.push(path);
+              } else ws.focus(n.href, n.href);
+            }}
           >
             {n.label}
             {n.href === "/moj-katalog" && count > 0 && (
@@ -192,6 +258,7 @@ export function WorkspaceBar({ pathname, ws }: { pathname: string; ws: Workspace
         className={`btn btn-secondary btn-sm ${styles.newChat}`}
         onClick={() => {
           startNewChat();
+          ws.revealChat();
           router.push("/");
         }}
       >
@@ -248,6 +315,7 @@ export function WorkspacePane({ ws, side, extra, children }: { ws: WorkspacePane
             aria-controls={p.id}
             aria-label={p.hide}
             title={p.hide}
+            aria-disabled={!ws.canCollapse(side) || undefined}
             onClick={() => ws.setOpen(side, false)}
           >
             <Icon name={ws.docked ? (side === "left" ? "chevron-left" : "chevron-right") : "close"} size={20} />
@@ -256,6 +324,28 @@ export function WorkspacePane({ ws, side, extra, children }: { ws: WorkspacePane
         <div className={styles.paneBody}>{children}</div>
       </div>
     </aside>
+  );
+}
+
+/** Docked, Pogovor collapsed: its 56 px rail in the centre column (the chat itself stays mounted, hidden by CSS). */
+export function WorkspaceCenterRail({ ws }: { ws: WorkspacePanels }) {
+  if (!ws.docked || ws.centerOpen) return null;
+  return (
+    <div className={`${styles.side} ${styles.centerRail}`} data-center-rail>
+      <div className={styles.rail}>
+        <button
+          type="button"
+          className={styles.railBtn}
+          aria-expanded={false}
+          aria-controls="main"
+          aria-label="Pokaži Pogovor"
+          title="Pokaži Pogovor"
+          onClick={ws.openCenter}
+        >
+          <Icon name="chat" size={22} />
+        </button>
+      </div>
+    </div>
   );
 }
 

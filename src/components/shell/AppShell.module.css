@@ -69,12 +69,21 @@
   .shell[data-ws-capable][data-ws="overlay"],
   .shell[data-ws-capable][data-right="rail"] { --rw: var(--ws-rail); }
   .shell[data-ws-capable][data-right="none"] { --rw: 0px; }
-  /* S9 balanced mode (default; everything but data-mode="expanded"), on "/" only ([data-chat-route]): Domov | Pogovor |
-     Moj katalog in three equal columns. A collapsed rail keeps its own width; the open columns share the rest equally.
-     Every other route (/domov, /letak, /moj-katalog, ...) keeps the S8 proportions in either mode. */
-  .shell[data-ws-capable][data-chat-route]:not([data-mode="expanded"]) {
+  /* S9 focus modes, on the chat routes ([data-chat-route]: "/" and the workspace's "/domov"): every open column takes an
+     equal share (Domov | Pogovor | Moj katalog = 1/3 each, two open = 1/2 each, one open = all but the rails). A
+     collapsed Pogovor ([data-center="rail"]) is a 56 px rail; the chat stays mounted in #main, only not displayed. */
+  .shell[data-ws-capable] { --cw: minmax(0, 1fr); grid-template-columns: var(--lw) var(--cw) var(--rw); }
+  .shell[data-ws-capable][data-chat-route] {
     --ws-left: minmax(0, 1fr);
     --ws-right: minmax(0, 1fr);
+  }
+  .shell[data-ws-capable][data-center="rail"] { --cw: var(--ws-rail); }
+  .shell[data-ws-capable][data-center="rail"] > .main { display: none; }
+  .shell[data-ws-capable] > [data-center-rail] {
+    grid-row: 3;
+    grid-column: 2;
+    border-left: 1px solid var(--c-border);
+    border-right: 1px solid var(--c-border);
   }
 }
 /* Very wide windows: a somewhat wider reading column for the chat / pages in the centre (phones: 680 px). */

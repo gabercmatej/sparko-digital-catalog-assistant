@@ -67,7 +67,7 @@
 /* S9, docked workspace only (>= 1280 px; the 1024-1279 overlay mode keeps the S8 fade and chevron): the arrows
    (src/components/ui/CarouselArrow.tsx, rendered only when docked) sit beside the track, outside the scroller, so they
    never cover a card. In the balanced mode on "/" the carousel uses the whole centre column, like the messages and the
-   composer; in the expanded mode and on other routes it stays in the S8 reading column. */
+   composer; when Pogovor is wide it grows past the reading column to about 10 cards (the count follows the width). */
 @media (min-width: 1280px) and (hover: hover) and (pointer: fine) {
   .trackWrap[data-arrows] {
     display: flex;
@@ -84,7 +84,8 @@
   .trackWrap[data-arrows]::after {
     content: none;
   }
-  :global([data-ws-capable][data-chat-route]:not([data-mode="expanded"])) .trackWrap {
-    max-width: none;
+  /* Hotfix: as wide as the centre allows, up to about 10 cards (same card size), centred. */
+  .trackWrap[data-arrows] {
+    max-width: calc(10 * var(--rail-card-w, 94px) + 9 * 10px + 2 * 4px + 2 * 32px + 2 * 4px + 2 * 8px);
   }
 }

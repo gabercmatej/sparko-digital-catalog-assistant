@@ -13,7 +13,7 @@ import { StorageWarning } from "./StorageWarning";
 import { PersonalizationTracker } from "../personalization/PersonalizationTracker";
 import { ChatView } from "../chat/ChatView";
 import { HomeView } from "../home/HomeView";
-import { SavedCount, WorkspaceBar, WorkspacePane, WorkspaceScrim, WorkspaceSkipLink, homeHostClass, useWorkspacePanels } from "../workspace/DesktopWorkspace";
+import { SavedCount, WorkspaceBar, WorkspaceCenterRail, WorkspacePane, WorkspaceScrim, WorkspaceSkipLink, homeHostClass, useWorkspacePanels } from "../workspace/DesktopWorkspace";
 import { RecommendationsSlot } from "../workspace/RecommendationsSlot";
 import { SavedPanel } from "../workspace/SavedPanel";
 import { WorkspaceContext, useDesktopWorkspace, useDockedPanels } from "@/lib/useDesktopWorkspace";
@@ -79,7 +79,11 @@ export function AppShell({
   const shellRef = useRef<HTMLDivElement>(null);
   const getHost = useCallback(() => shellRef.current, []);
   const wsDocked = desktop && docked;
-  const wsValue = useMemo(() => ({ active: desktop, docked: wsDocked, host: desktop ? getHost : noHost }), [desktop, wsDocked, getHost]);
+  const revealChat = ws.revealChat;
+  const wsValue = useMemo(
+    () => ({ active: desktop, docked: wsDocked, host: desktop ? getHost : noHost, revealChat }),
+    [desktop, wsDocked, getHost, revealChat],
+  );
 
   // Per-account state: a different account (scope) drops the previous account's in-memory state first.
   useEffect(() => {
@@ -224,8 +228,9 @@ export function AppShell({
         data-ws={desktop ? (docked ? "docked" : "overlay") : undefined}
         data-left={desktop ? ws.state("left") : undefined}
         data-right={desktop ? ws.state("right") : wsCapable && !ws.hasRight ? "none" : undefined}
+        data-center={desktop && !ws.centerOpen ? "rail" : undefined}
         data-mode={desktop ? ws.mode : undefined}
-        data-chat-route={(wsCapable && pathname === "/") || undefined}
+        data-chat-route={(wsCapable && (pathname === "/" || (desktop && pathname === "/domov"))) || undefined}
       >
         {desktop && <WorkspaceSkipLink chatInCenter={chatHere} />}
         {!desktop && !ownsHeader && <Header />}
@@ -237,6 +242,7 @@ export function AppShell({
           {chatHere && <ChatView />}
           {children}
         </main>
+        {desktop && <WorkspaceCenterRail ws={ws} />}
         {desktop && (
           <WorkspacePane ws={ws} side="left">
             <div className={homeHostClass}>

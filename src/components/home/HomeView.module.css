@@ -377,46 +377,60 @@
       --cat-floor: var(--cat-min);
     }
   }
-  /* S9 A1-02: the product rail stays inside the pane's content column (no bleed to the pane edges) and shows only
-     whole cards: as many as fit at the canonical 94 px (gap 8 px), widened to fill the column exactly. */
+  /* S9 A1-02 + hotfix: in the Domov pane the product rail shows only whole cards: as many as fit at the canonical
+     94 px (gap 8 px), widened to fill the list exactly. The list is its own size container (homerail), so the count
+     follows the room left beside the arrows; a full-width Domov shows up to 10 cards, centred. */
   :global([data-side="left"]) .rail {
-    --rail-n: 2;
     margin-inline: 0;
     padding-inline: 0;
     scroll-padding-inline: 0;
     scroll-snap-type: x mandatory;
+    container: homerail / inline-size;
   }
   :global([data-side="left"]) .railItem {
+    --rail-n: 2;
     --rail-card-w: 100%;
-    width: calc((100cqw - 2 * var(--pad-x) - (var(--rail-n) - 1) * 8px) / var(--rail-n));
+    width: calc((100cqw - (var(--rail-n) - 1) * 8px) / var(--rail-n));
   }
-  @container home (min-width: 346px) {
-    :global([data-side="left"]) .rail {
-      --rail-n: 3;
-    }
+  @container homerail (min-width: 298px) {
+    :global([data-side="left"]) .railItem { --rail-n: 3; }
   }
-  @container home (min-width: 448px) {
-    :global([data-side="left"]) .rail {
-      --rail-n: 4;
-    }
+  @container homerail (min-width: 400px) {
+    :global([data-side="left"]) .railItem { --rail-n: 4; }
   }
-  @container home (min-width: 550px) {
-    :global([data-side="left"]) .rail {
-      --rail-n: 5;
-    }
+  @container homerail (min-width: 502px) {
+    :global([data-side="left"]) .railItem { --rail-n: 5; }
   }
-  @container home (min-width: 652px) {
-    :global([data-side="left"]) .rail {
-      --rail-n: 6;
-    }
+  @container homerail (min-width: 604px) {
+    :global([data-side="left"]) .railItem { --rail-n: 6; }
   }
-  /* S9: prev/next arrows of the product rail, in its title row (outside the scroller, never over a card). */
-  .railArrows {
+  @container homerail (min-width: 706px) {
+    :global([data-side="left"]) .railItem { --rail-n: 7; }
+  }
+  @container homerail (min-width: 808px) {
+    :global([data-side="left"]) .railItem { --rail-n: 8; }
+  }
+  @container homerail (min-width: 910px) {
+    :global([data-side="left"]) .railItem { --rail-n: 9; }
+  }
+  @container homerail (min-width: 1012px) {
+    :global([data-side="left"]) .railItem { --rail-n: 10; }
+  }
+  /* The arrows (src/components/ui/CarouselArrow.tsx, docked only) beside the list, outside the scroller, so they
+     never cover a card; they reach into the column padding so the cards keep most of the width. */
+  .railTrack[data-arrows] {
     display: flex;
-    gap: 6px;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    /* Centred on the column and allowed past it (flex centring overflows both sides evenly): in a narrow pane this
+       reaches into the column padding, in a full-width Domov it grows to about 10 cards. */
     align-self: center;
+    width: calc(min(100cqw, 1200px) - 16px);
   }
-  .railHead:has(.railArrows) .viewAll {
-    margin-left: auto;
+  .railTrack[data-arrows] > .rail {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 1100px;
   }
 }

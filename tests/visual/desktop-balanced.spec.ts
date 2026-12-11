@@ -248,7 +248,13 @@ for (const vp of DOCKED) {
       expect(m.composerInView, "composer visible").toBe(true);
       if (OUT && [1440, 1920].includes(vp.width) && !vp.dpr) await page.screenshot({ path: path.join(OUT, `after-${name}-balanced.png`) });
       // M-2: the balanced thirds are for "/" only; the other routes keep the S8 grid and S8 nav state (pathname match).
-      for (const route of ["/domov", "/moj-katalog", "/letak"]) {
+      // S9 hotfix 2: /domov is a chat route (Domov opened next to the chat, all three columns equal by default).
+      await page.goto("/domov");
+      await page.waitForLoadState("networkidle");
+      await expect(shell(page)).toHaveAttribute("data-chat-route", "true");
+      await expect(shell(page)).toHaveAttribute("data-left", "open");
+      await expectBalanced(page, `${name} /domov`);
+      for (const route of ["/moj-katalog", "/letak"]) {
         await page.goto(route);
         await page.waitForLoadState("networkidle");
         await expect(shell(page)).toHaveAttribute("data-mode", "balanced");
@@ -280,12 +286,10 @@ for (const vp of DOCKED) {
       await navLinks(page).nth(1).click();
       await expectExpanded(page, `${name} expanded`);
       await expectNavCurrent(page, "/", `${name} expanded /`);
-      await expect(page.locator("header[data-ws-bar]")).toHaveAttribute("data-mode", "expanded");
+      await expect(shell(page)).toHaveAttribute("data-mode", "expanded");
       if (OUT && [1440, 1920].includes(vp.width) && !vp.dpr) await page.screenshot({ path: path.join(OUT, `after-${name}-expanded.png`) });
 
-      // Collapse both panels, then the logo: balanced again, both panels reopened, same window, no chat request.
-      await page.getByRole("button", { name: "Skrij Domov" }).click();
-      await page.getByRole("button", { name: "Skrij Moj katalog" }).click();
+      // S9 hotfix 2: Pogovor focus already makes both side panels rails; the logo: balanced again, same window, no chat request.
       await expect(shell(page)).toHaveAttribute("data-left", "rail");
       await expect(shell(page)).toHaveAttribute("data-right", "rail");
       await page.getByRole("link", { name: LOGO, exact: true }).click();
@@ -312,30 +316,30 @@ test.describe("S9 behaviour at 1440x900", () => {
     await page.waitForLoadState("networkidle");
     await navLinks(page).nth(1).click();
     await expect(shell(page)).toHaveAttribute("data-mode", "expanded");
-    await expect.poll(async () => (await page.context().cookies()).find((c) => c.name === "sparko_ws")?.value).toBe("2111e");
+    await expect.poll(async () => (await page.context().cookies()).find((c) => c.name === "sparko_ws")?.value).toBe("31010");
     await page.reload();
     await page.waitForLoadState("networkidle");
     await expectExpanded(page, "expanded after reload");
     await page.getByRole("link", { name: LOGO, exact: true }).click();
-    await expect.poll(async () => (await page.context().cookies()).find((c) => c.name === "sparko_ws")?.value).toBe("2111b");
+    await expect.poll(async () => (await page.context().cookies()).find((c) => c.name === "sparko_ws")?.value).toBe("31111");
     await page.reload();
     await page.waitForLoadState("networkidle");
     await expectBalanced(page, "balanced after reload");
 
-    // Obsolete S8 values (three digits) -> balanced default with both panels open, rewritten in the v2 format.
-    for (const old of ["111", "100", "110"]) {
+    // Obsolete S8 (three digits) and S9 R1 ("2...") values -> balanced default, rewritten in the v3 format.
+    for (const old of ["111", "100", "110", "2111e", "2101b"]) {
       await page.context().addCookies([{ name: "sparko_ws", value: old, url: baseURL! }]);
       await page.goto("/");
       await page.waitForLoadState("networkidle");
       await expect(shell(page)).toHaveAttribute("data-left", "open");
       await expect(shell(page)).toHaveAttribute("data-right", "open");
       await expectBalanced(page, `old cookie ${old}`);
-      await expect.poll(async () => (await page.context().cookies()).find((c) => c.name === "sparko_ws")?.value).toBe("2111b");
+      await expect.poll(async () => (await page.context().cookies()).find((c) => c.name === "sparko_ws")?.value).toBe("31111");
     }
 
     // First render comes from the server. (a) With JavaScript off the server HTML already carries the cookie's mode
     // and the resolved grid (the app wrapper stays hidden until hydration, so boxes are measured in (b), not here).
-    for (const [value, mode] of [["2111e", "expanded"], ["2111b", "balanced"], ["111", "balanced"]] as const) {
+    for (const [value, mode] of [["31010", "expanded"], ["31111", "balanced"], ["111", "balanced"], ["2111e", "balanced"]] as const) {
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, javaScriptEnabled: false, storageState, baseURL });
       await ctx.addCookies([{ name: "sparko_ws", value, url: baseURL! }]);
       const p = await ctx.newPage();
@@ -345,7 +349,7 @@ test.describe("S9 behaviour at 1440x900", () => {
       await expect(ws).toHaveAttribute("data-mode", mode);
       const cols = (await ws.evaluate((el) => getComputedStyle(el).gridTemplateColumns)).trim();
       if (mode === "balanced") expect(cols, `SSR ${value}`).toBe("minmax(0px, 1fr) minmax(0px, 1fr) minmax(0px, 1fr)");
-      else expect(cols, `SSR ${value}`).toMatch(/^\d+(\.\d+)?px minmax\(0px, 1fr\) \d+(\.\d+)?px$/);
+      else expect(cols, `SSR ${value}`).toMatch(/^56px minmax\(0px, 1fr\) 56px$/);
       // The server renders the bar for the cookie's mode: Pogovor current only when expanded. CSS locators, because the
       // wrapper is hidden until hydration and role queries skip hidden elements.
       await expect(p.locator("[data-ws-bar] nav a"), `SSR nav links ${value}`).toHaveCount(3);
@@ -355,7 +359,7 @@ test.describe("S9 behaviour at 1440x900", () => {
       await ctx.close();
     }
     // (b) With JavaScript on, the mode attribute never changes during load and hydration (no layout shift).
-    for (const [value, mode] of [["2111e", "expanded"], ["2111b", "balanced"], ["111", "balanced"]] as const) {
+    for (const [value, mode] of [["31010", "expanded"], ["31111", "balanced"], ["111", "balanced"], ["2111e", "balanced"]] as const) {
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, storageState, baseURL });
       await ctx.addCookies([{ name: "sparko_ws", value, url: baseURL! }]);
       await ctx.addInitScript(() => {
@@ -384,30 +388,34 @@ test.describe("S9 behaviour at 1440x900", () => {
   test("sending from the Domov composer and from the chat keeps the mode (mock inference)", async ({ page }) => {
     await seedSaved(page, SAVED);
     for (const mode of ["balanced", "expanded"] as const) {
+      // S9 hotfix 2: balanced = Domov composer with all three open; "expanded" = Domov focus (Domov alone), where a
+      // send from the Domov composer opens the chat column next to it (and keeps Moj katalog a rail).
       await page.goto("/domov");
       await page.waitForLoadState("networkidle");
       if (mode === "expanded") {
-        await navLinks(page).nth(1).click();
-        await page.goto("/domov");
-        await page.waitForLoadState("networkidle");
+        await navLinks(page).nth(0).click();
+        await expect(shell(page)).toHaveAttribute("data-center", "rail");
       }
-      await expect(shell(page)).toHaveAttribute("data-mode", mode);
       const domov = page.locator('[data-side="left"] #home-chat-input');
       await domov.fill("Koliko stane zaseka?");
       await domov.press("Enter");
       await expect.poll(() => new URL(page.url()).pathname).toBe("/");
       const log = page.getByRole("log", { name: "Pogovor s Sparkom" });
       await expect(log.locator("[data-product-card]").first()).toBeVisible({ timeout: 30_000 });
-      await expect(shell(page)).toHaveAttribute("data-mode", mode);
+      await expect(shell(page)).not.toHaveAttribute("data-center");
       if (mode === "balanced") await expectBalanced(page, "after Domov send");
-      else await expectExpanded(page, "after Domov send");
+      else {
+        await expect(shell(page)).toHaveAttribute("data-left", "open");
+        await expect(shell(page)).toHaveAttribute("data-right", "rail");
+      }
+      const layout = await shell(page).evaluate((el) => [el.getAttribute("data-left"), el.getAttribute("data-right")].join());
       // And from the chat composer.
       const input = page.locator("#chat-input");
       await input.fill("Kaj je v akciji?");
       await input.press("Enter");
       await expect(page.locator("#chat-input")).toBeVisible();
       await page.waitForLoadState("networkidle");
-      await expect(shell(page)).toHaveAttribute("data-mode", mode);
+      expect(await shell(page).evaluate((el) => [el.getAttribute("data-left"), el.getAttribute("data-right")].join())).toBe(layout);
       const m = await columns(page);
       expect(m.composerInView, "composer visible after send").toBe(true);
       expect(m.docScrollW).toBeLessThanOrEqual(m.innerWidth);
@@ -436,17 +444,19 @@ for (const vp of [
         if (mode === "expanded") await navLinks(page).nth(1).click();
         await expect(shell(page)).toHaveAttribute("data-mode", mode);
         const chatScroller = await exerciseArrows(page, chat, `chat ${mode}`);
-        const railScroller = await exerciseArrows(page, rail, `Domov rail ${mode}`);
+        // Pogovor focus makes Domov a rail: its carousel is exercised in balanced (and wide in desktop-focus.spec.ts).
+        const railScroller = mode === "balanced" ? await exerciseArrows(page, rail, `Domov rail ${mode}`) : null;
         if (OUT && mode === "balanced") await page.screenshot({ path: path.join(OUT, `after-${vp.width}-carousels.png`) });
         // Layout change: collapse and reopen the left panel (the chat column resizes); arrows follow the geometry.
         await chatScroller.evaluate((el) => el.scrollTo({ left: el.scrollWidth, behavior: "instant" as ScrollBehavior }));
-        await page.getByRole("button", { name: "Skrij Domov" }).click();
+        const [first, second] = mode === "balanced" ? ["Skrij Domov", "Pokaži Domov"] : ["Pokaži Domov", "Skrij Domov"];
+        await page.getByRole("button", { name: first }).click();
         await page.waitForTimeout(300);
         await arrowsConsistent(chatScroller, chat);
-        await page.getByRole("button", { name: "Pokaži Domov" }).click();
+        await page.getByRole("button", { name: second }).click();
         await page.waitForTimeout(300);
         await arrowsConsistent(chatScroller, chat);
-        await arrowsConsistent(railScroller, rail);
+        if (railScroller) await arrowsConsistent(railScroller, rail);
         const m = await columns(page);
         expect(m.docScrollW).toBeLessThanOrEqual(m.innerWidth);
       }

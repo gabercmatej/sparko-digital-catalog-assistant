@@ -19,7 +19,7 @@ export function HomeComposer() {
   const router = useRouter();
   const { hydrated } = useChat();
   // S8 desktop workspace: Domov stays mounted next to the chat, so this composer is used again after a send.
-  const { active: inWorkspace } = useWorkspace();
+  const { active: inWorkspace, revealChat } = useWorkspace();
   // Server-decided engine (GET /api/chat/v2, see ../chat/v2/chatV2.ts); mounting starts the probe early.
   const engine = useChatEngine();
   const [value, setValue] = useState("");
@@ -43,6 +43,7 @@ export function HomeComposer() {
     if (inWorkspace) {
       // The chat is already on screen (centre column): no entry transition; the cleared field blocks a double send.
       sending.current = false;
+      revealChat(); // a collapsed Pogovor column opens next to Domov
       router.push("/");
       return;
     }

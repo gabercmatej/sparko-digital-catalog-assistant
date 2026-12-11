@@ -161,12 +161,6 @@ export function HomeView() {
               Poglej vse
               <Icon name="arrow-right" size={16} strokeWidth={2.2} />
             </button>
-            {railArrowsOn && (
-              <div className={styles.railArrows}>
-                <CarouselArrow dir="prev" state={railArrows.state} onPage={railArrows.page} controls={railId} />
-                <CarouselArrow dir="next" state={railArrows.state} onPage={railArrows.page} controls={railId} />
-              </div>
-            )}
           </div>
           {noOffers && (
             <p className={styles.railEmpty} data-testid="home-no-offers" role="status">
@@ -178,19 +172,25 @@ export function HomeView() {
               {retention}
             </p>
           )}
-          <ul
-            ref={railArrowsOn ? railArrows.ref : undefined}
-            id={railArrowsOn ? railId : undefined}
-            className={styles.rail}
-            key={`${railTitle(state)}|${rail.length}|${rail[0]}`}
-            data-testid="home-rail"
-          >
-            {rail.map((id) => (
-              <li key={id} className={styles.railItem}>
-                <ProductMiniCard rail productId={id} onSelect={() => setSheetId(id)} />
-              </li>
-            ))}
-          </ul>
+          {/* S9: docked workspace only, the prev/next arrows sit beside the cards (left and right, vertically centred),
+              like the chat carousel; elsewhere the wrapper is a plain block and the rail scrolls as before. */}
+          <div className={styles.railTrack} data-arrows={railArrowsOn || undefined}>
+            {railArrowsOn && <CarouselArrow dir="prev" state={railArrows.state} onPage={railArrows.page} controls={railId} />}
+            <ul
+              ref={railArrowsOn ? railArrows.ref : undefined}
+              id={railArrowsOn ? railId : undefined}
+              className={styles.rail}
+              key={`${railTitle(state)}|${rail.length}|${rail[0]}`}
+              data-testid="home-rail"
+            >
+              {rail.map((id) => (
+                <li key={id} className={styles.railItem}>
+                  <ProductMiniCard rail productId={id} onSelect={() => setSheetId(id)} />
+                </li>
+              ))}
+            </ul>
+            {railArrowsOn && <CarouselArrow dir="next" state={railArrows.state} onPage={railArrows.page} controls={railId} />}
+          </div>
         </section>
 
         {/* S7 personalization: renders nothing unless the switch is on AND this user opted in. */}

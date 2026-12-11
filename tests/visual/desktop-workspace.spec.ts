@@ -156,7 +156,7 @@ for (const vp of VIEWPORTS) {
           // Overlay mode: only the two collapsed rails sit beside the chat, which keeps nearly the full width.
           expect(m.centerBox!.w).toBeGreaterThanOrEqual(m.innerWidth - 120);
         }
-        if (vp.expect === "docked" && route === "/") {
+        if (vp.expect === "docked" && (route === "/" || route === "/domov")) {
           // S9 (replaces the S8 "dominant chat column" default): the docked default is balanced, three equal columns
           // (Domov | Pogovor | Moj katalog, within 2 px). The S8 grid is now the expanded mode, which
           // desktop-balanced.spec.ts asserts (chat >= 560 px and wider than each side panel).
@@ -164,7 +164,7 @@ for (const vp of VIEWPORTS) {
           const ws = [m.leftBox!.w, m.centerBox!.w, m.rightBox!.w];
           expect(Math.max(...ws) - Math.min(...ws), `${route}: balanced columns ${ws.join("/")}`).toBeLessThanOrEqual(2);
         }
-        if (vp.expect === "docked" && route !== "/") {
+        if (vp.expect === "docked" && route !== "/" && route !== "/domov") {
           // S9 fix 2 (M-2): the balanced thirds are "/" only; every other route keeps the S8 grid (dominant centre).
           expect(m.centerBox!.w, `${route}: S8 centre`).toBeGreaterThan(m.leftBox!.w);
           if (m.rightBox) expect(m.centerBox!.w, `${route}: S8 centre`).toBeGreaterThan(m.rightBox.w);
@@ -187,13 +187,19 @@ for (const size of [
     const expectRoute = async (page: Page, route: string) => {
       await expect.poll(() => new URL(page.url()).pathname).toBe(route);
       await expect(page.locator("[data-ws]")).toHaveAttribute("data-ws", size.mode);
-      await expect(page.locator("#main")).toBeVisible();
+      const at = async (n: string) => (await page.locator("[data-ws]").getAttribute(n)) ?? "open";
+      const layout = [await at("data-left"), await at("data-center"), await at("data-right")].join(" ");
+      const centreShown = (await at("data-center")) !== "rail";
+      if (centreShown) await expect(page.locator("#main")).toBeVisible();
+      else await expect(page.locator("[data-center-rail]")).toBeVisible();
       const nav = page.getByRole("navigation", { name: "Glavna navigacija" });
-      // S9: on the docked "/" the bar shows the layout mode: balanced = no item current, expanded = Pogovor current.
-      const balancedHome = route === "/" && size.mode === "docked" && (await page.locator("[data-ws]").getAttribute("data-mode")) === "balanced";
-      if (balancedHome) await expect(nav.locator('a[aria-current="page"]')).toHaveCount(0);
-      else if (route !== "/letak") await expect(nav.locator('a[aria-current="page"]')).toHaveAttribute("href", route);
-      if (route === "/" || route === "/domov") await expect(page.locator("#chat-input")).toBeVisible();
+      // S9 hotfix 2: on the docked chat route an item is current only for its exact focus layout (else none).
+      const chatRoute = route === "/" || route === "/domov";
+      const focusItem: Record<string, string> = { "open rail rail": "/domov", "rail open rail": "/", "rail rail open": "/moj-katalog" };
+      const current = chatRoute && size.mode === "docked" ? focusItem[layout] : route === "/letak" ? null : route;
+      if (current === undefined) await expect(nav.locator('a[aria-current="page"]')).toHaveCount(0);
+      else if (current) await expect(nav.locator('a[aria-current="page"]')).toHaveAttribute("href", current);
+      if (chatRoute && centreShown) await expect(page.locator("#chat-input")).toBeVisible();
       if (route === "/moj-katalog") await expect(page.getByRole("heading", { name: "Moj katalog", level: 1 })).toBeVisible();
       if (route === "/letak") await expect(page.locator('[data-testid="leaflet-stage"]')).toBeVisible();
       const m = await measure(page);
@@ -217,6 +223,13 @@ for (const size of [
       const visited = ["/"];
       for (const route of ["/domov", "/moj-katalog", "/"]) {
         await nav.locator(`a[href="${route}"]`).click();
+        if (route === "/moj-katalog" && size.mode === "docked") {
+          // S9 hotfix 2: docked, Moj katalog is a focus layout of the current chat route, not a navigation.
+          await expect(page.locator("[data-ws]")).toHaveAttribute("data-center", "rail");
+          await expect(page.locator("[data-ws]")).toHaveAttribute("data-right", "open");
+          await expectRoute(page, visited[visited.length - 1]);
+          continue;
+        }
         await expectRoute(page, route);
         visited.push(route);
       }

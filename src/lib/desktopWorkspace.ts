@@ -38,55 +38,84 @@ export function dockedQuery(cfg: DesktopWorkspaceConfig = DESKTOP_WORKSPACE): st
 export const WORKSPACE_COOKIE = "sparko_ws";
 
 /**
- * Docked layout of the centre column: "balanced" (S9 default: Domov | Pogovor | Moj katalog in three equal columns) or
- * "expanded" (chosen with the Pogovor nav item: the wide-chat grid of S8, side panels still docked next to it).
+ * Docked layout (S9 hotfix 2): which of the three columns Domov | Pogovor | Moj katalog are open. Every open column
+ * takes an equal share of the width, every collapsed one is a 56 px icon rail; at least one is always open. The bar
+ * items are focus presets (one column wide, the other two rails); the logo opens all three.
  */
+export type Column = "left" | "center" | "right";
+export type OpenColumns = Record<Column, boolean>;
+
+/** "balanced" = every open column shares the width; "expanded" = only Pogovor is open (the wide chat of S8). */
 export type WorkspaceMode = "balanced" | "expanded";
 
-/** What the last workspace window looked like: docked panels or overlays, which docked panels were open, and the mode. */
-export type WorkspaceHint = { docked: boolean; left: boolean; right: boolean; mode: WorkspaceMode };
+/** What the last workspace window looked like: docked panels or overlays, and which docked columns were open. */
+export type WorkspaceHint = { docked: boolean } & OpenColumns;
 
-/** Version prefix of the current cookie value ("2" + docked + left + right + b|e). S8 wrote bare "[01]{3}" values. */
-export const WORKSPACE_COOKIE_VERSION = "2";
+/** Version prefix of the current cookie value ("3" + docked + left + center + right). S9 R1 wrote "2...", S8 "[01]{3}". */
+export const WORKSPACE_COOKIE_VERSION = "3";
 
-/** The layout everyone starts from (and every obsolete S8 value is reset to): both panels open, balanced columns. */
+export const ALL_OPEN: OpenColumns = { left: true, center: true, right: true };
+
+/** Focus presets of the bar items, by href (Domov, Pogovor, Moj katalog). */
+export const FOCUS_PRESET: Record<string, OpenColumns> = {
+  "/domov": { left: true, center: false, right: false },
+  "/": { left: false, center: true, right: false },
+  "/moj-katalog": { left: false, center: false, right: true },
+};
+
+/** The layout everyone starts from (and every obsolete value is reset to): all three columns open. */
 export function defaultWorkspaceHint(docked: boolean): WorkspaceHint {
-  return { docked, left: true, right: true, mode: "balanced" };
+  return { docked, ...ALL_OPEN };
 }
 
 /**
  * Cookie value -> hint; anything else (absent, tampered) -> null, i.e. render the phone markup.
- * An obsolete S8 value ("[01]{3}") still says "this window shows the workspace" (so the server keeps rendering it and
- * there is no layout shift), but its panel layout is dropped: the user gets the balanced default.
+ * An obsolete value (S8 "[01]{3}", S9 R1 "2[01]{3}[be]") still says "this window shows the workspace" (so the server
+ * keeps rendering it and there is no layout shift), but its panel layout is dropped: the user gets the default.
+ * A value with no open column (never written) is also reset to the default.
  */
 export function parseWorkspaceHint(value: string | undefined | null): WorkspaceHint | null {
   if (!value) return null;
   if (/^[01]{3}$/.test(value)) return defaultWorkspaceHint(value[0] === "1");
-  const m = /^2([01])([01])([01])([be])$/.exec(value);
+  if (/^2[01]{3}[be]$/.test(value)) return defaultWorkspaceHint(value[1] === "1");
+  const m = /^3([01])([01])([01])([01])$/.exec(value);
   if (!m) return null;
-  return { docked: m[1] === "1", left: m[2] === "1", right: m[3] === "1", mode: m[4] === "e" ? "expanded" : "balanced" };
+  const docked = m[1] === "1";
+  const open = { left: m[2] === "1", center: m[3] === "1", right: m[4] === "1" };
+  return open.left || open.center || open.right ? { docked, ...open } : defaultWorkspaceHint(docked);
 }
 
 export function serializeWorkspaceHint(h: WorkspaceHint): string {
-  return `${WORKSPACE_COOKIE_VERSION}${h.docked ? 1 : 0}${h.left ? 1 : 0}${h.right ? 1 : 0}${h.mode === "expanded" ? "e" : "b"}`;
+  const b = (v: boolean) => (v ? 1 : 0);
+  return `${WORKSPACE_COOKIE_VERSION}${b(h.docked)}${b(h.left)}${b(h.center)}${b(h.right)}`;
+}
+
+/** The derived mode (data-mode on the shell): "expanded" only while Pogovor is the one open column. */
+export function workspaceMode(open: OpenColumns): WorkspaceMode {
+  return open.center && !open.left && !open.right ? "expanded" : "balanced";
+}
+
+/** Routes whose centre column is the chat (in the workspace `/domov` is the chat with Domov open next to it). */
+export const isChatRoute = (pathname: string) => pathname === "/" || pathname === "/domov";
+
+/**
+ * Which bar item is current (aria-current="page", which also draws the pill).
+ * Docked on a chat route: the item whose focus preset is exactly the open layout (none when all three or two are open).
+ * Docked on a page (/letak, /moj-katalog, ...) and in overlay mode (1024-1279): the route, as before.
+ */
+export function navCurrent(href: string, pathname: string, ws: { docked: boolean; open: OpenColumns }): boolean {
+  if (ws.docked && isChatRoute(pathname)) {
+    const p = FOCUS_PRESET[href];
+    return !!p && p.left === ws.open.left && p.center === ws.open.center && p.right === ws.open.right;
+  }
+  return pathname === href;
 }
 
 /**
- * S9: which bar item is current (aria-current="page", which also draws the pill). Domov and Moj katalog follow the
- * route. "Pogovor" marks the layout mode on the docked workspace: active only in the expanded mode; in the balanced
- * three-column mode no item is current on "/". In overlay mode (1024-1279) the chat is the whole centre, so "/" keeps
- * Pogovor current as before.
+ * What the logo does. Docked: all three columns open (equal thirds). Overlay window (1024-1279): only the open overlay
+ * closes; the remembered docked layout is left alone.
  */
-export function navCurrent(href: string, pathname: string, ws: { docked: boolean; mode: WorkspaceMode }): boolean {
-  if (pathname !== href) return false;
-  return href !== "/" || !ws.docked || ws.mode === "expanded";
-}
-
-/**
- * S9 A1-04: what the logo does. Docked: back to balanced thirds with both panels open. Overlay window (1024-1279):
- * only the open overlay closes; the remembered docked mode is left alone (the mode only exists while docked).
- */
-export type LogoRestore = { mode: "balanced"; open: { left: true; right: true } } | { closeOverlay: true };
+export type LogoRestore = { open: OpenColumns } | { closeOverlay: true };
 export function logoRestore(docked: boolean): LogoRestore {
-  return docked ? { mode: "balanced", open: { left: true, right: true } } : { closeOverlay: true };
+  return docked ? { open: { ...ALL_OPEN } } : { closeOverlay: true };
 }

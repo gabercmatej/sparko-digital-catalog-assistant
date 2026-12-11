@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useModalFocus } from "@/lib/a11y/focusTrap";
 import { relativeDate } from "@/lib/chat/messages";
 import { DEMO_CONVERSATIONS } from "@/lib/demo-conversations";
+import { useWorkspace } from "@/lib/useDesktopWorkspace";
 import { setActiveConversation, signOutStore, startNewChat, useStore } from "@/lib/store/store";
 import { Icon } from "../ui/Icon";
 import { FullscreenToggle } from "./FullscreenToggle";
@@ -81,10 +82,12 @@ export function Sidebar({ open, onClose, isAdmin = false }: { open: boolean; onC
     }
   };
 
+  const { revealChat } = useWorkspace();
   const goChat = (id: string | null) => {
     if (id) setActiveConversation(id);
     else startNewChat();
     onClose();
+    revealChat(); // desktop workspace: a collapsed Pogovor column opens (no-op elsewhere)
     if (pathname !== "/") router.push("/");
   };
 

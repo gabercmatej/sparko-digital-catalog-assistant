@@ -6,6 +6,7 @@ import { DESKTOP_WORKSPACE } from "@/config/desktopWorkspace";
 import {
   defaultWorkspaceHint,
   dockedQuery,
+  FOCUS_PRESET,
   gateQuery,
   isDesktopWorkspaceEnabled,
   logoRestore,
@@ -14,6 +15,7 @@ import {
   serializeWorkspaceHint,
   WORKSPACE_COOKIE,
   WORKSPACE_COOKIE_VERSION,
+  workspaceMode,
 } from "@/lib/desktopWorkspace";
 
 describe("S8 desktop workspace switch", () => {
@@ -46,24 +48,36 @@ describe("S8 desktop workspace switch", () => {
     expect(gateQuery({ ...DESKTOP_WORKSPACE, minWidthPx: 1100 })).toContain("(min-width: 1100px)");
   });
 
-  it("layout cookie (S9 v2): round-trips every panel layout and mode", () => {
+  it("layout cookie (S9 hotfix v3): round-trips every open-columns layout", () => {
     expect(WORKSPACE_COOKIE).toBe("sparko_ws");
-    expect(WORKSPACE_COOKIE_VERSION).toBe("2");
+    expect(WORKSPACE_COOKIE_VERSION).toBe("3");
     for (const docked of [false, true])
       for (const left of [false, true])
-        for (const right of [false, true])
-          for (const mode of ["balanced", "expanded"] as const) {
-            const v = serializeWorkspaceHint({ docked, left, right, mode });
-            expect(v).toMatch(/^2[01]{3}[be]$/);
-            expect(parseWorkspaceHint(v)).toEqual({ docked, left, right, mode });
+        for (const center of [false, true])
+          for (const right of [false, true]) {
+            if (!left && !center && !right) continue;
+            const v = serializeWorkspaceHint({ docked, left, center, right });
+            expect(v).toMatch(/^3[01]{4}$/);
+            expect(parseWorkspaceHint(v)).toEqual({ docked, left, center, right });
           }
-    expect(serializeWorkspaceHint({ docked: true, left: true, right: false, mode: "expanded" })).toBe("2110e");
-    expect(parseWorkspaceHint("2101b")).toEqual({ docked: true, left: false, right: true, mode: "balanced" });
+    expect(serializeWorkspaceHint({ docked: true, left: true, center: false, right: false })).toBe("31100");
+    expect(parseWorkspaceHint("31010")).toEqual({ docked: true, left: false, center: true, right: false });
   });
 
-  it("the default layout is balanced with both panels open", () => {
-    expect(defaultWorkspaceHint(true)).toEqual({ docked: true, left: true, right: true, mode: "balanced" });
-    expect(defaultWorkspaceHint(false)).toEqual({ docked: false, left: true, right: true, mode: "balanced" });
+  it("all three columns closed is not a layout: the default (all open)", () => {
+    expect(parseWorkspaceHint("31000")).toEqual(defaultWorkspaceHint(true));
+  });
+
+  it("the default layout has all three columns open", () => {
+    expect(defaultWorkspaceHint(true)).toEqual({ docked: true, left: true, center: true, right: true });
+    expect(defaultWorkspaceHint(false)).toEqual({ docked: false, left: true, center: true, right: true });
+  });
+
+  it.each([
+    ["2110e", true],
+    ["2001b", false],
+  ] as const)("layout cookie: S9 v2 value %j -> default (docked kept)", (v, docked) => {
+    expect(parseWorkspaceHint(v)).toEqual(defaultWorkspaceHint(docked));
   });
 
   // An S8 value still marks a workspace window (server keeps rendering the workspace: no layout shift), but its old
@@ -78,7 +92,7 @@ describe("S8 desktop workspace switch", () => {
     expect(parseWorkspaceHint(v)).toEqual(defaultWorkspaceHint(docked));
   });
 
-  it.each([undefined, null, "", "1", "1111", "abc", "11x", " 111", "2 1", "2111", "2111x", "3111b", "2111bb", " 2111b", "2111E", "21x1b"])(
+  it.each([undefined, null, "", "1", "1111", "abc", "11x", " 111", "2 1", "2111", "2111x", "3111b", "2111bb", " 2111b", "2111E", "21x1b", "3111", "311111", "3111x", "31121"])(
     "layout cookie: %j renders the phone markup (no hint)",
     (v) => {
       expect(parseWorkspaceHint(v)).toBeNull();
@@ -129,36 +143,41 @@ describe("S8 desktop workspace: CSS breakpoints match the config", () => {
   });
 });
 
-describe("S9 bar: current item marks the layout mode", () => {
-  const docked = (mode: "balanced" | "expanded") => ({ docked: true, mode });
-  it("balanced docked '/': no item is current", () => {
-    for (const href of ["/domov", "/", "/moj-katalog"]) expect(navCurrent(href, "/", docked("balanced"))).toBe(false);
+describe("S9 hotfix bar: the current item is the focus preset that matches the layout", () => {
+  const ws = (left: boolean, center: boolean, right: boolean) => ({ docked: true, open: { left, center, right } });
+  it("all open (logo layout): no item is current", () => {
+    for (const p of ["/", "/domov"]) for (const href of ["/domov", "/", "/moj-katalog"]) expect(navCurrent(href, p, ws(true, true, true))).toBe(false);
   });
-  it("expanded docked '/': only Pogovor is current", () => {
-    expect(navCurrent("/", "/", docked("expanded"))).toBe(true);
-    expect(navCurrent("/domov", "/", docked("expanded"))).toBe(false);
-    expect(navCurrent("/moj-katalog", "/", docked("expanded"))).toBe(false);
+  it("each preset marks exactly its own item", () => {
+    expect(FOCUS_PRESET["/domov"]).toEqual({ left: true, center: false, right: false });
+    expect(FOCUS_PRESET["/"]).toEqual({ left: false, center: true, right: false });
+    expect(FOCUS_PRESET["/moj-katalog"]).toEqual({ left: false, center: false, right: true });
+    for (const [href, o] of Object.entries(FOCUS_PRESET))
+      for (const other of Object.keys(FOCUS_PRESET)) expect(navCurrent(other, href === "/domov" ? "/domov" : "/", { docked: true, open: o })).toBe(other === href);
   });
-  it("Domov and Moj katalog follow the route in either mode", () => {
-    for (const mode of ["balanced", "expanded"] as const) {
-      expect(navCurrent("/domov", "/domov", docked(mode))).toBe(true);
-      expect(navCurrent("/moj-katalog", "/moj-katalog", docked(mode))).toBe(true);
-      expect(navCurrent("/", "/domov", docked(mode))).toBe(false);
-    }
+  it("a manual mix (two open) marks nothing", () => {
+    expect(["/domov", "/", "/moj-katalog"].some((h) => navCurrent(h, "/", ws(true, true, false)))).toBe(false);
   });
-  it("overlay (not docked) keeps the route-based Pogovor on '/'", () => {
-    expect(navCurrent("/", "/", { docked: false, mode: "balanced" })).toBe(true);
+  it("page routes and the overlay window follow the route", () => {
+    expect(navCurrent("/moj-katalog", "/moj-katalog", ws(false, true, false))).toBe(true);
+    expect(navCurrent("/", "/", { docked: false, open: { left: true, center: true, right: true } })).toBe(true);
+    expect(navCurrent("/domov", "/domov", { docked: false, open: { left: true, center: true, right: true } })).toBe(true);
+  });
+  it("the derived mode is expanded only while Pogovor alone is open", () => {
+    expect(workspaceMode({ left: false, center: true, right: false })).toBe("expanded");
+    expect(workspaceMode({ left: true, center: true, right: true })).toBe("balanced");
+    expect(workspaceMode({ left: true, center: false, right: false })).toBe("balanced");
   });
 });
 
 describe("S9 A1-04: the logo restores the balanced layout only when docked", () => {
-  it("docked: balanced thirds with both panels open", () => {
-    expect(logoRestore(true)).toEqual({ mode: "balanced", open: { left: true, right: true } });
+  it("docked: thirds, all three columns open", () => {
+    expect(logoRestore(true)).toEqual({ open: { left: true, center: true, right: true } });
   });
-  it("overlay (1024-1279): only closes the overlay, never touches the remembered mode", () => {
+  it("overlay (1024-1279): only closes the overlay, never touches the remembered columns", () => {
     const r = logoRestore(false);
     expect(r).toEqual({ closeOverlay: true });
-    expect("mode" in r).toBe(false);
+    expect("open" in r).toBe(false);
   });
   it("the bar handler goes through logoRestore (no unconditional setMode)", () => {
     const src = readFileSync(fileURLToPath(new URL("../../src/components/workspace/DesktopWorkspace.tsx", import.meta.url)), "utf8");
