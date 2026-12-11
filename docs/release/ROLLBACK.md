@@ -2,18 +2,19 @@
 
 Production deploys from `main` (Vercel project `sparko-digital-catalog-assistant`). Choose the **smallest** step that fixes the problem. Background: `docs/v2/RELEASE-RUNBOOK.md` §5.
 
-Release base: `f91ddcd` (tag `s9-hotfix`). `scripts/release/release-check.mjs` (check l) fails when this file does not name
+Release base: `1db50ea` (tag `s9-r1`). `scripts/release/release-check.mjs` (check l) fails when this file does not name
 the release base it computes, so update this section with every release: the outgoing production becomes the rollback target.
 
 | | Deployment | Commit |
 |---|---|---|
-| Current production (S9 hotfix, live 2026-12-10) | `sparko-digital-catalog-assistant-hnvc7mgad-matej-gaberc.vercel.app` (`dpl_2n9m53Vn8y5zWeuFdJXyAy3SGiAH`) | f91ddcd (tag `s9-hotfix`) |
-| Previous production, **the rollback anchor** (S8 M2 desktop workspace) | `sparko-digital-catalog-assistant-kceoyhapq-matej-gaberc.vercel.app` (`dpl_ERMS5K12u1t3iybAvDEY1ebiGbHQ`) | e7d4b93 (tag `s8-m2`) |
+| Production before the S9 desktop focus hotfix, **the rollback anchor** (S9 R1) | `sparko-digital-catalog-assistant-9jylzl800-matej-gaberc.vercel.app` | 1db50ea (tag `s9-r1`) |
+| Before that (S9 hotfix) | `sparko-digital-catalog-assistant-hnvc7mgad-matej-gaberc.vercel.app` (`dpl_2n9m53Vn8y5zWeuFdJXyAy3SGiAH`) | f91ddcd (tag `s9-hotfix`) |
+| Before that (S8 M2 desktop workspace) | `sparko-digital-catalog-assistant-kceoyhapq-matej-gaberc.vercel.app` (`dpl_ERMS5K12u1t3iybAvDEY1ebiGbHQ`) | e7d4b93 (tag `s8-m2`) |
 | Before that (S8 M3, no desktop workspace) | `sparko-digital-catalog-assistant-4rliev99c-matej-gaberc.vercel.app` | 1ef96e3 (tag `s8-m3`) |
 | Older anchors, only if every S8 build is broken | `…-rzvedpy5f-…` (S8 M1) / `…-8rh7phild-…` (S6) | 76a3d43 / 41f5bd0 |
 
 Order of preference: (1) chat problem only → step 1 (env change + redeploy, nothing else changes); (2) the release itself
-is broken → step 2, promote the previous production deployment `…-kceoyhapq-…` (e7d4b93). Hobby: a rollback turns off
+is broken → step 2, promote the previous production deployment `…-9jylzl800-…` (1db50ea). Hobby: a rollback turns off
 domain auto-assignment, so the next push stays unpromoted until `npx vercel promote <url>`. Accounts in Upstash are
 untouched by any of these.
 
@@ -40,7 +41,9 @@ Run from the main checkout (the one with `.vercel`; it holds the project link, n
 Promote the previous production deployment:
 
 ```bash
-# Previous production: S8 M2, commit e7d4b93 (tag s8-m2). The anchor for f91ddcd and anything released after it.
+# Previous production: S9 R1, commit 1db50ea (tag s9-r1). The anchor for anything released after it.
+npx --yes vercel promote https://sparko-digital-catalog-assistant-9jylzl800-matej-gaberc.vercel.app
+# Only if R1 itself is the problem: S8 M2, commit e7d4b93 (tag s8-m2)
 npx --yes vercel promote https://sparko-digital-catalog-assistant-kceoyhapq-matej-gaberc.vercel.app
 # Only if M2 itself is the problem: S8 M3, commit 1ef96e3 (no desktop workspace)
 npx --yes vercel promote https://sparko-digital-catalog-assistant-4rliev99c-matej-gaberc.vercel.app
