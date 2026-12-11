@@ -3,7 +3,7 @@
  *
  * Keys (all under the store prefix):
  *   acct:<id>            hash  id, username, role, passwordHash, status, gen, createdAt,
- *                              activatedAt?, actHash?, actIssuedAt?
+ *                              activatedAt?, actHash?, actIssuedAt?, shared? ("1": reviewer not bound to a browser)
  *   user:<folded name>   → id  (claimed with SET NX, so usernames are unique)
  *   accounts             set of ids
  *   act:<sha256(token)>  → id  one-time activation token; consumed with GETDEL (exactly one winner)
@@ -32,6 +32,8 @@ export type Account = {
   /** Hash of the currently valid activation token (null once consumed or never issued). */
   actHash: string | null;
   actIssuedAt: number | null;
+  /** Shared reviewer account: password sign-in from any number of browsers, no device binding. Set only at creation. */
+  shared?: boolean;
 };
 
 export type DeviceSlot = { slot: number; hash: string; boundAt: number };
@@ -65,6 +67,7 @@ function toAccount(h: Record<string, string> | null): Account | null {
     activatedAt: num(h.activatedAt),
     actHash: h.actHash || null,
     actIssuedAt: num(h.actIssuedAt),
+    ...(h.shared === "1" && h.role === "reviewer" ? { shared: true } : {}),
   };
 }
 
@@ -92,15 +95,16 @@ export async function listAccounts(store: Store): Promise<Account[]> {
 /** Creates an account. Returns null when the username is already taken. */
 export async function createAccount(
   store: Store,
-  input: { username: string; role: Role; passwordHash: string },
+  input: { username: string; role: Role; passwordHash: string; shared?: boolean },
   now = Date.now(),
 ): Promise<Account | null> {
+  if (input.shared && input.role !== "reviewer") throw new Error("only reviewer accounts can be shared");
   const folded = foldUsername(input.username);
   if (!folded) throw new Error("empty username");
   const id = `${input.role === "admin" ? "a" : "r"}_${randomBytes(6).toString("hex")}`;
   const claimed = await store.run("SET", store.key("user", folded), id, "NX");
   if (claimed !== "OK") return null;
-  const fields = { id, username: input.username.trim(), role: input.role, passwordHash: input.passwordHash, status: "active", gen: 1, createdAt: now };
+  const fields = { id, username: input.username.trim(), role: input.role, passwordHash: input.passwordHash, status: "active", gen: 1, createdAt: now, ...(input.shared ? { shared: "1" } : {}) };
   await store.pipeline([
     ["HSET", store.key("acct", id), ...Object.entries(fields).flat()],
     ["SADD", store.key("accounts"), id],

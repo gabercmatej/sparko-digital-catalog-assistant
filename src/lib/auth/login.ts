@@ -59,7 +59,7 @@ export async function authenticate(store: Store, input: LoginInput, ctx: { ip: s
   if (!account || !passwordOk) return { ok: false, code: "invalid" };
   await refundLoginAttempt(store, ctx.ip, input.identifier, now);
   if (account.status !== "active") return { ok: false, code: "revoked" };
-  if (account.role === "admin") return { ok: true, account, device: null, deviceCredential: null, activated: false };
+  if (account.role === "admin" || account.shared) return { ok: true, account, device: null, deviceCredential: null, activated: false };
 
   const existing = isWellFormedSecret(input.deviceCredential) ? input.deviceCredential : null;
   if (existing) {

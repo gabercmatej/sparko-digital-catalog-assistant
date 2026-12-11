@@ -38,7 +38,7 @@ export const DEFAULT_BASE_URL = "https://sparko-digital-catalog-assistant.vercel
 
 export type Args = { command: string; opts: Map<string, string[]>; flags: Set<string> };
 
-const FLAG_OPTIONS = new Set(["rotate", "help"]);
+const FLAG_OPTIONS = new Set(["rotate", "shared", "help"]);
 
 export function parseArgs(argv: string[]): Args {
   const opts = new Map<string, string[]>();
@@ -201,6 +201,8 @@ export async function cmdCreate(args: Args, store: Store, o: CmdOptions = {}) {
   const reviewers = (args.opts.get("reviewer") ?? []).map(validateUsername);
   const admins = (args.opts.get("admin") ?? []).map(validateUsername);
   if (!reviewers.length && !admins.length) throw new UsageError("create needs at least one --reviewer or --admin.");
+  const shared = args.flags.has("shared");
+  if (shared && (admins.length || args.flags.has("rotate"))) throw new UsageError("--shared only creates new reviewer accounts.");
   const baseUrl = reviewers.length || one(args, "base-url") ? validateBaseUrl(one(args, "base-url")) : null;
   const rotate = args.flags.has("rotate");
   const path = outputPath(args, o.repoRoot);
@@ -225,19 +227,19 @@ export async function cmdCreate(args: Args, store: Store, o: CmdOptions = {}) {
     const password = generatePassword();
     if (existing) {
       await setPasswordHash(store, existing.id, await hashPassword(password, o.hash));
-      const token = existing.role === "reviewer" ? await resetAccess(store, existing) : undefined;
+      const token = existing.role === "reviewer" && !existing.shared ? await resetAccess(store, existing) : undefined;
       entries.push({ account: existing, password, token });
       log(`rotated  ${existing.username} (${existing.role})`);
       continue;
     }
-    const account = await createAccount(store, { username: name, role, passwordHash: await hashPassword(password, o.hash) });
+    const account = await createAccount(store, { username: name, role, passwordHash: await hashPassword(password, o.hash), shared });
     if (!account) {
       log(`skip     ${name}: already exists`);
       continue;
     }
-    const token = role === "reviewer" ? await issueActivationToken(store, account) : undefined;
+    const token = role === "reviewer" && !shared ? await issueActivationToken(store, account) : undefined;
     entries.push({ account, password, token });
-    log(`created  ${account.username} (${role})`);
+    log(`created  ${account.username} (${role}${shared ? ", shared" : ""})`);
   }
   finish(path, "create", entries, baseUrl, log);
 }

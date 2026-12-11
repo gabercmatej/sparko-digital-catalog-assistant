@@ -31,9 +31,10 @@ const HELP = `SPARko access provisioning
 Usage: npm run auth:provision -- <command> [options]
 
 Commands
-  create   --reviewer <name> [--reviewer <name> ...] [--admin <name>] --base-url <https://...> [--rotate]
+  create   --reviewer <name> [--reviewer <name> ...] [--admin <name>] --base-url <https://...> [--rotate | --shared]
            Creates accounts with unique random passwords; reviewers get a one-time activation link.
            Existing usernames are skipped (with --rotate: new password, and for reviewers a new link).
+           --shared: non-admin account usable from many browsers at once (password only, no link).
   status   Non-secret overview: role, status, activation, browsers, visits, last visit.
   reset    --user <name> --base-url <https://...>   Unbind the browser, sign out, new activation link.
   rotate-password --user <name>                      New password (signs the account out).

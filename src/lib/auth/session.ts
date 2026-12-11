@@ -123,7 +123,8 @@ export async function validateSession(
   const h = hashFromReply(rawAccount);
   if (!h || record.a !== sealed.a || h.id !== sealed.a || h.status !== "active" || Number(h.gen) !== record.g) return null;
   if (record.r !== (h.role === "admin" ? "admin" : "reviewer") || record.dh !== sealed.dh) return null;
-  if (record.r === "reviewer") {
+  // A shared reviewer account (flag read from the durable account, never from the client) is not bound to a browser.
+  if (record.r === "reviewer" && h.shared !== "1") {
     if (!record.s || !record.dh) return null;
     const bound = await store.run("GET", store.key("dev", record.a, record.s));
     if (typeof bound !== "string" || bound.split("|")[0] !== record.dh) return null;
